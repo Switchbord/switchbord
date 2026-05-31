@@ -1228,7 +1228,13 @@
 				"gbAgentDraftTimeout": "GB-Agent draft timed out — try again.",
 				"gbAgentDraftNoInbound": "No inbound message",
 				"gbAgentDraftPending": "Draft pending",
-				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft"
+				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft",
+				"gbAgentDraftWithMeAction": "Draft with me",
+				"gbAgentDraftWithMeStreaming": "Drafting with you…",
+				"gbAgentDraftWithMeReady": "Draft ready in composer",
+				"gbAgentDraftWithMeHandoff": "Handed to a human for review",
+				"gbAgentDraftWithMeFailed": "Draft with me failed — try again",
+				"gbAgentDraftWithMeReasoning": "Show reasoning"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "A dropped file was too large.",

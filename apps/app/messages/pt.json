@@ -1223,7 +1223,13 @@
 				"gbAgentDraftTimeout": "O rascunho do GB-Agent expirou — tente novamente.",
 				"gbAgentDraftNoInbound": "No inbound message",
 				"gbAgentDraftPending": "Draft pending",
-				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft"
+				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft",
+				"gbAgentDraftWithMeAction": "Redigir comigo",
+				"gbAgentDraftWithMeStreaming": "Redigindo com você…",
+				"gbAgentDraftWithMeReady": "Rascunho pronto no editor",
+				"gbAgentDraftWithMeHandoff": "Encaminhado a um humano para revisão",
+				"gbAgentDraftWithMeFailed": "Falha ao redigir comigo — tente novamente",
+				"gbAgentDraftWithMeReasoning": "Mostrar raciocínio"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "Um arquivo solto era grande demais.",

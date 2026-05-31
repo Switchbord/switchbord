@@ -1223,7 +1223,13 @@
 				"gbAgentDraftTimeout": "Bozza GB-Agent scaduta — riprova.",
 				"gbAgentDraftNoInbound": "No inbound message",
 				"gbAgentDraftPending": "Draft pending",
-				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft"
+				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft",
+				"gbAgentDraftWithMeAction": "Bozza con me",
+				"gbAgentDraftWithMeStreaming": "Sto scrivendo con te…",
+				"gbAgentDraftWithMeReady": "Bozza pronta nell'editor",
+				"gbAgentDraftWithMeHandoff": "Passata a un operatore per revisione",
+				"gbAgentDraftWithMeFailed": "Bozza con me non riuscita — riprova",
+				"gbAgentDraftWithMeReasoning": "Mostra il ragionamento"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "Un file trascinato era troppo grande.",

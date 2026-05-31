@@ -1223,7 +1223,13 @@
 				"gbAgentDraftTimeout": "GB-Agent-Entwurf abgelaufen — bitte erneut versuchen.",
 				"gbAgentDraftNoInbound": "No inbound message",
 				"gbAgentDraftPending": "Draft pending",
-				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft"
+				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft",
+				"gbAgentDraftWithMeAction": "Mit mir entwerfen",
+				"gbAgentDraftWithMeStreaming": "Entwurf mit dir…",
+				"gbAgentDraftWithMeReady": "Entwurf im Editor bereit",
+				"gbAgentDraftWithMeHandoff": "Zur Prüfung an einen Menschen übergeben",
+				"gbAgentDraftWithMeFailed": "Entwurf mit mir fehlgeschlagen — erneut versuchen",
+				"gbAgentDraftWithMeReasoning": "Begründung anzeigen"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "Eine abgelegte Datei war zu groß.",

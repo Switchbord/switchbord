@@ -1223,7 +1223,13 @@
 				"gbAgentDraftTimeout": "Le brouillon GB-Agent a expiré — réessayez.",
 				"gbAgentDraftNoInbound": "No inbound message",
 				"gbAgentDraftPending": "Draft pending",
-				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft"
+				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft",
+				"gbAgentDraftWithMeAction": "Rédiger avec moi",
+				"gbAgentDraftWithMeStreaming": "Rédaction avec vous…",
+				"gbAgentDraftWithMeReady": "Brouillon prêt dans l'éditeur",
+				"gbAgentDraftWithMeHandoff": "Transmis à un humain pour révision",
+				"gbAgentDraftWithMeFailed": "Échec de la rédaction — réessayez",
+				"gbAgentDraftWithMeReasoning": "Afficher le raisonnement"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "Un fichier déposé était trop volumineux.",

@@ -2,6 +2,13 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.62 — 2026-05-31
+
+- **feat(inbox):** Slice 5 of the GB-Agent operator-copilot roadmap (Switchbord side) — a flag-gated-OFF “draft with me” streaming path. A new server proxy route consumes the GBCA `/api/agent/draft-stream` endpoint and re-streams a sanitized Server-Sent-Events feed (trace / draft_delta / final / error) to the inbox; only the final customer-facing reply is dropped into the composer, never auto-sent. The Vault bearer (`gb-agent-tool-surface-token`) is read just-in-time server-side and never reaches the client; every upstream frame is re-shaped to the documented contract (dropping unknown fields), and `safeToAutoSend:false` / `requiresHumanApproval:true` are re-asserted on the final envelope.
+- **refactor(inbox):** extract the GB-Agent connector SSRF/endpoint hardening and the redacted payload builder into a shared `gb-agent-connector-request` module imported by both the existing `connector-drafts` route and the new stream proxy (no guard weakening; existing route behavior unchanged).
+- **feat(inbox):** `use-gb-agent-draft-stream` client hook (SSE parse, draft accumulation, abort) and a `draft_with_me` trigger that is hidden unless the per-operator access mode is allowed, shows a collapsed-by-default reasoning/trace surface, and inserts only the final draft into the composer. Localized across all 7 locales. The mode stays OFF by default until the GBCA endpoint is deployed and the redaction boundary is signed off.
+- **test:** stream proxy route (access gate, not-configured, frame sanitization, bearer never client-visible), the client hook (setDraft only on final, trace never enters composer, abort path, human_review handoff), the trigger component, and the refactored existing connector-drafts route.
+
 ## v0.16.61 — 2026-05-31
 
 - **feat(inbox):** Slice 4 of the GB-Agent operator-copilot roadmap — capture per-draft outcome telemetry on the existing `responder_runs` audit row when an operator acts on a GB-Agent draft. Distinguishes `sent_unmodified` (`accepted`) from `sent_modified` (`accepted_edited`) and records `dismissed`/`timeout`/`failed`, with SHA-256 content hashes, edit distance + clamped ratio, char counts, and server-computed time-to-action. No raw customer text enters analytics — only digests and metrics.

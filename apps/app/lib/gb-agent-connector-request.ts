@@ -1,0 +1,468 @@
+import { randomUUID } from "node:crypto";
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
+import { auth } from "@repo/auth/server";
+import { getSettingsOverview } from "@repo/database";
+import type { Conversation, Message } from "@repo/domain";
+import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Shared GB-Agent connector request helpers.
+//
+// Factored out of the non-stream connector-draft-run route so the streaming
+// "draft with me" proxy route can reuse the EXACT same SSRF / endpoint
+// hardening and the EXACT same redacted payload builder without copy-pasting
+// ~300 lines. Both routes import from here.
+//
+// The only generalization vs. the original inlined code: parseTrustedEndpointUrl
+// accepts an expected pathname so the stream route can validate
+// `/api/agent/draft-stream` while the non-stream route keeps
+// `/api/agent/draft-run`.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const GB_AGENT_CONNECTOR_ID = "gb-customer-agent" as const;
+export const CONNECTOR_DRAFT_RUN_ACTION_ID = "draft.run" as const;
+export const DRAFT_RUN_ENDPOINT_PATH = "/api/agent/draft-run" as const;
+export const DRAFT_STREAM_ENDPOINT_PATH = "/api/agent/draft-stream" as const;
+
+export const MAX_IDENTIFIER_LENGTH = 200;
+export const MAX_MESSAGE_BODY_LENGTH = 4096;
+export const MAX_OPERATOR_INSTRUCTIONS_LENGTH = 2000;
+
+export type GbAgentDraftMode = "draft_reply" | "draft_with_me";
+
+type OverviewIntegration = {
+	readonly id?: unknown;
+	readonly status?: unknown;
+	readonly enabled?: unknown;
+	readonly endpointUrl?: unknown;
+};
+
+type SettingsOverviewWithDeveloper = {
+	readonly developer?: {
+		readonly integrations?: readonly OverviewIntegration[];
+	};
+};
+
+export type ConnectorDraftRunPayload = {
+	enabled: true;
+	connectorId: typeof GB_AGENT_CONNECTOR_ID;
+	connectorRunId: string;
+	actionId: typeof CONNECTOR_DRAFT_RUN_ACTION_ID;
+	endpointUrl: string;
+	expectedEndpointHost: string;
+	conversationId: string;
+	inboundMessageId: string;
+	channelId?: string;
+	locale?: string;
+	contact?: {
+		id: string;
+		displayName?: string;
+		phoneE164Redacted?: string;
+		locale?: string;
+	};
+	messages: Array<{
+		id: string;
+		direction: "inbound" | "outbound" | "internal";
+		body: string;
+		createdAt: string;
+		templateName?: string;
+		mediaSummary?: string;
+	}>;
+	context: {
+		campaignId?: string;
+		campaignRecipientId?: string;
+		allowedActions: ["draft_reply"];
+		operatorInstructions?: string;
+	};
+	mode: GbAgentDraftMode;
+};
+
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+	Boolean(value && typeof value === "object" && !Array.isArray(value));
+
+export const optionalTrimmedString = (value: unknown, maxLength = 200) => {
+	if (typeof value !== "string") return undefined;
+	const normalized = value.trim();
+	if (!normalized) return undefined;
+	return normalized.slice(0, maxLength);
+};
+
+export const validateIdentifier = (value: string, label: string) => {
+	const normalized = value.trim();
+	if (!normalized || normalized.length > MAX_IDENTIFIER_LENGTH) {
+		throw new Error(`invalid_${label}`);
+	}
+	return normalized;
+};
+
+export const parseJsonBody = async (request: Request) => {
+	try {
+		return await request.json();
+	} catch {
+		throw new Error("invalid_json");
+	}
+};
+
+export const resolveInboxAccess = async (request: Request) => {
+	const authState = await auth();
+	if (!authState.userId) {
+		throw new Error("unauthenticated");
+	}
+
+	const access = await resolveOperatorWorkspaceAccessForRequest({
+		userId: authState.userId,
+		email: authState.user?.email,
+		emailConfirmed: Boolean(authState.user?.email_confirmed_at),
+		request,
+		userMetadata: authState.user?.user_metadata as
+			| Record<string, unknown>
+			| undefined,
+	});
+
+	if (access.status !== "active" || !access.workspace) {
+		throw new Error("forbidden");
+	}
+
+	return { userId: authState.userId, workspaceId: access.workspace.id };
+};
+
+// ── SSRF / endpoint hardening ──────────────────────────────────────────────
+
+const normalizeIpHost = (host: string) =>
+	host.toLowerCase().replace(/^\[/, "").replace(/\]$/, "").replace(/\.$/, "");
+
+const parseIpv4Parts = (address: string) => {
+	const parts = address.split(".");
+	if (parts.length !== 4) return null;
+	const numbers = parts.map((part) => Number.parseInt(part, 10));
+	return numbers.every(
+		(part) => Number.isInteger(part) && part >= 0 && part <= 255,
+	)
+		? numbers
+		: null;
+};
+
+const isReservedIpv4Parts = (parts: readonly number[]) => {
+	const [a = 0, b = 0] = parts;
+	return (
+		a === 0 ||
+		a === 10 ||
+		a === 127 ||
+		(a === 100 && b >= 64 && b <= 127) ||
+		(a === 169 && b === 254) ||
+		(a === 172 && b >= 16 && b <= 31) ||
+		(a === 192 && b === 0) ||
+		(a === 192 && b === 168) ||
+		(a === 198 && (b === 18 || b === 19 || b === 51)) ||
+		(a === 203 && b === 0) ||
+		a >= 224
+	);
+};
+
+const ipv4PartsToHexGroups = (parts: readonly number[]) => [
+	((parts[0] ?? 0) << 8) | (parts[1] ?? 0),
+	((parts[2] ?? 0) << 8) | (parts[3] ?? 0),
+];
+
+const parseIpv6ToBigInt = (address: string): bigint | null => {
+	let normalizedAddress = normalizeIpHost(address);
+	const embeddedIpv4Match = normalizedAddress.match(
+		/(?:^|:)(\d{1,3}(?:\.\d{1,3}){3})$/,
+	);
+	if (embeddedIpv4Match?.[1]) {
+		const ipv4Parts = parseIpv4Parts(embeddedIpv4Match[1]);
+		if (!ipv4Parts) return null;
+		const [high, low] = ipv4PartsToHexGroups(ipv4Parts);
+		normalizedAddress = normalizedAddress.replace(
+			embeddedIpv4Match[1],
+			`${high.toString(16)}:${low.toString(16)}`,
+		);
+	}
+
+	const halves = normalizedAddress.split("::");
+	if (halves.length > 2) return null;
+	const left = halves[0] ? halves[0].split(":") : [];
+	const right = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+	const missing = 8 - (left.length + right.length);
+	if (missing < 0 || (halves.length === 1 && missing !== 0)) return null;
+	const groups = [
+		...left,
+		...Array.from({ length: missing }, () => "0"),
+		...right,
+	];
+	if (groups.length !== 8) return null;
+
+	let result = 0n;
+	for (const group of groups) {
+		if (!/^[0-9a-f]{1,4}$/i.test(group)) return null;
+		const value = Number.parseInt(group, 16);
+		if (!Number.isInteger(value) || value < 0 || value > 0xffff) return null;
+		result = (result << 16n) + BigInt(value);
+	}
+	return result;
+};
+
+const isIpv6InCidr = (address: bigint, base: string, prefixLength: number) => {
+	const baseValue = parseIpv6ToBigInt(base);
+	if (baseValue === null) return true;
+	const hostBits = 128n - BigInt(prefixLength);
+	const mask = ((1n << 128n) - 1n) ^ ((1n << hostBits) - 1n);
+	return (address & mask) === (baseValue & mask);
+};
+
+const PUBLIC_IPV6_RANGE: readonly [string, number] = ["2000::", 3];
+const RESERVED_IPV6_RANGES: ReadonlyArray<readonly [string, number]> = [
+	["2001::", 23],
+	["2001:db8::", 32],
+	["2002::", 16],
+	["3fff::", 20],
+];
+
+export const isPrivateIpAddress = (address: string) => {
+	const normalizedAddress = normalizeIpHost(address);
+	const family = isIP(normalizedAddress);
+	if (family === 4) {
+		const parts = parseIpv4Parts(normalizedAddress);
+		return !parts || isReservedIpv4Parts(parts);
+	}
+	if (family === 6) {
+		const ipv6 = parseIpv6ToBigInt(normalizedAddress);
+		if (ipv6 === null) return true;
+		const isPublicRange = isIpv6InCidr(
+			ipv6,
+			PUBLIC_IPV6_RANGE[0],
+			PUBLIC_IPV6_RANGE[1],
+		);
+		if (!isPublicRange) return true;
+		return RESERVED_IPV6_RANGES.some(([base, prefixLength]) =>
+			isIpv6InCidr(ipv6, base, prefixLength),
+		);
+	}
+	return true;
+};
+
+/**
+ * Parse and validate a configured endpoint URL against an expected pathname.
+ *
+ * Generalized from the original draft-run-only validator: callers pass the
+ * exact pathname they trust (e.g. `/api/agent/draft-run` for the non-stream
+ * route, `/api/agent/draft-stream` for the streaming proxy). Everything else
+ * (https-only, no creds/search/hash, no localhost/internal hosts, literal
+ * private IPs) is enforced identically.
+ */
+export const parseTrustedEndpointUrl = (
+	value: string,
+	expectedPathname: string = DRAFT_RUN_ENDPOINT_PATH,
+) => {
+	try {
+		const url = new URL(value);
+		if (url.protocol !== "https:" || !url.hostname) return null;
+		if (url.username || url.password || url.search || url.hash) return null;
+		if (url.pathname !== expectedPathname) return null;
+		const hostname = normalizeIpHost(url.hostname);
+		if (
+			["localhost", "local", "internal"].includes(hostname) ||
+			hostname.endsWith(".localhost") ||
+			hostname.endsWith(".local") ||
+			hostname.endsWith(".internal")
+		) {
+			return null;
+		}
+		if (isIP(hostname) && isPrivateIpAddress(hostname)) return null;
+		return url;
+	} catch {
+		return null;
+	}
+};
+
+/**
+ * Resolve the configured draft-run endpoint URL into its draft-stream sibling
+ * by swapping only the pathname, then re-validate it through the same trusted
+ * parser. Returns null if either the source URL or the derived stream URL is
+ * unsafe. Bearer/host hardening is preserved because we never widen the host.
+ */
+export const deriveStreamEndpointUrl = (draftRunEndpointUrl: string) => {
+	const runUrl = parseTrustedEndpointUrl(
+		draftRunEndpointUrl,
+		DRAFT_RUN_ENDPOINT_PATH,
+	);
+	if (!runUrl) return null;
+	const streamUrl = new URL(runUrl.toString());
+	streamUrl.pathname = DRAFT_STREAM_ENDPOINT_PATH;
+	return parseTrustedEndpointUrl(
+		streamUrl.toString(),
+		DRAFT_STREAM_ENDPOINT_PATH,
+	);
+};
+
+/**
+ * Assert the endpoint host resolves only to public addresses. Returns the
+ * resolved public IP address (for DNS-pinned outbound requests) when the host
+ * is a name; returns the literal address when the host is already an IP.
+ */
+export const assertPublicEndpointHost = async (endpointUrl: URL) => {
+	const hostname = normalizeIpHost(endpointUrl.hostname);
+	if (isIP(hostname)) {
+		if (isPrivateIpAddress(hostname)) throw new Error("unsafe_endpoint");
+		return hostname;
+	}
+	const results = await lookup(hostname, { all: true, verbatim: true });
+	if (
+		results.length === 0 ||
+		results.some((result) => isPrivateIpAddress(result.address))
+	) {
+		throw new Error("unsafe_endpoint");
+	}
+	return results[0]?.address ?? hostname;
+};
+
+export const getConfiguredGbAgentIntegration = async (workspaceId: string) => {
+	const overview = (await getSettingsOverview(
+		workspaceId,
+	)) as SettingsOverviewWithDeveloper;
+	const integration = overview.developer?.integrations?.find(
+		(candidate) => candidate.id === GB_AGENT_CONNECTOR_ID,
+	);
+
+	if (
+		!integration ||
+		integration.enabled !== true ||
+		integration.status !== "configured" ||
+		typeof integration.endpointUrl !== "string" ||
+		!integration.endpointUrl.trim()
+	) {
+		return null;
+	}
+
+	return { endpointUrl: integration.endpointUrl.trim() };
+};
+
+// ── Redacted payload builder ───────────────────────────────────────────────
+
+const isMaskedPhone = (value: string | undefined) =>
+	value === undefined ||
+	(/[*•xX]/.test(value) && value.replace(/\D/g, "").length <= 6);
+
+const pickRedactedPhone = (contact: Conversation["contact"]) => {
+	const rawContact = contact as unknown as Record<string, unknown>;
+	for (const candidate of [
+		rawContact.phoneE164Redacted,
+		rawContact.phoneNumber,
+		rawContact.phoneE164,
+	]) {
+		const value = optionalTrimmedString(candidate, 32);
+		if (value && isMaskedPhone(value)) return value;
+	}
+	return undefined;
+};
+
+const isPhoneLikeDisplayValue = (value: string | undefined) => {
+	if (!value) return false;
+	const digits = value.replace(/\D/g, "");
+	return digits.length >= 7 || (/[*•xX+]/.test(value) && digits.length >= 3);
+};
+
+const buildContactContext = (conversation: Conversation) => {
+	const contact = conversation.contact;
+	const displayNameCandidate =
+		optionalTrimmedString(contact.name, 200) ??
+		optionalTrimmedString(
+			(contact as unknown as Record<string, unknown>).displayName,
+			200,
+		);
+	const displayName = isPhoneLikeDisplayValue(displayNameCandidate)
+		? undefined
+		: displayNameCandidate;
+	const locale = optionalTrimmedString(contact.locale, 20);
+	const phoneE164Redacted = pickRedactedPhone(contact);
+	return {
+		id: contact.id,
+		...(displayName ? { displayName } : {}),
+		...(phoneE164Redacted ? { phoneE164Redacted } : {}),
+		...(locale ? { locale } : {}),
+	};
+};
+
+const normalizeMessageCreatedAt = (message: Message) => {
+	if (typeof message.createdAt === "string" && message.createdAt.trim()) {
+		return message.createdAt;
+	}
+	return new Date().toISOString();
+};
+
+const summarizeMedia = (message: Message) => {
+	if (!message.media) return undefined;
+	const parts = [
+		message.media.type ? `type=${message.media.type}` : undefined,
+		message.media.mimeType ? `mime=${message.media.mimeType}` : undefined,
+		message.media.filename ? `filename=${message.media.filename}` : undefined,
+		message.media.caption ? `caption=${message.media.caption}` : undefined,
+	].filter(Boolean);
+	const summary = parts.join("; ").trim();
+	return summary ? summary.slice(0, 1000) : undefined;
+};
+
+const buildMessageContext = (message: Message) => ({
+	id: message.id,
+	direction: message.direction,
+	body: message.body.slice(0, MAX_MESSAGE_BODY_LENGTH),
+	createdAt: normalizeMessageCreatedAt(message),
+	...(optionalTrimmedString(message.templateName, 200)
+		? { templateName: optionalTrimmedString(message.templateName, 200) }
+		: {}),
+	...(summarizeMedia(message) ? { mediaSummary: summarizeMedia(message) } : {}),
+});
+
+export const buildPayload = (input: {
+	readonly conversation: Conversation;
+	readonly inboundMessage: Message;
+	readonly endpointUrl: URL;
+	readonly operatorInstructions?: string;
+	readonly mode: GbAgentDraftMode;
+}): ConnectorDraftRunPayload => {
+	const {
+		conversation,
+		inboundMessage,
+		endpointUrl,
+		operatorInstructions,
+		mode,
+	} = input;
+	const clientContext = isRecord(conversation.clientContext)
+		? conversation.clientContext
+		: undefined;
+	const contactLocale = optionalTrimmedString(conversation.contact.locale, 20);
+	const campaignId =
+		optionalTrimmedString(clientContext?.campaignId, 200) ??
+		optionalTrimmedString(conversation.campaign?.id, 200);
+	const campaignRecipientId = optionalTrimmedString(
+		clientContext?.campaignRecipientId,
+		200,
+	);
+
+	return {
+		enabled: true,
+		connectorId: GB_AGENT_CONNECTOR_ID,
+		connectorRunId: randomUUID(),
+		actionId: CONNECTOR_DRAFT_RUN_ACTION_ID,
+		endpointUrl: endpointUrl.toString(),
+		expectedEndpointHost: endpointUrl.host,
+		conversationId: conversation.id,
+		inboundMessageId: inboundMessage.id,
+		...(optionalTrimmedString(conversation.channel?.id, 200)
+			? { channelId: optionalTrimmedString(conversation.channel?.id, 200) }
+			: {}),
+		...(contactLocale ? { locale: contactLocale } : {}),
+		contact: buildContactContext(conversation),
+		messages: [buildMessageContext(inboundMessage)],
+		context: {
+			...(campaignId ? { campaignId } : {}),
+			...(campaignRecipientId ? { campaignRecipientId } : {}),
+			// Both draft_reply and draft_with_me only ever PROPOSE a draft — the
+			// stream still never auto-sends, so allowedActions stays draft_reply.
+			allowedActions: ["draft_reply"],
+			...(operatorInstructions ? { operatorInstructions } : {}),
+		},
+		mode,
+	};
+};

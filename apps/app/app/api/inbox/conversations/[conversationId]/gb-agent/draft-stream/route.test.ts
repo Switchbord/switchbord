@@ -1,0 +1,300 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const dnsLookupMock = vi.hoisted(() => vi.fn());
+const authMock = vi.hoisted(() => vi.fn());
+const resolveAccessMock = vi.hoisted(() => vi.fn());
+const getSettingsOverviewMock = vi.hoisted(() => vi.fn());
+const getGbAgentAccessDecisionMock = vi.hoisted(() => vi.fn());
+const getConversationByIdMock = vi.hoisted(() => vi.fn());
+const readWorkspaceSecretMock = vi.hoisted(() => vi.fn());
+const queueOutboxJobMock = vi.hoisted(() => vi.fn());
+const upstreamFetchMock = vi.hoisted(() => vi.fn());
+
+vi.mock("node:dns/promises", () => ({
+	default: { lookup: dnsLookupMock },
+	lookup: dnsLookupMock,
+}));
+
+vi.mock("@repo/auth/server", () => ({ auth: authMock }));
+
+vi.mock("@/lib/operator-access", () => ({
+	resolveOperatorWorkspaceAccessForRequest: resolveAccessMock,
+}));
+
+vi.mock("@repo/database", () => ({
+	getConversationById: getConversationByIdMock,
+	getGbAgentAccessDecision: getGbAgentAccessDecisionMock,
+	getSettingsOverview: getSettingsOverviewMock,
+	readWorkspaceSecret: readWorkspaceSecretMock,
+	queueOutboxJob: queueOutboxJobMock,
+}));
+
+import { POST } from "./route";
+
+const configuredOverview = {
+	developer: {
+		integrations: [
+			{
+				id: "gb-customer-agent",
+				status: "configured",
+				enabled: true,
+				endpointUrl: "https://gb-agent.example.com/api/agent/draft-run",
+			},
+		],
+	},
+};
+
+const inboundMessage = {
+	id: "msg-inbound-1",
+	direction: "inbound",
+	deliveryStatus: "read",
+	authorLabel: "Maria Rossi",
+	body: "Vorrei un preventivo",
+	createdAt: "2026-05-19T07:00:00.000Z",
+	phoneE164: "+155****4567",
+};
+
+const conversation = {
+	id: "conv-1",
+	channel: { id: "channel-1", provider: "meta_whatsapp_cloud" },
+	contact: {
+		id: "contact-1",
+		name: "Maria Rossi",
+		phoneE164: "+155****4567",
+		locale: "it",
+	},
+	messages: [inboundMessage],
+};
+
+const activeAccess = { status: "active", workspace: { id: "ws-1" } };
+
+const routeContext = (conversationId = "conv-1") => ({
+	params: Promise.resolve({ conversationId }),
+});
+
+const request = (body: unknown, pathConversationId = "conv-1") =>
+	new Request(
+		`http://localhost/api/inbox/conversations/${pathConversationId}/gb-agent/draft-stream`,
+		{
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify(body),
+		},
+	);
+
+const frame = (event: unknown) => `data: ${JSON.stringify(event)}\n\n`;
+
+const sseUpstream = (chunks: readonly string[]) => {
+	const encoder = new TextEncoder();
+	let i = 0;
+	const body = new ReadableStream<Uint8Array>({
+		pull(controller) {
+			if (i < chunks.length) {
+				controller.enqueue(encoder.encode(chunks[i]));
+				i += 1;
+			} else {
+				controller.close();
+			}
+		},
+	});
+	return { ok: true, status: 200, body };
+};
+
+const readResponseText = async (response: Response): Promise<string> => {
+	const reader = response.body?.getReader();
+	if (!reader) return "";
+	const decoder = new TextDecoder();
+	let out = "";
+	while (true) {
+		const chunk = await reader.read();
+		if (chunk.done) break;
+		out += decoder.decode(chunk.value, { stream: true });
+	}
+	return out;
+};
+
+describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream", () => {
+	beforeEach(() => {
+		dnsLookupMock.mockReset();
+		dnsLookupMock.mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
+		authMock.mockReset();
+		resolveAccessMock.mockReset();
+		getSettingsOverviewMock.mockReset();
+		getGbAgentAccessDecisionMock.mockReset();
+		getConversationByIdMock.mockReset();
+		readWorkspaceSecretMock.mockReset();
+		queueOutboxJobMock.mockReset();
+		upstreamFetchMock.mockReset();
+		vi.unstubAllGlobals();
+		vi.stubGlobal("fetch", upstreamFetchMock);
+
+		authMock.mockResolvedValue({
+			userId: "user-1",
+			user: {
+				email: "op@example.com",
+				email_confirmed_at: "now",
+				user_metadata: {},
+			},
+		});
+		resolveAccessMock.mockResolvedValue(activeAccess);
+		getSettingsOverviewMock.mockResolvedValue(configuredOverview);
+		getGbAgentAccessDecisionMock.mockResolvedValue({
+			allowed: true,
+			reason: null,
+			mode: "draft_with_me",
+		});
+		getConversationByIdMock.mockResolvedValue(conversation);
+		readWorkspaceSecretMock.mockResolvedValue("super-secret-bearer");
+	});
+
+	it("returns 403 when draft_with_me access is denied (flag off)", async () => {
+		getGbAgentAccessDecisionMock.mockResolvedValueOnce({
+			allowed: false,
+			reason: "mode_disabled",
+			mode: "draft_with_me",
+		});
+
+		const response = await POST(
+			request({ inboundMessageId: "msg-inbound-1" }),
+			routeContext(),
+		);
+
+		expect(response.status).toBe(403);
+		await expect(response.json()).resolves.toEqual({
+			error: "gb_agent_access_denied",
+			reason: "mode_disabled",
+		});
+		expect(getGbAgentAccessDecisionMock).toHaveBeenCalledWith({
+			workspaceId: "ws-1",
+			userId: "user-1",
+			mode: "draft_with_me",
+		});
+		expect(readWorkspaceSecretMock).not.toHaveBeenCalled();
+		expect(upstreamFetchMock).not.toHaveBeenCalled();
+	});
+
+	it("returns 409 when the connector is not configured", async () => {
+		getSettingsOverviewMock.mockResolvedValueOnce({
+			developer: { integrations: [] },
+		});
+
+		const response = await POST(
+			request({ inboundMessageId: "msg-inbound-1" }),
+			routeContext(),
+		);
+
+		expect(response.status).toBe(409);
+		await expect(response.json()).resolves.toEqual({
+			error: "gb_agent_connector_not_configured",
+		});
+		expect(readWorkspaceSecretMock).not.toHaveBeenCalled();
+		expect(upstreamFetchMock).not.toHaveBeenCalled();
+	});
+
+	it("returns 409 when the configured endpoint host resolves private", async () => {
+		dnsLookupMock.mockResolvedValueOnce([{ address: "10.0.0.5", family: 4 }]);
+
+		const response = await POST(
+			request({ inboundMessageId: "msg-inbound-1" }),
+			routeContext(),
+		);
+
+		expect(response.status).toBe(409);
+		await expect(response.json()).resolves.toEqual({
+			error: "gb_agent_connector_endpoint_unsafe",
+		});
+		expect(upstreamFetchMock).not.toHaveBeenCalled();
+	});
+
+	it("proxies the GBCA stream frames and keeps the bearer server-side", async () => {
+		upstreamFetchMock.mockResolvedValueOnce(
+			sseUpstream([
+				frame({
+					type: "trace",
+					label: "Reading thread",
+					detailType: "event",
+					// Extra non-schema fields must be stripped on proxy.
+					rawSecret: "do-not-leak",
+				}),
+				frame({ type: "draft_delta", text: "Ciao", extra: "x" }),
+				frame({
+					type: "final",
+					status: "draft_created",
+					requiresHumanApproval: true,
+					response: {
+						version: "connector:draft-run-response:v1",
+						connectorId: "gb-customer-agent",
+						runId: "run-1",
+						status: "draft_created",
+						draft: {
+							body: "Ciao!",
+							safeToAutoSend: false,
+							requiresHumanApproval: true,
+						},
+						evidence: [{ type: "message", id: "msg-1" }],
+					},
+				}),
+				frame({ type: "done" }),
+			]),
+		);
+
+		const response = await POST(
+			request({ inboundMessageId: "msg-inbound-1" }),
+			routeContext(),
+		);
+
+		expect(response.status).toBe(200);
+		expect(response.headers.get("content-type")).toContain("text/event-stream");
+
+		const text = await readResponseText(response);
+		// Frames are forwarded.
+		expect(text).toContain('"type":"trace"');
+		expect(text).toContain('"type":"draft_delta"');
+		expect(text).toContain('"type":"final"');
+		expect(text).toContain('"type":"done"');
+		expect(text).toContain("Ciao!");
+		// Non-schema fields are stripped.
+		expect(text).not.toContain("rawSecret");
+		expect(text).not.toContain("do-not-leak");
+		// Bearer NEVER appears in client-visible output.
+		expect(text).not.toContain("super-secret-bearer");
+
+		// The bearer is read just-in-time and sent upstream in the Authorization
+		// header against the validated host.
+		expect(readWorkspaceSecretMock).toHaveBeenCalledWith(
+			expect.objectContaining({
+				workspaceId: "ws-1",
+				kind: "gb-agent-tool-surface-token",
+			}),
+		);
+		const [calledUrl, init] = upstreamFetchMock.mock.calls[0];
+		expect(String(calledUrl)).toContain("/api/agent/draft-stream");
+		const headers = new Headers((init as RequestInit).headers as HeadersInit);
+		expect(headers.get("authorization")).toBe("Bearer super-secret-bearer");
+	});
+
+	it("returns 502 when the GBCA stream token is missing", async () => {
+		readWorkspaceSecretMock.mockResolvedValueOnce(undefined);
+
+		const response = await POST(
+			request({ inboundMessageId: "msg-inbound-1" }),
+			routeContext(),
+		);
+
+		expect(response.status).toBe(502);
+		expect(upstreamFetchMock).not.toHaveBeenCalled();
+	});
+
+	it("returns 401 for unauthenticated operators", async () => {
+		authMock.mockResolvedValueOnce({ userId: null, user: null });
+
+		const response = await POST(
+			request({ inboundMessageId: "msg-inbound-1" }),
+			routeContext(),
+		);
+
+		expect(response.status).toBe(401);
+		expect(getGbAgentAccessDecisionMock).not.toHaveBeenCalled();
+		expect(upstreamFetchMock).not.toHaveBeenCalled();
+	});
+});
