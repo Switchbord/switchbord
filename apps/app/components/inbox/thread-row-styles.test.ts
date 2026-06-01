@@ -5,19 +5,35 @@ import {
 } from "./thread-row-styles";
 
 describe("conversation thread row graphics", () => {
-	it("uses emerald border and highlight only for unread desktop threads", () => {
+	it("marks unread desktop threads with the emerald left border when not selected", () => {
+		const unread = desktopConversationThreadRowClassName({
+			hasUnread: true,
+			isSelected: false,
+		});
+		expect(unread).toContain("border-l-emerald-500");
+		expect(unread).toContain("bg-emerald-50/75");
+		expect(unread).toContain("min-h-16");
+	});
+
+	it("wraps the selected desktop thread in an emerald ring and neutralises the left border", () => {
+		// Selecting an unread row keeps the unread highlight but swaps the emerald
+		// left border for the full emerald ring so the edge does not double up.
 		const unreadSelected = desktopConversationThreadRowClassName({
 			hasUnread: true,
 			isSelected: true,
 		});
-		expect(unreadSelected).toContain("border-l-emerald-500");
+		expect(unreadSelected).toContain("ring-2");
+		expect(unreadSelected).toContain("ring-emerald-500");
+		expect(unreadSelected).toContain("border-l-transparent");
 		expect(unreadSelected).toContain("bg-emerald-50/75");
-		expect(unreadSelected).toContain("min-h-16");
+		expect(unreadSelected).not.toContain("border-l-emerald-500");
 
 		const readSelected = desktopConversationThreadRowClassName({
 			hasUnread: false,
 			isSelected: true,
 		});
+		expect(readSelected).toContain("ring-2");
+		expect(readSelected).toContain("ring-emerald-500");
 		expect(readSelected).toContain("border-l-transparent");
 		expect(readSelected).toContain("bg-card");
 		expect(readSelected).not.toContain("border-l-emerald-500");

@@ -518,7 +518,11 @@ describe("InboxSidebar", () => {
 		expect(unreadSelectedRow).toBeTruthy();
 		expect(unreadSelectedRow?.getAttribute("data-selected")).toBe("true");
 		expect(unreadSelectedRow?.getAttribute("data-unread")).toBe("true");
-		expect(unreadSelectedRow?.className).toContain("border-l-emerald-500");
+		// Selected rows get the emerald ring (not the unread emerald left border,
+		// which is neutralised to border-l-transparent so the edge doesn't double up).
+		expect(unreadSelectedRow?.className).toContain("ring-emerald-500");
+		expect(unreadSelectedRow?.className).toContain("border-l-transparent");
+		expect(unreadSelectedRow?.className).not.toContain("border-l-emerald-500");
 		expect(unreadSelectedRow?.className).toContain("bg-emerald-50/75");
 		expect(
 			within(unreadSelectedRow as HTMLElement).getByLabelText("3 unread"),
