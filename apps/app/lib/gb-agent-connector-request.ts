@@ -386,7 +386,10 @@ const buildContactContext = (conversation: Conversation) => {
 
 const normalizeMessageCreatedAt = (message: Message) => {
 	if (typeof message.createdAt === "string" && message.createdAt.trim()) {
-		return message.createdAt;
+		const timestamp = new Date(message.createdAt).getTime();
+		if (Number.isFinite(timestamp)) {
+			return new Date(timestamp).toISOString();
+		}
 	}
 	return new Date().toISOString();
 };

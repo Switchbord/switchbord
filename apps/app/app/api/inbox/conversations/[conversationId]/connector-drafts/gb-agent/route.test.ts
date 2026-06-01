@@ -70,7 +70,10 @@ const inboundMessage = {
 	deliveryStatus: "read",
 	authorLabel: "Maria Rossi",
 	body: `Vorrei un preventivo per Futura. ${"x".repeat(5000)}`,
-	createdAt: "2026-05-19T07:00:00.000Z",
+	// Regression: Supabase/Postgres can return timestamptz strings with a
+	// numeric offset ("+00:00"). GBCA's strict z.datetime() rejected this shape,
+	// causing connector.draft_run jobs to fail and the UI to show a 90s timeout.
+	createdAt: "2026-06-01T10:14:24+00:00",
 	providerMessageId: "wamid.raw-provider-id",
 	rawProviderPayload: { unsafePhone: "12345678", credentialSentinel: "abc123" },
 	phoneE164: "+15551234567",
@@ -565,13 +568,13 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 			}),
 		});
 		const queuedPayload = queueOutboxJobMock.mock.calls[0][0].payload;
-		expect(queuedPayload.messages).toEqual([
-			expect.objectContaining({
-				id: "msg-inbound-1",
-				direction: "inbound",
-				createdAt: "2026-05-19T07:00:00.000Z",
-			}),
-		]);
+		expect(queuedPayload.messages[0]).toMatchObject({
+			id: "msg-inbound-1",
+			direction: "inbound",
+		});
+		expect(queuedPayload.messages[0].createdAt).toBe(
+			"2026-06-01T10:14:24.000Z",
+		);
 		expect(queuedPayload.messages[0].body.length).toBeLessThanOrEqual(4096);
 		expect(queuedPayload.context.allowedActions).toEqual(["draft_reply"]);
 		const serialized = JSON.stringify(queuedPayload);
