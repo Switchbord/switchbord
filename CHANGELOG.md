@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.64 — 2026-06-01
+
+- **ui(inbox):** move the GB-Agent draft controls out of the conversation action row and into the composer footer so AI drafting is colocated with reply composition. Both the queued “Draft reply with GB-Agent” action and the streaming “Draft with me” action now use the violet primary treatment, matching the requested purple affordance while preserving all existing access gates and draft/composer safety behavior.
+
 ## v0.16.63 — 2026-06-01
 
 - **fix(inbox):** normalize GB-Agent connector message timestamps to strict ISO `Z` datetimes before queueing `connector.draft_run` jobs or proxying `draft_with_me` streams. Supabase/Postgres can return `timestamptz` strings with numeric offsets such as `2026-06-01T10:14:24+00:00`; GBCA's strict `z.string().datetime()` rejected that shape at `messages[0].createdAt`, causing worker-side draft-run failures and the inbox's 90s "GB-Agent draft timed out" client message. Payloads now emit `new Date(createdAt).toISOString()` (for example `2026-06-01T10:14:24.000Z`), with regression coverage on the queued connector route and the shared stream proxy payload builder.
