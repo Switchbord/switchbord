@@ -164,6 +164,75 @@ describe("buildMessageRenderModel", () => {
 		]);
 	});
 
+	const makeAdMessage = (
+		id: string,
+		createdAt: string,
+		headline: string,
+	): Message => ({
+		...makeText(id, "inbound", createdAt, headline),
+		meta: {
+			ctwaReferral: {
+				sourceType: "ad",
+				sourceId: id,
+				headline,
+				firstSeenAt: createdAt,
+			},
+		},
+	});
+
+	it("does not add an inline box for the origin (first) ad — the top card covers it", () => {
+		const model = buildMessageRenderModel([
+			makeAdMessage("ad1", "2026-05-30T07:25:26Z", "Origin ad"),
+			makeText("m2", "inbound", "2026-05-30T07:26:00Z"),
+		]);
+
+		expect(model.items.some((i) => i.kind === "ctwa-inline-attribution")).toBe(
+			false,
+		);
+	});
+
+	it("inserts an inline attribution box before each SUBSEQUENT ad re-entry", () => {
+		const model = buildMessageRenderModel([
+			makeAdMessage("ad1", "2026-05-30T07:25:26Z", "Origin ad"),
+			makeText("m2", "inbound", "2026-05-30T08:00:00Z"),
+			makeAdMessage("ad2", "2026-06-01T09:00:00Z", "Return ad"),
+		]);
+
+		const kinds = model.items.map((i) => i.kind);
+		// The inline box sits immediately before the ad2 message row.
+		const inlineIndex = kinds.indexOf("ctwa-inline-attribution");
+		expect(inlineIndex).toBeGreaterThan(-1);
+		const inline = model.items[inlineIndex];
+		expect(inline).toMatchObject({
+			kind: "ctwa-inline-attribution",
+			messageId: "ad2",
+			referral: { sourceId: "ad2", headline: "Return ad" },
+		});
+		const nextMessage = model.items
+			.slice(inlineIndex + 1)
+			.find((i) => i.kind === "message");
+		expect(nextMessage?.message.id).toBe("ad2");
+		// Exactly one inline box (origin ad1 is excluded).
+		expect(kinds.filter((k) => k === "ctwa-inline-attribution")).toHaveLength(
+			1,
+		);
+	});
+
+	it("ignores referrals that ride outbound messages", () => {
+		const outboundWithReferral: Message = {
+			...makeText("o1", "outbound", "2026-06-01T09:00:00Z"),
+			meta: { ctwaReferral: { sourceType: "ad", sourceId: "spoof" } },
+		};
+		const model = buildMessageRenderModel([
+			makeAdMessage("ad1", "2026-05-30T07:25:26Z", "Origin ad"),
+			outboundWithReferral,
+		]);
+
+		expect(model.items.some((i) => i.kind === "ctwa-inline-attribution")).toBe(
+			false,
+		);
+	});
+
 	it("computes message run boundaries once without requiring per-row index lookup", () => {
 		const messages = [
 			makeText("a", "inbound", "2026-04-22T10:00:00Z"),

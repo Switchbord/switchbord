@@ -23,6 +23,10 @@
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
   --success: oklch(50.8% 0.118 165.612);
+  /* Opaque light-emerald surface for outbound (send-side) chat bubbles. A
+     registered theme token (never purged), so it can't regress to invisible
+     bubbles like the one-off emerald-100 utility did (#1376). */
+  --success-surface: oklch(0.95 0.05 160);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.602 0.165 158.744); /* emerald-600 */
@@ -68,6 +72,9 @@
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.577 0.245 27.325);
   --success: oklch(50.8% 0.118 165.612);
+  /* Deep-emerald opaque surface for outbound bubbles in dark mode; distinct
+     from the neutral slate `--card` and readable with `--foreground`. */
+  --success-surface: oklch(0.32 0.07 160);
   --border: oklch(0.269 0 0);
   --input: oklch(0.269 0 0);
   --ring: oklch(0.686 0.134 163.601); /* emerald-500 */
@@ -128,6 +135,7 @@
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
   --color-success: var(--success);
+  --color-success-surface: var(--success-surface);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
