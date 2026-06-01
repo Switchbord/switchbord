@@ -4363,18 +4363,7 @@ export const InboxWorkspace = ({
 														]);
 													}}
 												/>
-												<GbAgentDraftRunAction
-													conversationId={selectedConversation.id}
-													messages={threadMessages}
-													pendingDraftCount={pendingDrafts.length}
-													onQueued={() => {
-														void fetchPendingDrafts(selectedConversation.id);
-													}}
-												/>
-												<GbAgentDraftWithMeAction
-													conversationId={selectedConversation.id}
-													messages={threadMessages}
-												/>
+
 												<Button
 													className="gap-1.5 border-violet-500/30 bg-violet-600 text-white hover:bg-violet-700 dark:border-violet-400/40"
 													disabled={
@@ -5135,27 +5124,45 @@ export const InboxWorkspace = ({
 													value={draft}
 													className="resize-none"
 												/>
-												<div className="flex justify-end">
-													<SendModeHint
-														mode={sendMode}
-														onToggle={toggleSendMode}
-													/>
-													<Button
-														variant="ghost"
-														size="icon"
-														className="size-7 text-muted-foreground hover:text-foreground"
-														type="button"
-														onClick={() => {
-															warmAudio();
-															setShortcutsHelpOpen(true);
-														}}
-														title={t("shortcuts.title")}
-													>
-														<KeyboardIcon className="size-3.5" />
-														<span className="sr-only">
-															{t("shortcuts.title")}
-														</span>
-													</Button>
+												<div className="flex flex-wrap items-start justify-between gap-2">
+													<div className="flex min-w-0 flex-wrap items-center gap-2">
+														<GbAgentDraftRunAction
+															conversationId={selectedConversation.id}
+															messages={threadMessages}
+															pendingDraftCount={pendingDrafts.length}
+															onQueued={() => {
+																void fetchPendingDrafts(
+																	selectedConversation.id,
+																);
+															}}
+														/>
+														<GbAgentDraftWithMeAction
+															conversationId={selectedConversation.id}
+															messages={threadMessages}
+														/>
+													</div>
+													<div className="flex items-center justify-end gap-1">
+														<SendModeHint
+															mode={sendMode}
+															onToggle={toggleSendMode}
+														/>
+														<Button
+															variant="ghost"
+															size="icon"
+															className="size-7 text-muted-foreground hover:text-foreground"
+															type="button"
+															onClick={() => {
+																warmAudio();
+																setShortcutsHelpOpen(true);
+															}}
+															title={t("shortcuts.title")}
+														>
+															<KeyboardIcon className="size-3.5" />
+															<span className="sr-only">
+																{t("shortcuts.title")}
+															</span>
+														</Button>
+													</div>
 												</div>
 											</div>
 											<div className="space-y-3">

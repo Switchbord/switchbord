@@ -186,12 +186,11 @@ export const GbAgentDraftRunAction = ({
 		<div className="flex items-center gap-2">
 			<Button
 				aria-label={label}
-				className="gap-1.5"
+				className="gap-1.5 border-violet-500/30 bg-violet-600 text-white hover:bg-violet-700 disabled:bg-violet-600 disabled:text-white dark:border-violet-400/40"
 				disabled={disabled}
 				onClick={() => void requestDraft()}
 				size="sm"
 				type="button"
-				variant="outline"
 			>
 				<SparklesIcon className="size-3.5" />
 				{label}
