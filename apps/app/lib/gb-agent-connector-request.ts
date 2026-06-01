@@ -3,7 +3,13 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { auth } from "@repo/auth/server";
 import { getSettingsOverview } from "@repo/database";
-import type { Conversation, Message } from "@repo/domain";
+import {
+	CONNECTOR_DRAFT_RUN_REQUEST_V1_VERSION,
+	type ConnectorDraftRunRequestV1,
+	type Conversation,
+	connectorDraftRunRequestV1Schema,
+	type Message,
+} from "@repo/domain";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -344,15 +350,25 @@ const isMaskedPhone = (value: string | undefined) =>
 	value === undefined ||
 	(/[*•xX]/.test(value) && value.replace(/\D/g, "").length <= 6);
 
+const redactPhoneE164 = (value: string | undefined) => {
+	if (!value) return undefined;
+	if (isMaskedPhone(value)) return value;
+	const digits = value.replace(/\D/g, "");
+	if (digits.length < 7) return undefined;
+	return `+${digits.slice(0, 2)}******${digits.slice(-3)}`.slice(0, 32);
+};
+
 const pickRedactedPhone = (contact: Conversation["contact"]) => {
 	const rawContact = contact as unknown as Record<string, unknown>;
 	for (const candidate of [
 		rawContact.phoneE164Redacted,
 		rawContact.phoneNumber,
 		rawContact.phoneE164,
+		rawContact.phone_e164,
+		rawContact.phone,
 	]) {
-		const value = optionalTrimmedString(candidate, 32);
-		if (value && isMaskedPhone(value)) return value;
+		const value = redactPhoneE164(optionalTrimmedString(candidate, 64));
+		if (value) return value;
 	}
 	return undefined;
 };
@@ -469,3 +485,31 @@ export const buildPayload = (input: {
 		mode,
 	};
 };
+
+/**
+ * Convert the internal queued-job payload into GBCA's STRICT connector request
+ * envelope. The worker performs this conversion for queued `draft_run` jobs;
+ * the streaming proxy must do the same before calling GBCA directly.
+ */
+export const buildConnectorDraftRunRequest = (
+	payload: ConnectorDraftRunPayload,
+	input: { readonly workspaceId: string },
+): ConnectorDraftRunRequestV1 =>
+	connectorDraftRunRequestV1Schema.parse({
+		version: CONNECTOR_DRAFT_RUN_REQUEST_V1_VERSION,
+		connectorId: payload.connectorId,
+		actionId: payload.actionId,
+		runId: payload.connectorRunId,
+		workspaceId: input.workspaceId,
+		conversation: {
+			id: payload.conversationId,
+			channel: {
+				provider: payload.channelId ? "whatsapp" : "unknown",
+				...(payload.channelId ? { id: payload.channelId } : {}),
+			},
+			...(payload.locale ? { locale: payload.locale } : {}),
+		},
+		...(payload.contact ? { contact: payload.contact } : {}),
+		messages: payload.messages,
+		context: payload.context,
+	});

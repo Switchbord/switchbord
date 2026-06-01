@@ -60,7 +60,11 @@ const conversation = {
 	contact: {
 		id: "contact-1",
 		name: "Maria Rossi",
-		phoneE164: "+155****4567",
+		// Production contacts expose raw snake_case phone/email columns. The proxy
+		// must redact phone before sending anything to GBCA, and must not leak email
+		// until the connector contract explicitly supports a redacted email field.
+		phone_e164: "+393331234635",
+		email: "maria.rossi@example.com",
 		locale: "it",
 	},
 	messages: [inboundMessage],
@@ -271,6 +275,32 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 		expect(String(calledUrl)).toContain("/api/agent/draft-stream");
 		const headers = new Headers((init as RequestInit).headers as HeadersInit);
 		expect(headers.get("authorization")).toBe("Bearer super-secret-bearer");
+		const upstreamBody = JSON.parse(String((init as RequestInit).body));
+		// The stream proxy must send GBCA's strict connector request shape, NOT the
+		// internal outbox job payload shape used by the queued worker path.
+		expect(upstreamBody).toMatchObject({
+			version: "connector_draft_run_request_v1",
+			connectorId: "gb-customer-agent",
+			actionId: "draft.run",
+			workspaceId: "ws-1",
+			conversation: { id: "conv-1", channel: { provider: "whatsapp" } },
+			contact: {
+				id: "contact-1",
+				displayName: "Maria Rossi",
+				phoneE164Redacted: "+39******635",
+				locale: "it",
+			},
+		});
+		expect(upstreamBody.runId).toMatch(
+			/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+		);
+		expect(upstreamBody).not.toHaveProperty("endpointUrl");
+		expect(upstreamBody).not.toHaveProperty("expectedEndpointHost");
+		expect(upstreamBody).not.toHaveProperty("connectorRunId");
+		expect(JSON.stringify(upstreamBody)).not.toContain("+393331234635");
+		expect(JSON.stringify(upstreamBody)).not.toContain(
+			"maria.rossi@example.com",
+		);
 	});
 
 	it("returns 502 when the GBCA stream token is missing", async () => {

@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.65 — 2026-06-01
+
+- **fix(inbox):** send GBCA's strict `connector_draft_run_request_v1` envelope from the `draft_with_me` stream proxy instead of the internal `connector.draft_run` outbox-job payload shape. The broken stream path reached GBCA and emitted `Request received`, then failed validation before `Redacted context validated` because fields such as `enabled`, `connectorRunId`, `endpointUrl`, `expectedEndpointHost`, `conversationId`, and `mode` are not part of the strict GBCA request schema. The proxy now converts the shared internal payload into the same schema-validated request envelope the worker uses before calling GBCA.
+- **fix(inbox):** include a redacted `phoneE164Redacted` value for production contacts that expose snake_case `phone_e164`, while continuing to omit raw phone and raw email from the connector payload. This wires phone context safely into both queued `draft_run` and streaming `draft_with_me`; raw email remains out of scope until the Switchbord+GBCA contract grows an explicit redacted email/identity-token field.
+
 ## v0.16.64 — 2026-06-01
 
 - **ui(inbox):** move the GB-Agent draft controls out of the conversation action row and into the composer footer so AI drafting is colocated with reply composition. Both the queued “Draft reply with GB-Agent” action and the streaming “Draft with me” action now use the violet primary treatment, matching the requested purple affordance while preserving all existing access gates and draft/composer safety behavior.
