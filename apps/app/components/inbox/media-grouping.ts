@@ -7,7 +7,11 @@
 // in isolation. Consumed by message-bubble.tsx.
 // ---------------------------------------------------------------------------
 
-import type { ConversationAttributionSummary, Message } from "@repo/domain";
+import type {
+	ConversationAttributionSummary,
+	Message,
+	MessageCtwaReferral,
+} from "@repo/domain";
 
 export const IMAGE_GROUP_WINDOW_MS = 60_000;
 
@@ -85,6 +89,18 @@ export type CtwaAttributionCardItem = {
 	readonly attribution: ConversationAttributionSummary;
 };
 
+/**
+ * Inline orange box rendered at the message where a customer RETURNED via a
+ * subsequent ad. The first (origin) ad in a thread is represented by the
+ * top-of-thread card, so only the 2nd+ ad re-entries become inline items.
+ */
+export type CtwaInlineAttributionItem = {
+	readonly kind: "ctwa-inline-attribution";
+	readonly messageId: string;
+	readonly referral: MessageCtwaReferral;
+	readonly createdAt: string;
+};
+
 export type MessageRenderMessageItem = {
 	readonly kind: "message";
 	readonly message: Message;
@@ -94,6 +110,7 @@ export type MessageRenderMessageItem = {
 
 export type MessageRenderItem =
 	| CtwaAttributionCardItem
+	| CtwaInlineAttributionItem
 	| MessageDateSeparatorItem
 	| MessageRenderMessageItem
 	| {
@@ -283,6 +300,30 @@ export const buildMessageRenderModel = (
 		});
 	}
 
+	// Identify SUBSEQUENT ad re-entries: walk messages chronologically and skip
+	// the first inbound message carrying a CTWA referral (the origin — already
+	// shown by the top card). Every later referral-bearing inbound message gets
+	// an inline orange box at its position. Keyed by message id so it survives
+	// image grouping.
+	const inlineReferralByMessageId = new Map<
+		string,
+		{ readonly referral: MessageCtwaReferral; readonly createdAt: string }
+	>();
+	let seenOriginReferral = false;
+	for (const message of messages) {
+		const referral =
+			message.direction === "inbound" ? message.meta?.ctwaReferral : undefined;
+		if (!referral) continue;
+		if (!seenOriginReferral) {
+			seenOriginReferral = true;
+			continue;
+		}
+		inlineReferralByMessageId.set(message.id, {
+			referral,
+			createdAt: message.createdAt,
+		});
+	}
+
 	const messageItems = addDateSeparators(
 		groupMessages(messages),
 		options.now,
@@ -296,12 +337,41 @@ export const buildMessageRenderModel = (
 			isRunEnd: boundaries?.isRunEnd ?? true,
 		};
 	});
+
+	// Splice inline attribution boxes in front of the message/group that carries
+	// each subsequent referral.
+	const itemsWithInlineReferrals: MessageRenderItem[] = [];
+	for (const item of messageItems) {
+		const referralMessageId =
+			item.kind === "message"
+				? inlineReferralByMessageId.has(item.message.id)
+					? item.message.id
+					: null
+				: item.kind === "group"
+					? (item.group.messages.find((m) =>
+							inlineReferralByMessageId.has(m.id),
+						)?.id ?? null)
+					: null;
+		const inlineReferral = referralMessageId
+			? inlineReferralByMessageId.get(referralMessageId)
+			: undefined;
+		if (referralMessageId && inlineReferral) {
+			itemsWithInlineReferrals.push({
+				kind: "ctwa-inline-attribution",
+				messageId: referralMessageId,
+				referral: inlineReferral.referral,
+				createdAt: inlineReferral.createdAt,
+			});
+		}
+		itemsWithInlineReferrals.push(item);
+	}
+
 	const items: readonly MessageRenderItem[] = options.attributionCard
 		? [
 				{ kind: "ctwa-attribution-card", ...options.attributionCard },
-				...messageItems,
+				...itemsWithInlineReferrals,
 			]
-		: messageItems;
+		: itemsWithInlineReferrals;
 	const messageItemsById = new Map<string, MessageRenderMessageItem>();
 	for (const item of items) {
 		if (item.kind === "message") {

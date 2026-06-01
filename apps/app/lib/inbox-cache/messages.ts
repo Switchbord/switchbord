@@ -227,6 +227,9 @@ const META_FIELDS = [
 	"deletedBy",
 	"reactionTargetProviderMessageId",
 	"reactionEmoji",
+	// Per-message CTWA referral must survive the cache round-trip, otherwise the
+	// inline return-ad orange boxes never render on the liveQuery feed path.
+	"ctwaReferral",
 ] as const;
 
 const FLOW_RESPONSE_HIDDEN_KEYS = new Set([

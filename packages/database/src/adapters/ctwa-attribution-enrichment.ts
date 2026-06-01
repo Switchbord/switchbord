@@ -336,7 +336,10 @@ export const findCtwaAttributionForConversation = async (
 		.eq("workspace_id", input.workspaceId)
 		.eq("conversation_id", input.conversationId)
 		.eq("source_type", "ad")
-		.order("first_seen_at", { ascending: false })
+		// Ascending: target the origin (earliest) ad, which is the one the top
+		// attribution card now pins to — so a manual "refresh from Meta" enriches
+		// the row the operator is actually looking at.
+		.order("first_seen_at", { ascending: true })
 		.limit(1)
 		.maybeSingle();
 	if (result.error) {

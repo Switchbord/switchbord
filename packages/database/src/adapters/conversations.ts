@@ -3,6 +3,7 @@ import type {
 	Conversation,
 	ConversationCampaignSummary,
 	Message,
+	MessageCtwaReferral,
 	Operator,
 	Tag,
 	Template,
@@ -709,6 +710,48 @@ export const mapMessageRow = (
 			? payload.reactionEmoji
 			: undefined;
 
+	// Per-message CTWA referral (BORD: inline return-ad boxes). Referrals only
+	// ride inbound messages; guard on direction so an outbound echo could never
+	// surface a phantom ad box. Maps the persisted `payload.ctwaReferral` shape
+	// onto the typed `Message.meta.ctwaReferral`.
+	const ctwaReferralRecord =
+		row.direction === "inbound" &&
+		payload?.ctwaReferral &&
+		typeof payload.ctwaReferral === "object"
+			? (payload.ctwaReferral as Record<string, unknown>)
+			: null;
+	const ctwaReferralFields = ctwaReferralRecord
+		? {
+				sourceType: stringOrUndefined(ctwaReferralRecord.sourceType),
+				sourceId: stringOrUndefined(ctwaReferralRecord.sourceId),
+				sourceUrl: stringOrUndefined(ctwaReferralRecord.sourceUrl),
+				headline: stringOrUndefined(ctwaReferralRecord.headline),
+				body: stringOrUndefined(ctwaReferralRecord.body),
+				mediaType: stringOrUndefined(ctwaReferralRecord.mediaType),
+				imageUrl: stringOrUndefined(ctwaReferralRecord.imageUrl),
+				welcomeMessageText: stringOrUndefined(
+					ctwaReferralRecord.welcomeMessageText,
+				),
+			}
+		: null;
+	// Only surface a referral with substantive content — an empty `{}` payload
+	// must not occupy the origin slot (and trigger a blank inline box).
+	const ctwaReferral: MessageCtwaReferral | undefined =
+		ctwaReferralFields &&
+		(ctwaReferralFields.sourceType ||
+			ctwaReferralFields.sourceId ||
+			ctwaReferralFields.sourceUrl ||
+			ctwaReferralFields.headline ||
+			ctwaReferralFields.body ||
+			ctwaReferralFields.imageUrl)
+			? {
+					...ctwaReferralFields,
+					firstSeenAt:
+						stringOrUndefined(ctwaReferralRecord?.firstSeenAt) ??
+						row.created_at,
+				}
+			: undefined;
+
 	return {
 		id: row.id,
 		direction: mapMessageDirection(row.direction),
@@ -739,6 +782,7 @@ export const mapMessageRow = (
 			deletedBy,
 			reactionTargetProviderMessageId,
 			reactionEmoji,
+			ctwaReferral,
 		},
 		media,
 	};
@@ -1310,7 +1354,10 @@ const hydrateConversationRows = async (
 			.select(ATTRIBUTION_ENRICHMENT_COLUMNS)
 			.eq("workspace_id", resolvedWorkspaceId)
 			.in("conversation_id", conversationIds)
-			.order("first_seen_at", { ascending: false });
+			// Ascending so the FIRST row kept per conversation is the earliest
+			// (origin) ad. The top card is pinned to the ad the customer first
+			// arrived from; subsequent ads surface as inline boxes in the thread.
+			.order("first_seen_at", { ascending: true });
 		if (!attributionResult.error && Array.isArray(attributionResult.data)) {
 			for (const row of attributionResult.data as AttributionEnrichmentRow[]) {
 				if (!attributionEnrichmentByConversation.has(row.conversation_id)) {
@@ -1852,10 +1899,11 @@ const hydrateConversationRow = async (
 };
 
 /**
- * BORD-405 BORD-1224 fix: fetch the latest CTWA attribution row for a single
- * conversation. Used by hydrateConversationRow so that the post-mark-read
- * (and any other single-conversation refresh) keeps the orange CTWA info card
- * in sync with the listConversations payload.
+ * BORD-405 BORD-1224 fix: fetch the first-touch (origin) CTWA attribution row
+ * for a single conversation. Used by hydrateConversationRow so that the
+ * post-mark-read (and any other single-conversation refresh) keeps the orange
+ * CTWA info card in sync with the listConversations payload — both now pin to
+ * the earliest ad; subsequent ads render as inline boxes in the thread.
  */
 const fetchAttributionEnrichmentForConversation = async (
 	admin: SupabaseClient<Database>,
@@ -1868,7 +1916,9 @@ const fetchAttributionEnrichmentForConversation = async (
 		.select(ATTRIBUTION_ENRICHMENT_COLUMNS)
 		.eq("workspace_id", workspaceId)
 		.eq("conversation_id", conversationId)
-		.order("first_seen_at", { ascending: false })
+		// Ascending + limit(1): pin to the earliest (origin) ad, matching the
+		// list path. Subsequent ads surface as inline boxes in the thread.
+		.order("first_seen_at", { ascending: true })
 		.limit(1)
 		.maybeSingle();
 	if (result.error) {

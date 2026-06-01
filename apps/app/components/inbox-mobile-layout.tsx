@@ -51,6 +51,7 @@ import {
 	sortConversationsByInboxPriority,
 } from "./inbox/conversation-actions-menu";
 import { CtwaAttributionCard } from "./inbox/ctwa-attribution-card";
+import { CtwaInlineAttributionCard } from "./inbox/ctwa-inline-attribution";
 import { EmojiPicker } from "./inbox/emoji-picker";
 import { ImageLightbox } from "./inbox/image-lightbox";
 import {
@@ -368,6 +369,13 @@ const MobileMessageList = ({
 							attribution={item.attribution}
 							conversationId={item.conversationId}
 						/>
+					);
+				}
+				if (item.kind === "ctwa-inline-attribution") {
+					return (
+						<div key={`ctwa-inline-${item.messageId}`} className="py-1.5">
+							<CtwaInlineAttributionCard referral={item.referral} />
+						</div>
 					);
 				}
 				if (item.kind === "date-separator") {

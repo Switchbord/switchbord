@@ -157,6 +157,7 @@ import { runBatchSend } from "./inbox/batch-send";
 import { CampaignClientContextCard } from "./inbox/campaign-client-context-card";
 import { ConversationActionsMenu } from "./inbox/conversation-actions-menu";
 import { CtwaAttributionCard } from "./inbox/ctwa-attribution-card";
+import { CtwaInlineAttributionCard } from "./inbox/ctwa-inline-attribution";
 import { DropZoneOverlay } from "./inbox/drop-zone-overlay";
 import { EmojiPicker } from "./inbox/emoji-picker";
 import { GbAgentDraftRunAction } from "./inbox/gb-agent-draft-run-action";
@@ -4527,6 +4528,15 @@ export const InboxWorkspace = ({
 														</div>
 													);
 												}
+												if (item.kind === "ctwa-inline-attribution") {
+													return (
+														<div className="px-5 py-1.5">
+															<CtwaInlineAttributionCard
+																referral={item.referral}
+															/>
+														</div>
+													);
+												}
 												if (item.kind === "date-separator") {
 													return (
 														<div className="px-5">
@@ -4632,11 +4642,13 @@ export const InboxWorkspace = ({
 																	const key =
 																		item.kind === "ctwa-attribution-card"
 																			? "ctwa-attribution-card"
-																			: item.kind === "date-separator"
-																				? `date-${item.key}`
-																				: item.kind === "group"
-																					? `group-${item.group.messages[0]?.id ?? "empty"}`
-																					: item.message.id;
+																			: item.kind === "ctwa-inline-attribution"
+																				? `ctwa-inline-${item.messageId}`
+																				: item.kind === "date-separator"
+																					? `date-${item.key}`
+																					: item.kind === "group"
+																						? `group-${item.group.messages[0]?.id ?? "empty"}`
+																						: item.message.id;
 																	return (
 																		<div key={key}>
 																			{renderThreadItem(item)}

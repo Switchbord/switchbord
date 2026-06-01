@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.66 — 2026-06-01
+
+- **ui(inbox):** add a tactile selection treatment to the conversations list. Selecting a chat now plays a slight "depress" animation (a subtle scale-down on press, gated behind `motion-safe`) and the active conversation is surrounded by a thicker emerald ring on all sides (`ring-2 ring-inset ring-emerald-500`, `dark:ring-emerald-400`) instead of the previous 1px neutral inset border. The emerald ring applies across all selection states (read/unread/review) so the active row is unmistakable.
+- **fix(inbox):** make outbound (send-side) chat bubbles opaque again. They had regressed to a translucent emerald tint (`bg-success/10`, dark `/20`, #1385) that let the tiled chat background bleed through. Introduces a registered, opaque `success-surface` theme token (light emerald in light mode, deep emerald in dark mode) and paints outbound bubbles with it — keeping the purge-safety that motivated the move off `bg-emerald-100` (#1376) while restoring a solid fill.
+- **feat(inbox):** handle customers returning via a SUBSEQUENT CTWA ad. Previously a second ad click overwrote the single top-of-thread attribution card, erasing the original ad context. The top card is now pinned to the first (origin) ad — both the list and single-conversation hydrators select the earliest `first_seen_at` — and every later ad re-entry renders its own compact inline orange box at the message where it landed. Inline boxes derive from the per-message `ctwaReferral` already persisted on inbound rows (now surfaced on `Message.meta.ctwaReferral`), so no schema change or migration is required.
+
 ## v0.16.65 — 2026-06-01
 
 - **fix(inbox):** send GBCA's strict `connector_draft_run_request_v1` envelope from the `draft_with_me` stream proxy instead of the internal `connector.draft_run` outbox-job payload shape. The broken stream path reached GBCA and emitted `Request received`, then failed validation before `Redacted context validated` because fields such as `enabled`, `connectorRunId`, `endpointUrl`, `expectedEndpointHost`, `conversationId`, and `mode` are not part of the strict GBCA request schema. The proxy now converts the shared internal payload into the same schema-validated request envelope the worker uses before calling GBCA.

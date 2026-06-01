@@ -76,6 +76,26 @@ export interface Note {
 	readonly body: string;
 }
 
+/**
+ * Per-message CTWA (click-to-WhatsApp) ad referral. Rides on the specific
+ * inbound message a customer sent after tapping an ad, so the inbox can render
+ * an inline orange box at the exact point a customer RETURNED via a subsequent
+ * ad — distinct from the single top-of-thread card, which is pinned to the
+ * first (origin) ad. Mirrors the `payload.ctwaReferral` persisted on inbound
+ * message rows.
+ */
+export interface MessageCtwaReferral {
+	readonly sourceType?: string;
+	readonly sourceId?: string;
+	readonly sourceUrl?: string;
+	readonly headline?: string;
+	readonly body?: string;
+	readonly mediaType?: string;
+	readonly imageUrl?: string;
+	readonly welcomeMessageText?: string;
+	readonly firstSeenAt?: string;
+}
+
 export interface Message {
 	readonly id: string;
 	readonly direction: MessageDirection;
@@ -99,6 +119,7 @@ export interface Message {
 		readonly deletedBy?: string;
 		readonly reactionTargetProviderMessageId?: string;
 		readonly reactionEmoji?: string;
+		readonly ctwaReferral?: MessageCtwaReferral;
 	};
 	// BORD-342: inbound media (image/video/audio/document/sticker).
 	readonly media?: {
