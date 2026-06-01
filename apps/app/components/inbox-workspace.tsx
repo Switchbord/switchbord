@@ -55,7 +55,10 @@ import type {
 	RuntimeStatus,
 	Template,
 } from "@repo/domain";
-import { subscribeToWorkspace as subscribeToWorkspaceBroadcast } from "@repo/realtime";
+import {
+	type InboxRealtimeMessageEnvelope,
+	subscribeToWorkspace as subscribeToWorkspaceBroadcast,
+} from "@repo/realtime";
 import {
 	ArchiveIcon,
 	CheckIcon,
@@ -2604,6 +2607,7 @@ export const InboxWorkspace = ({
 				workspaceId: boundWorkspaceId,
 				cacheOwnerId: boundOperatorId,
 				store,
+				payloadDirectEnabled: flags.bridgePayloadDirect,
 				onMetric: (metric) => {
 					switch (metric.kind) {
 						case "queue_drop":
@@ -2629,6 +2633,10 @@ export const InboxWorkspace = ({
 								queue_wait_ms: metric.queueWaitMs,
 								sync_ms: metric.syncMs,
 								outcome: metric.outcome,
+								payload_present: metric.payloadPresent,
+								payload_applied: metric.payloadApplied,
+								fallback_used: metric.fallbackUsed,
+								sync_status: metric.syncStatus,
 							});
 							return;
 					}
@@ -2690,11 +2698,15 @@ export const InboxWorkspace = ({
 
 		const supabase = createBrowserSupabaseClient();
 
-		const dispatchToCacheBridge = (conversationId: string | null) => {
-			if (!conversationId) return;
+		const dispatchToCacheBridge = (
+			event: InboxRealtimeMessageEnvelope | string | null,
+		) => {
+			const bridgeEvent =
+				typeof event === "string" ? { conversationId: event } : event;
+			if (!bridgeEvent?.conversationId) return;
 			const bridge = realtimeCacheBridgeRef.current;
 			if (!bridge) return;
-			void bridge({ conversationId }).catch(() => {
+			void bridge(bridgeEvent).catch(() => {
 				// Bridge swallows its own errors; this is belt-and-braces.
 			});
 		};
@@ -2779,9 +2791,27 @@ export const InboxWorkspace = ({
 							: typeof payload.conversation_id === "string"
 								? payload.conversation_id
 								: null;
-					applyRealtimeRecord(payload as Record<string, unknown>, {
+					const payloadRecord = payload as Record<string, unknown>;
+					applyRealtimeRecord(payloadRecord, {
 						clearUnreadForOutbound: true,
 					});
+					if (cid) {
+						dispatchToCacheBridge({
+							conversationId: cid,
+							message:
+								payloadRecord.message &&
+								typeof payloadRecord.message === "object" &&
+								!Array.isArray(payloadRecord.message)
+									? (payloadRecord.message as Record<string, unknown>)
+									: undefined,
+							conversation:
+								payloadRecord.conversation &&
+								typeof payloadRecord.conversation === "object" &&
+								!Array.isArray(payloadRecord.conversation)
+									? (payloadRecord.conversation as Record<string, unknown>)
+									: undefined,
+						});
+					}
 					queueConversationRefresh(cid);
 					const notification = buildNotificationForRealtimePayload(payload);
 					if (notification) {

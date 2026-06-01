@@ -44,11 +44,21 @@ import {
 	type SyncConversationMessagesResult,
 	syncConversationMessages,
 } from "../../lib/inbox-cache/conversation-sync";
+import { upsertConversations } from "../../lib/inbox-cache/conversations";
+import { upsertMessages } from "../../lib/inbox-cache/messages";
 import type { InboxCacheStore } from "../../lib/inbox-cache/types";
 
 export interface RealtimeBroadcastEvent {
 	readonly conversationId: string;
 	readonly messageId?: string;
+	// BORD-782 P2-C-3: Stage-2 direct-apply envelope. New producers may
+	// include the affected message / conversation rows inline so the bridge
+	// can write Dexie immediately instead of issuing the legacy two-pass
+	// syncConversationMessages("both") fetch. These are intentionally loose
+	// record shapes because the payload crosses the realtime boundary; the
+	// cache helpers validate required ids and sanitize persisted fields.
+	readonly message?: Record<string, unknown>;
+	readonly conversation?: Record<string, unknown>;
 }
 
 // BORD-512 P2-C-1: structured metric callback fired by the bridge.
@@ -70,11 +80,22 @@ export type RealtimeCacheBridgeMetric =
 			//   - syncMs: time from start to end of the syncImpl call.
 			//   - latencyMs: queueWaitMs + syncMs. Preserved for downstream
 			//     PostHog dashboards that key off `latency_ms`.
-			//   - outcome: "ok" if syncImpl resolved, "error" if it threw.
+			//   - outcome: "ok" if syncImpl/direct apply resolved, "error" if it threw.
+			//   - payloadPresent: whether the event carried at least one directly
+			//     applicable cache payload (`message` or `conversation`). Ops use
+			//     this to measure server-side envelope rollout coverage and
+			//     fallback rate.
+			//   - payloadApplied: whether direct apply actually wrote payload rows.
+			//   - fallbackUsed: whether the bridge used the legacy fetch sync path.
+			//   - syncStatus: result.status from the direct/fallback path.
 			readonly queueWaitMs: number;
 			readonly syncMs: number;
 			readonly latencyMs: number;
 			readonly outcome: "ok" | "error";
+			readonly payloadPresent: boolean;
+			readonly payloadApplied: boolean;
+			readonly fallbackUsed: boolean;
+			readonly syncStatus: SyncConversationMessagesResult["status"];
 	  }
 	| {
 			// BORD-512 P2-C-1: emitted when `lastDispatchAt` overflows the LRU
@@ -106,6 +127,10 @@ export interface BridgeRealtimeBroadcastsToCacheInput {
 	readonly maxConcurrent?: number;
 	// BORD-513 P0: cap queued lambdas. Events beyond this are dropped.
 	readonly maxQueue?: number;
+	// BORD-782 P2-C-3: feature-gate for direct envelope apply. Defaults
+	// OFF at the host level; the bridge accepts the option so tests and
+	// callers can pin fallback semantics even when payloads are present.
+	readonly payloadDirectEnabled?: boolean;
 	// Test seam: inject a fake syncConversationMessages so tests can
 	// observe concurrency without going through the real fetch path.
 	readonly syncImpl?: typeof syncConversationMessages;
@@ -135,6 +160,42 @@ const DEFAULT_MAX_QUEUE = 64;
 // without unbounded growth across a multi-day tab.
 export const LAST_DISPATCH_LRU_CAP = 512;
 
+const directMessageMatchesEvent = (
+	message: Record<string, unknown>,
+	workspaceId: string,
+	conversationId: string,
+): boolean => {
+	const messageConversationId =
+		typeof message.conversationId === "string"
+			? message.conversationId
+			: typeof message.conversation_id === "string"
+				? message.conversation_id
+				: null;
+	const messageWorkspaceId = readWorkspaceId(message);
+	return (
+		(!messageWorkspaceId || messageWorkspaceId === workspaceId) &&
+		(!messageConversationId || messageConversationId === conversationId)
+	);
+};
+
+const directConversationMatchesEvent = (
+	conversation: Record<string, unknown>,
+	workspaceId: string,
+	conversationId: string,
+): boolean => {
+	const conversationWorkspaceId = readWorkspaceId(conversation);
+	return (
+		conversation.id === conversationId &&
+		(!conversationWorkspaceId || conversationWorkspaceId === workspaceId)
+	);
+};
+
+const readWorkspaceId = (record: Record<string, unknown>): string | null => {
+	if (typeof record.workspaceId === "string") return record.workspaceId;
+	if (typeof record.workspace_id === "string") return record.workspace_id;
+	return null;
+};
+
 export const bridgeRealtimeBroadcastsToCache = (
 	input: BridgeRealtimeBroadcastsToCacheInput,
 ): RealtimeCacheBridge => {
@@ -149,6 +210,7 @@ export const bridgeRealtimeBroadcastsToCache = (
 		nowMs = () => Date.now(),
 		maxConcurrent = DEFAULT_MAX_CONCURRENT,
 		maxQueue = DEFAULT_MAX_QUEUE,
+		payloadDirectEnabled = false,
 		syncImpl = syncConversationMessages,
 	} = input;
 
@@ -200,6 +262,7 @@ export const bridgeRealtimeBroadcastsToCache = (
 	type Pending = { readonly start: () => void; readonly resolve: () => void };
 	let inFlight = 0;
 	const pending: Pending[] = [];
+	const pendingFallbackConversationIds = new Set<string>();
 
 	// BORD-781 P2-C-2: lifecycle state. Once `disposed` is true:
 	//   - bridge callable rejects new events silently
@@ -261,11 +324,81 @@ export const bridgeRealtimeBroadcastsToCache = (
 		}
 	};
 
-	const runSync = async (
+	const applyDirectPayload = async (
+		event: RealtimeBroadcastEvent,
+	): Promise<SyncConversationMessagesResult | null> => {
+		if (!payloadDirectEnabled) return null;
+		const hasMessage = Boolean(event.message);
+		const hasConversation = Boolean(event.conversation);
+		if (!hasMessage && !hasConversation) return null;
+		if (
+			event.message &&
+			!directMessageMatchesEvent(
+				event.message,
+				workspaceId,
+				event.conversationId,
+			)
+		) {
+			throw new Error("direct message payload does not match event scope");
+		}
+		if (
+			event.conversation &&
+			!directConversationMatchesEvent(
+				event.conversation,
+				workspaceId,
+				event.conversationId,
+			)
+		) {
+			throw new Error("direct conversation payload does not match event scope");
+		}
+
+		const writeStart = nowMs();
+		const messages = event.message ? [event.message] : [];
+		if (event.conversation) {
+			await upsertConversations({
+				store,
+				workspaceId,
+				cacheOwnerId,
+				conversations: [event.conversation],
+			});
+		}
+		if (messages.length > 0) {
+			await upsertMessages({
+				store,
+				workspaceId,
+				cacheOwnerId,
+				conversationId: event.conversationId,
+				messages,
+			});
+		}
+
+		return {
+			newMessages:
+				messages as unknown as SyncConversationMessagesResult["newMessages"],
+			cacheWriteMs: Math.max(0, nowMs() - writeStart),
+			status: "ok",
+		};
+	};
+
+	const runFallbackSync = (
 		conversationId: string,
+	): Promise<SyncConversationMessagesResult> =>
+		syncImpl({
+			workspaceId,
+			cacheOwnerId,
+			conversationId,
+			store,
+			fetchImpl: wrappedFetchImpl,
+			mode: "both",
+		});
+
+	const runSync = async (
+		event: RealtimeBroadcastEvent,
 		startedAtMs: number,
 		enqueuedAtMs: number,
 	): Promise<void> => {
+		const { conversationId } = event;
+		const payloadPresent = Boolean(event.message || event.conversation);
 		// BORD-781 P2-C-2: guard against late dispose between schedule
 		// admission and runSync invocation. If we're disposed by the
 		// time the semaphore admits this lambda, emit a dispatch metric
@@ -279,46 +412,61 @@ export const bridgeRealtimeBroadcastsToCache = (
 				syncMs: 0,
 				latencyMs: Math.max(0, startedAtMs - enqueuedAtMs),
 				outcome: "error",
+				payloadPresent,
+				payloadApplied: false,
+				fallbackUsed: false,
+				syncStatus: "skipped",
 			});
 			return;
 		}
 
-		// We don't currently have a /messages?ids= endpoint — the
-		// cheapest correct option is a "both" sync call, which runs
-		// the delta pass (picks up new rows) followed by the
-		// status-reconcile pass (picks up mutations on already-cached
-		// rows). The fetched payload is small thanks to the watermarks.
-		//
-		// NOTE (BORD-512 P2-C-1): payload-direct apply is intentionally
-		// deferred to a follow-up PR. This stage keeps the existing
-		// "both" sync behaviour and only adds observability + LRU.
 		let result: SyncConversationMessagesResult;
-		let outcome: "ok" | "error" = "ok";
+		let payloadApplied = false;
+		let fallbackUsed = false;
 		try {
-			result = await syncImpl({
-				workspaceId,
-				cacheOwnerId,
-				conversationId,
-				store,
-				fetchImpl: wrappedFetchImpl,
-				mode: "both",
-			});
+			// BORD-782 P2-C-3: if the broadcast envelope already carries
+			// cache-safe row payloads, write those directly and skip the
+			// legacy network sync. If payload apply throws (malformed row,
+			// Dexie failure, quota, etc.) fall back to syncConversationMessages
+			// below so legacy correctness is preserved during rollout.
+			const directResult = await applyDirectPayload(event);
+			if (directResult) {
+				result = directResult;
+				payloadApplied = true;
+			} else {
+				// Fallback path: a "both" sync call runs the delta pass (new
+				// rows) followed by status-reconcile (mutations on cached rows).
+				// The fetched payload is small thanks to watermarks and remains
+				// the permanent safety net for legacy producers / schema drift.
+				fallbackUsed = true;
+				result = await runFallbackSync(conversationId);
+			}
 		} catch {
-			// Defensive: the bridge MUST NOT propagate errors into the
-			// realtime listener — that would tear down the subscription.
-			// Still emit a dispatch metric so the latency tail is observable.
-			outcome = "error";
-			const endedAt = nowMs();
-			emitMetric({
-				kind: "dispatch",
-				conversationId,
-				queueWaitMs: Math.max(0, startedAtMs - enqueuedAtMs),
-				syncMs: Math.max(0, endedAt - startedAtMs),
-				latencyMs: Math.max(0, endedAt - enqueuedAtMs),
-				outcome,
-			});
-			return;
+			try {
+				fallbackUsed = true;
+				result = await runFallbackSync(conversationId);
+			} catch {
+				// Defensive: the bridge MUST NOT propagate errors into the
+				// realtime listener — that would tear down the subscription.
+				// Still emit a dispatch metric so the latency tail is observable.
+				const endedAt = nowMs();
+				emitMetric({
+					kind: "dispatch",
+					conversationId,
+					queueWaitMs: Math.max(0, startedAtMs - enqueuedAtMs),
+					syncMs: Math.max(0, endedAt - startedAtMs),
+					latencyMs: Math.max(0, endedAt - enqueuedAtMs),
+					outcome: "error",
+					payloadPresent,
+					payloadApplied,
+					fallbackUsed,
+					syncStatus: "network-error",
+				});
+				return;
+			}
 		}
+		const outcome: "ok" | "error" =
+			result.status === "network-error" ? "error" : "ok";
 
 		const endedAt = nowMs();
 		emitMetric({
@@ -328,6 +476,10 @@ export const bridgeRealtimeBroadcastsToCache = (
 			syncMs: Math.max(0, endedAt - startedAtMs),
 			latencyMs: Math.max(0, endedAt - enqueuedAtMs),
 			outcome,
+			payloadPresent,
+			payloadApplied,
+			fallbackUsed,
+			syncStatus: result.status,
 		});
 
 		// BORD-781 P2-C-2: post-dispose, do not surface a cache-changed
@@ -341,14 +493,14 @@ export const bridgeRealtimeBroadcastsToCache = (
 	};
 
 	const schedule = (
-		conversationId: string,
+		event: RealtimeBroadcastEvent,
 		enqueuedAt: number,
 	): Promise<void> =>
 		new Promise<void>((resolve) => {
 			const start = () => {
 				inFlight += 1;
 				const startedAt = nowMs();
-				runSync(conversationId, startedAt, enqueuedAt).finally(() => {
+				runSync(event, startedAt, enqueuedAt).finally(() => {
 					inFlight -= 1;
 					drain();
 					resolve();
@@ -365,7 +517,7 @@ export const bridgeRealtimeBroadcastsToCache = (
 				// watermark cursor means we won't miss state.
 				emitMetric({
 					kind: "queue_drop",
-					conversationId,
+					conversationId: event.conversationId,
 					queueDepth: pending.length,
 					inFlight,
 				});
@@ -382,13 +534,36 @@ export const bridgeRealtimeBroadcastsToCache = (
 		if (!conversationId) return;
 		const enqueuedAt = nowMs();
 		const previous = lastDispatchAt.get(conversationId) ?? 0;
+		const payloadPresent = Boolean(event.message || event.conversation);
 		if (enqueuedAt - previous < debounceMs) {
+			if (payloadPresent) {
+				if (pendingFallbackConversationIds.has(conversationId)) {
+					touchLastDispatch(conversationId, enqueuedAt);
+					return;
+				}
+				// BORD-782: direct-payload events are row-specific. Dropping a
+				// second payload inside the debounce window is unsafe because
+				// the first direct write does NOT fetch a watermark delta that
+				// would pick up sibling rows. Convert coalesced payload bursts
+				// into a trailing no-payload fallback sync instead: it preserves
+				// the historical "one fetch catches all" safety property while
+				// still preventing N fetches in a burst. We keep at most one
+				// trailing fallback per conversation at a time.
+				touchLastDispatch(conversationId, enqueuedAt);
+				pendingFallbackConversationIds.add(conversationId);
+				try {
+					await schedule({ conversationId }, enqueuedAt);
+				} finally {
+					pendingFallbackConversationIds.delete(conversationId);
+				}
+				return;
+			}
 			// Still refresh recency so the LRU keeps active conversations.
 			touchLastDispatch(conversationId, previous);
 			return;
 		}
 		touchLastDispatch(conversationId, enqueuedAt);
-		await schedule(conversationId, enqueuedAt);
+		await schedule(event, enqueuedAt);
 	};
 
 	// BORD-781 P2-C-2: tear-down primitive. After dispose():

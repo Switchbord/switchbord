@@ -21,6 +21,7 @@ const getInboxCacheFlagsMock = vi.hoisted(() =>
 		enabled: true,
 		metrics: false,
 		bridgeEnabled: false,
+		bridgePayloadDirect: false,
 		liveQuery: false,
 	})),
 );
@@ -129,6 +130,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: true,
 			metrics: false,
 			bridgeEnabled: false,
+			bridgePayloadDirect: false,
 			liveQuery: false,
 		});
 	});
@@ -144,6 +146,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: false,
 			metrics: false,
 			bridgeEnabled: false,
+			bridgePayloadDirect: false,
 			liveQuery: false,
 		});
 		const refresh = vi.fn();
@@ -157,6 +160,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: false,
 			metrics: false,
 			bridgeEnabled: false,
+			bridgePayloadDirect: false,
 			liveQuery: false,
 		});
 		const fetchImpl = vi.fn(async (url: RequestInfo | URL) => {
@@ -218,6 +222,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: false,
 			metrics: false,
 			bridgeEnabled: false,
+			bridgePayloadDirect: false,
 			liveQuery: false,
 		});
 		const pending: Array<(value: Response) => void> = [];
@@ -266,6 +271,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: true,
 			metrics: false,
 			bridgeEnabled: false,
+			bridgePayloadDirect: false,
 			liveQuery: false,
 		});
 		const store = createMemoryInboxCacheStore();
@@ -304,6 +310,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: true,
 			metrics: false,
 			bridgeEnabled: false,
+			bridgePayloadDirect: false,
 			liveQuery: false,
 		});
 		const fetchImpl = vi.fn(async () =>
@@ -323,6 +330,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: true,
 			metrics: false,
 			bridgeEnabled: false,
+			bridgePayloadDirect: false,
 			liveQuery: false,
 		});
 		const calls: string[] = [];
@@ -347,6 +355,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: true,
 			metrics: false,
 			bridgeEnabled: false,
+			bridgePayloadDirect: false,
 			liveQuery: false,
 		});
 		let call = 0;
@@ -385,6 +394,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: true,
 			metrics: false,
 			bridgeEnabled: false,
+			bridgePayloadDirect: false,
 			liveQuery: false,
 		});
 		const store = createMemoryInboxCacheStore();
@@ -442,6 +452,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: false,
 			metrics: true,
 			bridgeEnabled: false,
+			bridgePayloadDirect: false,
 			liveQuery: false,
 		});
 		// One row in cache; network returns a *different* row → hashes
@@ -485,6 +496,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: false,
 			metrics: true,
 			bridgeEnabled: false,
+			bridgePayloadDirect: false,
 			liveQuery: false,
 		});
 		const buildStore = async () => {
@@ -609,6 +621,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: true,
 			metrics: false,
 			bridgeEnabled: false,
+			bridgePayloadDirect: false,
 			liveQuery: false,
 		});
 		const store = createMemoryInboxCacheStore();
@@ -711,6 +724,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: true,
 			metrics: false,
 			bridgeEnabled: false,
+			bridgePayloadDirect: false,
 			liveQuery: false,
 		});
 		const refresh = vi.fn();
@@ -735,6 +749,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: true,
 			metrics: false,
 			bridgeEnabled: false,
+			bridgePayloadDirect: false,
 			liveQuery: false,
 		});
 		class EmptyReadAfterWriteStore extends MemoryInboxCacheStore {
@@ -801,6 +816,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: true,
 			metrics: false,
 			bridgeEnabled: false,
+			bridgePayloadDirect: false,
 			liveQuery: false,
 		});
 		const store = createMemoryInboxCacheStore();
@@ -849,6 +865,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: true,
 			metrics: false,
 			bridgeEnabled: false,
+			bridgePayloadDirect: false,
 			liveQuery: false,
 		});
 		const store = createMemoryInboxCacheStore();
@@ -897,6 +914,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: true,
 			metrics: false,
 			bridgeEnabled: false,
+			bridgePayloadDirect: false,
 			liveQuery: false,
 		});
 		const store = createMemoryInboxCacheStore();
@@ -966,6 +984,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: true,
 			metrics: false,
 			bridgeEnabled: false,
+			bridgePayloadDirect: false,
 			liveQuery: false,
 		});
 		const fetchImpl = vi.fn(async () =>
@@ -1209,6 +1228,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: true,
 			metrics: false,
 			bridgeEnabled: false,
+			bridgePayloadDirect: false,
 			liveQuery: true,
 		});
 		const store = createMemoryInboxCacheStore();
@@ -1239,6 +1259,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: true,
 			metrics: false,
 			bridgeEnabled: false,
+			bridgePayloadDirect: false,
 			liveQuery: true,
 		});
 		const store = createMemoryInboxCacheStore();

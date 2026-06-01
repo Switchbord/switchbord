@@ -50,6 +50,8 @@ export {
 // Types
 export type {
 	BroadcastEventType,
+	InboxRealtimeConversationEnvelope,
+	InboxRealtimeMessageEnvelope,
 	RealtimeEvent,
 	RealtimeEventType,
 } from "./types";

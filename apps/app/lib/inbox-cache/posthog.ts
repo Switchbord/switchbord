@@ -54,6 +54,13 @@ export interface InboxCacheBridgeDispatchProps {
 	readonly queue_wait_ms: number;
 	readonly sync_ms: number;
 	readonly outcome: "ok" | "error";
+	// BORD-782 P2-C-3: whether the bridge event carried direct payload
+	// rows (`message` / `conversation`). Tracks envelope rollout coverage
+	// and fallback rates without sampling raw payload content.
+	readonly payload_present: boolean;
+	readonly payload_applied: boolean;
+	readonly fallback_used: boolean;
+	readonly sync_status: string;
 }
 
 // BORD-512 P2-C-1: LRU eviction of an entry from the bridge's per-
