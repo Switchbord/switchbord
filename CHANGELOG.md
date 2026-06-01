@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.63 — 2026-06-01
+
+- **fix(inbox):** normalize GB-Agent connector message timestamps to strict ISO `Z` datetimes before queueing `connector.draft_run` jobs or proxying `draft_with_me` streams. Supabase/Postgres can return `timestamptz` strings with numeric offsets such as `2026-06-01T10:14:24+00:00`; GBCA's strict `z.string().datetime()` rejected that shape at `messages[0].createdAt`, causing worker-side draft-run failures and the inbox's 90s "GB-Agent draft timed out" client message. Payloads now emit `new Date(createdAt).toISOString()` (for example `2026-06-01T10:14:24.000Z`), with regression coverage on the queued connector route and the shared stream proxy payload builder.
+
 ## v0.16.62 — 2026-05-31
 
 - **feat(inbox):** Slice 5 of the GB-Agent operator-copilot roadmap (Switchbord side) — a flag-gated-OFF “draft with me” streaming path. A new server proxy route consumes the GBCA `/api/agent/draft-stream` endpoint and re-streams a sanitized Server-Sent-Events feed (trace / draft_delta / final / error) to the inbox; only the final customer-facing reply is dropped into the composer, never auto-sent. The Vault bearer (`gb-agent-tool-surface-token`) is read just-in-time server-side and never reaches the client; every upstream frame is re-shaped to the documented contract (dropping unknown fields), and `safeToAutoSend:false` / `requiresHumanApproval:true` are re-asserted on the final envelope.
