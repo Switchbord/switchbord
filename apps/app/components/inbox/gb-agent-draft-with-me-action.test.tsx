@@ -121,6 +121,7 @@ describe("GbAgentDraftWithMeAction", () => {
 		);
 
 		const button = await screen.findByRole("button", { name: ACTION_LABEL });
+		expect(button.className).toContain("bg-violet-600");
 		fireEvent.click(button);
 
 		await waitFor(() =>

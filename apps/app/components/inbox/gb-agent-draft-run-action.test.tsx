@@ -136,11 +136,9 @@ describe("GbAgentDraftRunAction", () => {
 		);
 		// After a successful queue the run is in-flight ("thinking"), not just queued.
 		expect(screen.getByText("GB-Agent is drafting…")).toBeTruthy();
-		expect(
-			screen
-				.getByRole("button", { name: ACTION_LABEL })
-				.hasAttribute("disabled"),
-		).toBe(true);
+		const actionButton = screen.getByRole("button", { name: ACTION_LABEL });
+		expect(actionButton.className).toContain("bg-violet-600");
+		expect(actionButton.hasAttribute("disabled")).toBe(true);
 	});
 
 	it("treats duplicate queue responses as a soft thinking state", async () => {
