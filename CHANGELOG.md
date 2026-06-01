@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.68 — 2026-06-01
+
+- **fix(inbox/i18n):** add the mobile inbox detail/contact namespace keys used by the mobile conversation pane across every app locale. The mobile detail component calls `useTranslations("inbox.mobile.detail")` for composer buttons/placeholders and the contact pane calls `useTranslations("inbox.mobile.contact")` for the back button, but the bundles only had those labels at the `inbox.mobile` root or misplaced under `detail`. Italian production users therefore saw repeated `MISSING_MESSAGE: inbox.mobile.detail.* (it)` errors and React #418 hydration fallout on `/inbox`. The hotfix copies each locale's existing mobile labels into the namespaces the components actually use, preserving English fallbacks where locales already relied on them and avoiding guessed translations.
+- **test(inbox/i18n):** add a regression test asserting every configured app locale includes the mobile detail/contact keys consumed by `inbox-mobile-layout.tsx`.
+
 ## v0.16.67 — 2026-06-01
 
 - **fix(inbox):** stop the realtime broadcast socket from tearing down on every filter change. The workspace subscribe effect was keyed on `refreshConversations`, which transitively depends on the active label/assignee/archived filters, so each filter toggle re-subscribed all three broadcast channels — surfacing repeated `WebSocket is closed before the connection is established` errors in the console and dropping events during the reconnect window. The three realtime callbacks are now held in refs and the effect is keyed on `[workspaceId]` alone, giving one stable connection per session.

@@ -1,0 +1,12 @@
+---
+title: v0.16.68
+date: 2026-06-01
+version: v0.16.68
+summary: Fixes missing mobile inbox translations that could trigger Italian /inbox hydration errors.
+---
+
+## Mobile inbox i18n hotfix
+
+- Adds the mobile inbox detail/contact labels to the namespaces the mobile conversation pane actually renders from, across every app locale.
+- Fixes the Italian production `MISSING_MESSAGE: inbox.mobile.detail.* (it)` console errors and the associated React hydration fallout on `/inbox`.
+- Adds regression coverage so every configured app locale must carry the mobile detail/contact keys consumed by the mobile inbox layout.

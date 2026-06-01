@@ -1111,7 +1111,17 @@
 			"template": "Template",
 			"detail": {
 				"backToConversation": "Back to conversation",
-				"title": "Conversation details"
+				"title": "Conversation details",
+				"attach": "Attach",
+				"backToList": "Back to list",
+				"composePlaceholder": "Write a reply…",
+				"noTemplate": "No template",
+				"optionalCaptionPlaceholder": "Optional caption",
+				"retry": "Retry",
+				"send": "Send",
+				"sendingMessages": "Sending messages",
+				"template": "Template",
+				"viewContactInfo": "View contact info"
 			},
 			"contact": {
 				"profile": "Profile",
@@ -1125,7 +1135,8 @@
 					"title": "Select a conversation",
 					"description": "Choose a conversation to see customer context."
 				},
-				"title": "Contact"
+				"title": "Contact",
+				"backToConversation": "Back to conversation"
 			}
 		},
 		"messageSearch": {
