@@ -1247,7 +1247,9 @@
 				"uploading": "Wird hochgeladen…",
 				"sendAttachment": "Anhang senden",
 				"freeform": "Freiform",
-				"template": "Vorlage"
+				"template": "Vorlage",
+				"replyingTo": "Replying to {name}",
+				"cancelReply": "Cancel reply"
 			},
 			"detail": {
 				"contact": "Kontakt",
@@ -1398,7 +1400,9 @@
 				"react": "React",
 				"forward": "Forward",
 				"deleteForMe": "Delete for me"
-			}
+			},
+			"reactedToMessage": "Reacted to a message",
+			"replyingToAMessage": "Replying to a message"
 		},
 		"replyPicker": {
 			"insertTitle": "Gespeicherte Antwort einfügen",

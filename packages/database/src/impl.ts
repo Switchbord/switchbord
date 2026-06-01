@@ -1817,6 +1817,9 @@ export interface AppendOutboundMessageInput {
 	readonly reactionTargetMessageId?: string;
 	readonly reactionTargetProviderMessageId?: string;
 	readonly reactionEmoji?: string;
+	// Threaded reply target (see appendOutboundMessageInSupabase).
+	readonly replyToMessageId?: string;
+	readonly replyToProviderMessageId?: string;
 	readonly templateName?: string;
 	readonly templateLocale?: string;
 	readonly templateComponents?: readonly import("@repo/whatsapp").TemplateComponent[];
@@ -1934,6 +1937,7 @@ export const appendOutboundMessage = async (
 			reactionTargetProviderMessageId:
 				message.meta?.reactionTargetProviderMessageId,
 			reactionEmoji: message.meta?.reactionEmoji,
+			quotedProviderMessageId: message.meta?.quotedProviderMessageId,
 		});
 	} else {
 		// Preserve historical fall-through: if the DB returned no row (e.g. the

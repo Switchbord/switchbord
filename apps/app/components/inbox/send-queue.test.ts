@@ -64,6 +64,29 @@ describe("send queue helpers", () => {
 		});
 	});
 
+	it("carries the quoted target onto the optimistic message meta when replying", () => {
+		const result = buildOptimisticMessage({
+			body: "My reply",
+			sendMode: "freeform",
+			localMessageId: "local-reply",
+			createdAt: "2026-04-29T10:00:00Z",
+			quotedProviderMessageId: "wamid.original",
+		});
+
+		expect(result.meta?.quotedProviderMessageId).toBe("wamid.original");
+	});
+
+	it("omits reply meta when no quoted target is given", () => {
+		const result = buildOptimisticMessage({
+			body: "Plain",
+			sendMode: "freeform",
+			localMessageId: "local-plain",
+			createdAt: "2026-04-29T10:00:00Z",
+		});
+
+		expect(result.meta?.quotedProviderMessageId).toBeUndefined();
+	});
+
 	it("uses authorLabel when provided, falls back to Operator", () => {
 		const withName = buildOptimisticMessage({
 			body: "Hi",

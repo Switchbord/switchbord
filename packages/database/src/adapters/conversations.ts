@@ -701,13 +701,32 @@ export const mapMessageRow = (
 		typeof payload?.deletedAt === "string" ? payload.deletedAt : undefined;
 	const deletedBy =
 		typeof payload?.deletedBy === "string" ? payload.deletedBy : undefined;
+	// Reaction target + emoji. Outbound operator reactions persist these as flat
+	// `payload.reactionTargetProviderMessageId`/`reactionEmoji`; inbound customer
+	// reactions persist a nested `payload.reaction = { targetProviderMessageId,
+	// emoji, removed }`. Read both shapes so the render layer can fold either
+	// into a badge on the target message. (Note: `emoji === ""` means removed.)
+	const nestedReaction =
+		payload?.reaction && typeof payload.reaction === "object"
+			? (payload.reaction as Record<string, unknown>)
+			: undefined;
 	const reactionTargetProviderMessageId =
 		typeof payload?.reactionTargetProviderMessageId === "string"
 			? payload.reactionTargetProviderMessageId
-			: undefined;
+			: typeof nestedReaction?.targetProviderMessageId === "string"
+				? nestedReaction.targetProviderMessageId
+				: undefined;
 	const reactionEmoji =
 		typeof payload?.reactionEmoji === "string"
 			? payload.reactionEmoji
+			: typeof nestedReaction?.emoji === "string"
+				? nestedReaction.emoji
+				: undefined;
+	// Threaded reply: provider message id this message quotes. Surfaced for
+	// both directions (inbound customer replies and outbound operator replies).
+	const quotedProviderMessageId =
+		typeof payload?.quotedProviderMessageId === "string"
+			? payload.quotedProviderMessageId
 			: undefined;
 
 	// Per-message CTWA referral (BORD: inline return-ad boxes). Referrals only
@@ -782,6 +801,7 @@ export const mapMessageRow = (
 			deletedBy,
 			reactionTargetProviderMessageId,
 			reactionEmoji,
+			quotedProviderMessageId,
 			ctwaReferral,
 		},
 		media,

@@ -1247,7 +1247,9 @@
 				"uploading": "正在上传…",
 				"sendAttachment": "发送附件",
 				"freeform": "自由输入",
-				"template": "模板"
+				"template": "模板",
+				"replyingTo": "Replying to {name}",
+				"cancelReply": "Cancel reply"
 			},
 			"detail": {
 				"contact": "联系人",
@@ -1398,7 +1400,9 @@
 				"react": "React",
 				"forward": "Forward",
 				"deleteForMe": "Delete for me"
-			}
+			},
+			"reactedToMessage": "Reacted to a message",
+			"replyingToAMessage": "Replying to a message"
 		},
 		"replyPicker": {
 			"insertTitle": "插入保存的回复",

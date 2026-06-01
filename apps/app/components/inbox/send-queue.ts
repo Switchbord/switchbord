@@ -12,6 +12,11 @@ export type PendingSendPayload = {
 	readonly mediaType?: "image" | "video" | "document" | "audio";
 	readonly mediaCaption?: string;
 	readonly mediaFilename?: string;
+	// Threaded reply target (provider message id sent to Meta via `context`,
+	// local row id kept for audit). Set when the operator sends with a staged
+	// reply.
+	readonly replyToProviderMessageId?: string;
+	readonly replyToMessageId?: string;
 };
 
 export type PendingSendRequest = {
@@ -93,6 +98,7 @@ export const buildOptimisticMessage = ({
 	templateName,
 	authorLabel,
 	media,
+	quotedProviderMessageId,
 	localMessageId = createLocalMessageId(),
 	createdAt = new Date().toISOString(),
 }: {
@@ -101,6 +107,8 @@ export const buildOptimisticMessage = ({
 	readonly templateName?: string;
 	readonly authorLabel?: string;
 	readonly media?: Message["media"];
+	/** When replying, render the quoted preview on the optimistic bubble. */
+	readonly quotedProviderMessageId?: string;
 	readonly localMessageId?: string;
 	readonly createdAt?: string;
 }): Message => ({
@@ -113,6 +121,7 @@ export const buildOptimisticMessage = ({
 	createdAt,
 	templateName,
 	media,
+	...(quotedProviderMessageId ? { meta: { quotedProviderMessageId } } : {}),
 });
 
 export const markPendingSendAccepted = <

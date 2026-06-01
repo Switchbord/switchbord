@@ -277,6 +277,11 @@ export const appendOutboundMessageInSupabase = async (
 		readonly reactionTargetMessageId?: string;
 		readonly reactionTargetProviderMessageId?: string;
 		readonly reactionEmoji?: string;
+		// Threaded reply target. `replyToProviderMessageId` is sent to Meta via
+		// `context`; `replyToMessageId` is the local row id (kept for audit). Both
+		// stored so the outbound bubble renders its own quote.
+		readonly replyToMessageId?: string;
+		readonly replyToProviderMessageId?: string;
 		readonly templateName?: string;
 		readonly templateLocale?: string;
 		readonly templateComponents?: readonly import("@repo/whatsapp").TemplateComponent[];
@@ -566,6 +571,16 @@ export const appendOutboundMessageInSupabase = async (
 							reactionEmoji: input.reactionEmoji ?? input.body,
 						}
 					: {}),
+				...(input.replyToProviderMessageId
+					? {
+							replyToMessageId: input.replyToMessageId,
+							replyToProviderMessageId: input.replyToProviderMessageId,
+							// Mirror onto `quotedProviderMessageId` so the outbound
+							// bubble renders the quote via the same mapper path as
+							// inbound replies (the mapper is direction-agnostic).
+							quotedProviderMessageId: input.replyToProviderMessageId,
+						}
+					: {}),
 				...(channelProvider === "website_widget"
 					? {
 							provider: "website_widget",
@@ -712,6 +727,9 @@ export const appendOutboundMessageInSupabase = async (
 								reactionTargetProviderMessageId,
 								reactionEmoji: input.reactionEmoji ?? input.body,
 							}
+						: {}),
+					...(input.replyToProviderMessageId
+						? { replyToProviderMessageId: input.replyToProviderMessageId }
 						: {}),
 					...(input.templateLocale
 						? { templateLocale: input.templateLocale }
@@ -1260,6 +1278,7 @@ export const upsertInboundMessage = async (
 		readonly replyKind?: string;
 		readonly flowResponseRedacted?: Record<string, unknown> | null;
 		readonly flowResponseParseError?: string;
+		readonly quotedProviderMessageId?: string;
 		readonly referral?: NormalizedWebhookReferral;
 		// BORD-342: inbound media columns (all optional — best-effort).
 		readonly reaction?: NormalizedWebhookReaction;
@@ -1384,6 +1403,9 @@ export const upsertInboundMessage = async (
 			: {}),
 		...(input.flowResponseParseError
 			? { flowResponseParseError: input.flowResponseParseError }
+			: {}),
+		...(input.quotedProviderMessageId
+			? { quotedProviderMessageId: input.quotedProviderMessageId }
 			: {}),
 	};
 
@@ -1976,6 +1998,10 @@ export const dispatchMessageViaMetaInSupabase = async (
 			resolvedSendMode === "reaction" &&
 			typeof messagePayload.reactionTargetProviderMessageId === "string"
 				? messagePayload.reactionTargetProviderMessageId
+				: undefined,
+		replyToProviderMessageId:
+			typeof messagePayload.replyToProviderMessageId === "string"
+				? messagePayload.replyToProviderMessageId
 				: undefined,
 		...(resolvedSendMode === "media"
 			? {

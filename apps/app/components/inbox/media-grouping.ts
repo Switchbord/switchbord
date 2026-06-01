@@ -101,11 +101,35 @@ export type CtwaInlineAttributionItem = {
 	readonly createdAt: string;
 };
 
+/**
+ * A reaction folded onto its target message (WhatsApp-style emoji badge).
+ * `direction` is the reactor's direction (inbound = customer, outbound =
+ * operator) — at most one badge per direction survives, latest wins.
+ */
+export type ReactionBadge = {
+	readonly emoji: string;
+	readonly direction: Message["direction"];
+	readonly createdAt: string;
+};
+
+/**
+ * Resolved preview of the message a reply quotes. `null` means the message
+ * declared a quote (`meta.quotedProviderMessageId`) but the target is not in
+ * the loaded window — the bubble then shows a generic "replying to a message".
+ */
+export type QuotedReplyPreview = {
+	readonly authorLabel: string;
+	readonly body: string;
+	readonly direction: Message["direction"];
+};
+
 export type MessageRenderMessageItem = {
 	readonly kind: "message";
 	readonly message: Message;
 	readonly isRunStart: boolean;
 	readonly isRunEnd: boolean;
+	readonly reactions?: readonly ReactionBadge[];
+	readonly quotedPreview?: QuotedReplyPreview | null;
 };
 
 export type MessageRenderItem =
@@ -116,6 +140,7 @@ export type MessageRenderItem =
 	| {
 			readonly kind: "group";
 			readonly group: Extract<MessageGroup, { kind: "image-group" }>;
+			readonly reactions?: readonly ReactionBadge[];
 	  };
 
 export type MessageRenderModel = {
@@ -267,6 +292,128 @@ export const collectLightboxMedia = (
 		);
 	});
 
+/**
+ * A reaction message is a standalone row that targets another message with an
+ * emoji. Inbound (customer) reactions surface `meta.reactionEmoji` +
+ * `meta.reactionTargetProviderMessageId`; outbound (operator) reactions the
+ * same. We also accept the legacy "[reaction]" body as a fallback signal so a
+ * row that lost its meta (e.g. an older cache entry) is still treated as one.
+ */
+export const isReactionMessage = (message: Message): boolean => {
+	if (message.meta?.reactionTargetProviderMessageId) return true;
+	return message.body.startsWith("[reaction]");
+};
+
+type RawReaction = {
+	readonly targetId: string;
+	readonly emoji: string;
+	readonly direction: Message["direction"];
+	readonly createdAt: string;
+};
+
+const previewBodyForQuote = (message: Message): string => {
+	const body = message.body.trim();
+	if (body.length > 0) return body;
+	if (message.media?.type) {
+		const labels: Record<string, string> = {
+			image: "Photo",
+			video: "Video",
+			audio: "Audio",
+			document: "Document",
+			sticker: "Sticker",
+		};
+		return labels[message.media.type] ?? "Attachment";
+	}
+	return "Message";
+};
+
+/**
+ * Fold reaction messages into per-target badges.
+ *
+ * Returns the messages to render (reactions whose target is in the window are
+ * removed; orphans are kept so the bubble can show a compact chip) plus a map
+ * of target message id → badges. Only the latest reaction per (target,
+ * reactor-direction) survives; an empty-string emoji (Meta's "removed"
+ * convention) drops the badge entirely.
+ */
+const foldReactions = (
+	messages: readonly Message[],
+): {
+	readonly foldedMessages: readonly Message[];
+	readonly reactionsByTargetId: ReadonlyMap<string, readonly ReactionBadge[]>;
+} => {
+	const providerIdToMessage = new Map<string, Message>();
+	const idToMessage = new Map<string, Message>();
+	for (const message of messages) {
+		if (isReactionMessage(message)) continue;
+		if (message.providerMessageId) {
+			providerIdToMessage.set(message.providerMessageId, message);
+		}
+		idToMessage.set(message.id, message);
+	}
+
+	const resolveTarget = (reaction: Message): Message | undefined => {
+		const providerId = reaction.meta?.reactionTargetProviderMessageId;
+		if (providerId) {
+			const target = providerIdToMessage.get(providerId);
+			if (target) return target;
+		}
+		// Optimistic outbound reactions reference the target by its local id
+		// before a providerMessageId exists (the field is set loosely on meta).
+		const localId = (reaction.meta as { reactionTargetMessageId?: string })
+			?.reactionTargetMessageId;
+		if (localId) {
+			const target = idToMessage.get(localId);
+			if (target) return target;
+		}
+		return undefined;
+	};
+
+	const raw: RawReaction[] = [];
+	const foldedReactionIds = new Set<string>();
+	for (const message of messages) {
+		if (!isReactionMessage(message)) continue;
+		const target = resolveTarget(message);
+		if (!target) continue; // orphan — leave it in the list as a chip
+		foldedReactionIds.add(message.id);
+		raw.push({
+			targetId: target.id,
+			emoji: message.meta?.reactionEmoji ?? "",
+			direction: message.direction,
+			createdAt: message.createdAt,
+		});
+	}
+
+	// Collapse to the latest reaction per (target, reactor-direction); drop
+	// removals (empty emoji).
+	const latestByKey = new Map<string, RawReaction>();
+	for (const reaction of raw) {
+		const key = `${reaction.targetId}:${reaction.direction}`;
+		const current = latestByKey.get(key);
+		if (
+			!current ||
+			new Date(reaction.createdAt).getTime() >=
+				new Date(current.createdAt).getTime()
+		) {
+			latestByKey.set(key, reaction);
+		}
+	}
+	const reactionsByTargetId = new Map<string, ReactionBadge[]>();
+	for (const reaction of latestByKey.values()) {
+		if (reaction.emoji === "") continue; // removed
+		const list = reactionsByTargetId.get(reaction.targetId) ?? [];
+		list.push({
+			emoji: reaction.emoji,
+			direction: reaction.direction,
+			createdAt: reaction.createdAt,
+		});
+		reactionsByTargetId.set(reaction.targetId, list);
+	}
+
+	const foldedMessages = messages.filter((m) => !foldedReactionIds.has(m.id));
+	return { foldedMessages, reactionsByTargetId };
+};
+
 const defaultSameRun: MessageRunBoundaryPredicate = (a, b) => {
 	if (a.direction !== b.direction) return false;
 	if (a.authorLabel !== b.authorLabel) return false;
@@ -285,15 +432,45 @@ export const buildMessageRenderModel = (
 	} = {},
 ): MessageRenderModel => {
 	const sameRun = options.sameRun ?? defaultSameRun;
+
+	// Fold reactions into per-target badges FIRST: the messages that actually
+	// render (`foldedMessages`) exclude reactions whose target is in the window,
+	// so run-grouping, image-grouping, lightbox and inline-referral all operate
+	// on the post-fold list (removing an interior reaction changes adjacency).
+	const { foldedMessages, reactionsByTargetId } = foldReactions(messages);
+
+	// providerMessageId → message, over the rendered set, for quoted-reply
+	// resolution (the quoted target must still be visible to preview it).
+	const providerIdToMessage = new Map<string, Message>();
+	for (const message of foldedMessages) {
+		if (message.providerMessageId) {
+			providerIdToMessage.set(message.providerMessageId, message);
+		}
+	}
+	const resolveQuotedPreview = (
+		message: Message,
+	): QuotedReplyPreview | null | undefined => {
+		const quotedId = message.meta?.quotedProviderMessageId;
+		if (!quotedId) return undefined;
+		const target = providerIdToMessage.get(quotedId);
+		if (!target) return null; // declared a quote, but target is out of window
+		return {
+			authorLabel: target.authorLabel,
+			body: previewBodyForQuote(target),
+			direction: target.direction,
+		};
+	};
+
 	const boundariesByMessage = new WeakMap<
 		Message,
 		Pick<MessageRenderMessageItem, "isRunEnd" | "isRunStart">
 	>();
 
-	for (let index = 0; index < messages.length; index += 1) {
-		const message = messages[index];
-		const prev = index > 0 ? messages[index - 1] : null;
-		const next = index < messages.length - 1 ? messages[index + 1] : null;
+	for (let index = 0; index < foldedMessages.length; index += 1) {
+		const message = foldedMessages[index];
+		const prev = index > 0 ? foldedMessages[index - 1] : null;
+		const next =
+			index < foldedMessages.length - 1 ? foldedMessages[index + 1] : null;
 		boundariesByMessage.set(message, {
 			isRunStart: !prev || !sameRun(prev, message),
 			isRunEnd: !next || !sameRun(message, next),
@@ -310,7 +487,7 @@ export const buildMessageRenderModel = (
 		{ readonly referral: MessageCtwaReferral; readonly createdAt: string }
 	>();
 	let seenOriginReferral = false;
-	for (const message of messages) {
+	for (const message of foldedMessages) {
 		const referral =
 			message.direction === "inbound" ? message.meta?.ctwaReferral : undefined;
 		if (!referral) continue;
@@ -325,9 +502,19 @@ export const buildMessageRenderModel = (
 	}
 
 	const messageItems = addDateSeparators(
-		groupMessages(messages),
+		groupMessages(foldedMessages),
 		options.now,
 	).map((item): MessageRenderItem => {
+		if (item.kind === "group") {
+			// Reactions can target any image inside the group; merge them so a
+			// badge on a grouped photo is not lost.
+			const groupReactions = item.group.messages.flatMap(
+				(m) => reactionsByTargetId.get(m.id) ?? [],
+			);
+			return groupReactions.length > 0
+				? { ...item, reactions: groupReactions }
+				: item;
+		}
 		if (item.kind !== "message") return item;
 		const boundaries = boundariesByMessage.get(item.message);
 		return {
@@ -335,6 +522,8 @@ export const buildMessageRenderModel = (
 			message: item.message,
 			isRunStart: boundaries?.isRunStart ?? true,
 			isRunEnd: boundaries?.isRunEnd ?? true,
+			reactions: reactionsByTargetId.get(item.message.id),
+			quotedPreview: resolveQuotedPreview(item.message),
 		};
 	});
 
@@ -381,7 +570,7 @@ export const buildMessageRenderModel = (
 
 	return {
 		items,
-		lightboxItems: collectLightboxMedia(messages),
+		lightboxItems: collectLightboxMedia(foldedMessages),
 		messageItemsById,
 	};
 };
