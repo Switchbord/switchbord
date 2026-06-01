@@ -61,6 +61,48 @@ describe("buildMetaSendPayload", () => {
 		).toThrowError("reaction_target_message_id_required");
 	});
 
+	it("adds a reply context to a freeform text send", () => {
+		const payload = buildMetaSendPayload({
+			to: "15551234567",
+			body: "Sure, here it is",
+			sendMode: "freeform",
+			replyToProviderMessageId: "wamid.quoted.1",
+		});
+
+		expect(payload).toEqual({
+			messaging_product: "whatsapp",
+			recipient_type: "individual",
+			to: "+15551234567",
+			type: "text",
+			text: { preview_url: true, body: "Sure, here it is" },
+			context: { message_id: "wamid.quoted.1" },
+		});
+	});
+
+	it("adds a reply context to a media send", () => {
+		const payload = buildMetaSendPayload({
+			to: "15551234567",
+			body: "",
+			sendMode: "media",
+			mediaUrl: "https://cdn.example.com/a.jpg",
+			mediaType: "image",
+			replyToProviderMessageId: "wamid.quoted.2",
+		}) as Record<string, unknown>;
+
+		expect(payload.type).toBe("image");
+		expect(payload.context).toEqual({ message_id: "wamid.quoted.2" });
+	});
+
+	it("omits the reply context when no reply target is given", () => {
+		const payload = buildMetaSendPayload({
+			to: "15551234567",
+			body: "No quote here",
+			sendMode: "freeform",
+		}) as Record<string, unknown>;
+
+		expect(payload.context).toBeUndefined();
+	});
+
 	it("builds a template payload and normalizes the language code", () => {
 		const payload = buildMetaSendPayload({
 			to: "+15551234567",
@@ -668,6 +710,43 @@ describe("extractMetaWebhookSignals", () => {
 				],
 			},
 		],
+	});
+
+	it("captures the quoted provider message id from a text reply's context", () => {
+		const signals = extractMetaWebhookSignals(
+			envelopeWithMessage({
+				type: "text",
+				text: { body: "Yes please" },
+				context: { id: "wamid.original.1", from: "15551234567" },
+			}),
+		);
+
+		expect(signals.messages[0].quotedProviderMessageId).toBe(
+			"wamid.original.1",
+		);
+	});
+
+	it("does not set a quoted provider message id for reaction messages", () => {
+		const signals = extractMetaWebhookSignals(
+			envelopeWithMessage({
+				type: "reaction",
+				reaction: { message_id: "wamid.target.1", emoji: "👍" },
+				context: { id: "wamid.original.1" },
+			}),
+		);
+
+		expect(signals.messages[0].quotedProviderMessageId).toBeUndefined();
+		expect(signals.messages[0].reaction?.targetProviderMessageId).toBe(
+			"wamid.target.1",
+		);
+	});
+
+	it("leaves the quoted provider message id unset when there is no context", () => {
+		const signals = extractMetaWebhookSignals(
+			envelopeWithMessage({ type: "text", text: { body: "Hi" } }),
+		);
+
+		expect(signals.messages[0].quotedProviderMessageId).toBeUndefined();
 	});
 
 	it("normalizes CTWA referral payloads and future URL params", () => {

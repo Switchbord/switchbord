@@ -439,6 +439,9 @@ export interface NormalizedWebhookMessage {
 	readonly mediaId?: string;
 	readonly media?: NormalizedWebhookMessageMedia;
 	readonly reaction?: NormalizedWebhookReaction;
+	// Provider message id this message quotes/replies to (WhatsApp `context.id`).
+	// Present for any non-reaction message the customer sent as a threaded reply.
+	readonly quotedProviderMessageId?: string;
 	readonly referral?: NormalizedWebhookReferral;
 	readonly raw: Record<string, unknown>;
 }
@@ -485,6 +488,11 @@ export interface MetaTextSendPayload {
 		readonly preview_url: boolean;
 		readonly body: string;
 	};
+	// Threaded reply: when set, WhatsApp renders this message as a quote of
+	// the referenced provider message id on the recipient's phone.
+	readonly context?: {
+		readonly message_id: string;
+	};
 }
 
 export interface MetaReactionSendPayload {
@@ -504,6 +512,10 @@ export interface MetaMediaSendPayload {
 	readonly to: string;
 	readonly type: "image" | "video" | "document" | "audio";
 	readonly [mediaType: string]: unknown; // index sig for dynamic key: "image" | "video" | "document" | "audio"
+	// Threaded reply (see MetaTextSendPayload.context).
+	readonly context?: {
+		readonly message_id: string;
+	};
 }
 
 export interface TemplateComponentParameter {
@@ -836,6 +848,20 @@ const getMessageReaction = (
 	};
 };
 
+/**
+ * Provider message id of the message this one quotes/replies to, read from
+ * WhatsApp's `context.id`. Reactions carry their own target via
+ * `getMessageReaction`, so we skip them here to avoid double-attribution.
+ */
+const getQuotedContextMessageId = (
+	message: Record<string, unknown>,
+): string | undefined => {
+	if (asString(message.type) === "reaction") {
+		return undefined;
+	}
+	return asString(asRecord(message.context)?.id);
+};
+
 const getMessageBody = (message: Record<string, unknown>): string => {
 	const type = asString(message.type) ?? "unknown";
 
@@ -1049,6 +1075,9 @@ export const buildMetaSendPayload = (input: {
 		| "reaction";
 	readonly templateName?: string;
 	readonly reactionTargetProviderMessageId?: string;
+	// Threaded reply target: provider message id to quote via `context`.
+	// Applies to text and media sends only.
+	readonly replyToProviderMessageId?: string;
 	readonly templateLanguage?: string;
 	readonly previewUrl?: boolean;
 	readonly templateComponents?: readonly TemplateComponent[];
@@ -1075,6 +1104,13 @@ export const buildMetaSendPayload = (input: {
 	readonly ltoExpirationTimeMs?: number;
 }): MetaSendPayload => {
 	const to = normalizeMetaRecipient(input.to);
+
+	// Threaded-reply context for text/media sends. Omitted when empty so we
+	// never send `context: { message_id: "" }` (Meta would reject it).
+	const replyTarget = input.replyToProviderMessageId?.trim();
+	const replyContext = replyTarget
+		? { context: { message_id: replyTarget } }
+		: {};
 
 	if (input.sendMode === "reaction") {
 		const targetMessageId = input.reactionTargetProviderMessageId?.trim();
@@ -1148,6 +1184,7 @@ export const buildMetaSendPayload = (input: {
 			to,
 			type: input.mediaType,
 			[input.mediaType]: mediaObject,
+			...replyContext,
 		} as MetaMediaSendPayload;
 	}
 
@@ -1281,6 +1318,7 @@ export const buildMetaSendPayload = (input: {
 			preview_url: input.previewUrl ?? true,
 			body: input.body,
 		},
+		...replyContext,
 	};
 };
 
@@ -1387,6 +1425,7 @@ export const extractMetaWebhookSignals = (
 				const reaction = getMessageReaction(message);
 				const referral = normalizeWebhookReferral(message.referral);
 				const replyMetadata = getMessageReplyMetadata(message);
+				const quotedProviderMessageId = getQuotedContextMessageId(message);
 				messages.push({
 					providerMessageId,
 					phoneNumberId: asString(metadata?.phone_number_id),
@@ -1406,6 +1445,7 @@ export const extractMetaWebhookSignals = (
 					mediaId: media?.id,
 					media,
 					reaction,
+					quotedProviderMessageId,
 					referral,
 					raw: message,
 				});

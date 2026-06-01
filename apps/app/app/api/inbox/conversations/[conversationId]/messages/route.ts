@@ -159,6 +159,8 @@ const sendMessageSchema = z
 			.max(256)
 			.optional(),
 		reactionEmoji: z.string().trim().max(32).optional(),
+		replyToProviderMessageId: z.string().trim().min(1).max(256).optional(),
+		replyToMessageId: z.string().trim().uuid().optional(),
 	})
 	.superRefine((value, context) => {
 		if (
@@ -238,6 +240,20 @@ const sendMessageSchema = z
 				code: z.ZodIssueCode.custom,
 				message: "headerImageUrl is only allowed when sendMode is template",
 				path: ["headerImageUrl"],
+			});
+		}
+		// Threaded replies are supported only for text/media sends (WhatsApp's
+		// `context` applies to those); never for templates or reactions.
+		if (
+			value.replyToProviderMessageId &&
+			value.sendMode !== "freeform" &&
+			value.sendMode !== "media"
+		) {
+			context.addIssue({
+				code: z.ZodIssueCode.custom,
+				message:
+					"replyToProviderMessageId is only allowed for freeform/media sends",
+				path: ["replyToProviderMessageId"],
 			});
 		}
 	});
@@ -465,6 +481,8 @@ export const POST = async (request: Request, context: RouteContext) => {
 				reactionTargetProviderMessageId:
 					payload.data.reactionTargetProviderMessageId,
 				reactionEmoji: payload.data.reactionEmoji,
+				replyToProviderMessageId: payload.data.replyToProviderMessageId,
+				replyToMessageId: payload.data.replyToMessageId,
 				authorLabel,
 				createdBy: userId,
 			},

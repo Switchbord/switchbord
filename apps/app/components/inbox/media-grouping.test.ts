@@ -428,3 +428,150 @@ describe("collectLightboxMedia", () => {
 		expect(out.map((m) => m.id)).toEqual(["i1", "v1"]);
 	});
 });
+
+// --- Reaction folding + quoted replies -----------------------------------
+
+const makeMsg = (
+	id: string,
+	direction: Message["direction"],
+	createdAt: string,
+	overrides: Partial<Message> = {},
+): Message => ({
+	...base,
+	id,
+	direction,
+	createdAt,
+	...overrides,
+});
+
+const messageItem = (
+	model: ReturnType<typeof buildMessageRenderModel>,
+	id: string,
+) => model.messageItemsById.get(id);
+
+describe("buildMessageRenderModel — reaction folding", () => {
+	it("folds a reaction onto its target by providerMessageId and removes the reaction row", () => {
+		const target = makeMsg("m1", "outbound", "2026-04-22T10:00:00Z", {
+			providerMessageId: "wamid.1",
+			body: "Hello",
+		});
+		const reaction = makeMsg("r1", "inbound", "2026-04-22T10:00:30Z", {
+			body: "[reaction] 👍",
+			meta: { reactionTargetProviderMessageId: "wamid.1", reactionEmoji: "👍" },
+		});
+		const model = buildMessageRenderModel([target, reaction]);
+
+		// reaction row is gone from the rendered items…
+		expect(model.messageItemsById.has("r1")).toBe(false);
+		// …and the badge is attached to the target.
+		expect(messageItem(model, "m1")?.reactions).toEqual([
+			{ emoji: "👍", direction: "inbound", createdAt: "2026-04-22T10:00:30Z" },
+		]);
+	});
+
+	it("drops the badge when the reaction was removed (empty emoji)", () => {
+		const target = makeMsg("m1", "outbound", "2026-04-22T10:00:00Z", {
+			providerMessageId: "wamid.1",
+		});
+		const removed = makeMsg("r1", "inbound", "2026-04-22T10:00:30Z", {
+			body: "[reaction]",
+			meta: { reactionTargetProviderMessageId: "wamid.1", reactionEmoji: "" },
+		});
+		const model = buildMessageRenderModel([target, removed]);
+
+		expect(model.messageItemsById.has("r1")).toBe(false);
+		expect(messageItem(model, "m1")?.reactions).toBeUndefined();
+	});
+
+	it("keeps only the latest reaction per direction", () => {
+		const target = makeMsg("m1", "outbound", "2026-04-22T10:00:00Z", {
+			providerMessageId: "wamid.1",
+		});
+		const first = makeMsg("r1", "inbound", "2026-04-22T10:00:10Z", {
+			meta: { reactionTargetProviderMessageId: "wamid.1", reactionEmoji: "👍" },
+		});
+		const second = makeMsg("r2", "inbound", "2026-04-22T10:00:40Z", {
+			meta: { reactionTargetProviderMessageId: "wamid.1", reactionEmoji: "❤️" },
+		});
+		const model = buildMessageRenderModel([target, first, second]);
+
+		expect(messageItem(model, "m1")?.reactions).toEqual([
+			{ emoji: "❤️", direction: "inbound", createdAt: "2026-04-22T10:00:40Z" },
+		]);
+	});
+
+	it("keeps an orphan reaction (target outside the window) as its own item", () => {
+		const orphan = makeMsg("r1", "inbound", "2026-04-22T10:00:30Z", {
+			body: "[reaction] 👍",
+			meta: {
+				reactionTargetProviderMessageId: "wamid.missing",
+				reactionEmoji: "👍",
+			},
+		});
+		const model = buildMessageRenderModel([orphan]);
+
+		expect(model.messageItemsById.has("r1")).toBe(true);
+	});
+
+	it("recomputes run boundaries over the post-fold list", () => {
+		// A and C are same-direction/author within the run window; the interior
+		// reaction must not break their run once it is folded out.
+		const a = makeMsg("a", "outbound", "2026-04-22T10:00:00Z", {
+			providerMessageId: "wamid.a",
+			body: "first",
+		});
+		const reaction = makeMsg("r1", "inbound", "2026-04-22T10:00:30Z", {
+			meta: { reactionTargetProviderMessageId: "wamid.a", reactionEmoji: "👍" },
+		});
+		const c = makeMsg("c", "outbound", "2026-04-22T10:01:00Z", {
+			providerMessageId: "wamid.c",
+			body: "second",
+		});
+		const model = buildMessageRenderModel([a, reaction, c]);
+
+		expect(messageItem(model, "a")?.isRunStart).toBe(true);
+		expect(messageItem(model, "a")?.isRunEnd).toBe(false);
+		expect(messageItem(model, "c")?.isRunStart).toBe(false);
+		expect(messageItem(model, "c")?.isRunEnd).toBe(true);
+	});
+});
+
+describe("buildMessageRenderModel — quoted replies", () => {
+	it("resolves a quoted preview from the target in the window", () => {
+		const quoted = makeMsg("q", "outbound", "2026-04-22T10:00:00Z", {
+			providerMessageId: "wamid.q",
+			authorLabel: "Operator",
+			body: "Original question",
+		});
+		const reply = makeMsg("rep", "inbound", "2026-04-22T10:01:00Z", {
+			body: "My answer",
+			meta: { quotedProviderMessageId: "wamid.q" },
+		});
+		const model = buildMessageRenderModel([quoted, reply]);
+
+		expect(messageItem(model, "rep")?.quotedPreview).toEqual({
+			authorLabel: "Operator",
+			body: "Original question",
+			direction: "outbound",
+		});
+	});
+
+	it("returns null preview when the quoted target is outside the window", () => {
+		const reply = makeMsg("rep", "inbound", "2026-04-22T10:01:00Z", {
+			body: "My answer",
+			meta: { quotedProviderMessageId: "wamid.gone" },
+		});
+		const model = buildMessageRenderModel([reply]);
+
+		expect(messageItem(model, "rep")?.quotedPreview).toBeNull();
+	});
+
+	it("leaves quotedPreview undefined for non-reply messages", () => {
+		const plain = makeMsg("p", "inbound", "2026-04-22T10:01:00Z", {
+			body: "just a message",
+		});
+		const model = buildMessageRenderModel([plain]);
+
+		expect(messageItem(model, "p")?.quotedPreview).toBeUndefined();
+	});
+});

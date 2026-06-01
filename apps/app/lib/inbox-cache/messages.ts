@@ -227,6 +227,9 @@ const META_FIELDS = [
 	"deletedBy",
 	"reactionTargetProviderMessageId",
 	"reactionEmoji",
+	// Threaded-reply target must survive the cache round-trip so the quoted
+	// preview renders on the liveQuery feed path (same reasoning as ctwaReferral).
+	"quotedProviderMessageId",
 	// Per-message CTWA referral must survive the cache round-trip, otherwise the
 	// inline return-ad orange boxes never render on the liveQuery feed path.
 	"ctwaReferral",

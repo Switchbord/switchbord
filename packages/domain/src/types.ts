@@ -119,6 +119,10 @@ export interface Message {
 		readonly deletedBy?: string;
 		readonly reactionTargetProviderMessageId?: string;
 		readonly reactionEmoji?: string;
+		// Provider message id of the message this one quotes/replies to
+		// (WhatsApp `context.id` inbound, or the operator's staged reply
+		// target outbound). Resolved to a quoted preview at render time.
+		readonly quotedProviderMessageId?: string;
 		readonly ctwaReferral?: MessageCtwaReferral;
 	};
 	// BORD-342: inbound media (image/video/audio/document/sticker).

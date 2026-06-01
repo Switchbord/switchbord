@@ -1252,7 +1252,9 @@
 				"uploading": "Uploading…",
 				"sendAttachment": "Send attachment",
 				"freeform": "Freeform",
-				"template": "Template"
+				"template": "Template",
+				"replyingTo": "Replying to {name}",
+				"cancelReply": "Cancel reply"
 			},
 			"detail": {
 				"contact": "Contact",
@@ -1391,6 +1393,8 @@
 				"read": "Read"
 			},
 			"deleted": "Message deleted",
+			"reactedToMessage": "Reacted to a message",
+			"replyingToAMessage": "Replying to a message",
 			"actions": {
 				"ariaLabel": "Message actions",
 				"reply": "Reply",

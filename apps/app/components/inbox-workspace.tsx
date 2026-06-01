@@ -64,6 +64,7 @@ import {
 	CheckIcon,
 	Clock3Icon,
 	ContactRoundIcon,
+	CornerUpLeftIcon,
 	FileIcon,
 	ImageIcon,
 	InboxIcon,
@@ -716,6 +717,50 @@ export const buildMessageFromRealtimeRecord = (
 		"client_message_id",
 		"clientMessageId",
 	);
+	// Reaction + threaded-reply meta. The broadcast builders
+	// (webhook.ts buildScopedInboundMessagePayload / impl.ts) carry these so a
+	// reaction or quoted reply arriving via realtime folds into a badge / renders
+	// its quote immediately, instead of showing a bare "[reaction]" bubble (or a
+	// quote-less reply) until the debounced HTTP refresh lands.
+	const reactionTargetProviderMessageId = getStringField(
+		record,
+		"reactionTargetProviderMessageId",
+		"reaction_target_provider_message_id",
+	);
+	const reactionEmoji = getStringField(
+		record,
+		"reactionEmoji",
+		"reaction_emoji",
+	);
+	const quotedProviderMessageId = getStringField(
+		record,
+		"quotedProviderMessageId",
+		"quoted_provider_message_id",
+	);
+	const metaDraft: {
+		-readonly [K in keyof NonNullable<Message["meta"]>]?: NonNullable<
+			Message["meta"]
+		>[K];
+	} = {};
+	if (clientMessageId) {
+		metaDraft.clientMessageId = clientMessageId;
+		metaDraft.client_message_id = clientMessageId;
+	}
+	if (reactionTargetProviderMessageId) {
+		metaDraft.reactionTargetProviderMessageId = reactionTargetProviderMessageId;
+	}
+	// Empty-string emoji is meaningful (reaction removed) — preserve it;
+	// getStringField returns null only when the field is absent.
+	if (reactionEmoji !== null) {
+		metaDraft.reactionEmoji = reactionEmoji;
+	}
+	if (quotedProviderMessageId) {
+		metaDraft.quotedProviderMessageId = quotedProviderMessageId;
+	}
+	const meta =
+		Object.keys(metaDraft).length > 0
+			? (metaDraft as NonNullable<Message["meta"]>)
+			: undefined;
 	return {
 		id,
 		direction,
@@ -742,9 +787,7 @@ export const buildMessageFromRealtimeRecord = (
 			undefined,
 		templateName:
 			getStringField(record, "template_name", "templateName") ?? undefined,
-		meta: clientMessageId
-			? { clientMessageId, client_message_id: clientMessageId }
-			: undefined,
+		meta,
 	};
 };
 
@@ -1052,6 +1095,10 @@ export const InboxWorkspace = ({
 		const cid = selectedConversationIdRef.current;
 		if (cid) storeDraft(cid, text);
 	};
+	// Staged threaded reply: the message the operator is replying to. Rendered
+	// as a chip above the composer and sent to Meta as `context.message_id` on
+	// the next freeform send. Cleared on send or when switching conversations.
+	const [stagedReply, setStagedReply] = useState<Message | null>(null);
 	const withLocalMessageMetadata = useCallback(
 		(message: Message): Message => {
 			const deletedAt = softDeletedMessageIds[message.id];
@@ -1065,22 +1112,17 @@ export const InboxWorkspace = ({
 		if (!message.body.trim() || !navigator.clipboard?.writeText) return;
 		await navigator.clipboard.writeText(message.body).catch(() => undefined);
 	}, []);
-	const handleReplyToMessage = useCallback(
-		(message: Message) => {
-			const cid = selectedConversationIdRef.current;
-			if (!cid) return;
-			const preview = message.body.trim();
-			storeDraft(
-				cid,
-				preview
-					? `> ${preview}
-
-`
-					: "> ",
-			);
-		},
-		[storeDraft],
-	);
+	const handleReplyToMessage = useCallback((message: Message) => {
+		const cid = selectedConversationIdRef.current;
+		if (!cid) return;
+		// Stage a real threaded reply; the composer shows a quote chip and the
+		// next freeform send carries `context.message_id` to Meta.
+		setStagedReply(message);
+		const el = document.getElementById(
+			"inbox-message-composer",
+		) as HTMLTextAreaElement | null;
+		el?.focus();
+	}, []);
 	const handleForwardMessage = useCallback(
 		(message: Message) => {
 			const cid = selectedConversationIdRef.current;
@@ -1258,6 +1300,9 @@ export const InboxWorkspace = ({
 		const prev = prevSelectedIdRef.current;
 		prevSelectedIdRef.current = selectedId;
 		if (!prev || prev === selectedId) return;
+		// Discard any staged reply when leaving a conversation — it belongs to
+		// the message thread the operator just left.
+		setStagedReply(null);
 		// Fire-and-forget: mark the conversation we just left as read.
 		void fetch(
 			`/api/inbox/conversations?ids=${prev}&markReadId=${prev}&envelopeOnly=1`,
@@ -2676,6 +2721,33 @@ export const InboxWorkspace = ({
 		realtimeCacheBridgeRef.current = realtimeCacheBridge;
 	}, [realtimeCacheBridge]);
 
+	// Mirror the realtime callbacks into refs so the channel-subscription
+	// effect can read the latest versions WITHOUT listing them as
+	// dependencies. Previously the effect depended on refreshConversations,
+	// onInboundMessage and buildNotificationForRealtimePayload; the first of
+	// these transitively depends on the active label/assignee/archived
+	// filters (via appendConversationFilterParams), so every filter change
+	// tore down and reopened all three broadcast channels — the socket churn
+	// surfaced in the browser console as "WebSocket is closed before the
+	// connection is established" and dropped realtime events during the
+	// reconnect window. Keying the effect on [workspaceId] alone and reading
+	// these through refs keeps a single stable connection for the session.
+	const refreshConversationsRef = useRef(refreshConversations);
+	const onInboundMessageRef = useRef(onInboundMessage);
+	const buildNotificationForRealtimePayloadRef = useRef(
+		buildNotificationForRealtimePayload,
+	);
+	useLayoutEffect(() => {
+		refreshConversationsRef.current = refreshConversations;
+		onInboundMessageRef.current = onInboundMessage;
+		buildNotificationForRealtimePayloadRef.current =
+			buildNotificationForRealtimePayload;
+	}, [
+		refreshConversations,
+		onInboundMessage,
+		buildNotificationForRealtimePayload,
+	]);
+
 	// Realtime subscription: Broadcast primary plus postgres_changes fallback.
 	//
 	// PR #905 moved inbox realtime to workspace Broadcast channels, but production
@@ -2728,7 +2800,7 @@ export const InboxWorkspace = ({
 				// Aggregate webhook/worker broadcasts may not know the affected
 				// conversation ids. Preserve a debounced full refresh for those
 				// events until every producer is conversation-scoped.
-				void refreshConversations(
+				void refreshConversationsRef.current(
 					pendingIds.length > 0 ? pendingIds : undefined,
 				);
 			}, 120);
@@ -2814,9 +2886,13 @@ export const InboxWorkspace = ({
 						});
 					}
 					queueConversationRefresh(cid);
-					const notification = buildNotificationForRealtimePayload(payload);
+					const notification =
+						buildNotificationForRealtimePayloadRef.current(payload);
 					if (notification) {
-						onInboundMessage(cid ?? notification.conversationId, notification);
+						onInboundMessageRef.current(
+							cid ?? notification.conversationId,
+							notification,
+						);
 					}
 				},
 				onMessageUpdated: (payload) => {
@@ -2868,12 +2944,10 @@ export const InboxWorkspace = ({
 			pendingConversationRefreshIdsRef.current.clear();
 			unsubscribe();
 		};
-	}, [
-		workspaceId,
-		refreshConversations,
-		onInboundMessage,
-		buildNotificationForRealtimePayload,
-	]);
+		// Intentionally keyed on workspaceId alone: the realtime callbacks are
+		// read through refs (see refreshConversationsRef et al. above) so a
+		// filter change no longer re-subscribes the broadcast socket.
+	}, [workspaceId]);
 
 	const enqueuePendingSend = useCallback(
 		(request: PendingSendRequest) => {
@@ -2940,11 +3014,16 @@ export const InboxWorkspace = ({
 			body,
 			payload,
 			templateName,
+			replyTo,
 		}: {
 			readonly conversationId: string;
 			readonly body: string;
 			readonly payload: PendingSendPayload;
 			readonly templateName?: string;
+			readonly replyTo?: {
+				readonly providerMessageId: string;
+				readonly messageId: string;
+			};
 		}) => {
 			const optimisticTemplateHeaderMedia =
 				payload.sendMode === "template" && payload.headerImageUrl
@@ -2959,10 +3038,17 @@ export const InboxWorkspace = ({
 				templateName,
 				authorLabel: currentOperator?.name,
 				media: optimisticTemplateHeaderMedia,
+				quotedProviderMessageId: replyTo?.providerMessageId,
 			});
 			const payloadWithClientId: PendingSendPayload = {
 				...payload,
 				clientMessageId: optimisticMessage.id,
+				...(replyTo
+					? {
+							replyToProviderMessageId: replyTo.providerMessageId,
+							replyToMessageId: replyTo.messageId,
+						}
+					: {}),
 			};
 			enqueuePendingSend({
 				conversationId,
@@ -3036,10 +3122,23 @@ export const InboxWorkspace = ({
 				return;
 			}
 
+			// Threaded reply only applies to freeform text sends, and only when
+			// the target has a providerMessageId (Meta rejects an unknown
+			// context.message_id). Persisted messages have uuid ids, satisfying
+			// the route's replyToMessageId validation.
+			const replyTo =
+				mode === "freeform" && stagedReply?.providerMessageId
+					? {
+							providerMessageId: stagedReply.providerMessageId,
+							messageId: stagedReply.id,
+						}
+					: undefined;
+
 			queueDraftSend({
 				conversationId: selectedConversationId,
 				body: trimmedDraft,
 				templateName: selectedTemplate?.name,
+				replyTo,
 				payload: {
 					body: trimmedDraft,
 					sendMode: mode,
@@ -3048,6 +3147,7 @@ export const InboxWorkspace = ({
 				},
 			});
 			clearDraft(selectedConversationId);
+			setStagedReply(null);
 		},
 		[
 			draft,
@@ -3056,6 +3156,7 @@ export const InboxWorkspace = ({
 			queueDraftSend,
 			selectedTemplateId,
 			clearDraft,
+			stagedReply,
 		],
 	);
 
@@ -4571,6 +4672,7 @@ export const InboxWorkspace = ({
 																		onOpenMessage={openLightboxMessage}
 																	/>
 																}
+																reactions={item.reactions}
 															/>
 														</div>
 													);
@@ -4583,6 +4685,8 @@ export const InboxWorkspace = ({
 															message={message}
 															isRunStart={isRunStart}
 															isRunEnd={isRunEnd}
+															reactions={item.reactions}
+															quotedPreview={item.quotedPreview}
 															onOpenLightbox={
 																message.media?.url &&
 																(message.media.type === "image" ||
@@ -5029,6 +5133,32 @@ export const InboxWorkspace = ({
 													className="size-6 shrink-0"
 													type="button"
 													onClick={() => setAttachedFile(null)}
+												>
+													<XIcon className="size-3" />
+												</Button>
+											</div>
+										) : null}
+										{/* Staged threaded-reply chip */}
+										{stagedReply ? (
+											<div className="flex items-start gap-2 rounded-md border border-l-2 border-l-emerald-500 bg-background px-3 py-2 text-sm">
+												<CornerUpLeftIcon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+												<div className="min-w-0 flex-1">
+													<div className="truncate text-[11px] font-medium text-muted-foreground">
+														{t("composer.replyingTo", {
+															name: stagedReply.authorLabel,
+														})}
+													</div>
+													<div className="truncate text-xs text-muted-foreground/90">
+														{stagedReply.body.trim() || "—"}
+													</div>
+												</div>
+												<Button
+													variant="ghost"
+													size="icon"
+													className="size-6 shrink-0"
+													type="button"
+													aria-label={t("composer.cancelReply")}
+													onClick={() => setStagedReply(null)}
 												>
 													<XIcon className="size-3" />
 												</Button>

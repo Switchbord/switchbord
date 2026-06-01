@@ -48,6 +48,8 @@ import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { memo, useEffect, useState } from "react";
 import { getFlowResponseEntries } from "@/lib/inbox-flow-response";
+import type { QuotedReplyPreview, ReactionBadge } from "./media-grouping";
+import { isReactionMessage } from "./media-grouping";
 import { MessageMedia } from "./message-media";
 
 // --- Status ticks --------------------------------------------------------
@@ -206,6 +208,13 @@ export interface MessageBubbleProps {
 	readonly onSoftDelete?: (message: Message) => void;
 	/** Custom children override — used by the multi-image grid path. */
 	readonly mediaOverride?: ReactNode;
+	/** Emoji reactions folded onto this message (WhatsApp-style badge). */
+	readonly reactions?: readonly ReactionBadge[];
+	/**
+	 * Resolved preview of the message this one quotes. `null` = it quotes a
+	 * message outside the loaded window (render a generic affordance).
+	 */
+	readonly quotedPreview?: QuotedReplyPreview | null;
 }
 
 type MessageMeta = NonNullable<Message["meta"]>;
@@ -265,6 +274,22 @@ const areMessageBubbleMessagesEqual = (prev: Message, next: Message): boolean =>
 	areMessageMetaFieldsEqual(prev.meta, next.meta) &&
 	areMessageMediaFieldsEqual(prev.media, next.media);
 
+const reactionsKey = (reactions?: readonly ReactionBadge[]): string =>
+	reactions && reactions.length > 0
+		? reactions.map((r) => `${r.direction}:${r.emoji}`).join("|")
+		: "";
+
+const areQuotedPreviewsEqual = (
+	prev?: QuotedReplyPreview | null,
+	next?: QuotedReplyPreview | null,
+): boolean =>
+	(prev ?? null) === (next ?? null) ||
+	(!!prev &&
+		!!next &&
+		prev.authorLabel === next.authorLabel &&
+		prev.body === next.body &&
+		prev.direction === next.direction);
+
 export const areMessageBubblePropsEqual = (
 	prev: MessageBubbleProps,
 	next: MessageBubbleProps,
@@ -280,6 +305,8 @@ export const areMessageBubblePropsEqual = (
 	prev.onReact === next.onReact &&
 	prev.onForward === next.onForward &&
 	prev.onSoftDelete === next.onSoftDelete &&
+	reactionsKey(prev.reactions) === reactionsKey(next.reactions) &&
+	areQuotedPreviewsEqual(prev.quotedPreview, next.quotedPreview) &&
 	areMessageBubbleMessagesEqual(prev.message, next.message);
 
 const MessageBubbleComponent = ({
@@ -295,6 +322,8 @@ const MessageBubbleComponent = ({
 	onForward,
 	onSoftDelete,
 	mediaOverride,
+	reactions,
+	quotedPreview,
 }: MessageBubbleProps) => {
 	const t = useTranslations("inbox.messageBubble");
 	const isOutbound = message.direction === "outbound";
@@ -309,6 +338,32 @@ const MessageBubbleComponent = ({
 			!isDeleted &&
 			(onReply || onCopy || onReact || onForward || onSoftDelete),
 	);
+
+	// A reaction message only reaches the bubble when its target is outside the
+	// loaded window (the render model folds resolvable reactions into a badge on
+	// their target). Render a compact "reacted" chip so it is never lost as an
+	// opaque "[reaction] 👍" text bubble.
+	if (isReactionMessage(message) && message.meta?.reactionEmoji) {
+		return (
+			<div
+				className={cn(
+					"flex w-full",
+					isOutbound ? "justify-end" : "justify-start",
+					isRunEnd ? "mb-3" : "mb-0.5",
+				)}
+			>
+				<div
+					data-message-reaction-orphan
+					className="inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1 text-muted-foreground text-xs shadow-[0_8px_18px_-16px_rgba(15,23,42,0.35)]"
+				>
+					<span className="text-sm leading-none">
+						{message.meta.reactionEmoji}
+					</span>
+					<span>{t("reactedToMessage")}</span>
+				</div>
+			</div>
+		);
+	}
 
 	if (isDeleted) {
 		return (
@@ -441,12 +496,16 @@ const MessageBubbleComponent = ({
 			: (message.media.caption ?? null)
 		: message.body;
 
+	const hasReactions = Boolean(reactions && reactions.length > 0);
+
 	return (
 		<div
 			className={cn(
 				"flex w-full",
 				isOutbound ? "justify-end" : "justify-start",
-				isRunEnd ? "mb-3" : "mb-0.5",
+				// Reactions hang off the bottom edge — reserve room so the badge
+				// never overlaps the following bubble.
+				hasReactions ? "mb-5" : isRunEnd ? "mb-3" : "mb-0.5",
 			)}
 		>
 			<div
@@ -537,6 +596,36 @@ const MessageBubbleComponent = ({
 					</div>
 				) : null}
 
+				{/* Quoted reply preview (WhatsApp-style). `quotedPreview === null`
+				    means the quote points outside the loaded window. */}
+				{quotedPreview !== undefined &&
+				message.meta?.quotedProviderMessageId ? (
+					<div
+						data-message-quote
+						className={cn(
+							"mb-1.5 max-w-full overflow-hidden rounded-md border-l-2 bg-background/40 px-2 py-1",
+							quotedPreview?.direction === "outbound"
+								? "border-l-success"
+								: "border-l-emerald-500/70",
+						)}
+					>
+						{quotedPreview ? (
+							<>
+								<div className="truncate text-[11px] font-medium text-muted-foreground">
+									{quotedPreview.authorLabel}
+								</div>
+								<div className="truncate text-xs text-muted-foreground/90">
+									{quotedPreview.body}
+								</div>
+							</>
+						) : (
+							<div className="truncate text-xs italic text-muted-foreground/80">
+								{t("replyingToAMessage")}
+							</div>
+						)}
+					</div>
+				) : null}
+
 				{/* Media */}
 				{mediaOverride ? (
 					<div className={textAfterMedia ? "mb-1.5" : ""}>{mediaOverride}</div>
@@ -611,6 +700,28 @@ const MessageBubbleComponent = ({
 								{t("dismiss")}
 							</Button>
 						) : null}
+					</div>
+				) : null}
+
+				{/* Emoji reaction badge(s) folded onto this message. Positioned to
+				    hang off the bottom edge on the side opposite the hover
+				    timestamp so the two never collide. */}
+				{hasReactions ? (
+					<div
+						data-message-reactions
+						className={cn(
+							"absolute -bottom-3 z-10 inline-flex items-center gap-0.5 rounded-full border border-border/70 bg-card px-1.5 py-0.5 text-xs shadow-sm",
+							isOutbound ? "left-2" : "right-2",
+						)}
+					>
+						{reactions?.map((reaction) => (
+							<span
+								key={`${reaction.direction}:${reaction.emoji}`}
+								className="leading-none"
+							>
+								{reaction.emoji}
+							</span>
+						))}
 					</div>
 				) : null}
 			</div>

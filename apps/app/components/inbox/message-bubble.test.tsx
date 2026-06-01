@@ -408,3 +408,111 @@ describe("MessageBubble", () => {
 		expect(screen.queryByText("hidden-token")).toBeNull();
 	});
 });
+
+describe("MessageBubble — reactions & quoted replies", () => {
+	it("renders an emoji reaction badge on the target bubble", () => {
+		const { container } = renderWithIntl(
+			<MessageBubble
+				{...baseMessageBubbleProps({
+					message: baseMessage({ body: "Thanks!" }),
+					reactions: [
+						{
+							emoji: "👍",
+							direction: "inbound",
+							createdAt: "2026-04-26T12:01:00Z",
+						},
+					],
+				})}
+			/>,
+		);
+		const badge = container.querySelector("[data-message-reactions]");
+		expect(badge?.textContent).toContain("👍");
+	});
+
+	it("renders a quoted-reply preview above the body", () => {
+		renderWithIntl(
+			<MessageBubble
+				{...baseMessageBubbleProps({
+					message: baseMessage({
+						body: "My answer",
+						meta: { quotedProviderMessageId: "wamid.q" },
+					}),
+					quotedPreview: {
+						authorLabel: "Operator",
+						body: "Original question",
+						direction: "outbound",
+					},
+				})}
+			/>,
+		);
+		expect(screen.getByText("Operator")).toBeTruthy();
+		expect(screen.getByText("Original question")).toBeTruthy();
+	});
+
+	it("renders a generic affordance when the quoted target is out of window", () => {
+		const { container } = renderWithIntl(
+			<MessageBubble
+				{...baseMessageBubbleProps({
+					message: baseMessage({
+						body: "My answer",
+						meta: { quotedProviderMessageId: "wamid.gone" },
+					}),
+					quotedPreview: null,
+				})}
+			/>,
+		);
+		expect(container.querySelector("[data-message-quote]")).toBeTruthy();
+		expect(screen.getByText("Replying to a message")).toBeTruthy();
+	});
+
+	it("renders an orphan reaction as a compact chip, not a [reaction] bubble", () => {
+		const { container } = renderWithIntl(
+			<MessageBubble
+				{...baseMessageBubbleProps({
+					message: baseMessage({
+						body: "[reaction] 👍",
+						meta: {
+							reactionTargetProviderMessageId: "wamid.missing",
+							reactionEmoji: "👍",
+						},
+					}),
+				})}
+			/>,
+		);
+		expect(
+			container.querySelector("[data-message-reaction-orphan]"),
+		).toBeTruthy();
+		expect(screen.queryByText("[reaction] 👍")).toBeNull();
+		expect(screen.getByText("Reacted to a message")).toBeTruthy();
+	});
+
+	it("memo comparator returns false when reactions or quotedPreview change", () => {
+		const prev = baseMessageBubbleProps();
+		expect(
+			areMessageBubblePropsEqual(
+				prev,
+				baseMessageBubbleProps({
+					reactions: [
+						{
+							emoji: "👍",
+							direction: "inbound",
+							createdAt: "2026-04-26T12:01:00Z",
+						},
+					],
+				}),
+			),
+		).toBe(false);
+		expect(
+			areMessageBubblePropsEqual(
+				prev,
+				baseMessageBubbleProps({
+					quotedPreview: {
+						authorLabel: "Operator",
+						body: "Q",
+						direction: "outbound",
+					},
+				}),
+			),
+		).toBe(false);
+	});
+});

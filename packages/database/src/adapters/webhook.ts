@@ -155,6 +155,7 @@ type ScopedInboundMessageBroadcastPayload = {
 	readonly mediaSizeBytes?: number | null;
 	readonly reactionTargetProviderMessageId?: string | null;
 	readonly reactionEmoji?: string | null;
+	readonly quotedProviderMessageId?: string | null;
 };
 
 type ScopedStatusBroadcastPayload = AppliedProviderStatusUpdate & {
@@ -210,6 +211,10 @@ const buildScopedInboundMessagePayload = (
 				? reaction.targetProviderMessageId
 				: null,
 		reactionEmoji: typeof reaction?.emoji === "string" ? reaction.emoji : null,
+		quotedProviderMessageId:
+			typeof payload.quotedProviderMessageId === "string"
+				? payload.quotedProviderMessageId
+				: null,
 	};
 };
 
@@ -1063,6 +1068,7 @@ export const processStoredWebhookEventInSupabase = async (
 			buttonTitle: message.buttonTitle,
 			reaction: message.reaction,
 			replyKind: message.replyKind,
+			quotedProviderMessageId: message.quotedProviderMessageId,
 			...(message.replyKind === "interactive_flow"
 				? {
 						flowResponseRedacted,

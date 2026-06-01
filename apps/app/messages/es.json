@@ -1247,7 +1247,9 @@
 				"uploading": "Subiendo…",
 				"sendAttachment": "Enviar adjunto",
 				"freeform": "Libre",
-				"template": "Plantilla"
+				"template": "Plantilla",
+				"replyingTo": "Replying to {name}",
+				"cancelReply": "Cancel reply"
 			},
 			"detail": {
 				"contact": "Contacto",
@@ -1398,7 +1400,9 @@
 				"react": "React",
 				"forward": "Forward",
 				"deleteForMe": "Delete for me"
-			}
+			},
+			"reactedToMessage": "Reacted to a message",
+			"replyingToAMessage": "Replying to a message"
 		},
 		"replyPicker": {
 			"insertTitle": "Insertar respuesta guardada",

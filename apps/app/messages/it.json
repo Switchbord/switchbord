@@ -1247,7 +1247,9 @@
 				"uploading": "Caricamento…",
 				"sendAttachment": "Invia allegato",
 				"freeform": "Libero",
-				"template": "Modello"
+				"template": "Modello",
+				"replyingTo": "Replying to {name}",
+				"cancelReply": "Cancel reply"
 			},
 			"detail": {
 				"contact": "Contatto",
@@ -1398,7 +1400,9 @@
 				"react": "React",
 				"forward": "Forward",
 				"deleteForMe": "Delete for me"
-			}
+			},
+			"reactedToMessage": "Reacted to a message",
+			"replyingToAMessage": "Replying to a message"
 		},
 		"replyPicker": {
 			"insertTitle": "Inserisci risposta salvata",
