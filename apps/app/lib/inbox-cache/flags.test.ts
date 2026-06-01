@@ -15,10 +15,12 @@ describe("getInboxCacheFlags", () => {
 		delete process.env.NEXT_PUBLIC_INBOX_LOCAL_CACHE_ENABLED;
 		delete process.env.NEXT_PUBLIC_INBOX_LOCAL_CACHE_METRICS;
 		delete process.env.NEXT_PUBLIC_INBOX_BRIDGE_ENABLED;
+		delete process.env.NEXT_PUBLIC_INBOX_BRIDGE_PAYLOAD_DIRECT;
 		const flags = getInboxCacheFlags();
 		expect(flags.enabled).toBe(true);
 		expect(flags.metrics).toBe(true);
 		expect(flags.bridgeEnabled).toBe(false);
+		expect(flags.bridgePayloadDirect).toBe(false);
 	});
 
 	it("respects broadcast mode", () => {
@@ -77,6 +79,28 @@ describe("getInboxCacheFlags", () => {
 		expect(getInboxCacheFlags().bridgeEnabled).toBe(false);
 		process.env.NEXT_PUBLIC_INBOX_BRIDGE_ENABLED = "false";
 		expect(getInboxCacheFlags().bridgeEnabled).toBe(false);
+	});
+
+	// BORD-782 P2-C-3: payload-direct bridge mode is a separate kill switch
+	// from the bridge mount itself. Defaults OFF so server producers can roll
+	// out envelopes before clients consume them.
+	it("bridgePayloadDirect defaults to false when env var unset (BORD-782)", () => {
+		delete process.env.NEXT_PUBLIC_INBOX_BRIDGE_PAYLOAD_DIRECT;
+		expect(getInboxCacheFlags().bridgePayloadDirect).toBe(false);
+	});
+
+	it("bridgePayloadDirect flips ON when NEXT_PUBLIC_INBOX_BRIDGE_PAYLOAD_DIRECT=true (BORD-782)", () => {
+		process.env.NEXT_PUBLIC_INBOX_BRIDGE_PAYLOAD_DIRECT = "true";
+		expect(getInboxCacheFlags().bridgePayloadDirect).toBe(true);
+	});
+
+	it("bridgePayloadDirect stays OFF for non-true values (BORD-782)", () => {
+		process.env.NEXT_PUBLIC_INBOX_BRIDGE_PAYLOAD_DIRECT = "yes";
+		expect(getInboxCacheFlags().bridgePayloadDirect).toBe(false);
+		process.env.NEXT_PUBLIC_INBOX_BRIDGE_PAYLOAD_DIRECT = "1";
+		expect(getInboxCacheFlags().bridgePayloadDirect).toBe(false);
+		process.env.NEXT_PUBLIC_INBOX_BRIDGE_PAYLOAD_DIRECT = "false";
+		expect(getInboxCacheFlags().bridgePayloadDirect).toBe(false);
 	});
 
 	// BORD-780 P2-A: liveQuery gate defaults OFF; only opt-in via the env

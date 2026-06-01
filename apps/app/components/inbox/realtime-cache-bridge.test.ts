@@ -8,6 +8,28 @@ import {
 	type RealtimeCacheBridgeMetric,
 } from "./realtime-cache-bridge";
 
+const cacheMessage = (overrides: Record<string, unknown> = {}) => ({
+	id: "msg-direct-1",
+	direction: "inbound",
+	deliveryStatus: "delivered",
+	authorLabel: "Customer",
+	body: "direct payload body",
+	createdAt: "2026-05-31T10:00:00.000Z",
+	...overrides,
+});
+
+const cacheConversation = (overrides: Record<string, unknown> = {}) => ({
+	id: "conv-direct-1",
+	assignmentStatus: "unassigned",
+	status: "open",
+	queue: "general",
+	unreadCount: 1,
+	lastMessageAt: "2026-05-31T10:00:00.000Z",
+	updatedAt: "2026-05-31T10:00:01.000Z",
+	contact: { id: "contact-1", name: "Customer" },
+	...overrides,
+});
+
 const SCOPE = {
 	workspaceId: "ws-1",
 	cacheOwnerId: "owner-1",
@@ -27,6 +49,262 @@ afterEach(() => {
 });
 
 describe("bridgeRealtimeBroadcastsToCache", () => {
+	it("applies direct message payloads without falling back to syncImpl", async () => {
+		const store = createMemoryInboxCacheStore();
+		const syncImpl = vi.fn(async () => ({
+			newMessages: [],
+			cacheWriteMs: 0,
+			status: "ok" as const,
+		}));
+		const metrics: RealtimeCacheBridgeMetric[] = [];
+		const onCacheChanged = vi.fn();
+		const bridge = bridgeRealtimeBroadcastsToCache({
+			...SCOPE,
+			store,
+			payloadDirectEnabled: true,
+			onMetric: (metric) => metrics.push(metric),
+			onCacheChanged,
+			syncImpl:
+				syncImpl as unknown as typeof import("../../lib/inbox-cache/conversation-sync")["syncConversationMessages"],
+		});
+
+		await bridge({
+			conversationId: "conv-direct-1",
+			message: cacheMessage({ id: "msg-direct-1" }),
+		});
+
+		expect(syncImpl).not.toHaveBeenCalled();
+		const messages = await store.getConversationMessages({
+			...SCOPE,
+			conversationId: "conv-direct-1",
+		});
+		expect(messages).toHaveLength(1);
+		expect(messages[0]?.messageId).toBe("msg-direct-1");
+		expect(messages[0]?.raw.body).toBe("direct payload body");
+		expect(onCacheChanged).toHaveBeenCalledTimes(1);
+		expect(onCacheChanged.mock.calls[0][0]).toBe("conv-direct-1");
+		expect(onCacheChanged.mock.calls[0][1]).toMatchObject({
+			status: "ok",
+			newMessages: [{ id: "msg-direct-1" }],
+		});
+		const dispatch = metrics.find((metric) => metric.kind === "dispatch");
+		if (!dispatch || dispatch.kind !== "dispatch") {
+			throw new Error("expected dispatch metric");
+		}
+		expect(dispatch.payloadPresent).toBe(true);
+		expect(dispatch.payloadApplied).toBe(true);
+		expect(dispatch.fallbackUsed).toBe(false);
+		expect(dispatch.syncStatus).toBe("ok");
+		expect(dispatch.outcome).toBe("ok");
+	});
+
+	it("applies direct conversation payloads without falling back to syncImpl", async () => {
+		const store = createMemoryInboxCacheStore();
+		const syncImpl = vi.fn(async () => ({
+			newMessages: [],
+			cacheWriteMs: 0,
+			status: "ok" as const,
+		}));
+		const bridge = bridgeRealtimeBroadcastsToCache({
+			...SCOPE,
+			store,
+			payloadDirectEnabled: true,
+			syncImpl:
+				syncImpl as unknown as typeof import("../../lib/inbox-cache/conversation-sync")["syncConversationMessages"],
+		});
+
+		await bridge({
+			conversationId: "conv-direct-1",
+			conversation: cacheConversation({ unreadCount: 3 }),
+		});
+
+		expect(syncImpl).not.toHaveBeenCalled();
+		const conversations = await store.getConversations(SCOPE);
+		expect(conversations).toHaveLength(1);
+		expect(conversations[0]?.conversationId).toBe("conv-direct-1");
+		expect(conversations[0]?.unreadCount).toBe(3);
+	});
+
+	it("falls back to syncImpl when the direct payload is absent", async () => {
+		const store = createMemoryInboxCacheStore();
+		const syncImpl = vi.fn(async () => ({
+			newMessages: [],
+			cacheWriteMs: 0,
+			status: "ok" as const,
+		}));
+		const metrics: RealtimeCacheBridgeMetric[] = [];
+		const bridge = bridgeRealtimeBroadcastsToCache({
+			...SCOPE,
+			store,
+			onMetric: (metric) => metrics.push(metric),
+			syncImpl:
+				syncImpl as unknown as typeof import("../../lib/inbox-cache/conversation-sync")["syncConversationMessages"],
+		});
+
+		await bridge({ conversationId: "conv-fallback-1" });
+
+		expect(syncImpl).toHaveBeenCalledTimes(1);
+		const dispatch = metrics.find((metric) => metric.kind === "dispatch");
+		if (!dispatch || dispatch.kind !== "dispatch") {
+			throw new Error("expected dispatch metric");
+		}
+		expect(dispatch.payloadPresent).toBe(false);
+		expect(dispatch.payloadApplied).toBe(false);
+		expect(dispatch.fallbackUsed).toBe(true);
+		expect(dispatch.syncStatus).toBe("ok");
+	});
+
+	it("falls back to syncImpl when direct payload apply fails", async () => {
+		const store = createMemoryInboxCacheStore();
+		const syncCalls: Array<{ conversationId: string }> = [];
+		const syncImpl = vi.fn(async (input: { conversationId: string }) => {
+			syncCalls.push({ conversationId: input.conversationId });
+			return {
+				newMessages: [],
+				cacheWriteMs: 0,
+				status: "ok" as const,
+			};
+		});
+		const bridge = bridgeRealtimeBroadcastsToCache({
+			...SCOPE,
+			store,
+			payloadDirectEnabled: true,
+			syncImpl:
+				syncImpl as unknown as typeof import("../../lib/inbox-cache/conversation-sync")["syncConversationMessages"],
+		});
+
+		await bridge({
+			conversationId: "conv-fallback-2",
+			message: { body: "missing id" },
+		});
+
+		expect(syncImpl).toHaveBeenCalledTimes(1);
+		expect(syncCalls).toEqual([{ conversationId: "conv-fallback-2" }]);
+	});
+
+	it("falls back to syncImpl instead of writing a message payload scoped to another conversation", async () => {
+		const store = createMemoryInboxCacheStore();
+		const syncImpl = vi.fn(async () => ({
+			newMessages: [],
+			cacheWriteMs: 0,
+			status: "ok" as const,
+		}));
+		const bridge = bridgeRealtimeBroadcastsToCache({
+			...SCOPE,
+			store,
+			payloadDirectEnabled: true,
+			syncImpl:
+				syncImpl as unknown as typeof import("../../lib/inbox-cache/conversation-sync")["syncConversationMessages"],
+		});
+
+		await bridge({
+			conversationId: "conv-a",
+			message: cacheMessage({
+				id: "msg-cross-conv",
+				conversationId: "conv-b",
+			}),
+		});
+
+		expect(syncImpl).toHaveBeenCalledTimes(1);
+		await expect(
+			store.getConversationMessages({ ...SCOPE, conversationId: "conv-a" }),
+		).resolves.toHaveLength(0);
+		await expect(
+			store.getConversationMessages({ ...SCOPE, conversationId: "conv-b" }),
+		).resolves.toHaveLength(0);
+	});
+
+	it("falls back to syncImpl instead of writing a conversation payload scoped to another workspace", async () => {
+		const store = createMemoryInboxCacheStore();
+		const syncImpl = vi.fn(async () => ({
+			newMessages: [],
+			cacheWriteMs: 0,
+			status: "ok" as const,
+		}));
+		const bridge = bridgeRealtimeBroadcastsToCache({
+			...SCOPE,
+			store,
+			payloadDirectEnabled: true,
+			syncImpl:
+				syncImpl as unknown as typeof import("../../lib/inbox-cache/conversation-sync")["syncConversationMessages"],
+		});
+
+		await bridge({
+			conversationId: "conv-direct-1",
+			conversation: cacheConversation({
+				id: "conv-direct-1",
+				workspaceId: "other-workspace",
+			}),
+		});
+
+		expect(syncImpl).toHaveBeenCalledTimes(1);
+		await expect(store.getConversations(SCOPE)).resolves.toHaveLength(0);
+	});
+
+	it("coalesces direct-payload debounce bursts into one trailing fallback sync", async () => {
+		const store = createMemoryInboxCacheStore();
+		let now = 1_000;
+		const pendingFallbackResolvers: Array<() => void> = [];
+		const syncImpl = vi.fn(async () => {
+			await new Promise<void>((resolve) => {
+				pendingFallbackResolvers.push(resolve);
+			});
+			return { newMessages: [], cacheWriteMs: 0, status: "ok" as const };
+		});
+		const metrics: RealtimeCacheBridgeMetric[] = [];
+		const bridge = bridgeRealtimeBroadcastsToCache({
+			...SCOPE,
+			store,
+			payloadDirectEnabled: true,
+			nowMs: () => now,
+			onMetric: (metric) => metrics.push(metric),
+			syncImpl:
+				syncImpl as unknown as typeof import("../../lib/inbox-cache/conversation-sync")["syncConversationMessages"],
+		});
+
+		await bridge({
+			conversationId: "conv-burst",
+			message: cacheMessage({ id: "msg-burst-1" }),
+		});
+		now += 10;
+		const second = bridge({
+			conversationId: "conv-burst",
+			message: cacheMessage({ id: "msg-burst-2" }),
+		});
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(syncImpl).toHaveBeenCalledTimes(1);
+
+		// A third direct payload in the same burst should NOT enqueue a
+		// second fallback while the first trailing fallback is pending.
+		now += 10;
+		await bridge({
+			conversationId: "conv-burst",
+			message: cacheMessage({ id: "msg-burst-3" }),
+		});
+		expect(syncImpl).toHaveBeenCalledTimes(1);
+
+		pendingFallbackResolvers.shift()?.();
+		await second;
+
+		const messages = await store.getConversationMessages({
+			...SCOPE,
+			conversationId: "conv-burst",
+		});
+		expect(messages.map((message) => message.messageId)).toEqual([
+			"msg-burst-1",
+		]);
+		const dispatches = metrics.filter((metric) => metric.kind === "dispatch");
+		expect(dispatches).toHaveLength(2);
+		const fallback = dispatches[1];
+		if (!fallback || fallback.kind !== "dispatch") {
+			throw new Error("expected fallback dispatch metric");
+		}
+		expect(fallback.payloadPresent).toBe(false);
+		expect(fallback.payloadApplied).toBe(false);
+		expect(fallback.fallbackUsed).toBe(true);
+		expect(fallback.syncStatus).toBe("ok");
+	});
+
 	it("calls /messages with afterCreatedAt then updatedAfter for the supplied conversationId", async () => {
 		const store = createMemoryInboxCacheStore();
 		const fetchImpl = vi.fn(async () => okPayload()) as unknown as typeof fetch;
@@ -448,6 +726,10 @@ describe("bridgeRealtimeBroadcastsToCache", () => {
 		const [d] = dispatches;
 		if (d.kind !== "dispatch") throw new Error("unreachable");
 		expect(d.outcome).toBe("ok");
+		expect(d.payloadPresent).toBe(false);
+		expect(d.payloadApplied).toBe(false);
+		expect(d.fallbackUsed).toBe(true);
+		expect(d.syncStatus).toBe("ok");
 		// Cold path: queue was empty so wait should be 0 (or 1 due to
 		// our nowMs increments inside syncImpl).
 		expect(d.queueWaitMs).toBe(0);
@@ -478,6 +760,10 @@ describe("bridgeRealtimeBroadcastsToCache", () => {
 		const [d] = dispatches;
 		if (d.kind !== "dispatch") throw new Error("unreachable");
 		expect(d.outcome).toBe("error");
+		expect(d.payloadPresent).toBe(false);
+		expect(d.payloadApplied).toBe(false);
+		expect(d.fallbackUsed).toBe(true);
+		expect(d.syncStatus).toBe("network-error");
 		expect(d.queueWaitMs).toBeGreaterThanOrEqual(0);
 		expect(d.syncMs).toBeGreaterThanOrEqual(0);
 	});
@@ -510,7 +796,10 @@ describe("bridgeRealtimeBroadcastsToCache", () => {
 
 		// Fire 2 events; the second one queues behind the first.
 		const e1 = bridge({ conversationId: "conv-1" });
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(pendingResolvers).toHaveLength(1);
 		const e2 = bridge({ conversationId: "conv-2" });
+		await new Promise((resolve) => setTimeout(resolve, 0));
 
 		// Advance time so the queued lambda will measure wait time.
 		now += 100;

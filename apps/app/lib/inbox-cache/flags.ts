@@ -24,6 +24,11 @@ export interface InboxCacheFlags {
 	readonly enabled: boolean;
 	readonly metrics: boolean;
 	readonly bridgeEnabled: boolean;
+	// BORD-782 P2-C-3: when true, the realtime-cache bridge consumes
+	// inline broadcast envelope payloads (`message` / `conversation`) and
+	// writes them directly to the cache. Separate from `bridgeEnabled` so
+	// the bridge can stay mounted while direct-apply remains rolled back.
+	readonly bridgePayloadDirect: boolean;
 	// BORD-780 P2-A: opt-in for the Dexie liveQuery thread pane. When
 	// `true`, the thread pane subscribes to the cache via
 	// `useLiveConversationMessages`, the selection-effect drops its
@@ -38,6 +43,7 @@ interface InboxCacheWindowOverride {
 	enable?: boolean;
 	metrics?: boolean;
 	bridgeEnabled?: boolean;
+	bridgePayloadDirect?: boolean;
 	liveQuery?: boolean;
 }
 
@@ -99,6 +105,9 @@ export const getInboxCacheFlags = (): InboxCacheFlags => {
 	let bridgeEnabled = readDefaultOff(
 		process.env.NEXT_PUBLIC_INBOX_BRIDGE_ENABLED,
 	);
+	let bridgePayloadDirect = readDefaultOff(
+		process.env.NEXT_PUBLIC_INBOX_BRIDGE_PAYLOAD_DIRECT,
+	);
 	// BORD-780 P2-A: liveQuery is OFF by default. Set to "true" on the
 	// Vercel project to enable on preview / production.
 	let liveQuery = readDefaultOff(process.env.NEXT_PUBLIC_INBOX_LIVE_QUERY);
@@ -114,9 +123,12 @@ export const getInboxCacheFlags = (): InboxCacheFlags => {
 		if (typeof override.bridgeEnabled === "boolean") {
 			bridgeEnabled = override.bridgeEnabled;
 		}
+		if (typeof override.bridgePayloadDirect === "boolean") {
+			bridgePayloadDirect = override.bridgePayloadDirect;
+		}
 		if (typeof override.liveQuery === "boolean") {
 			liveQuery = override.liveQuery;
 		}
 	}
-	return { enabled, metrics, bridgeEnabled, liveQuery };
+	return { enabled, metrics, bridgeEnabled, bridgePayloadDirect, liveQuery };
 };

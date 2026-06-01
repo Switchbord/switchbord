@@ -86,6 +86,36 @@ export type RealtimeEventType =
 // Event payload shapes
 // ---------------------------------------------------------------------------
 
+/**
+ * BORD-782 P2-C-3: optional row-carrying inbox message envelope.
+ *
+ * Producers may publish one of two shapes during rollout:
+ *
+ * 1. Legacy flat payload — `conversationId` / `conversation_id` plus the
+ *    message fields at the top level. Clients MUST use fetch fallback.
+ * 2. Direct-apply envelope — `conversationId`, optional `message`, optional
+ *    `conversation`. Clients MAY write those records directly when their
+ *    payload-direct flag is enabled, but MUST retain fetch fallback forever.
+ *
+ * The row payloads intentionally stay loose here because @repo/realtime must
+ * remain browser-safe and should not import @repo/domain/@repo/database.
+ */
+export interface InboxRealtimeMessageEnvelope {
+	readonly conversationId: string;
+	readonly messageId?: string;
+	// BORD-782 P2-C-3: optional direct-apply payloads. During rollout,
+	// clients must treat these as opportunistic: write them directly when
+	// the payload-direct flag is on, but keep fetch fallback for legacy
+	// producers and schema drift.
+	readonly message?: Record<string, unknown>;
+	readonly conversation?: Record<string, unknown>;
+}
+
+export interface InboxRealtimeConversationEnvelope {
+	readonly conversationId: string;
+	readonly conversation?: Record<string, unknown>;
+}
+
 export interface RealtimeEvent {
 	readonly type: RealtimeEventType;
 	readonly payload: Record<string, unknown>;
