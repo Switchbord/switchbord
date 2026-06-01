@@ -8,6 +8,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
 	assertPublicEndpointHost,
+	buildConnectorDraftRunRequest,
 	buildPayload,
 	deriveStreamEndpointUrl,
 	getConfiguredGbAgentIntegration,
@@ -308,6 +309,9 @@ export const POST = async (request: Request, context: RouteContext) => {
 			mode: body.data.mode,
 			operatorInstructions: body.data.operatorInstructions,
 		});
+		const connectorRequest = buildConnectorDraftRunRequest(payload, {
+			workspaceId,
+		});
 
 		const upstreamController = new AbortController();
 		const timeout = setTimeout(
@@ -326,7 +330,7 @@ export const POST = async (request: Request, context: RouteContext) => {
 					"Content-Type": "application/json",
 					Accept: "text/event-stream",
 				},
-				body: JSON.stringify(payload),
+				body: JSON.stringify(connectorRequest),
 			})) as Response;
 		} catch (error) {
 			clearTimeout(timeout);

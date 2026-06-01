@@ -95,8 +95,8 @@ const conversation = {
 	contact: {
 		id: "contact-1",
 		name: "Maria Rossi",
-		phoneNumber: "+15551234567",
-		phoneE164: "+15551234567",
+		phone_e164: "+393331234635",
+		email: "maria.rossi@example.com",
 		locale: "it",
 		tags: [{ id: "tag-1", label: "VIP" }],
 	},
@@ -496,7 +496,11 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 		const serialized = JSON.stringify(queuedPayload);
 		expect(serialized).not.toContain("+39••••4567");
 		expect(serialized).not.toContain("+393331234567");
-		expect(queuedPayload.contact).toEqual({ id: "contact-1", locale: "it" });
+		expect(queuedPayload.contact).toEqual({
+			id: "contact-1",
+			locale: "it",
+			phoneE164Redacted: "+39******567",
+		});
 	});
 
 	it("queues a redacted connector.draft_run job with deterministic dedupe metadata", async () => {
@@ -556,6 +560,7 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 				contact: {
 					id: "contact-1",
 					displayName: "Maria Rossi",
+					phoneE164Redacted: "+39******635",
 					locale: "it",
 				},
 				context: {
@@ -578,7 +583,8 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 		expect(queuedPayload.messages[0].body.length).toBeLessThanOrEqual(4096);
 		expect(queuedPayload.context.allowedActions).toEqual(["draft_reply"]);
 		const serialized = JSON.stringify(queuedPayload);
-		expect(serialized).not.toContain("+15551234567");
+		expect(serialized).not.toContain("+393****4635");
+		expect(serialized).not.toContain("maria.rossi@example.com");
 		expect(serialized).not.toContain("rawProviderPayload");
 		expect(serialized).not.toContain("abc123");
 		expect(serialized).not.toContain('phoneE164"');
