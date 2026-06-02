@@ -1111,7 +1111,17 @@
 			"template": "Modello",
 			"detail": {
 				"backToConversation": "Torna alla conversazione",
-				"title": "Dettagli conversazione"
+				"title": "Dettagli conversazione",
+				"attach": "Allega",
+				"backToList": "Torna alla lista",
+				"composePlaceholder": "Scrivi una risposta…",
+				"noTemplate": "Nessun template",
+				"optionalCaptionPlaceholder": "Didascalia opzionale",
+				"retry": "Riprova",
+				"send": "Invia",
+				"sendingMessages": "Invio messaggi",
+				"template": "Modello",
+				"viewContactInfo": "Vedi info contatto"
 			},
 			"contact": {
 				"profile": "Profilo",
@@ -1125,7 +1135,8 @@
 					"title": "Seleziona una conversazione",
 					"description": "Scegli una conversazione per vedere il contesto cliente."
 				},
-				"title": "Contatto"
+				"title": "Contatto",
+				"backToConversation": "Torna alla conversazione"
 			}
 		},
 		"messageSearch": {
