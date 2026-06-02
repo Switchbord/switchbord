@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.69 — 2026-06-02
+
+- **feat(inbox):** render inbound WhatsApp interactive button and list replies as structured operator-visible chips inside the message bubble instead of plain text. The pipeline now normalizes button/list reply ids, titles, and list-row descriptions, persists them in the message payload, exposes them on `Message.meta`, preserves them through the Dexie/liveQuery cache whitelist, and includes them in scoped realtime broadcasts so fresh interactive replies materialize immediately without waiting for a debounced refresh.
+- **test(inbox):** add regression coverage for parser normalization, database/domain mapping, Dexie metadata preservation, realtime hydration, message-bubble rendering, comparator invalidation, and all-locale i18n labels.
+
 ## v0.16.68 — 2026-06-01
 
 - **fix(inbox/i18n):** add the mobile inbox detail/contact namespace keys used by the mobile conversation pane across every app locale. The mobile detail component calls `useTranslations("inbox.mobile.detail")` for composer buttons/placeholders and the contact pane calls `useTranslations("inbox.mobile.contact")` for the back button, but the bundles only had those labels at the `inbox.mobile` root or misplaced under `detail`. Italian production users therefore saw repeated `MISSING_MESSAGE: inbox.mobile.detail.* (it)` errors and React #418 hydration fallout on `/inbox`. The hotfix copies each locale's existing mobile labels into the namespaces the components actually use, preserving English fallbacks where locales already relied on them and avoiding guessed translations.
