@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.72 — 2026-06-02
+
+- **fix(inbox):** include readable WhatsApp Flow answers in GB-Agent connector message context. Flow replies whose visible body is only `Sent` now carry a safe `Flow Response` block built from `message.meta.flowResponseRedacted` (for example period, party, destination), while continuing to hide `flow_token`, raw provider JSON, raw phone/email, internal notes, and future messages. This closes the most important Draft with me/playground divergence where Switchbord stripped active trip truth before GBCA could generate.
+
 ## v0.16.71 — 2026-06-02
 
 - **fix(inbox):** prevent PostgREST GET URL overflows for large label and assignee conversation filters. Label/assignee membership, archive/group filters, ordering, and offset/keyset pagination now run inside the new service-role-only `list_filtered_conversation_ids` Postgres function, which returns only a URL-safe current page of IDs for the existing conversation hydration path. This removes the unbounded `.in("id", hundreds-of-uuids)` URL that caused Supabase/PostgREST 400s and inbox 500s on labels with large conversation counts, while preserving current keyset pagination semantics.

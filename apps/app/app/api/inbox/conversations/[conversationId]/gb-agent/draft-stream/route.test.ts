@@ -49,7 +49,16 @@ const inboundMessage = {
 	direction: "inbound",
 	deliveryStatus: "read",
 	authorLabel: "Maria Rossi",
-	body: "Vorrei un preventivo. Scrivetemi a cliente@example.com o +39 333 123 4635.",
+	body: "Sent",
+	meta: {
+		replyKind: "interactive_flow",
+		flowResponseRedacted: {
+			period: "Settembre",
+			party: "2 adulti",
+			destination: "Puglia",
+			flow_token: "should-not-leak",
+		},
+	},
 	createdAt: "2026-05-19T07:00:00.000Z",
 	phoneE164: "+155****4567",
 };
@@ -323,6 +332,10 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 		expect(
 			upstreamBody.messages.map((message: { id: string }) => message.id),
 		).toEqual(["msg-outbound-1", "msg-inbound-1"]);
+		expect(upstreamBody.messages[1].body).toContain("Flow Response:");
+		expect(upstreamBody.messages[1].body).toContain("Risposta: Settembre");
+		expect(upstreamBody.messages[1].body).toContain("Risposta: 2 adulti");
+		expect(upstreamBody.messages[1].body).toContain("Risposta: Puglia");
 		expect(upstreamBody).not.toHaveProperty("endpointUrl");
 		expect(upstreamBody).not.toHaveProperty("expectedEndpointHost");
 		expect(upstreamBody).not.toHaveProperty("connectorRunId");
@@ -335,6 +348,8 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 		expect(JSON.stringify(upstreamBody)).not.toContain(
 			"FUTURE MESSAGE SHOULD NOT BE SENT",
 		);
+		expect(JSON.stringify(upstreamBody)).not.toContain("flow_token");
+		expect(JSON.stringify(upstreamBody)).not.toContain("should-not-leak");
 		expect(JSON.stringify(upstreamBody)).not.toContain("NOTA INTERNA");
 		expect(JSON.stringify(upstreamBody)).not.toContain("margine");
 	});

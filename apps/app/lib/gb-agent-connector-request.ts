@@ -10,6 +10,7 @@ import {
 	connectorDraftRunRequestV1Schema,
 	type Message,
 } from "@repo/domain";
+import { getFlowResponseEntries } from "@/lib/inbox-flow-response";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -428,12 +429,33 @@ const redactMessageText = (value: string) =>
 		.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[redacted-email]")
 		.replace(/\+?\d[\d\s().-]{7,}\d/g, "[redacted-phone]");
 
+const buildFlowResponseText = (message: Message) => {
+	const entries = getFlowResponseEntries(message);
+	if (entries.length === 0) return undefined;
+	return [
+		"Flow Response:",
+		...entries.flatMap((entry) => [
+			`Domanda: ${entry.label}`,
+			`Risposta: ${entry.value}`,
+		]),
+	].join("\n");
+};
+
+const buildConnectorMessageBody = (message: Message) => {
+	const baseBody = redactMessageText(message.body).trim();
+	const flowText = buildFlowResponseText(message);
+	const combined = flowText
+		? `${baseBody && baseBody !== "Sent" ? `${baseBody}\n\n` : ""}${flowText}`
+		: baseBody;
+	return redactMessageText(combined).slice(0, MAX_MESSAGE_BODY_LENGTH);
+};
+
 const buildMessageContext = (message: Message) => {
 	const mediaSummary = summarizeMedia(message);
 	return {
 		id: message.id,
 		direction: message.direction,
-		body: redactMessageText(message.body).slice(0, MAX_MESSAGE_BODY_LENGTH),
+		body: buildConnectorMessageBody(message),
 		createdAt: normalizeMessageCreatedAt(message),
 		...(optionalTrimmedString(message.templateName, 200)
 			? { templateName: optionalTrimmedString(message.templateName, 200) }
