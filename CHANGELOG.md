@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.74 — 2026-06-02
+
+- **fix(inbox):** anchor GB-Agent connector context to the current active inquiry when a WhatsApp Flow response is present. The bounded thread window now starts at the immediately preceding visible operator/ad prompt before the latest Flow reply, dropping older trip requests such as stale Ferragosto/party-size context so `Draft with me` no longer blends unrelated historical inquiries into the current draft.
+
 ## v0.16.73 — 2026-06-02
 
 - **feat(inbox):** pass a safe redacted campaign/ad summary into GB-Agent connector context. The strict connector request now allows `context.campaignSummary`, Switchbord builds it from conversation campaign/CTWA attribution (`source`, campaign/ad names, headline, ad body preview, public source URL), and both queued `draft_run` and streaming `draft_with_me` include it after stripping raw phone/email. Worker parsing forwards the field and `WORKER_BUILD_MARKER` is bumped so Railway serves the fresh worker bundle.

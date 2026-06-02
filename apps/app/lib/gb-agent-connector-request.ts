@@ -558,6 +558,32 @@ const buildMessageContext = (message: Message) => {
 	};
 };
 
+const findPreviousVisibleIndex = (
+	messages: readonly Message[],
+	fromIndex: number,
+) => {
+	for (let index = fromIndex - 1; index >= 0; index -= 1) {
+		if (messages[index]?.direction !== "internal") return index;
+	}
+	return fromIndex;
+};
+
+const activeInquiryStartIndex = (
+	messages: readonly Message[],
+	inboundIndex: number,
+) => {
+	for (let index = inboundIndex; index >= 0; index -= 1) {
+		const message = messages[index];
+		if (message && getFlowResponseEntries(message).length > 0) {
+			// A WhatsApp Flow response is a strong active-inquiry boundary. Keep the
+			// immediately preceding operator/ad prompt if present, then drop older trip
+			// requests so Ferragosto/old-party details do not contaminate the draft.
+			return findPreviousVisibleIndex(messages, index);
+		}
+	}
+	return 0;
+};
+
 const buildBoundedThreadContext = (
 	conversation: Conversation,
 	inboundMessage: Message,
@@ -567,7 +593,10 @@ const buildBoundedThreadContext = (
 	);
 	const scopedMessages =
 		inboundIndex >= 0
-			? conversation.messages.slice(0, inboundIndex + 1)
+			? conversation.messages.slice(
+					activeInquiryStartIndex(conversation.messages, inboundIndex),
+					inboundIndex + 1,
+				)
 			: [inboundMessage];
 	const visible = scopedMessages.filter(
 		(message) => message.direction !== "internal",
