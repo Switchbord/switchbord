@@ -1,0 +1,12 @@
+---
+title: v0.16.71
+date: 2026-06-02
+version: v0.16.71
+summary: Prevents inbox 500s when filtering large conversation lists by labels or assignees.
+---
+
+## Inbox filter reliability
+
+- Moves large label/assignee conversation-list filtering into a service-role-only Postgres function so the app no longer has to encode hundreds of conversation IDs into a PostgREST GET URL.
+- Keeps the existing keyset pagination and conversation hydration path while returning only a URL-safe page of filtered conversation IDs.
+- Scopes `conversation_label_links` directly by workspace, removing an extra overflow-prone scoping query.

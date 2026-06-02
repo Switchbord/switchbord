@@ -91,7 +91,11 @@ describe("conversation label hydration", () => {
 				{ id: "label-a", workspace_id: "ws-1", name: "Urgent" },
 			],
 			conversation_label_links: [
-				{ conversation_id: "conv-1", label_id: "label-a" },
+				{
+					workspace_id: "ws-1",
+					conversation_id: "conv-1",
+					label_id: "label-a",
+				},
 			],
 			conversations: [{ id: "conv-1", workspace_id: "ws-1" }],
 		});
@@ -111,10 +115,26 @@ describe("conversation label hydration", () => {
 				{ id: "label-other", workspace_id: "ws-2", name: "Urgent" },
 			],
 			conversation_label_links: [
-				{ conversation_id: "conv-1", label_id: "label-a" },
-				{ conversation_id: "conv-1", label_id: "label-b" },
-				{ conversation_id: "conv-2", label_id: "label-a" },
-				{ conversation_id: "conv-3", label_id: "label-a" },
+				{
+					workspace_id: "ws-1",
+					conversation_id: "conv-1",
+					label_id: "label-a",
+				},
+				{
+					workspace_id: "ws-1",
+					conversation_id: "conv-1",
+					label_id: "label-b",
+				},
+				{
+					workspace_id: "ws-1",
+					conversation_id: "conv-2",
+					label_id: "label-a",
+				},
+				{
+					workspace_id: "ws-2",
+					conversation_id: "conv-3",
+					label_id: "label-a",
+				},
 			],
 			conversations: [
 				{ id: "conv-1", workspace_id: "ws-1" },
