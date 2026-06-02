@@ -34,6 +34,7 @@ export const DRAFT_STREAM_ENDPOINT_PATH = "/api/agent/draft-stream" as const;
 export const MAX_IDENTIFIER_LENGTH = 200;
 export const MAX_MESSAGE_BODY_LENGTH = 4096;
 export const MAX_OPERATOR_INSTRUCTIONS_LENGTH = 2000;
+export const MAX_CONTEXT_MESSAGES = 12;
 
 export type GbAgentDraftMode = "draft_reply" | "draft_with_me";
 
@@ -419,19 +420,51 @@ const summarizeMedia = (message: Message) => {
 		message.media.caption ? `caption=${message.media.caption}` : undefined,
 	].filter(Boolean);
 	const summary = parts.join("; ").trim();
-	return summary ? summary.slice(0, 1000) : undefined;
+	return summary || undefined;
 };
 
-const buildMessageContext = (message: Message) => ({
-	id: message.id,
-	direction: message.direction,
-	body: message.body.slice(0, MAX_MESSAGE_BODY_LENGTH),
-	createdAt: normalizeMessageCreatedAt(message),
-	...(optionalTrimmedString(message.templateName, 200)
-		? { templateName: optionalTrimmedString(message.templateName, 200) }
-		: {}),
-	...(summarizeMedia(message) ? { mediaSummary: summarizeMedia(message) } : {}),
-});
+const redactMessageText = (value: string) =>
+	value
+		.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[redacted-email]")
+		.replace(/\+?\d[\d\s().-]{7,}\d/g, "[redacted-phone]");
+
+const buildMessageContext = (message: Message) => {
+	const mediaSummary = summarizeMedia(message);
+	return {
+		id: message.id,
+		direction: message.direction,
+		body: redactMessageText(message.body).slice(0, MAX_MESSAGE_BODY_LENGTH),
+		createdAt: normalizeMessageCreatedAt(message),
+		...(optionalTrimmedString(message.templateName, 200)
+			? { templateName: optionalTrimmedString(message.templateName, 200) }
+			: {}),
+		...(mediaSummary
+			? { mediaSummary: redactMessageText(mediaSummary).slice(0, 1000) }
+			: {}),
+	};
+};
+
+const buildBoundedThreadContext = (
+	conversation: Conversation,
+	inboundMessage: Message,
+) => {
+	const inboundIndex = conversation.messages.findIndex(
+		(message) => message.id === inboundMessage.id,
+	);
+	const scopedMessages =
+		inboundIndex >= 0
+			? conversation.messages.slice(0, inboundIndex + 1)
+			: [inboundMessage];
+	const visible = scopedMessages.filter(
+		(message) => message.direction !== "internal",
+	);
+	const withInbound = visible.some(
+		(message) => message.id === inboundMessage.id,
+	)
+		? visible
+		: [...visible, inboundMessage];
+	return withInbound.slice(-MAX_CONTEXT_MESSAGES).map(buildMessageContext);
+};
 
 export const buildPayload = (input: {
 	readonly conversation: Conversation;
@@ -473,7 +506,7 @@ export const buildPayload = (input: {
 			: {}),
 		...(contactLocale ? { locale: contactLocale } : {}),
 		contact: buildContactContext(conversation),
-		messages: [buildMessageContext(inboundMessage)],
+		messages: buildBoundedThreadContext(conversation, inboundMessage),
 		context: {
 			...(campaignId ? { campaignId } : {}),
 			...(campaignRecipientId ? { campaignRecipientId } : {}),
