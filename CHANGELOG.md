@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.71 — 2026-06-02
+
+- **fix(inbox):** prevent PostgREST GET URL overflows for large label and assignee conversation filters. Label/assignee membership, archive/group filters, ordering, and offset/keyset pagination now run inside the new service-role-only `list_filtered_conversation_ids` Postgres function, which returns only a URL-safe current page of IDs for the existing conversation hydration path. This removes the unbounded `.in("id", hundreds-of-uuids)` URL that caused Supabase/PostgREST 400s and inbox 500s on labels with large conversation counts, while preserving current keyset pagination semantics.
+- **fix(database):** scope `conversation_label_links` directly by `workspace_id` when resolving label-filtered conversations, using the denormalized workspace column from BORD-732 and removing the second overflow-prone scoping query against `conversations`.
+- **test(database):** cover the filtered-conversation-id RPC adapter arguments and retain label/assignee filter regression coverage.
+
 ## v0.16.70 — 2026-06-02
 
 - **feat(inbox):** render inbound WhatsApp interactive button and list replies as structured operator-visible chips inside the message bubble instead of plain text. The pipeline now normalizes button/list reply ids, titles, and list-row descriptions, persists them in the message payload, exposes them on `Message.meta`, preserves them through the Dexie/liveQuery cache whitelist, and includes them in scoped realtime broadcasts so fresh interactive replies materialize immediately without waiting for a debounced refresh.

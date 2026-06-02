@@ -965,7 +965,7 @@ export const filterConversationIdsByAssignees = async (
 	return [...conversationIdsByAssignee];
 };
 
-export const filterConversationIdsByLabels = async (
+const resolveConversationLabelIds = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
 	filter: ConversationLabelFilter,
@@ -1016,11 +1016,29 @@ export const filterConversationIdsByLabels = async (
 		labelIds = [...new Set([...labelIds, ...resolvedLabelIds])];
 	}
 
+	return labelIds;
+};
+
+export const filterConversationIdsByLabels = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	filter: ConversationLabelFilter,
+): Promise<string[]> => {
+	const labelIds = await resolveConversationLabelIds(
+		admin,
+		workspaceId,
+		filter,
+	);
 	if (labelIds.length === 0) return [];
+	// Workspace-filter links directly. conversation_label_links.workspace_id is
+	// denormalized and enforced by BORD-732, so we no longer need a second
+	// conversations `.in(id, matchedConversationIds)` scoping query. That second
+	// query was one of the PostgREST URL-overflow sources for large labels.
 	// biome-ignore lint/suspicious/noExplicitAny: conversation_label_links generated types may lag in deployments.
 	const linksResult = await (admin as any)
 		.from("conversation_label_links")
 		.select("conversation_id, label_id")
+		.eq("workspace_id", workspaceId)
 		.in("label_id", labelIds);
 	if (linksResult.error) {
 		throw new Error(
@@ -1041,22 +1059,54 @@ export const filterConversationIdsByLabels = async (
 		labelIdsByConversation.get(link.conversation_id)?.add(link.label_id);
 	}
 
-	const matchedConversationIds = [...labelIdsByConversation.entries()]
+	return [...labelIdsByConversation.entries()]
 		.filter(([, present]) => labelIds.every((labelId) => present.has(labelId)))
 		.map(([conversationId]) => conversationId);
-	if (matchedConversationIds.length === 0) return [];
+};
 
-	const scopedConversationResult = await admin
-		.from("conversations")
-		.select("id")
-		.eq("workspace_id", workspaceId)
-		.in("id", matchedConversationIds);
-	if (scopedConversationResult.error) {
-		throw new Error(
-			`scope label-filtered conversations: ${scopedConversationResult.error.message}`,
-		);
+const POSTGREST_IN_SAFE_SIZE = 200;
+
+type FilteredConversationIdPageInput = {
+	readonly workspaceId: string;
+	readonly labelIds: readonly string[];
+	readonly assigneeIds: readonly string[];
+	readonly limit: number;
+	readonly offset?: number;
+	readonly cursor?: ConversationCursor | null;
+	readonly includeArchived?: boolean;
+	readonly archivedOnly?: boolean;
+	readonly groupsOnly?: boolean;
+};
+
+export const listFilteredConversationIdsPage = async (
+	admin: SupabaseClient<Database>,
+	input: FilteredConversationIdPageInput,
+): Promise<string[]> => {
+	// Avoid PostgREST GET URL overflows by doing label/assignee membership,
+	// archive/group filtering, ordering, and pagination inside Postgres. The RPC
+	// returns at most a URL-safe page of ids, so the follow-up
+	// `conversations.in(id, ids)` stays small while preserving the existing
+	// hydration path.
+	const safeLimit = Math.min(Math.max(input.limit, 1), POSTGREST_IN_SAFE_SIZE);
+	// biome-ignore lint/suspicious/noExplicitAny: RPC pending generated types.
+	const result = await (admin as any).rpc("list_filtered_conversation_ids", {
+		p_workspace_id: input.workspaceId,
+		p_label_ids: input.labelIds.length > 0 ? input.labelIds : null,
+		p_assignee_ids: input.assigneeIds.length > 0 ? input.assigneeIds : null,
+		p_limit: safeLimit,
+		p_offset: input.offset ?? 0,
+		p_cursor_last_message_at: input.cursor?.lastMessageAt ?? null,
+		p_cursor_id: input.cursor?.id ?? null,
+		p_include_archived: input.includeArchived ?? false,
+		p_archived_only: input.archivedOnly ?? false,
+		p_groups_only: input.groupsOnly ?? false,
+	});
+	if (result.error) {
+		throw new Error(`list filtered conversation ids: ${result.error.message}`);
 	}
-	return (scopedConversationResult.data ?? []).map((row) => row.id);
+	return ((result.data ?? []) as Array<{ conversation_id: string }>).map(
+		(row) => row.conversation_id,
+	);
 };
 
 export const buildQuickActions = (
@@ -1172,47 +1222,21 @@ export const listConversationsFromSupabase = async (
 		},
 	);
 
-	const labelFilteredConversationIds = await filterConversationIdsByLabels(
-		admin,
-		resolvedWorkspaceId,
-		{
-			labelIds: options?.labelIds,
-			labelNames: options?.labelNames,
-		},
-	);
 	const hasLabelFilter =
 		uniqueNonEmpty(options?.labelIds).length > 0 ||
 		uniqueNonEmpty(options?.labelNames).length > 0;
-	if (hasLabelFilter && labelFilteredConversationIds.length === 0) {
+	const resolvedLabelIds = hasLabelFilter
+		? await resolveConversationLabelIds(admin, resolvedWorkspaceId, {
+				labelIds: options?.labelIds,
+				labelNames: options?.labelNames,
+			})
+		: [];
+	if (hasLabelFilter && resolvedLabelIds.length === 0) {
 		return [];
 	}
 	const assigneeIds = uniqueNonEmpty(options?.assigneeIds);
 	const hasAssigneeFilter = assigneeIds.length > 0;
-	const assigneeFilteredConversationIds = hasAssigneeFilter
-		? await filterConversationIdsByAssignees(
-				admin,
-				resolvedWorkspaceId,
-				assigneeIds,
-			)
-		: [];
-	if (hasAssigneeFilter && assigneeFilteredConversationIds.length === 0) {
-		return [];
-	}
-	const constrainedConversationIds = (() => {
-		if (hasLabelFilter && hasAssigneeFilter) {
-			const assigneeSet = new Set(assigneeFilteredConversationIds);
-			return labelFilteredConversationIds.filter((id) => assigneeSet.has(id));
-		}
-		if (hasLabelFilter) return labelFilteredConversationIds;
-		if (hasAssigneeFilter) return assigneeFilteredConversationIds;
-		return [];
-	})();
-	if (
-		(hasLabelFilter || hasAssigneeFilter) &&
-		constrainedConversationIds.length === 0
-	) {
-		return [];
-	}
+	const usesServerSideMembershipFilter = hasLabelFilter || hasAssigneeFilter;
 
 	// By default exclude archived; options override for archive drawer
 	let query = admin
@@ -1221,8 +1245,21 @@ export const listConversationsFromSupabase = async (
 		.eq("workspace_id", resolvedWorkspaceId)
 		.order("last_message_at", { ascending: false })
 		.order("id", { ascending: false });
-	if (constrainedConversationIds.length > 0) {
-		query = query.in("id", constrainedConversationIds);
+	let paginationApplied = false;
+	if (usesServerSideMembershipFilter) {
+		const paginatedIds = await listFilteredConversationIdsPage(admin, {
+			workspaceId: resolvedWorkspaceId,
+			labelIds: resolvedLabelIds,
+			assigneeIds,
+			limit: safeLimit,
+			offset,
+			includeArchived: options?.includeArchived,
+			archivedOnly: options?.archivedOnly,
+			groupsOnly: options?.groupsOnly,
+		});
+		if (paginatedIds.length === 0) return [];
+		query = query.in("id", paginatedIds);
+		paginationApplied = true;
 	}
 
 	const archiveQuery = asConversationArchiveQuery(query);
@@ -1239,7 +1276,9 @@ export const listConversationsFromSupabase = async (
 			"metadata->>chatType.eq.group,metadata->>conversationType.eq.group,metadata->>type.eq.group,metadata->>isGroup.eq.true",
 		);
 	}
-	query = query.range(offset, offset + safeLimit - 1);
+	query = paginationApplied
+		? query
+		: query.range(offset, offset + safeLimit - 1);
 	const conversationResult = await query;
 	const conversationRows = expectData(
 		conversationResult.data,
@@ -1562,51 +1601,44 @@ export const listConversationsKeyset = async (
 		{ workspaceId },
 	);
 
-	const labelFilteredConversationIds = await filterConversationIdsByLabels(
-		admin,
-		resolvedWorkspaceId,
-		{ labelIds: opts.labelIds, labelNames: opts.labelNames },
-	);
 	const hasLabelFilter =
 		uniqueNonEmpty(opts.labelIds).length > 0 ||
 		uniqueNonEmpty(opts.labelNames).length > 0;
-	if (hasLabelFilter && labelFilteredConversationIds.length === 0) {
+	const resolvedLabelIds = hasLabelFilter
+		? await resolveConversationLabelIds(admin, resolvedWorkspaceId, {
+				labelIds: opts.labelIds,
+				labelNames: opts.labelNames,
+			})
+		: [];
+	if (hasLabelFilter && resolvedLabelIds.length === 0) {
 		return { conversations: [], nextCursor: null };
 	}
 	const assigneeIds = uniqueNonEmpty(opts.assigneeIds);
 	const hasAssigneeFilter = assigneeIds.length > 0;
-	const assigneeFilteredConversationIds = hasAssigneeFilter
-		? await filterConversationIdsByAssignees(
-				admin,
-				resolvedWorkspaceId,
-				assigneeIds,
-			)
-		: [];
-	if (hasAssigneeFilter && assigneeFilteredConversationIds.length === 0) {
-		return { conversations: [], nextCursor: null };
-	}
-	const constrainedConversationIds = (() => {
-		if (hasLabelFilter && hasAssigneeFilter) {
-			const assigneeSet = new Set(assigneeFilteredConversationIds);
-			return labelFilteredConversationIds.filter((id) => assigneeSet.has(id));
-		}
-		if (hasLabelFilter) return labelFilteredConversationIds;
-		if (hasAssigneeFilter) return assigneeFilteredConversationIds;
-		return [];
-	})();
-	if (
-		(hasLabelFilter || hasAssigneeFilter) &&
-		constrainedConversationIds.length === 0
-	) {
-		return { conversations: [], nextCursor: null };
-	}
+	const usesServerSideMembershipFilter = hasLabelFilter || hasAssigneeFilter;
+	const pageLimit = usesServerSideMembershipFilter
+		? Math.min(safeLimit, POSTGREST_IN_SAFE_SIZE)
+		: safeLimit;
 
 	let query = admin
 		.from("conversations")
 		.select("*")
 		.eq("workspace_id", resolvedWorkspaceId);
-	if (constrainedConversationIds.length > 0) {
-		query = query.in("id", constrainedConversationIds);
+	if (usesServerSideMembershipFilter) {
+		const paginatedIds = await listFilteredConversationIdsPage(admin, {
+			workspaceId: resolvedWorkspaceId,
+			labelIds: resolvedLabelIds,
+			assigneeIds,
+			limit: safeLimit,
+			cursor: opts.cursor,
+			includeArchived: opts.includeArchived,
+			archivedOnly: opts.archivedOnly,
+			groupsOnly: opts.groupsOnly,
+		});
+		if (paginatedIds.length === 0) {
+			return { conversations: [], nextCursor: null };
+		}
+		query = query.in("id", paginatedIds);
 	}
 
 	const archiveQuery = asConversationArchiveQuery(query);
@@ -1621,10 +1653,7 @@ export const listConversationsKeyset = async (
 		);
 	}
 
-	// Keyset predicate: emulate the (last_message_at, id) < (cursor.last, cursor.id)
-	// row-value comparison with an .or() because Supabase JS has no native
-	// row-value comparator.
-	if (opts.cursor) {
+	if (!usesServerSideMembershipFilter && opts.cursor) {
 		query = query.or(
 			`last_message_at.lt.${opts.cursor.lastMessageAt},and(last_message_at.eq.${opts.cursor.lastMessageAt},id.lt.${opts.cursor.id})`,
 		);
@@ -1648,7 +1677,7 @@ export const listConversationsKeyset = async (
 		conversationRows,
 	);
 
-	const nextCursor = computeNextConversationCursor(conversationRows, safeLimit);
+	const nextCursor = computeNextConversationCursor(conversationRows, pageLimit);
 	return { conversations, nextCursor };
 };
 
