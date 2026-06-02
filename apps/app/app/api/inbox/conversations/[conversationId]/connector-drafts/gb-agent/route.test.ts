@@ -69,7 +69,16 @@ const inboundMessage = {
 	direction: "inbound",
 	deliveryStatus: "read",
 	authorLabel: "Maria Rossi",
-	body: `Vorrei un preventivo per Futura. Scrivetemi a cliente@example.com o +39 333 123 4635. ${"x".repeat(5000)}`,
+	body: "Sent",
+	meta: {
+		replyKind: "interactive_flow",
+		flowResponseRedacted: {
+			period: "Settembre",
+			party: "2 adulti",
+			destination: "Puglia",
+			flow_token: "should-not-leak",
+		},
+	},
 	// Regression: Supabase/Postgres can return timestamptz strings with a
 	// numeric offset ("+00:00"). GBCA's strict z.datetime() rejected this shape,
 	// causing connector.draft_run jobs to fail and the UI to show a 90s timeout.
@@ -604,6 +613,10 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 			"2026-06-01T10:14:24.000Z",
 		);
 		expect(queuedPayload.messages[1].body.length).toBeLessThanOrEqual(4096);
+		expect(queuedPayload.messages[1].body).toContain("Flow Response:");
+		expect(queuedPayload.messages[1].body).toContain("Risposta: Settembre");
+		expect(queuedPayload.messages[1].body).toContain("Risposta: 2 adulti");
+		expect(queuedPayload.messages[1].body).toContain("Risposta: Puglia");
 		expect(queuedPayload.context.allowedActions).toEqual(["draft_reply"]);
 		const serialized = JSON.stringify(queuedPayload);
 		expect(serialized).not.toContain("+393****4635");
@@ -611,6 +624,8 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 		expect(serialized).not.toContain("cliente@example.com");
 		expect(serialized).not.toContain("+39 333 123 4635");
 		expect(serialized).not.toContain("FUTURE MESSAGE SHOULD NOT BE SENT");
+		expect(serialized).not.toContain("flow_token");
+		expect(serialized).not.toContain("should-not-leak");
 		expect(serialized).not.toContain("NOTA INTERNA");
 		expect(serialized).not.toContain("margine");
 		expect(serialized).not.toContain("rawProviderPayload");
