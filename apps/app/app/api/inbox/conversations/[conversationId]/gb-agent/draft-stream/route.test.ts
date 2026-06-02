@@ -49,7 +49,7 @@ const inboundMessage = {
 	direction: "inbound",
 	deliveryStatus: "read",
 	authorLabel: "Maria Rossi",
-	body: "Vorrei un preventivo",
+	body: "Vorrei un preventivo. Scrivetemi a cliente@example.com o +39 333 123 4635.",
 	createdAt: "2026-05-19T07:00:00.000Z",
 	phoneE164: "+155****4567",
 };
@@ -67,7 +67,33 @@ const conversation = {
 		email: "maria.rossi@example.com",
 		locale: "it",
 	},
-	messages: [inboundMessage],
+	messages: [
+		{
+			id: "msg-outbound-1",
+			direction: "outbound",
+			deliveryStatus: "sent",
+			authorLabel: "Operator",
+			body: "Ciao! Ti mando alcune proposte in Calabria.",
+			createdAt: "2026-05-19T06:55:00.000Z",
+		},
+		{
+			id: "msg-internal-1",
+			direction: "internal",
+			deliveryStatus: "read",
+			authorLabel: "Operator",
+			body: "NOTA INTERNA: margine e pratica da non inviare",
+			createdAt: "2026-05-19T06:57:00.000Z",
+		},
+		inboundMessage,
+		{
+			id: "msg-future-same-ts",
+			direction: "inbound",
+			deliveryStatus: "read",
+			authorLabel: "Maria Rossi",
+			body: "FUTURE MESSAGE SHOULD NOT BE SENT",
+			createdAt: "2026-05-19T07:00:00.000Z",
+		},
+	],
 };
 
 const activeAccess = { status: "active", workspace: { id: "ws-1" } };
@@ -294,6 +320,9 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 		expect(upstreamBody.runId).toMatch(
 			/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
 		);
+		expect(
+			upstreamBody.messages.map((message: { id: string }) => message.id),
+		).toEqual(["msg-outbound-1", "msg-inbound-1"]);
 		expect(upstreamBody).not.toHaveProperty("endpointUrl");
 		expect(upstreamBody).not.toHaveProperty("expectedEndpointHost");
 		expect(upstreamBody).not.toHaveProperty("connectorRunId");
@@ -301,6 +330,13 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 		expect(JSON.stringify(upstreamBody)).not.toContain(
 			"maria.rossi@example.com",
 		);
+		expect(JSON.stringify(upstreamBody)).not.toContain("cliente@example.com");
+		expect(JSON.stringify(upstreamBody)).not.toContain("+39 333 123 4635");
+		expect(JSON.stringify(upstreamBody)).not.toContain(
+			"FUTURE MESSAGE SHOULD NOT BE SENT",
+		);
+		expect(JSON.stringify(upstreamBody)).not.toContain("NOTA INTERNA");
+		expect(JSON.stringify(upstreamBody)).not.toContain("margine");
 	});
 
 	it("returns 502 when the GBCA stream token is missing", async () => {

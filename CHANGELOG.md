@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.69 — 2026-06-02
+
+- **fix(inbox):** send a bounded whole-thread context to GB-Agent connector payloads instead of only the selected inbound message. Both queued `draft_run` and streaming `draft_with_me` now include the recent chronological non-internal conversation context (capped at 12 messages), while continuing to redact phone, omit raw email, truncate bodies, normalize datetimes, and exclude internal notes/raw provider payloads. This closes the gap where GBCA's playground-style `draft_stream` endpoint was capable of whole-thread generation but Switchbord still fed it a single-message context.
+
 ## v0.16.68 — 2026-06-01
 
 - **fix(inbox/i18n):** add the mobile inbox detail/contact namespace keys used by the mobile conversation pane across every app locale. The mobile detail component calls `useTranslations("inbox.mobile.detail")` for composer buttons/placeholders and the contact pane calls `useTranslations("inbox.mobile.contact")` for the back button, but the bundles only had those labels at the `inbox.mobile` root or misplaced under `detail`. Italian production users therefore saw repeated `MISSING_MESSAGE: inbox.mobile.detail.* (it)` errors and React #418 hydration fallout on `/inbox`. The hotfix copies each locale's existing mobile labels into the namespaces the components actually use, preserving English fallbacks where locales already relied on them and avoiding guessed translations.
