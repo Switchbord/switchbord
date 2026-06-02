@@ -1275,6 +1275,7 @@ export const upsertInboundMessage = async (
 		readonly type: string;
 		readonly buttonId?: string;
 		readonly buttonTitle?: string;
+		readonly replyDescription?: string;
 		readonly replyKind?: string;
 		readonly flowResponseRedacted?: Record<string, unknown> | null;
 		readonly flowResponseParseError?: string;
@@ -1397,6 +1398,9 @@ export const upsertInboundMessage = async (
 	const replyPayload = {
 		...(input.buttonId ? { buttonId: input.buttonId } : {}),
 		...(input.buttonTitle ? { buttonTitle: input.buttonTitle } : {}),
+		...(input.replyDescription
+			? { buttonDescription: input.replyDescription }
+			: {}),
 		...(input.replyKind ? { replyKind: input.replyKind } : {}),
 		...(input.flowResponseRedacted !== undefined
 			? { flowResponseRedacted: input.flowResponseRedacted }

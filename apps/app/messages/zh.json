@@ -1413,7 +1413,11 @@
 				"deleteForMe": "Delete for me"
 			},
 			"reactedToMessage": "Reacted to a message",
-			"replyingToAMessage": "Replying to a message"
+			"replyingToAMessage": "Replying to a message",
+			"interactive": {
+				"buttonReply": "按钮回复",
+				"listReply": "列表回复"
+			}
 		},
 		"replyPicker": {
 			"insertTitle": "插入保存的回复",

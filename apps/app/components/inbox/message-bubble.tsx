@@ -237,6 +237,8 @@ const areMessageMetaFieldsEqual = (
 	prev?.deletedBy === next?.deletedBy &&
 	prev?.errorCode === next?.errorCode &&
 	prev?.interactiveReplyId === next?.interactiveReplyId &&
+	prev?.interactiveReplyTitle === next?.interactiveReplyTitle &&
+	prev?.interactiveReplyDescription === next?.interactiveReplyDescription &&
 	prev?.mediaType === next?.mediaType &&
 	prev?.clientMessageId === next?.clientMessageId &&
 	prev?.client_message_id === next?.client_message_id &&
@@ -290,6 +292,37 @@ const areQuotedPreviewsEqual = (
 		prev.body === next.body &&
 		prev.direction === next.direction);
 
+type InteractiveReplyKind = "button" | "list";
+
+const getInteractiveReply = (
+	message: Message,
+): {
+	readonly kind: InteractiveReplyKind;
+	readonly title: string;
+	readonly id?: string;
+	readonly description?: string;
+} | null => {
+	const kind: InteractiveReplyKind | null =
+		message.meta?.replyKind === "interactive_button"
+			? "button"
+			: message.meta?.replyKind === "interactive_list"
+				? "list"
+				: null;
+	if (!kind) return null;
+
+	const title = message.meta?.interactiveReplyTitle ?? message.body;
+	const id = message.meta?.interactiveReplyId;
+	const description = message.meta?.interactiveReplyDescription;
+	if (!title && !id) return null;
+
+	return {
+		kind,
+		title: title || id || "",
+		id,
+		description,
+	};
+};
+
 export const areMessageBubblePropsEqual = (
 	prev: MessageBubbleProps,
 	next: MessageBubbleProps,
@@ -333,6 +366,7 @@ const MessageBubbleComponent = ({
 	const isUnsupported = messageType === "unsupported";
 	const isSystem = messageType === "system";
 	const isDeleted = typeof message.meta?.deletedAt === "string";
+	const interactiveReply = getInteractiveReply(message);
 	const showActions = Boolean(
 		!isDraft &&
 			!isDeleted &&
@@ -490,11 +524,13 @@ const MessageBubbleComponent = ({
 				"border-success/30 bg-success-surface text-foreground"
 			: "border-border/80 bg-card text-foreground dark:bg-card";
 
-	const textAfterMedia = message.media
-		? message.body && message.body !== message.media.caption
-			? message.body
-			: (message.media.caption ?? null)
-		: message.body;
+	const textAfterMedia = interactiveReply
+		? null
+		: message.media
+			? message.body && message.body !== message.media.caption
+				? message.body
+				: (message.media.caption ?? null)
+			: message.body;
 
 	const hasReactions = Boolean(reactions && reactions.length > 0);
 
@@ -623,6 +659,40 @@ const MessageBubbleComponent = ({
 								{t("replyingToAMessage")}
 							</div>
 						)}
+					</div>
+				) : null}
+
+				{/* Interactive button/list replies. Flow replies use FlowResponseBubble. */}
+				{interactiveReply ? (
+					<div
+						data-message-interactive-reply
+						className="mb-1.5 rounded-lg border border-border/70 bg-background/70 px-2.5 py-2 shadow-sm"
+					>
+						<div className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+							{interactiveReply.kind === "button" ? (
+								<CheckIcon className="size-3" aria-hidden="true" />
+							) : (
+								<ClipboardListIcon className="size-3" aria-hidden="true" />
+							)}
+							<span>
+								{interactiveReply.kind === "button"
+									? t("interactive.buttonReply")
+									: t("interactive.listReply")}
+							</span>
+						</div>
+						<div className="whitespace-pre-wrap break-words text-sm font-medium leading-5 [overflow-wrap:anywhere]">
+							{interactiveReply.title}
+						</div>
+						{interactiveReply.description ? (
+							<div className="mt-0.5 whitespace-pre-wrap break-words text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">
+								{interactiveReply.description}
+							</div>
+						) : null}
+						{interactiveReply.id ? (
+							<div className="mt-1 font-mono text-[10px] text-muted-foreground/80">
+								{interactiveReply.id}
+							</div>
+						) : null}
 					</div>
 				) : null}
 

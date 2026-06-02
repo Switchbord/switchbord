@@ -108,6 +108,11 @@ describe("areMessageBubblePropsEqual", () => {
 		["deletedBy", { deletedBy: "operator-1" }],
 		["errorCode", { errorCode: "131047" }],
 		["interactiveReplyId", { interactiveReplyId: "button-1" }],
+		["interactiveReplyTitle", { interactiveReplyTitle: "Confirm" }],
+		[
+			"interactiveReplyDescription",
+			{ interactiveReplyDescription: "Detailed list row" },
+		],
 		["mediaType", { mediaType: "unsupported" }],
 		["clientMessageId", { clientMessageId: "local-2" }],
 		["client_message_id", { client_message_id: "local-3" }],
@@ -366,6 +371,61 @@ describe("MessageBubble", () => {
 		expect(screen.queryByText("Hidden text")).toBeNull();
 		expect(container.querySelector("[data-message-deleted]")).toBeTruthy();
 	});
+
+	it("renders an inbound interactive button reply as a structured reply chip", () => {
+		const { container } = renderWithIntl(
+			<MessageBubble
+				message={baseMessage({
+					body: "Yes, confirm",
+					meta: {
+						replyKind: "interactive_button",
+						interactiveReplyId: "confirm_yes",
+						interactiveReplyTitle: "Yes, confirm",
+					},
+				})}
+				isRunStart
+				isRunEnd
+			/>,
+		);
+
+		const reply = container.querySelector("[data-message-interactive-reply]");
+		expect(reply).toBeTruthy();
+		expect(screen.getByText("Button reply")).toBeTruthy();
+		expect(screen.getByText("Yes, confirm")).toBeTruthy();
+		expect(screen.getByText("confirm_yes")).toBeTruthy();
+		// The button title is rendered by the structured chip, not duplicated as a
+		// separate plain body line below the card.
+		expect(container.querySelector("[data-message-body]")).toBeNull();
+	});
+
+	it("renders an inbound interactive list reply with row description", () => {
+		const { container } = renderWithIntl(
+			<MessageBubble
+				message={baseMessage({
+					body: "Family package",
+					meta: {
+						replyKind: "interactive_list",
+						interactiveReplyId: "pkg_family",
+						interactiveReplyTitle: "Family package",
+						interactiveReplyDescription: "2 adults + children, seaside resorts",
+					},
+				})}
+				isRunStart
+				isRunEnd
+			/>,
+		);
+
+		const reply = container.querySelector("[data-message-interactive-reply]");
+		expect(reply).toBeTruthy();
+		expect(screen.getByText("List reply")).toBeTruthy();
+		expect(screen.getByText("Family package")).toBeTruthy();
+		expect(
+			screen.getByText("2 adults + children, seaside resorts"),
+		).toBeTruthy();
+		expect(screen.getByText("pkg_family")).toBeTruthy();
+		expect(container.querySelector("[data-message-body]")).toBeNull();
+	});
+
 	it("renders a structured Flow response bubble for completed WhatsApp Flow replies", () => {
 		renderWithIntl(
 			<FlowResponseBubble

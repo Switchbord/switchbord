@@ -697,6 +697,15 @@ export const mapMessageRow = (
 			: flowResponseEvent?.isLegacyPayloadFallback
 				? "interactive_flow"
 				: undefined;
+	const interactiveReplyId =
+		stringOrUndefined(payload?.buttonId) ??
+		stringOrUndefined(payload?.interactiveReplyId);
+	const interactiveReplyTitle =
+		stringOrUndefined(payload?.buttonTitle) ??
+		stringOrUndefined(payload?.interactiveReplyTitle);
+	const interactiveReplyDescription =
+		stringOrUndefined(payload?.buttonDescription) ??
+		stringOrUndefined(payload?.interactiveReplyDescription);
 	const deletedAt =
 		typeof payload?.deletedAt === "string" ? payload.deletedAt : undefined;
 	const deletedBy =
@@ -783,10 +792,9 @@ export const mapMessageRow = (
 		templateName: row.template_name ?? undefined,
 		meta: {
 			errorCode: row.error_code ?? undefined,
-			interactiveReplyId:
-				typeof payload?.interactiveReplyId === "string"
-					? payload.interactiveReplyId
-					: undefined,
+			interactiveReplyId,
+			interactiveReplyTitle,
+			interactiveReplyDescription,
 			mediaType:
 				typeof payload?.mediaType === "string" ? payload.mediaType : undefined,
 			clientMessageId: row.client_message_id ?? undefined,

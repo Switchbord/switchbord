@@ -432,6 +432,7 @@ export interface NormalizedWebhookMessage {
 	readonly body: string;
 	readonly buttonId?: string;
 	readonly buttonTitle?: string;
+	readonly replyDescription?: string;
 	readonly replyKind?: NormalizedWebhookReplyKind;
 	readonly flowToken?: string;
 	readonly flowResponse?: Record<string, unknown>;
@@ -739,6 +740,7 @@ const getMessageReplyMetadata = (
 	| {
 			readonly buttonId?: string;
 			readonly buttonTitle?: string;
+			readonly replyDescription?: string;
 			readonly replyKind: NormalizedWebhookReplyKind;
 			readonly flowToken?: string;
 			readonly flowResponse?: Record<string, unknown>;
@@ -781,12 +783,14 @@ const getMessageReplyMetadata = (
 		if (listReply) {
 			const buttonId = asString(listReply.id);
 			const buttonTitle = asString(listReply.title);
+			const replyDescription = asString(listReply.description);
 			if (!buttonId && !buttonTitle) {
 				return undefined;
 			}
 			return {
 				buttonId,
 				buttonTitle,
+				replyDescription,
 				replyKind: "interactive_list",
 			};
 		}
@@ -1438,6 +1442,7 @@ export const extractMetaWebhookSignals = (
 					body: getMessageBody(message),
 					buttonId: replyMetadata?.buttonId,
 					buttonTitle: replyMetadata?.buttonTitle,
+					replyDescription: replyMetadata?.replyDescription,
 					replyKind: replyMetadata?.replyKind,
 					flowToken: replyMetadata?.flowToken,
 					flowResponse: replyMetadata?.flowResponse,

@@ -590,6 +590,35 @@ describe("scoped realtime broadcast payloads", () => {
 		});
 	});
 
+	it("builds interactive button/list reply metadata from scoped broadcast payloads", () => {
+		const conversation = makeConversation({
+			id: "thread",
+			lastMessageAt: "2026-05-02T12:00:00Z",
+		});
+		const message = buildMessageFromRealtimeRecord(
+			{
+				messageId: "inbound-list-1",
+				conversationId: "thread",
+				direction: "inbound",
+				body: "Family package",
+				createdAt: "2026-05-02T12:03:00Z",
+				providerMessageId: "wamid.in.list.1",
+				replyKind: "interactive_list",
+				buttonId: "pkg_family",
+				buttonTitle: "Family package",
+				buttonDescription: "2 adults + children, seaside resorts",
+			},
+			conversation,
+		);
+
+		expect(message?.meta).toMatchObject({
+			replyKind: "interactive_list",
+			interactiveReplyId: "pkg_family",
+			interactiveReplyTitle: "Family package",
+			interactiveReplyDescription: "2 adults + children, seaside resorts",
+		});
+	});
+
 	it("replaces optimistic outbound messages when scoped broadcasts include client ids", () => {
 		const current = makeConversation({
 			id: "thread",

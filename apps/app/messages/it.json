@@ -1413,7 +1413,11 @@
 				"deleteForMe": "Delete for me"
 			},
 			"reactedToMessage": "Reacted to a message",
-			"replyingToAMessage": "Replying to a message"
+			"replyingToAMessage": "Replying to a message",
+			"interactive": {
+				"buttonReply": "Risposta pulsante",
+				"listReply": "Risposta elenco"
+			}
 		},
 		"replyPicker": {
 			"insertTitle": "Inserisci risposta salvata",

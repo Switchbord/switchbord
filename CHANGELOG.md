@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.70 — 2026-06-02
+
+- **feat(inbox):** render inbound WhatsApp interactive button and list replies as structured operator-visible chips inside the message bubble instead of plain text. The pipeline now normalizes button/list reply ids, titles, and list-row descriptions, persists them in the message payload, exposes them on `Message.meta`, preserves them through the Dexie/liveQuery cache whitelist, and includes them in scoped realtime broadcasts so fresh interactive replies materialize immediately without waiting for a debounced refresh.
+- **test(inbox):** add regression coverage for parser normalization, database/domain mapping, Dexie metadata preservation, realtime hydration, message-bubble rendering, comparator invalidation, and all-locale i18n labels.
+
 ## v0.16.69 — 2026-06-02
 
 - **fix(inbox):** send a bounded whole-thread context to GB-Agent connector payloads instead of only the selected inbound message. Both queued `draft_run` and streaming `draft_with_me` now include the recent chronological non-internal conversation context (capped at 12 messages), while continuing to redact phone, omit raw email, truncate bodies, normalize datetimes, and exclude internal notes/raw provider payloads. This closes the gap where GBCA's playground-style `draft_stream` endpoint was capable of whole-thread generation but Switchbord still fed it a single-message context.
