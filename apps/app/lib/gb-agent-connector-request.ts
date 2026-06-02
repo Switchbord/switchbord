@@ -80,6 +80,14 @@ export type ConnectorDraftRunPayload = {
 	context: {
 		campaignId?: string;
 		campaignRecipientId?: string;
+		campaignSummary?: {
+			source?: "ad" | "campaign" | "ctwa" | "unknown";
+			campaignName?: string;
+			adName?: string;
+			headline?: string;
+			body?: string;
+			sourceUrl?: string;
+		};
 		allowedActions: ["draft_reply"];
 		operatorInstructions?: string;
 	};
@@ -424,10 +432,17 @@ const summarizeMedia = (message: Message) => {
 	return summary || undefined;
 };
 
+const SENSITIVE_URL_OR_TEXT_PATTERN =
+	/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|\+?\d[\d\s().-]{7,}\d|\b(?:access[_-]?token|api[_-]?key|client[_-]?secret|flow[_-]?token|secret|password|passwd)\s*[=:]\s*[^\s&]+/gi;
+
 const redactMessageText = (value: string) =>
-	value
-		.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[redacted-email]")
-		.replace(/\+?\d[\d\s().-]{7,}\d/g, "[redacted-phone]");
+	value.replace(SENSITIVE_URL_OR_TEXT_PATTERN, (match) =>
+		/[=:]/.test(match)
+			? "[redacted-token]"
+			: match.includes("@")
+				? "[redacted-email]"
+				: "[redacted-phone]",
+	);
 
 const buildFlowResponseText = (message: Message) => {
 	const entries = getFlowResponseEntries(message);
@@ -448,6 +463,83 @@ const buildConnectorMessageBody = (message: Message) => {
 		? `${baseBody && baseBody !== "Sent" ? `${baseBody}\n\n` : ""}${flowText}`
 		: baseBody;
 	return redactMessageText(combined).slice(0, MAX_MESSAGE_BODY_LENGTH);
+};
+
+const safeSummaryText = (value: unknown, maxLength: number) =>
+	redactMessageText(optionalTrimmedString(value, maxLength) ?? "")
+		.trim()
+		.slice(0, maxLength) || undefined;
+
+const safePublicUrl = (value: unknown) => {
+	const candidate = optionalTrimmedString(value, 1000);
+	if (!candidate || SENSITIVE_URL_OR_TEXT_PATTERN.test(candidate)) {
+		SENSITIVE_URL_OR_TEXT_PATTERN.lastIndex = 0;
+		return undefined;
+	}
+	SENSITIVE_URL_OR_TEXT_PATTERN.lastIndex = 0;
+	try {
+		const url = new URL(candidate);
+		if (
+			(url.protocol !== "https:" && url.protocol !== "http:") ||
+			url.username ||
+			url.password ||
+			url.search ||
+			url.hash
+		) {
+			return undefined;
+		}
+		return `${url.origin}${url.pathname}`;
+	} catch {
+		return undefined;
+	}
+};
+
+const buildCampaignSummary = (conversation: Conversation) => {
+	const attribution = conversation.attribution;
+	const campaign = conversation.campaign;
+	const summary = {
+		...(attribution?.sourceType
+			? {
+					source:
+						attribution.sourceType === "ad"
+							? ("ad" as const)
+							: attribution.sourceType === "ctwa"
+								? ("ctwa" as const)
+								: ("unknown" as const),
+				}
+			: campaign
+				? { source: "campaign" as const }
+				: {}),
+		...(safeSummaryText(attribution?.metaCampaignName ?? campaign?.name, 200)
+			? {
+					campaignName: safeSummaryText(
+						attribution?.metaCampaignName ?? campaign?.name,
+						200,
+					),
+				}
+			: {}),
+		...(safeSummaryText(attribution?.metaAdName, 200)
+			? { adName: safeSummaryText(attribution?.metaAdName, 200) }
+			: {}),
+		...(safeSummaryText(attribution?.headline, 300)
+			? { headline: safeSummaryText(attribution?.headline, 300) }
+			: {}),
+		...(safeSummaryText(
+			attribution?.adBodyPreview ?? attribution?.welcomeMessageText,
+			1000,
+		)
+			? {
+					body: safeSummaryText(
+						attribution?.adBodyPreview ?? attribution?.welcomeMessageText,
+						1000,
+					),
+				}
+			: {}),
+		...(safePublicUrl(attribution?.sourceUrl)
+			? { sourceUrl: safePublicUrl(attribution?.sourceUrl) }
+			: {}),
+	};
+	return Object.keys(summary).length > 0 ? summary : undefined;
 };
 
 const buildMessageContext = (message: Message) => {
@@ -532,6 +624,9 @@ export const buildPayload = (input: {
 		context: {
 			...(campaignId ? { campaignId } : {}),
 			...(campaignRecipientId ? { campaignRecipientId } : {}),
+			...(buildCampaignSummary(conversation)
+				? { campaignSummary: buildCampaignSummary(conversation) }
+				: {}),
 			// Both draft_reply and draft_with_me only ever PROPOSE a draft — the
 			// stream still never auto-sends, so allowedActions stays draft_reply.
 			allowedActions: ["draft_reply"],

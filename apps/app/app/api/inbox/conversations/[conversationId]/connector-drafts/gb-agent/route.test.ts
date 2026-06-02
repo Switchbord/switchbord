@@ -109,7 +109,17 @@ const conversation = {
 		locale: "it",
 		tags: [{ id: "tag-1", label: "VIP" }],
 	},
-	campaign: { id: "campaign-1", name: "Spring" },
+	campaign: { id: "campaign-1", name: "Spring Campaign" },
+	attribution: {
+		provider: "meta_whatsapp_cloud",
+		sourceType: "ad",
+		headline: "Vacanze in Calabria per famiglie",
+		adBodyPreview:
+			"Porto Rhoca a giugno. Scrivi a ads@example.com o +39 333 123 4635",
+		metaAdName: "Porto Rhoca family ad",
+		metaCampaignName: "Estate Calabria",
+		sourceUrl: "https://facebook.com/ads/example?access_token=secret#frag",
+	},
 	clientContext: {
 		provider: "travio",
 		campaignId: "campaign-context-1",
@@ -588,12 +598,12 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 					phoneE164Redacted: "+39******635",
 					locale: "it",
 				},
-				context: {
+				context: expect.objectContaining({
 					campaignId: "campaign-context-1",
 					campaignRecipientId: "recipient-1",
 					allowedActions: ["draft_reply"],
 					operatorInstructions: "Please answer in Italian.",
-				},
+				}),
 				mode: "draft_reply",
 			}),
 		});
@@ -617,11 +627,21 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 		expect(queuedPayload.messages[1].body).toContain("Risposta: Settembre");
 		expect(queuedPayload.messages[1].body).toContain("Risposta: 2 adulti");
 		expect(queuedPayload.messages[1].body).toContain("Risposta: Puglia");
+		expect(queuedPayload.context.campaignSummary).toMatchObject({
+			source: "ad",
+			campaignName: "Estate Calabria",
+			adName: "Porto Rhoca family ad",
+			headline: "Vacanze in Calabria per famiglie",
+			body: "Porto Rhoca a giugno. Scrivi a [redacted-email] o [redacted-phone]",
+		});
 		expect(queuedPayload.context.allowedActions).toEqual(["draft_reply"]);
 		const serialized = JSON.stringify(queuedPayload);
 		expect(serialized).not.toContain("+393****4635");
 		expect(serialized).not.toContain("maria.rossi@example.com");
 		expect(serialized).not.toContain("cliente@example.com");
+		expect(serialized).not.toContain("ads@example.com");
+		expect(serialized).not.toContain("access_token");
+		expect(serialized).not.toContain("secret#frag");
 		expect(serialized).not.toContain("+39 333 123 4635");
 		expect(serialized).not.toContain("FUTURE MESSAGE SHOULD NOT BE SENT");
 		expect(serialized).not.toContain("flow_token");

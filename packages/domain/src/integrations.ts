@@ -341,6 +341,17 @@ const connectorAllowedActionSchema = z.enum([
 	"start_journey_review_only",
 ]);
 
+const connectorCampaignSummarySchema = z
+	.object({
+		source: z.enum(["ad", "campaign", "ctwa", "unknown"]).optional(),
+		campaignName: z.string().trim().min(1).max(200).optional(),
+		adName: z.string().trim().min(1).max(200).optional(),
+		headline: z.string().trim().min(1).max(300).optional(),
+		body: z.string().trim().min(1).max(1000).optional(),
+		sourceUrl: z.string().url().max(1000).optional(),
+	})
+	.strict();
+
 export const connectorDraftRunRequestV1Schema = z
 	.object({
 		version: z.literal(CONNECTOR_DRAFT_RUN_REQUEST_V1_VERSION),
@@ -355,6 +366,7 @@ export const connectorDraftRunRequestV1Schema = z
 			.object({
 				campaignId: z.string().trim().min(1).max(200).optional(),
 				campaignRecipientId: z.string().trim().min(1).max(200).optional(),
+				campaignSummary: connectorCampaignSummarySchema.optional(),
 				allowedActions: z.array(connectorAllowedActionSchema).min(1).max(20),
 				operatorInstructions: z.string().trim().min(1).max(2000).optional(),
 			})
