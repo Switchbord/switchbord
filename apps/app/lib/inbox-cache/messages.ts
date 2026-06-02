@@ -217,6 +217,8 @@ const MEDIA_FIELDS = [
 const META_FIELDS = [
 	"errorCode",
 	"interactiveReplyId",
+	"interactiveReplyTitle",
+	"interactiveReplyDescription",
 	"mediaType",
 	"clientMessageId",
 	"client_message_id",

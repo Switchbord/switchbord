@@ -888,7 +888,7 @@ describe("extractMetaWebhookSignals", () => {
 		});
 	});
 
-	it("normalizes interactive list reply IDs and titles", () => {
+	it("normalizes interactive list reply IDs, titles, and row descriptions", () => {
 		const signals = extractMetaWebhookSignals(
 			envelopeWithMessage({
 				type: "interactive",
@@ -897,6 +897,7 @@ describe("extractMetaWebhookSignals", () => {
 					list_reply: {
 						id: "row_1",
 						title: "Row 1",
+						description: "A detailed row description",
 					},
 				},
 			}),
@@ -908,6 +909,7 @@ describe("extractMetaWebhookSignals", () => {
 			buttonId: "row_1",
 			buttonTitle: "Row 1",
 			replyKind: "interactive_list",
+			replyDescription: "A detailed row description",
 		});
 	});
 

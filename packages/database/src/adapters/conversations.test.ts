@@ -181,6 +181,28 @@ const createMessageRow = (overrides: Record<string, unknown> = {}) =>
 	});
 
 describe("mapMessageRow", () => {
+	it("exposes interactive button/list reply metadata for inbox rendering", () => {
+		const message = mapMessageRow(
+			makeRow({
+				body: "Family package",
+				payload: {
+					messageType: "interactive",
+					replyKind: "interactive_list",
+					buttonId: "pkg_family",
+					buttonTitle: "Family package",
+					buttonDescription: "2 adults + children, seaside resorts",
+				},
+			}),
+		);
+
+		expect(message.meta).toMatchObject({
+			replyKind: "interactive_list",
+			interactiveReplyId: "pkg_family",
+			interactiveReplyTitle: "Family package",
+			interactiveReplyDescription: "2 adults + children, seaside resorts",
+		});
+	});
+
 	it("exposes redacted WhatsApp Flow response metadata for temporary inbox rendering", () => {
 		const message = mapMessageRow(
 			makeRow({

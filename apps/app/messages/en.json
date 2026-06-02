@@ -1395,6 +1395,10 @@
 			"deleted": "Message deleted",
 			"reactedToMessage": "Reacted to a message",
 			"replyingToAMessage": "Replying to a message",
+			"interactive": {
+				"buttonReply": "Button reply",
+				"listReply": "List reply"
+			},
 			"actions": {
 				"ariaLabel": "Message actions",
 				"reply": "Reply",

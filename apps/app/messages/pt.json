@@ -1402,7 +1402,11 @@
 				"deleteForMe": "Delete for me"
 			},
 			"reactedToMessage": "Reacted to a message",
-			"replyingToAMessage": "Replying to a message"
+			"replyingToAMessage": "Replying to a message",
+			"interactive": {
+				"buttonReply": "Button reply",
+				"listReply": "List reply"
+			}
 		},
 		"replyPicker": {
 			"insertTitle": "Inserir resposta salva",

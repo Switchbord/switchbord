@@ -109,6 +109,8 @@ export interface Message {
 	readonly meta?: {
 		readonly errorCode?: string;
 		readonly interactiveReplyId?: string;
+		readonly interactiveReplyTitle?: string;
+		readonly interactiveReplyDescription?: string;
 		readonly mediaType?: string;
 		readonly clientMessageId?: string;
 		readonly client_message_id?: string;

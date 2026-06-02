@@ -1066,6 +1066,7 @@ export const processStoredWebhookEventInSupabase = async (
 			type: message.type,
 			buttonId: message.buttonId,
 			buttonTitle: message.buttonTitle,
+			replyDescription: message.replyDescription,
 			reaction: message.reaction,
 			replyKind: message.replyKind,
 			quotedProviderMessageId: message.quotedProviderMessageId,

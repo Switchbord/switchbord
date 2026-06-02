@@ -210,6 +210,40 @@ describe("inbox local cache primitives", () => {
 		});
 	});
 
+	it("preserves interactive reply metadata for cached chat rendering", async () => {
+		const store = createMemoryInboxCacheStore();
+		const scope = {
+			store,
+			workspaceId: "workspace-a",
+			cacheOwnerId: "owner-a",
+			conversationId: "conversation-1",
+		};
+
+		await upsertMessages({
+			...scope,
+			messages: [
+				message({
+					body: "Family package",
+					meta: {
+						replyKind: "interactive_list",
+						interactiveReplyId: "pkg_family",
+						interactiveReplyTitle: "Family package",
+						interactiveReplyDescription: "2 adults + children, seaside resorts",
+					},
+				}),
+			],
+		});
+
+		const [cached] = await getConversationMessagesFromCache(scope);
+
+		expect(cached?.raw.meta).toEqual({
+			replyKind: "interactive_list",
+			interactiveReplyId: "pkg_family",
+			interactiveReplyTitle: "Family package",
+			interactiveReplyDescription: "2 adults + children, seaside resorts",
+		});
+	});
+
 	it("preserves Flow response metadata for cached chat rendering", async () => {
 		const store = createMemoryInboxCacheStore();
 		const scope = {
