@@ -48,6 +48,14 @@ export type ConnectorDraftRunJobPayload = {
 	readonly context: {
 		readonly campaignId?: string;
 		readonly campaignRecipientId?: string;
+		readonly campaignSummary?: {
+			readonly source?: "ad" | "campaign" | "ctwa" | "unknown";
+			readonly campaignName?: string;
+			readonly adName?: string;
+			readonly headline?: string;
+			readonly body?: string;
+			readonly sourceUrl?: string;
+		};
 		readonly allowedActions: ReadonlyArray<"draft_reply" | "human_review">;
 		readonly operatorInstructions?: string;
 	};
@@ -56,8 +64,13 @@ export type ConnectorDraftRunJobPayload = {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	Boolean(value && typeof value === "object" && !Array.isArray(value));
 
-const optionalString = (value: unknown): string | undefined =>
-	typeof value === "string" && value.trim() ? value : undefined;
+const optionalString = (
+	value: unknown,
+	maxLength = 2000,
+): string | undefined =>
+	typeof value === "string" && value.trim()
+		? value.trim().slice(0, maxLength)
+		: undefined;
 
 const parseContact = (
 	value: unknown,
@@ -115,6 +128,75 @@ const allowedAction = (
 ): value is "draft_reply" | "human_review" =>
 	value === "draft_reply" || value === "human_review";
 
+const campaignSource = (
+	value: unknown,
+): "ad" | "campaign" | "ctwa" | "unknown" | undefined =>
+	value === "ad" ||
+	value === "campaign" ||
+	value === "ctwa" ||
+	value === "unknown"
+		? value
+		: undefined;
+
+const redactConnectorText = (value: string) =>
+	value.replace(
+		/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|\+?\d[\d\s().-]{7,}\d|\b(?:access[_-]?token|api[_-]?key|client[_-]?secret|flow[_-]?token|secret|password|passwd)\s*[=:]\s*[^\s&]+/gi,
+		"[redacted]",
+	);
+
+const optionalRedactedString = (value: unknown, maxLength: number) => {
+	const text = optionalString(value, maxLength);
+	return text ? redactConnectorText(text).slice(0, maxLength) : undefined;
+};
+
+const optionalSafeUrl = (value: unknown) => {
+	const candidate = optionalString(value, 1000);
+	if (!candidate || redactConnectorText(candidate) !== candidate)
+		return undefined;
+	try {
+		const url = new URL(candidate);
+		if (
+			(url.protocol !== "https:" && url.protocol !== "http:") ||
+			url.username ||
+			url.password ||
+			url.search ||
+			url.hash
+		) {
+			return undefined;
+		}
+		return `${url.origin}${url.pathname}`;
+	} catch {
+		return undefined;
+	}
+};
+
+const parseCampaignSummary = (
+	value: unknown,
+): ConnectorDraftRunJobPayload["context"]["campaignSummary"] | undefined => {
+	if (!isRecord(value)) return undefined;
+	const summary = {
+		...(campaignSource(value.source)
+			? { source: campaignSource(value.source) }
+			: {}),
+		...(optionalRedactedString(value.campaignName, 200)
+			? { campaignName: optionalRedactedString(value.campaignName, 200) }
+			: {}),
+		...(optionalRedactedString(value.adName, 200)
+			? { adName: optionalRedactedString(value.adName, 200) }
+			: {}),
+		...(optionalRedactedString(value.headline, 300)
+			? { headline: optionalRedactedString(value.headline, 300) }
+			: {}),
+		...(optionalRedactedString(value.body, 1000)
+			? { body: optionalRedactedString(value.body, 1000) }
+			: {}),
+		...(optionalSafeUrl(value.sourceUrl)
+			? { sourceUrl: optionalSafeUrl(value.sourceUrl) }
+			: {}),
+	};
+	return Object.keys(summary).length > 0 ? summary : undefined;
+};
+
 const parseContext = (
 	value: unknown,
 ): ConnectorDraftRunJobPayload["context"] => {
@@ -128,6 +210,9 @@ const parseContext = (
 			: {}),
 		...(optionalString(record.campaignRecipientId)
 			? { campaignRecipientId: optionalString(record.campaignRecipientId) }
+			: {}),
+		...(parseCampaignSummary(record.campaignSummary)
+			? { campaignSummary: parseCampaignSummary(record.campaignSummary) }
 			: {}),
 		allowedActions:
 			allowedActions.length > 0 ? allowedActions : ["draft_reply"],

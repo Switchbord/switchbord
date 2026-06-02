@@ -72,9 +72,20 @@ const conversation = {
 		// Production contacts expose raw snake_case phone/email columns. The proxy
 		// must redact phone before sending anything to GBCA, and must not leak email
 		// until the connector contract explicitly supports a redacted email field.
-		phone_e164: "+393331234635",
+		phone_e164: "+393****4635",
 		email: "maria.rossi@example.com",
 		locale: "it",
+	},
+	campaign: { id: "campaign-1", name: "Spring Campaign" },
+	attribution: {
+		provider: "meta_whatsapp_cloud",
+		sourceType: "ad",
+		headline: "Vacanze in Calabria per famiglie",
+		adBodyPreview:
+			"Porto Rhoca a giugno. Scrivi a ads@example.com o +39 333 123 4635",
+		metaAdName: "Porto Rhoca family ad",
+		metaCampaignName: "Estate Calabria",
+		sourceUrl: "https://facebook.com/ads/example?access_token=secret#frag",
 	},
 	messages: [
 		{
@@ -336,6 +347,13 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 		expect(upstreamBody.messages[1].body).toContain("Risposta: Settembre");
 		expect(upstreamBody.messages[1].body).toContain("Risposta: 2 adulti");
 		expect(upstreamBody.messages[1].body).toContain("Risposta: Puglia");
+		expect(upstreamBody.context.campaignSummary).toMatchObject({
+			source: "ad",
+			campaignName: "Estate Calabria",
+			adName: "Porto Rhoca family ad",
+			headline: "Vacanze in Calabria per famiglie",
+			body: "Porto Rhoca a giugno. Scrivi a [redacted-email] o [redacted-phone]",
+		});
 		expect(upstreamBody).not.toHaveProperty("endpointUrl");
 		expect(upstreamBody).not.toHaveProperty("expectedEndpointHost");
 		expect(upstreamBody).not.toHaveProperty("connectorRunId");
@@ -344,6 +362,9 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 			"maria.rossi@example.com",
 		);
 		expect(JSON.stringify(upstreamBody)).not.toContain("cliente@example.com");
+		expect(JSON.stringify(upstreamBody)).not.toContain("ads@example.com");
+		expect(JSON.stringify(upstreamBody)).not.toContain("access_token");
+		expect(JSON.stringify(upstreamBody)).not.toContain("secret#frag");
 		expect(JSON.stringify(upstreamBody)).not.toContain("+39 333 123 4635");
 		expect(JSON.stringify(upstreamBody)).not.toContain(
 			"FUTURE MESSAGE SHOULD NOT BE SENT",

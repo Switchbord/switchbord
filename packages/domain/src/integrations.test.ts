@@ -75,6 +75,13 @@ const draftRunRequest = {
 	context: {
 		campaignId: "campaign-1",
 		campaignRecipientId: "recipient-1",
+		campaignSummary: {
+			source: "ad",
+			campaignName: "Estate Calabria",
+			adName: "Porto Rhoca family ad",
+			headline: "Mare in Calabria per famiglie",
+			body: "Porto Rhoca, giugno, bimbi gratis",
+		},
 		allowedActions: ["draft_reply", "human_review"],
 	},
 } as const;

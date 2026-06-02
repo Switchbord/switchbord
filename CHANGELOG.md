@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.73 — 2026-06-02
+
+- **feat(inbox):** pass a safe redacted campaign/ad summary into GB-Agent connector context. The strict connector request now allows `context.campaignSummary`, Switchbord builds it from conversation campaign/CTWA attribution (`source`, campaign/ad names, headline, ad body preview, public source URL), and both queued `draft_run` and streaming `draft_with_me` include it after stripping raw phone/email. Worker parsing forwards the field and `WORKER_BUILD_MARKER` is bumped so Railway serves the fresh worker bundle.
+
 ## v0.16.72 — 2026-06-02
 
 - **fix(inbox):** include readable WhatsApp Flow answers in GB-Agent connector message context. Flow replies whose visible body is only `Sent` now carry a safe `Flow Response` block built from `message.meta.flowResponseRedacted` (for example period, party, destination), while continuing to hide `flow_token`, raw provider JSON, raw phone/email, internal notes, and future messages. This closes the most important Draft with me/playground divergence where Switchbord stripped active trip truth before GBCA could generate.
