@@ -132,6 +132,22 @@ const conversation = {
 	tags: [{ id: "label-1", label: "Needs follow-up" }],
 	messages: [
 		{
+			id: "msg-old-inbound-1",
+			direction: "inbound",
+			deliveryStatus: "read",
+			authorLabel: "Maria Rossi",
+			body: "Vorrei Ferragosto per 3 adulti e una ragazza di 13 anni",
+			createdAt: "2026-05-01T10:00:00.000Z",
+		},
+		{
+			id: "msg-old-outbound-1",
+			direction: "outbound",
+			deliveryStatus: "sent",
+			authorLabel: "Operator",
+			body: "Controllo le opzioni per Ferragosto per 3 adulti e una ragazza.",
+			createdAt: "2026-05-01T10:05:00.000Z",
+		},
+		{
 			id: "msg-outbound-1",
 			direction: "outbound",
 			deliveryStatus: "sent",
@@ -611,6 +627,10 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 		expect(
 			queuedPayload.messages.map((message: { id: string }) => message.id),
 		).toEqual(["msg-outbound-1", "msg-inbound-1"]);
+		expect(JSON.stringify(queuedPayload.messages)).not.toContain("Ferragosto");
+		expect(JSON.stringify(queuedPayload.messages)).not.toContain(
+			"ragazza di 13",
+		);
 		expect(queuedPayload.messages[0]).toMatchObject({
 			id: "msg-outbound-1",
 			direction: "outbound",
