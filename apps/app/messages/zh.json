@@ -1415,8 +1415,8 @@
 			"reactedToMessage": "Reacted to a message",
 			"replyingToAMessage": "Replying to a message",
 			"interactive": {
-				"buttonReply": "Button reply",
-				"listReply": "List reply"
+				"buttonReply": "按钮回复",
+				"listReply": "列表回复"
 			}
 		},
 		"replyPicker": {

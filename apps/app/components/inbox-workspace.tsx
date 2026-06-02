@@ -502,6 +502,10 @@ const conversationRowFieldsEqual = (a: Conversation, b: Conversation) => {
 			message.templateName === next.templateName &&
 			message.meta?.errorCode === next.meta?.errorCode &&
 			message.meta?.interactiveReplyId === next.meta?.interactiveReplyId &&
+			message.meta?.interactiveReplyTitle ===
+				next.meta?.interactiveReplyTitle &&
+			message.meta?.interactiveReplyDescription ===
+				next.meta?.interactiveReplyDescription &&
 			message.meta?.mediaType === next.meta?.mediaType &&
 			message.meta?.clientMessageId === next.meta?.clientMessageId &&
 			message.meta?.client_message_id === next.meta?.client_message_id &&
@@ -737,6 +741,22 @@ export const buildMessageFromRealtimeRecord = (
 		"quotedProviderMessageId",
 		"quoted_provider_message_id",
 	);
+	const replyKind = getStringField(record, "replyKind", "reply_kind");
+	const interactiveReplyId =
+		getStringField(record, "interactiveReplyId", "interactive_reply_id") ??
+		getStringField(record, "buttonId", "button_id");
+	const interactiveReplyTitle =
+		getStringField(
+			record,
+			"interactiveReplyTitle",
+			"interactive_reply_title",
+		) ?? getStringField(record, "buttonTitle", "button_title");
+	const interactiveReplyDescription =
+		getStringField(
+			record,
+			"interactiveReplyDescription",
+			"interactive_reply_description",
+		) ?? getStringField(record, "buttonDescription", "button_description");
 	const metaDraft: {
 		-readonly [K in keyof NonNullable<Message["meta"]>]?: NonNullable<
 			Message["meta"]
@@ -756,6 +776,23 @@ export const buildMessageFromRealtimeRecord = (
 	}
 	if (quotedProviderMessageId) {
 		metaDraft.quotedProviderMessageId = quotedProviderMessageId;
+	}
+	if (
+		replyKind === "interactive_button" ||
+		replyKind === "interactive_list" ||
+		replyKind === "interactive_flow" ||
+		replyKind === "template_button"
+	) {
+		metaDraft.replyKind = replyKind;
+	}
+	if (interactiveReplyId) {
+		metaDraft.interactiveReplyId = interactiveReplyId;
+	}
+	if (interactiveReplyTitle) {
+		metaDraft.interactiveReplyTitle = interactiveReplyTitle;
+	}
+	if (interactiveReplyDescription) {
+		metaDraft.interactiveReplyDescription = interactiveReplyDescription;
 	}
 	const meta =
 		Object.keys(metaDraft).length > 0

@@ -156,6 +156,10 @@ type ScopedInboundMessageBroadcastPayload = {
 	readonly reactionTargetProviderMessageId?: string | null;
 	readonly reactionEmoji?: string | null;
 	readonly quotedProviderMessageId?: string | null;
+	readonly replyKind?: string | null;
+	readonly interactiveReplyId?: string | null;
+	readonly interactiveReplyTitle?: string | null;
+	readonly interactiveReplyDescription?: string | null;
 };
 
 type ScopedStatusBroadcastPayload = AppliedProviderStatusUpdate & {
@@ -214,6 +218,15 @@ const buildScopedInboundMessagePayload = (
 		quotedProviderMessageId:
 			typeof payload.quotedProviderMessageId === "string"
 				? payload.quotedProviderMessageId
+				: null,
+		replyKind: typeof payload.replyKind === "string" ? payload.replyKind : null,
+		interactiveReplyId:
+			typeof payload.buttonId === "string" ? payload.buttonId : null,
+		interactiveReplyTitle:
+			typeof payload.buttonTitle === "string" ? payload.buttonTitle : null,
+		interactiveReplyDescription:
+			typeof payload.buttonDescription === "string"
+				? payload.buttonDescription
 				: null,
 	};
 };

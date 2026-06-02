@@ -39,6 +39,10 @@ const baseMessage = (overrides: Partial<Message> = {}): Message => ({
 	...overrides,
 });
 
+const getMessageBubbleKeys = (
+	messages: (typeof locales)[keyof typeof locales],
+) => messages.inbox.messageBubble;
+
 describe("MessageBubble i18n smoke", () => {
 	it("renders status/action/reaction/quote labels in every configured locale", () => {
 		for (const locale of Object.keys(locales) as Array<keyof typeof locales>) {
@@ -71,6 +75,34 @@ describe("MessageBubble i18n smoke", () => {
 			expect(view.getByText("Hello")).toBeTruthy();
 			expect(view.getByText("👍")).toBeTruthy();
 			view.getByText(locales[locale].inbox.messageBubble.replyingToAMessage);
+			cleanup();
+		}
+	});
+
+	it("renders interactive reply labels in every configured locale", () => {
+		for (const locale of Object.keys(locales) as Array<keyof typeof locales>) {
+			const labels = getMessageBubbleKeys(locales[locale]).interactive;
+			const { container } = renderWithLocale(
+				locale,
+				<MessageBubble
+					message={baseMessage({
+						direction: "inbound",
+						body: "Family package",
+						meta: {
+							replyKind: "interactive_list",
+							interactiveReplyId: "pkg_family",
+							interactiveReplyTitle: "Family package",
+							interactiveReplyDescription: "2 adults + children",
+						},
+					})}
+					isRunStart
+					isRunEnd
+				/>,
+			);
+
+			const view = within(container);
+			view.getByText(labels.listReply);
+			view.getByText("Family package");
 			cleanup();
 		}
 	});
