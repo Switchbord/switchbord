@@ -34,6 +34,27 @@ const validResponse = {
 	],
 } as const;
 
+const checkoutLinkUrl =
+	"https://www.gbviaggi.it/book/porto-rhoca-12-19-7-26-2ad";
+const checkoutLinkResponse = {
+	...validResponse,
+	runId: "gb-run-checkout-link",
+	draft: {
+		...validResponse.draft,
+		body: `Perfetto, per il Villaggio Porto Rhoca dal 12-19 luglio per 2 adulti ti lascio qui il link:\n${checkoutLinkUrl}\n\nSe vuoi puoi vedere tutto da lì, oppure resto qui e ti aiuto io su WhatsApp 😊`,
+	},
+	evidence: [
+		...validResponse.evidence,
+		{
+			type: "external_reference",
+			id: "checkout_link:porto-rhoca-12-19-7-26-2ad",
+			url: checkoutLinkUrl,
+			quote:
+				"Checkout link for Villaggio Porto Rhoca, 2026-07-12 to 2026-07-19, 2 adults.",
+		},
+	],
+} as const;
+
 const createFakeAdmin = (db: FakeDb) => {
 	class Query {
 		private filters: Array<(row: Row) => boolean> = [];
@@ -183,6 +204,60 @@ describe("recordConnectorDraftRunInSupabase", () => {
 			review_outcome: "pending",
 			route: "draft_reply",
 			intent: "connector.gb-customer-agent.draft_created",
+			blocked_reasons: [],
+		});
+	});
+
+	it("persists URL-bearing checkout drafts in content and operator-only evidence metadata", async () => {
+		const db: FakeDb = { message_drafts: [], responder_runs: [] };
+		const result = await recordConnectorDraftRunInSupabase(
+			createFakeAdmin(db) as never,
+			{
+				workspaceId: "ws-1",
+				conversationId: "conversation-1",
+				inboundMessageId: "message-1",
+				connectorId: "gb-customer-agent",
+				connectorRunId: "gb-run-checkout-link",
+				connectorVersion: "draft-run:v1",
+				response: checkoutLinkResponse,
+				latencyMs: 900,
+			},
+		);
+
+		expect(result.action).toBe("created_draft");
+		expect(result.route).toBe("draft_reply");
+		expect(db.message_drafts).toHaveLength(1);
+		expect(db.message_drafts[0]).toMatchObject({
+			content: expect.stringContaining(checkoutLinkUrl),
+			route: "draft_reply",
+			status: "pending",
+		});
+		expect(db.message_drafts[0].metadata).toMatchObject({
+			draft: { body: expect.stringContaining(checkoutLinkUrl) },
+			evidence: expect.arrayContaining([
+				expect.objectContaining({
+					type: "external_reference",
+					id: "checkout_link:porto-rhoca-12-19-7-26-2ad",
+					url: checkoutLinkUrl,
+				}),
+			]),
+			policyDecisions: {
+				draftOnly: true,
+				externalSendQueued: false,
+				requiresHumanApproval: true,
+				blockedBy: [],
+				idempotency: "unique_index",
+			},
+		});
+		expect(JSON.stringify(db.message_drafts[0].metadata)).not.toContain(
+			"sourceRowPlan",
+		);
+		expect(db.responder_runs).toHaveLength(1);
+		expect(db.responder_runs[0]).toMatchObject({
+			draft_id: result.draftId,
+			finalizer_action: "created_draft",
+			review_outcome: "pending",
+			route: "draft_reply",
 			blocked_reasons: [],
 		});
 	});

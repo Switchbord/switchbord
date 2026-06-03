@@ -150,6 +150,34 @@ describe("GbAgentHandoffPreviewCard", () => {
 		expect(unsafeLabel.tagName).not.toBe("A");
 	});
 
+	it("renders checkout-link external_reference evidence as an operator-only link", () => {
+		const checkoutUrl =
+			"https://www.gbviaggi.it/book/porto-rhoca-12-19-7-26-2ad";
+		renderWithIntl(
+			<GbAgentHandoffPreviewCard
+				preview={buildPreview({
+					evidence: [
+						{
+							type: "external_reference",
+							id: "checkout_link:porto-rhoca-12-19-7-26-2ad",
+							url: checkoutUrl,
+							quote:
+								"Checkout link for Villaggio Porto Rhoca, 2026-07-12 to 2026-07-19, 2 adults.",
+						},
+					],
+				})}
+				proposedAtLabel="now"
+				onDismiss={() => {}}
+			/>,
+		);
+
+		const checkoutLink = screen.getByRole("link", {
+			name: /Checkout link for Villaggio Porto Rhoca/,
+		});
+		expect(checkoutLink.getAttribute("href")).toBe(checkoutUrl);
+		expect(screen.queryByText(/sourceRowPlan/i)).toBeNull();
+	});
+
 	it("calls onDismiss when the Dismiss button is clicked", () => {
 		const onDismiss = vi.fn();
 		renderWithIntl(
