@@ -287,7 +287,7 @@ const ATTRIBUTION_ENRICHMENT_COLUMNS =
 
 interface AttributionEnrichmentRow {
 	readonly conversation_id: string;
-	readonly source_type: string | null;
+	readonly source_type: "ad" | "post" | "referral_conversion" | string | null;
 	readonly source_id: string | null;
 	readonly source_url: string | null;
 	readonly headline: string | null;
@@ -1877,21 +1877,19 @@ const hydrateConversationRow = async (
 		"get messages for conversation",
 	) as Row<"messages">[];
 
-	// BORD-405 v0.15.66: only hit conversation_attributions when the message
-	// thread actually contains a CTWA referral. Most conversations are not
-	// CTWA-attributed; gating on the cheap in-memory referral check skips the
-	// extra Supabase round-trip on the hot mark-read path for those, while
-	// still keeping the orange card sticky for conversations that ARE CTWA-
-	// attributed (the bug we fixed in v0.15.64).
+	// BORD-405 / status-only referral conversion hardening: the single-thread
+	// hydrator must not depend on message-local referral fields. Meta may only
+	// expose referral_conversion through later status webhooks; fetch the durable
+	// attribution row directly so mark-read/direct refresh keeps the orange card
+	// sticky even when messages[].referral was absent.
 	const messageDerivedAttribution =
 		readCtwaAttributionFromMessages(messageRows);
-	const attributionEnrichmentRow = messageDerivedAttribution
-		? await fetchAttributionEnrichmentForConversation(
-				admin,
-				conversation.workspace_id,
-				conversation.id,
-			)
-		: undefined;
+	const attributionEnrichmentRow =
+		await fetchAttributionEnrichmentForConversation(
+			admin,
+			conversation.workspace_id,
+			conversation.id,
+		);
 
 	const flowEventResponses = await fetchFlowEventResponsesForMessageRows(
 		admin,

@@ -123,6 +123,33 @@ describe("CtwaAttributionCard", () => {
 		expect(screen.getByText("Apri link post")).toBeDefined();
 	});
 
+	it("renders status-only Meta referral conversions with an orange operator note", () => {
+		cleanup();
+		render(
+			<CtwaAttributionCard
+				attribution={buildAttribution({
+					sourceType: "referral_conversion",
+					sourceId: "b49200333d0281faa1379a058645a0a3",
+					sourceUrl: undefined,
+					headline: "Meta referral conversion",
+					enrichmentStatus: "unavailable",
+					metaCampaignName: null,
+					metaAdName: null,
+					adBodyPreview: null,
+				})}
+				conversationId="conv-1"
+			/>,
+		);
+
+		expect(screen.getByText("Referral Meta")).toBeDefined();
+		expect(screen.getByText("Meta referral conversion")).toBeDefined();
+		expect(screen.getByText("tracciato da stato")).toBeDefined();
+		expect(
+			screen.getByText(/no ad\/form content was available/i),
+		).toBeDefined();
+		expect(screen.queryByText("Aggiorna da Meta")).toBeNull();
+	});
+
 	it("expands to show campaign/adset/ad/creative breakdown", () => {
 		const { container } = render(
 			<CtwaAttributionCard
