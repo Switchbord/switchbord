@@ -1169,10 +1169,15 @@ export const InboxWorkspace = ({
 		[storeDraft],
 	);
 	const handleReactToMessage = useCallback(
-		(message: Message) => {
+		(message: Message, reactionEmoji: string) => {
 			const cid = selectedConversationIdRef.current;
-			if (!cid) return;
-			const reactionEmoji = "👍";
+			if (
+				!cid ||
+				message.direction !== "inbound" ||
+				!message.providerMessageId
+			) {
+				return;
+			}
 			const localMessageId = createLocalMessageId();
 			const optimisticReaction = buildOptimisticMessage({
 				body: reactionEmoji,

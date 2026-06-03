@@ -24,9 +24,14 @@ import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
+	DropdownMenuPortal,
 	DropdownMenuSeparator,
+	DropdownMenuSub,
+	DropdownMenuSubContent,
+	DropdownMenuSubTrigger,
 	DropdownMenuTrigger,
 } from "@repo/design-system/components/ui/dropdown-menu";
+import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
 import { cn } from "@repo/design-system/lib/utils";
 import type { Message } from "@repo/domain";
 import {
@@ -39,6 +44,7 @@ import {
 	CornerUpLeftIcon,
 	ForwardIcon,
 	PencilIcon,
+	SearchIcon,
 	SmilePlusIcon,
 	Trash2Icon,
 	TriangleAlertIcon,
@@ -46,8 +52,9 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
-import { memo, useEffect, useState } from "react";
+import { Fragment, memo, useEffect, useMemo, useState } from "react";
 import { getFlowResponseEntries } from "@/lib/inbox-flow-response";
+import { EMOJI_CATEGORIES, type EmojiEntry, searchEmojis } from "./emoji-data";
 import type { QuotedReplyPreview, ReactionBadge } from "./media-grouping";
 import { isReactionMessage } from "./media-grouping";
 import { MessageMedia } from "./message-media";
@@ -135,6 +142,243 @@ const formatTime = (iso: string): string => {
 	});
 };
 
+type WhatsAppTextSegment = {
+	readonly kind: "bold" | "code" | "italic" | "strike" | "text";
+	readonly text: string;
+};
+
+const INLINE_MARKERS: readonly {
+	readonly kind: Exclude<WhatsAppTextSegment["kind"], "code" | "text">;
+	readonly marker: "*" | "_" | "~";
+}[] = [
+	{ kind: "bold", marker: "*" },
+	{ kind: "italic", marker: "_" },
+	{ kind: "strike", marker: "~" },
+];
+
+const boundaryBefore = (text: string, index: number): boolean =>
+	index === 0 || /[\s([{<"'“‘]/.test(text[index - 1] ?? "");
+
+const boundaryAfter = (text: string, index: number): boolean =>
+	index >= text.length || /[\s.,!?;:)\]}>"'”’]/.test(text[index] ?? "");
+
+const canOpenInlineMarker = (
+	text: string,
+	index: number,
+	marker: string,
+): boolean =>
+	text[index] === marker &&
+	boundaryBefore(text, index) &&
+	!/\s/.test(text[index + marker.length] ?? "");
+
+const canCloseInlineMarker = (
+	text: string,
+	index: number,
+	marker: string,
+): boolean =>
+	text[index] === marker &&
+	!/\s/.test(text[index - 1] ?? "") &&
+	boundaryAfter(text, index + marker.length);
+
+const findInlineClose = (
+	text: string,
+	start: number,
+	marker: string,
+): number => {
+	for (let index = start; index < text.length; index += 1) {
+		if (canCloseInlineMarker(text, index, marker)) return index;
+	}
+	return -1;
+};
+
+export const parseWhatsAppTextFormatting = (
+	text: string,
+): readonly WhatsAppTextSegment[] => {
+	const segments: WhatsAppTextSegment[] = [];
+	let cursor = 0;
+
+	while (cursor < text.length) {
+		let match: {
+			readonly kind: WhatsAppTextSegment["kind"];
+			readonly start: number;
+			readonly end: number;
+			readonly markerLength: number;
+		} | null = null;
+
+		const codeStart = text.indexOf("```", cursor);
+		if (codeStart >= 0) {
+			const codeEnd = text.indexOf("```", codeStart + 3);
+			if (codeEnd > codeStart + 3) {
+				match = {
+					kind: "code",
+					start: codeStart,
+					end: codeEnd,
+					markerLength: 3,
+				};
+			}
+		}
+
+		for (const { kind, marker } of INLINE_MARKERS) {
+			let start = text.indexOf(marker, cursor);
+			while (start >= 0 && !canOpenInlineMarker(text, start, marker)) {
+				start = text.indexOf(marker, start + 1);
+			}
+			if (start < 0) continue;
+			const end = findInlineClose(text, start + 1, marker);
+			if (end < 0 || end <= start + 1) continue;
+			if (!match || start < match.start) {
+				match = { kind, start, end, markerLength: 1 };
+			}
+		}
+
+		if (!match) {
+			segments.push({ kind: "text", text: text.slice(cursor) });
+			break;
+		}
+
+		if (match.start > cursor) {
+			segments.push({ kind: "text", text: text.slice(cursor, match.start) });
+		}
+
+		segments.push({
+			kind: match.kind,
+			text: text.slice(match.start + match.markerLength, match.end),
+		});
+		cursor = match.end + match.markerLength;
+	}
+
+	return segments.filter((segment) => segment.text.length > 0);
+};
+
+const WhatsAppFormattedText = ({ text }: { readonly text: string }) => (
+	<>
+		{parseWhatsAppTextFormatting(text).map((segment, index) => {
+			const key = `${segment.kind}-${index}-${segment.text}`;
+			switch (segment.kind) {
+				case "bold":
+					return <strong key={key}>{segment.text}</strong>;
+				case "italic":
+					return <em key={key}>{segment.text}</em>;
+				case "strike":
+					return <del key={key}>{segment.text}</del>;
+				case "code":
+					return (
+						<code
+							key={key}
+							className="rounded bg-background/60 px-1 py-0.5 font-mono text-[0.9em]"
+						>
+							{segment.text}
+						</code>
+					);
+				default:
+					return <Fragment key={key}>{segment.text}</Fragment>;
+			}
+		})}
+	</>
+);
+
+const DEFAULT_REACTION_EMOJIS: readonly EmojiEntry[] = [
+	{ char: "👍", name: "thumbs up", keywords: ["thumbs up", "yes", "like"] },
+	{ char: "❤️", name: "red heart", keywords: ["red heart", "love"] },
+	{ char: "😂", name: "joy", keywords: ["joy", "laughing", "lol"] },
+	{ char: "😮", name: "open mouth", keywords: ["open mouth", "wow"] },
+	{ char: "😢", name: "crying", keywords: ["crying", "sad"] },
+	{ char: "🙏", name: "praying", keywords: ["praying", "thanks", "please"] },
+];
+
+const REACTION_DEFAULT_SET = new Set(
+	DEFAULT_REACTION_EMOJIS.map((entry) => entry.char),
+);
+
+const ALL_REACTION_EMOJIS: readonly EmojiEntry[] = EMOJI_CATEGORIES.flatMap(
+	(category) => category.emojis,
+);
+
+const ReactionEmojiMenu = ({
+	message,
+	onReact,
+	onDone,
+}: {
+	readonly message: Message;
+	readonly onReact: (message: Message, emoji: string) => void;
+	readonly onDone: () => void;
+}) => {
+	const emojiT = useTranslations("inbox.emojiPicker");
+	const bubbleT = useTranslations("inbox.messageBubble");
+	const [query, setQuery] = useState("");
+	const reactLabel = bubbleT("actions.react");
+	const isSearching = query.trim().length > 0;
+	const searchResults = useMemo(() => searchEmojis(query, 72), [query]);
+	const entries = isSearching
+		? searchResults
+		: ALL_REACTION_EMOJIS.filter(
+				(entry) => !REACTION_DEFAULT_SET.has(entry.char),
+			).slice(0, 96);
+
+	const selectEmoji = (emoji: string) => {
+		onReact(message, emoji);
+		onDone();
+	};
+
+	return (
+		<div
+			data-testid="reaction-emoji-menu"
+			className="border-border/70 border-t p-2"
+		>
+			<div className="mb-2 grid grid-cols-6 gap-1">
+				{DEFAULT_REACTION_EMOJIS.map((entry) => (
+					<button
+						key={entry.char}
+						type="button"
+						role="menuitem"
+						aria-label={`${reactLabel} ${entry.char}`}
+						title={entry.name}
+						onClick={() => selectEmoji(entry.char)}
+						className="flex size-8 items-center justify-center rounded-md text-xl leading-none transition-colors hover:bg-accent focus:bg-accent focus:outline-none"
+					>
+						{entry.char}
+					</button>
+				))}
+			</div>
+			<div className="mb-2 flex items-center gap-2 rounded-md border border-border/70 bg-background/60 px-2 py-1.5">
+				<SearchIcon className="size-3.5 shrink-0 text-muted-foreground" />
+				<input
+					type="text"
+					value={query}
+					onChange={(event) => setQuery(event.target.value)}
+					onKeyDown={(event) => event.stopPropagation()}
+					placeholder={emojiT("searchPlaceholder")}
+					aria-label={emojiT("searchPlaceholder")}
+					className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
+				/>
+			</div>
+			<ScrollArea className="h-40">
+				{entries.length > 0 ? (
+					<div className="grid grid-cols-8 gap-0.5 pr-1">
+						{entries.map((entry) => (
+							<button
+								key={`${entry.char}-${entry.name}`}
+								type="button"
+								role="menuitem"
+								aria-label={`${reactLabel} ${entry.char}`}
+								title={entry.name}
+								onClick={() => selectEmoji(entry.char)}
+								className="flex size-7 items-center justify-center rounded-md text-lg leading-none transition-colors hover:bg-accent focus:bg-accent focus:outline-none"
+							>
+								{entry.char}
+							</button>
+						))}
+					</div>
+				) : (
+					<div className="px-3 py-6 text-center text-muted-foreground text-xs">
+						{emojiT("noResults")}
+					</div>
+				)}
+			</ScrollArea>
+		</div>
+	);
+};
+
 export const FlowResponseBubble = ({
 	message,
 	isRunStart,
@@ -203,7 +447,7 @@ export interface MessageBubbleProps {
 	readonly onDismissDraft?: (messageId: string) => void;
 	readonly onReply?: (message: Message) => void;
 	readonly onCopy?: (message: Message) => void;
-	readonly onReact?: (message: Message) => void;
+	readonly onReact?: (message: Message, emoji: string) => void;
 	readonly onForward?: (message: Message) => void;
 	readonly onSoftDelete?: (message: Message) => void;
 	/** Custom children override — used by the multi-image grid path. */
@@ -367,6 +611,7 @@ const MessageBubbleComponent = ({
 	const isSystem = messageType === "system";
 	const isDeleted = typeof message.meta?.deletedAt === "string";
 	const interactiveReply = getInteractiveReply(message);
+	const [actionsOpen, setActionsOpen] = useState(false);
 	const showActions = Boolean(
 		!isDraft &&
 			!isDeleted &&
@@ -560,7 +805,7 @@ const MessageBubbleComponent = ({
 							isOutbound ? "left-1" : "right-1",
 						)}
 					>
-						<DropdownMenu>
+						<DropdownMenu open={actionsOpen} onOpenChange={setActionsOpen}>
 							<DropdownMenuTrigger asChild>
 								<Button
 									variant="ghost"
@@ -587,11 +832,22 @@ const MessageBubbleComponent = ({
 										{t("actions.copy")}
 									</DropdownMenuItem>
 								) : null}
-								{onReact ? (
-									<DropdownMenuItem onSelect={() => onReact(message)}>
-										<SmilePlusIcon className="size-4" />
-										{t("actions.react")}
-									</DropdownMenuItem>
+								{onReact && !isOutbound && message.providerMessageId ? (
+									<DropdownMenuSub>
+										<DropdownMenuSubTrigger>
+											<SmilePlusIcon className="size-4" />
+											<span>{t("actions.react")}</span>
+										</DropdownMenuSubTrigger>
+										<DropdownMenuPortal>
+											<DropdownMenuSubContent className="w-72 p-0">
+												<ReactionEmojiMenu
+													message={message}
+													onReact={onReact}
+													onDone={() => setActionsOpen(false)}
+												/>
+											</DropdownMenuSubContent>
+										</DropdownMenuPortal>
+									</DropdownMenuSub>
 								) : null}
 								{onForward ? (
 									<DropdownMenuItem onSelect={() => onForward(message)}>
@@ -716,7 +972,7 @@ const MessageBubbleComponent = ({
 						data-message-body
 						className="min-w-0 whitespace-pre-wrap break-words text-sm leading-6 [overflow-wrap:anywhere]"
 					>
-						{textAfterMedia}
+						<WhatsAppFormattedText text={textAfterMedia} />
 					</div>
 				) : null}
 
