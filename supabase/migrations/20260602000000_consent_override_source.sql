@@ -16,18 +16,28 @@
 -- No data is mutated. The override actor + reason live in consent_events.actor
 -- and consent_events.metadata (jsonb), so no new column or table is required —
 -- the ledger IS the audit record.
+--
+-- The DROP is name-agnostic: the original inline CHECK was unnamed and Postgres
+-- auto-named it (conventionally consent_events_source_check), but we drop ANY
+-- CHECK constraint on this table whose definition references the source column
+-- so this migration is correct regardless of the exact historical name.
 
 DO $$
+DECLARE
+  v_conname text;
 BEGIN
-  IF EXISTS (
-    SELECT 1
+  FOR v_conname IN
+    SELECT conname
     FROM pg_constraint
     WHERE conrelid = 'public.consent_events'::regclass
-      AND conname = 'consent_events_source_check'
-  ) THEN
-    ALTER TABLE public.consent_events
-      DROP CONSTRAINT consent_events_source_check;
-  END IF;
+      AND contype = 'c'
+      AND pg_get_constraintdef(oid) ILIKE '%source%'
+  LOOP
+    EXECUTE format(
+      'ALTER TABLE public.consent_events DROP CONSTRAINT %I',
+      v_conname
+    );
+  END LOOP;
 
   ALTER TABLE public.consent_events
     ADD CONSTRAINT consent_events_source_check
