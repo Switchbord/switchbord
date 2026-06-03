@@ -32,6 +32,7 @@ import {
 	DropdownMenuTrigger,
 } from "@repo/design-system/components/ui/dropdown-menu";
 import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
+import { LinkifiedText } from "@repo/design-system/components/whatsapp/linkified-text";
 import { cn } from "@repo/design-system/lib/utils";
 import type { Message } from "@repo/domain";
 import {
@@ -52,7 +53,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
-import { Fragment, memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { getFlowResponseEntries } from "@/lib/inbox-flow-response";
 import { EMOJI_CATEGORIES, type EmojiEntry, searchEmojis } from "./emoji-data";
 import type { QuotedReplyPreview, ReactionBadge } from "./media-grouping";
@@ -256,12 +257,26 @@ const WhatsAppFormattedText = ({ text }: { readonly text: string }) => (
 			const key = `${segment.kind}-${index}-${segment.text}`;
 			switch (segment.kind) {
 				case "bold":
-					return <strong key={key}>{segment.text}</strong>;
+					return (
+						<strong key={key}>
+							<LinkifiedText text={segment.text} />
+						</strong>
+					);
 				case "italic":
-					return <em key={key}>{segment.text}</em>;
+					return (
+						<em key={key}>
+							<LinkifiedText text={segment.text} />
+						</em>
+					);
 				case "strike":
-					return <del key={key}>{segment.text}</del>;
+					return (
+						<del key={key}>
+							<LinkifiedText text={segment.text} />
+						</del>
+					);
 				case "code":
+					// Code spans are rendered verbatim — a URL inside ```code```
+					// is intentionally not turned into a link (matches WhatsApp).
 					return (
 						<code
 							key={key}
@@ -271,7 +286,7 @@ const WhatsAppFormattedText = ({ text }: { readonly text: string }) => (
 						</code>
 					);
 				default:
-					return <Fragment key={key}>{segment.text}</Fragment>;
+					return <LinkifiedText key={key} text={segment.text} />;
 			}
 		})}
 	</>

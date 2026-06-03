@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.78 — 2026-06-03
+
+- **feat(inbox):** linkify URLs in rendered message bubbles and pending AI-draft previews. A shared `LinkifiedText`/`detectLinks` helper turns `http(s)://` and bare `www.` URLs into clickable anchors (opened in a new tab with `rel="noopener noreferrer nofollow"`), composing with the existing WhatsApp text formatting so links inside `*bold*`/`_italic_`/`~strike~` spans are clickable while URLs inside triple-backtick `code` spans stay verbatim. Only `http(s)`/`www.` hosts are linkified, so hostile `javascript:`/`data:` schemes can never become anchors. The editable composer textarea is intentionally left as-is — links are not clickable while the operator is still editing.
+
 ## v0.16.77 — 2026-06-03
 
 - **feat(inbox):** pass approved known contact email context to GB-Agent when no opt-out flag is present. Queued draft runs, Draft with me streaming, the worker runtime, and the strict connector domain schema now preserve `contact.email`/`emailSource`, set `emailOptOut` for opted-out contacts, and keep raw phone and message-body email redaction intact. The worker build marker is bumped for fresh Railway deployment.

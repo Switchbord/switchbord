@@ -389,6 +389,47 @@ describe("MessageBubble", () => {
 		);
 	});
 
+	it("renders clickable links inside the message body with safe rel", () => {
+		const { container } = renderWithIntl(
+			<MessageBubble
+				message={baseMessage({
+					body: "Check https://gbviaggi.it/sicilia for details",
+				})}
+				isRunStart
+				isRunEnd
+			/>,
+		);
+		const body = container.querySelector("[data-message-body]");
+		const anchor = body?.querySelector("a");
+		expect(anchor?.getAttribute("href")).toBe("https://gbviaggi.it/sicilia");
+		expect(anchor?.getAttribute("target")).toBe("_blank");
+		expect(anchor?.getAttribute("rel")).toBe("noopener noreferrer nofollow");
+		expect(body?.textContent).toContain(
+			"Check https://gbviaggi.it/sicilia for details",
+		);
+	});
+
+	it("linkifies URLs inside a bold segment but not inside a code segment", () => {
+		const { container } = renderWithIntl(
+			<MessageBubble
+				message={baseMessage({
+					body: "*https://gbviaggi.it* and ```https://nolink.example``` end",
+				})}
+				isRunStart
+				isRunEnd
+			/>,
+		);
+		const body = container.querySelector("[data-message-body]");
+		// Bold segment URL → clickable anchor nested in <strong>.
+		const boldAnchor = body?.querySelector("strong a");
+		expect(boldAnchor?.getAttribute("href")).toBe("https://gbviaggi.it");
+		// Code segment URL stays verbatim text — no anchor inside <code>.
+		expect(body?.querySelector("code a")).toBeNull();
+		expect(body?.querySelector("code")?.textContent).toBe(
+			"https://nolink.example",
+		);
+	});
+
 	it("opens the message action menu, shows a reaction emoji menu, and sends the selected emoji", async () => {
 		const actions: string[] = [];
 		renderWithIntl(

@@ -44,6 +44,7 @@ import {
 import { Separator } from "@repo/design-system/components/ui/separator";
 import { Textarea } from "@repo/design-system/components/ui/textarea";
 import { ConversationStatusBadge } from "@repo/design-system/components/whatsapp/conversation-status-badge";
+import { LinkifiedText } from "@repo/design-system/components/whatsapp/linkified-text";
 import { ServiceWindowBadge } from "@repo/design-system/components/whatsapp/service-window-badge";
 import { cn } from "@repo/design-system/lib/utils";
 import type {
@@ -4994,7 +4995,7 @@ export const InboxWorkspace = ({
 															</div>
 														) : null}
 														<div className="whitespace-pre-wrap text-sm leading-6 text-foreground">
-															{draft.content}
+															<LinkifiedText text={draft.content} />
 														</div>
 														{isRejecting ? (
 															<div className="space-y-2 pt-1">
