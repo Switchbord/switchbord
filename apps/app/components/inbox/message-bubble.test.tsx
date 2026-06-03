@@ -15,6 +15,7 @@ import {
 	FlowResponseBubble,
 	MessageBubble,
 	type MessageBubbleProps,
+	parseWhatsAppTextFormatting,
 } from "./message-bubble";
 
 const renderWithIntl = (children: ReactNode) =>
@@ -321,16 +322,87 @@ describe("MessageBubble", () => {
 		expect(screen.getByText("Opening day photo")).toBeTruthy();
 	});
 
-	it("opens the message action menu and triggers copy/react/forward/delete actions", async () => {
+	it("parses WhatsApp formatting markers into segments with safe boundaries", () => {
+		const segments = parseWhatsAppTextFormatting(
+			"start *bold* _italic_ ~removed~ ```PNR123``` end",
+		);
+		expect(segments).toEqual([
+			{ kind: "text", text: "start " },
+			{ kind: "bold", text: "bold" },
+			{ kind: "text", text: " " },
+			{ kind: "italic", text: "italic" },
+			{ kind: "text", text: " " },
+			{ kind: "strike", text: "removed" },
+			{ kind: "text", text: " " },
+			{ kind: "code", text: "PNR123" },
+			{ kind: "text", text: " end" },
+		]);
+		expect(parseWhatsAppTextFormatting("abc*def")).toEqual([
+			{ kind: "text", text: "abc*def" },
+		]);
+		const malformed = parseWhatsAppTextFormatting("* leading space*");
+		expect(malformed[0]?.kind).toBe("text");
+		expect(parseWhatsAppTextFormatting("literal <b>tag</b>")).toEqual([
+			{ kind: "text", text: "literal <b>tag</b>" },
+		]);
+	});
+
+	it("renders WhatsApp text formatting for inbound and outbound body text", () => {
+		const inboundBody =
+			"Hello *bold* _italic_ ~removed~ ```PNR123``` <b>literal</b>";
+		const inbound = renderWithIntl(
+			<MessageBubble
+				message={baseMessage({ body: inboundBody })}
+				isRunStart
+				isRunEnd
+			/>,
+		);
+
+		const inboundBubble = inbound.container.querySelector(
+			"[data-message-body]",
+		);
+		expect(inboundBubble?.querySelector("strong")?.textContent).toBe("bold");
+		expect(inboundBubble?.querySelector("em")?.textContent).toBe("italic");
+		expect(inboundBubble?.querySelector("del")?.textContent).toBe("removed");
+		expect(inboundBubble?.querySelector("code")?.textContent).toBe("PNR123");
+		expect(inboundBubble?.querySelector("b")).toBeNull();
+		expect(inboundBubble?.textContent).toContain("<b>literal</b>");
+		cleanup();
+
+		const outbound = renderWithIntl(
+			<MessageBubble
+				message={baseMessage({
+					direction: "outbound",
+					deliveryStatus: "sent",
+					authorLabel: "Operator",
+					body: "Outbound *confirmed* text",
+				})}
+				isRunStart
+				isRunEnd
+			/>,
+		);
+		const outboundBubble = outbound.container.querySelector(
+			"[data-message-body]",
+		);
+		expect(outboundBubble?.querySelector("strong")?.textContent).toBe(
+			"confirmed",
+		);
+	});
+
+	it("opens the message action menu, shows a reaction emoji menu, and sends the selected emoji", async () => {
 		const actions: string[] = [];
 		renderWithIntl(
 			<MessageBubble
-				message={baseMessage({ id: "msg-actions", body: "Copy me" })}
+				message={baseMessage({
+					id: "msg-actions",
+					body: "Copy me",
+					providerMessageId: "wamid.customer.1",
+				})}
 				isRunStart
 				isRunEnd
 				onReply={() => actions.push("reply")}
 				onCopy={() => actions.push("copy")}
-				onReact={() => actions.push("react")}
+				onReact={(_message, emoji) => actions.push(`react:${emoji}`)}
 				onForward={() => actions.push("forward")}
 				onSoftDelete={() => actions.push("delete")}
 			/>,
@@ -342,10 +414,6 @@ describe("MessageBubble", () => {
 		expect(actions).toContain("copy");
 
 		fireEvent.pointerDown(trigger);
-		fireEvent.click(await screen.findByRole("menuitem", { name: "React" }));
-		expect(actions).toContain("react");
-
-		fireEvent.pointerDown(trigger);
 		fireEvent.click(await screen.findByRole("menuitem", { name: "Forward" }));
 		expect(actions).toContain("forward");
 
@@ -354,6 +422,13 @@ describe("MessageBubble", () => {
 			await screen.findByRole("menuitem", { name: "Delete for me" }),
 		);
 		expect(actions).toContain("delete");
+
+		fireEvent.pointerDown(trigger);
+		fireEvent.click(await screen.findByRole("menuitem", { name: "React" }));
+		expect(actions).not.toContain("react:👍");
+		expect(screen.getByTestId("reaction-emoji-menu")).toBeTruthy();
+		fireEvent.click(await screen.findByRole("menuitem", { name: "React ❤️" }));
+		expect(actions).toContain("react:❤️");
 	});
 	it("renders soft-deleted messages as local placeholders", () => {
 		const { container } = renderWithIntl(

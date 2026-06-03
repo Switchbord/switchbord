@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.75 — 2026-06-03
+
+- **feat(inbox):** render WhatsApp text formatting markers inside inbound and outbound message bubbles. Operators now see `*bold*`, `_italic_`, `~strikethrough~`, and triple-backtick monospace spans as formatted text while customer-supplied HTML remains escaped as plain text.
+- **feat(inbox):** replace the one-click thumbs-up reaction action with a WhatsApp-style reaction emoji picker. The action opens a compact defaults row plus searchable emoji grid and sends the selected emoji as the Meta reaction payload, while keeping reactions limited to inbound messages with provider IDs per Meta's reaction-message constraints.
+
 ## v0.16.74 — 2026-06-02
 
 - **fix(inbox):** anchor GB-Agent connector context to the current active inquiry when a WhatsApp Flow response is present. The bounded thread window now starts at the immediately preceding visible operator/ad prompt before the latest Flow reply, dropping older trip requests such as stale Ferragosto/party-size context so `Draft with me` no longer blends unrelated historical inquiries into the current draft.
