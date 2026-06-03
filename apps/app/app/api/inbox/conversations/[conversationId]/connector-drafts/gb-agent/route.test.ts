@@ -547,11 +547,55 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 		const serialized = JSON.stringify(queuedPayload);
 		expect(serialized).not.toContain("+39••••4567");
 		expect(serialized).not.toContain("+393331234567");
-		expect(queuedPayload.contact).toEqual({
+		expect(queuedPayload.contact).toMatchObject({
 			id: "contact-1",
 			locale: "it",
 			phoneE164Redacted: "+39******567",
+			email: "maria.rossi@example.com",
+			emailSource: "contact_profile",
 		});
+		expect(queuedPayload.contact).not.toHaveProperty("displayName");
+	});
+
+	it("passes known contact email into queued connector context when there is no opt-out", async () => {
+		const response = await POST(
+			request({ inboundMessageId: "msg-inbound-1" }),
+			routeContext(),
+		);
+
+		expect(response.status).toBe(201);
+		const queuedPayload = queueOutboxJobMock.mock.calls[0][0].payload;
+		expect(queuedPayload.contact).toMatchObject({
+			id: "contact-1",
+			email: "maria.rossi@example.com",
+			emailSource: "contact_profile",
+		});
+	});
+
+	it("omits known contact email from queued connector context when the contact opted out", async () => {
+		getConversationByIdMock.mockResolvedValueOnce({
+			...conversation,
+			contact: {
+				...conversation.contact,
+				consentState: "opted_out",
+			},
+		});
+
+		const response = await POST(
+			request({ inboundMessageId: "msg-inbound-1" }),
+			routeContext(),
+		);
+
+		expect(response.status).toBe(201);
+		const queuedPayload = queueOutboxJobMock.mock.calls[0][0].payload;
+		expect(queuedPayload.contact).toMatchObject({
+			id: "contact-1",
+			emailOptOut: true,
+		});
+		expect(queuedPayload.contact).not.toHaveProperty("email");
+		expect(JSON.stringify(queuedPayload)).not.toContain(
+			"maria.rossi@example.com",
+		);
 	});
 
 	it("queues a redacted connector.draft_run job with deterministic dedupe metadata", async () => {
@@ -612,6 +656,8 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 					id: "contact-1",
 					displayName: "Maria Rossi",
 					phoneE164Redacted: "+39******635",
+					email: "maria.rossi@example.com",
+					emailSource: "contact_profile",
 					locale: "it",
 				},
 				context: expect.objectContaining({
@@ -666,7 +712,8 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 		expect(queuedPayload.context.allowedActions).toEqual(["draft_reply"]);
 		const serialized = JSON.stringify(queuedPayload);
 		expect(serialized).not.toContain("+393****4635");
-		expect(serialized).not.toContain("maria.rossi@example.com");
+		expect(queuedPayload.contact.email).toBe("maria.rossi@example.com");
+		expect(queuedPayload.contact.emailSource).toBe("contact_profile");
 		expect(serialized).not.toContain("cliente@example.com");
 		expect(serialized).not.toContain("ads@example.com");
 		expect(serialized).not.toContain("access_token");

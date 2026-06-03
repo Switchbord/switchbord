@@ -35,6 +35,9 @@ export type ConnectorDraftRunJobPayload = {
 		readonly id: string;
 		readonly displayName?: string;
 		readonly phoneE164Redacted?: string;
+		readonly email?: string;
+		readonly emailSource?: string;
+		readonly emailOptOut?: boolean;
 		readonly locale?: string;
 	};
 	readonly messages: ReadonlyArray<{
@@ -72,10 +75,19 @@ const optionalString = (
 		? value.trim().slice(0, maxLength)
 		: undefined;
 
+const EMAIL_CONTEXT_RE = /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i;
+
+const optionalContactEmail = (value: unknown) => {
+	const candidate = optionalString(value, 320);
+	return candidate && EMAIL_CONTEXT_RE.test(candidate) ? candidate : undefined;
+};
+
 const parseContact = (
 	value: unknown,
 ): ConnectorDraftRunJobPayload["contact"] | undefined => {
 	if (!isRecord(value) || typeof value.id !== "string") return undefined;
+	const emailOptOut = value.emailOptOut === true;
+	const email = emailOptOut ? undefined : optionalContactEmail(value.email);
 	return {
 		id: value.id,
 		...(optionalString(value.displayName)
@@ -84,6 +96,11 @@ const parseContact = (
 		...(optionalString(value.phoneE164Redacted)
 			? { phoneE164Redacted: optionalString(value.phoneE164Redacted) }
 			: {}),
+		...(email ? { email } : {}),
+		...(email && optionalString(value.emailSource, 80)
+			? { emailSource: optionalString(value.emailSource, 80) }
+			: {}),
+		...(emailOptOut ? { emailOptOut: true } : {}),
 		...(optionalString(value.locale)
 			? { locale: optionalString(value.locale) }
 			: {}),
@@ -262,8 +279,22 @@ const isMaskedPhone = (value: string | undefined) =>
 	value === undefined ||
 	(/[*•xX]/.test(value) && value.replace(/\D/g, "").length <= 6);
 
-const safeContact = (contact: ConnectorDraftRunJobPayload["contact"]) =>
-	contact && isMaskedPhone(contact.phoneE164Redacted) ? contact : undefined;
+const safeContact = (contact: ConnectorDraftRunJobPayload["contact"]) => {
+	if (!contact || !isMaskedPhone(contact.phoneE164Redacted)) return undefined;
+	return {
+		id: contact.id,
+		...(contact.displayName ? { displayName: contact.displayName } : {}),
+		...(contact.phoneE164Redacted
+			? { phoneE164Redacted: contact.phoneE164Redacted }
+			: {}),
+		...(contact.email && !contact.emailOptOut ? { email: contact.email } : {}),
+		...(contact.email && !contact.emailOptOut && contact.emailSource
+			? { emailSource: contact.emailSource }
+			: {}),
+		...(contact.emailOptOut ? { emailOptOut: true } : {}),
+		...(contact.locale ? { locale: contact.locale } : {}),
+	};
+};
 
 const normalizeIpHost = (host: string) =>
 	host.toLowerCase().replace(/^\[/, "").replace(/\]$/, "").replace(/\.$/, "");
