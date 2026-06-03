@@ -178,6 +178,37 @@ describe("extractConnectorDraftPreview", () => {
 		expect(result?.evidence[3]?.url).toBe("https://x.test/path");
 	});
 
+	it("keeps safe GBViaggi checkout-link evidence URLs for operator-only preview", () => {
+		const checkoutUrl =
+			"https://www.gbviaggi.it/book/porto-rhoca-12-19-7-26-2ad";
+		const result = extractConnectorDraftPreview(
+			draftReply({
+				metadata: baseConnectorMetadata({
+					evidence: [
+						{
+							type: "external_reference",
+							id: "checkout_link:porto-rhoca-12-19-7-26-2ad",
+							url: checkoutUrl,
+							quote:
+								"Checkout link for Villaggio Porto Rhoca, 2026-07-12 to 2026-07-19, 2 adults.",
+						},
+					],
+				}),
+			}),
+		);
+
+		expect(result?.kind).toBe("draft_reply");
+		expect(result?.evidence).toEqual([
+			{
+				type: "external_reference",
+				id: "checkout_link:porto-rhoca-12-19-7-26-2ad",
+				url: checkoutUrl,
+				quote:
+					"Checkout link for Villaggio Porto Rhoca, 2026-07-12 to 2026-07-19, 2 adults.",
+			},
+		]);
+	});
+
 	it("filters proposed actions whose requiresHumanApproval is not literal true", () => {
 		const result = extractConnectorDraftPreview(
 			humanReview({
