@@ -60,6 +60,7 @@ export interface ContactView {
 	readonly email?: string;
 	readonly locale: string;
 	readonly subscriberStatus: "subscribed" | "paused" | "blocked" | "unknown";
+	readonly consentState?: "unknown" | "opted_in" | "opted_out";
 	readonly totalOrders: number;
 	readonly lifetimeValue: number;
 	readonly lastInboundAt?: string;

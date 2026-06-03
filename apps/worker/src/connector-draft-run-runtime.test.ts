@@ -49,6 +49,8 @@ const payload = {
 		id: "contact-1",
 		displayName: "Maria",
 		phoneE164Redacted: "+39••••1234",
+		email: "maria.rossi@example.com",
+		emailSource: "contact_profile",
 	},
 	messages: [
 		{
@@ -160,6 +162,8 @@ describe("connector draft-run runtime", () => {
 				id: "contact-1",
 				displayName: "Maria",
 				phoneE164Redacted: "+39••••1234",
+				email: "maria.rossi@example.com",
+				emailSource: "contact_profile",
 			},
 		});
 		expect(JSON.stringify(sentBody)).not.toContain("12345678");

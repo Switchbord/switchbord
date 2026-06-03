@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.77 — 2026-06-03
+
+- **feat(inbox):** pass approved known contact email context to GB-Agent when no opt-out flag is present. Queued draft runs, Draft with me streaming, the worker runtime, and the strict connector domain schema now preserve `contact.email`/`emailSource`, set `emailOptOut` for opted-out contacts, and keep raw phone and message-body email redaction intact. The worker build marker is bumped for fresh Railway deployment.
+
 ## v0.16.76 — 2026-06-03
 
 - **feat(inbox):** render WhatsApp text formatting markers inside inbound and outbound message bubbles. Operators now see `*bold*`, `_italic_`, `~strikethrough~`, and triple-backtick monospace spans as formatted text while customer-supplied HTML remains escaped as plain text.

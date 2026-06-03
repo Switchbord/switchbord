@@ -22,6 +22,7 @@ export type SubscriberStatus =
 	| "unsubscribed"
 	| "pending"
 	| "blocked";
+export type ContactConsentState = "unknown" | "opted_in" | "opted_out";
 export type Tone = "neutral" | "success" | "warning" | "danger" | "accent";
 export type QuickActionTone = "neutral" | "success" | "warning" | "danger";
 export type CampaignStatus =
@@ -148,6 +149,7 @@ export interface Contact {
 	readonly email?: string;
 	readonly locale: string;
 	readonly subscriberStatus: SubscriberStatus;
+	readonly consentState?: ContactConsentState;
 	readonly avatarUrl?: string | null;
 	readonly waId?: string | null;
 	readonly totalOrders: number;
