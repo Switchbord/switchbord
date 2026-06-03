@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.75 — 2026-06-03
+
+- **feat(inbox):** preserve GBCA checkout-link drafts end-to-end. URL-bearing GB-Agent connector responses now persist the customer-visible `/book/<slug>` link in the pending draft body, keep the matching safe `external_reference` checkout evidence available to operator-only preview surfaces, and retain the no-auto-send/human-approval contract. The worker build marker is bumped for fresh Railway deployment.
+
 ## v0.16.74 — 2026-06-02
 
 - **fix(inbox):** anchor GB-Agent connector context to the current active inquiry when a WhatsApp Flow response is present. The bounded thread window now starts at the immediately preceding visible operator/ad prompt before the latest Flow reply, dropping older trip requests such as stale Ferragosto/party-size context so `Draft with me` no longer blends unrelated historical inquiries into the current draft.

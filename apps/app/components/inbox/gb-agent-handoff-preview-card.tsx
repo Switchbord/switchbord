@@ -181,9 +181,12 @@ export function GbAgentHandoffPreviewCard({
 									</li>
 								);
 							}
-							if (item.type === "connector") {
-								const isSafeLink =
-									item.url !== undefined && item.url.startsWith("https://");
+							if (item.type === "connector" || item.url !== undefined) {
+								const isSafeLink = item.url?.startsWith("https://") === true;
+								const label =
+									item.type === "connector"
+										? t("gbAgentHandoffEvidenceConnectorLabel", { id: item.id })
+										: (item.quote ?? item.id);
 								return (
 									<li key={key} className="text-muted-foreground">
 										{isSafeLink ? (
@@ -193,16 +196,10 @@ export function GbAgentHandoffPreviewCard({
 												rel="noreferrer noopener"
 												target="_blank"
 											>
-												{t("gbAgentHandoffEvidenceConnectorLabel", {
-													id: item.id,
-												})}
+												{label}
 											</a>
 										) : (
-											<span>
-												{t("gbAgentHandoffEvidenceConnectorLabel", {
-													id: item.id,
-												})}
-											</span>
+											<span>{label}</span>
 										)}
 									</li>
 								);

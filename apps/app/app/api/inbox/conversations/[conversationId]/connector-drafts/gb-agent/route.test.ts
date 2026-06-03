@@ -644,8 +644,17 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 		);
 		expect(queuedPayload.messages[1].body.length).toBeLessThanOrEqual(4096);
 		expect(queuedPayload.messages[1].body).toContain("Flow Response:");
+		expect(queuedPayload.messages[1].body).toContain(
+			"Domanda: Quando vorrebbe partire?",
+		);
 		expect(queuedPayload.messages[1].body).toContain("Risposta: Settembre");
+		expect(queuedPayload.messages[1].body).toContain(
+			"Domanda: In quanti siete?",
+		);
 		expect(queuedPayload.messages[1].body).toContain("Risposta: 2 adulti");
+		expect(queuedPayload.messages[1].body).toContain(
+			"Domanda: Dove vorrebbe andare?",
+		);
 		expect(queuedPayload.messages[1].body).toContain("Risposta: Puglia");
 		expect(queuedPayload.context.campaignSummary).toMatchObject({
 			source: "ad",
