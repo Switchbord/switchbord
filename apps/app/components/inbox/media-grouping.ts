@@ -423,6 +423,32 @@ const defaultSameRun: MessageRunBoundaryPredicate = (a, b) => {
 	return Math.abs(tb - ta) <= 5 * 60_000;
 };
 
+export const STANDARD_META_ENTRYPOINT_PROMPT =
+	"Richiedi un preventivo o parla con un consulente di viaggi.";
+
+const buildStandardMetaEntrypointReferral = (
+	message: Message,
+): MessageCtwaReferral | undefined => {
+	if (message.direction !== "inbound") return undefined;
+	if (message.body.trim() !== STANDARD_META_ENTRYPOINT_PROMPT) return undefined;
+	return {
+		sourceType: "entrypoint_prompt",
+		sourceId: "standard-quote-consultant-prompt",
+		headline: "Messaggio precompilato Meta",
+		body: STANDARD_META_ENTRYPOINT_PROMPT,
+		firstSeenAt: message.createdAt,
+	};
+};
+
+const getInlineMetaReferralForMessage = (
+	message: Message,
+): MessageCtwaReferral | undefined => {
+	if (message.direction !== "inbound") return undefined;
+	return (
+		message.meta?.ctwaReferral ?? buildStandardMetaEntrypointReferral(message)
+	);
+};
+
 export const buildMessageRenderModel = (
 	messages: readonly Message[],
 	options: {
@@ -477,24 +503,31 @@ export const buildMessageRenderModel = (
 		});
 	}
 
-	// Identify SUBSEQUENT ad re-entries: walk messages chronologically and skip
-	// the first inbound message carrying a CTWA referral (the origin — already
-	// shown by the top card). Every later referral-bearing inbound message gets
-	// an inline orange box at its position. Keyed by message id so it survives
-	// image grouping.
+	// Identify Meta entry/re-entry context: walk messages chronologically and
+	// render an inline orange box for every inbound referral after the thread is
+	// already active. The first referral-bearing message is treated as the origin
+	// only when it is also the first rendered message; otherwise it is a later
+	// re-entry into an existing conversation and needs an inline marker. Meta's
+	// standard prefilled quote prompt can arrive without messages[].referral, so
+	// synthesize a transparent generic marker from the text alone.
 	const inlineReferralByMessageId = new Map<
 		string,
 		{ readonly referral: MessageCtwaReferral; readonly createdAt: string }
 	>();
-	let seenOriginReferral = false;
-	for (const message of foldedMessages) {
-		const referral =
-			message.direction === "inbound" ? message.meta?.ctwaReferral : undefined;
+	let seenReferral = false;
+	for (let index = 0; index < foldedMessages.length; index += 1) {
+		const message = foldedMessages[index];
+		const referral = getInlineMetaReferralForMessage(message);
 		if (!referral) continue;
-		if (!seenOriginReferral) {
-			seenOriginReferral = true;
+		if (
+			!seenReferral &&
+			index === 0 &&
+			(referral.sourceType !== "entrypoint_prompt" || options.attributionCard)
+		) {
+			seenReferral = true;
 			continue;
 		}
+		seenReferral = true;
 		inlineReferralByMessageId.set(message.id, {
 			referral,
 			createdAt: message.createdAt,
