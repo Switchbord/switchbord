@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.78 — 2026-06-03
+
+- **feat(inbox):** operator opt-out override from the conversation actions menu. The `/inbox` chat-pane dropdown (desktop + mobile) gains an "Override opt-out" item that opens a popup card with an optional reason field. Submitting records a first-class `consent_events` row (`event_type='opted_in'`, `source='override'`) capturing the acting operator (`actor` + `metadata.overriddenBy`/`overriddenByName`), the optional reason, and the previous consent state for the audit trail. The existing `apply_consent_event()` trigger flips `contacts.consent_state` back to `opted_in`, and the adapter re-syncs the legacy `contacts.subscriber_status` to `subscribed` so the send-eligibility gate stops suppressing the contact. New migration `20260602000000_consent_override_source.sql` widens the `consent_events.source` CHECK to add `'override'` and reconciles the latent drift where the app already inserts `'inbound_message'`/`'campaign_button'`. The consent ledger remains the audit record — no new table.
+
 ## v0.16.77 — 2026-06-03
 
 - **feat(inbox):** pass approved known contact email context to GB-Agent when no opt-out flag is present. Queued draft runs, Draft with me streaming, the worker runtime, and the strict connector domain schema now preserve `contact.email`/`emailSource`, set `emailOptOut` for opted-out contacts, and keep raw phone and message-body email redaction intact. The worker build marker is bumped for fresh Railway deployment.
