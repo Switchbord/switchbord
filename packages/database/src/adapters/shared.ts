@@ -145,11 +145,20 @@ export const mapContactRow = (
 ): Contact => {
 	// `avatar_url` was added in migration 20260423000000_contact_avatars.sql.
 	// `last_seen_at` was added in BORD-347. Generated types may lag prod DB,
-	// so we read it via a loose cast (repo convention).
+	// so we read them via a loose cast (repo convention). `consent_state`
+	// exists in generated DB types but historically was not exposed on Contact;
+	// keep mapping tolerant for older test fixtures.
 	const loose = row as unknown as {
 		avatar_url?: string | null;
 		last_seen_at?: string | null;
+		consent_state?: string | null;
 	};
+	const consentState =
+		loose.consent_state === "opted_in" ||
+		loose.consent_state === "opted_out" ||
+		loose.consent_state === "unknown"
+			? loose.consent_state
+			: undefined;
 	return {
 		id: row.id,
 		externalReferenceId: row.external_reference_id ?? row.phone_e164,
@@ -158,6 +167,7 @@ export const mapContactRow = (
 		email: row.email ?? undefined,
 		locale: row.locale,
 		subscriberStatus: mapSubscriberStatus(row.subscriber_status),
+		...(consentState ? { consentState } : {}),
 		avatarUrl: loose.avatar_url ?? null,
 		waId: row.wa_id ?? null,
 		totalOrders: row.total_orders,

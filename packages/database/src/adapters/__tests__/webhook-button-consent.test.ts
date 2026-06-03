@@ -71,6 +71,39 @@ const baseWebhookPayload = (message: Row) => ({
 	],
 });
 
+const baseStatusWebhookPayload = (status: Row) => ({
+	object: "whatsapp_business_account",
+	entry: [
+		{
+			id: "waba-1",
+			changes: [
+				{
+					field: "messages",
+					value: {
+						metadata: {
+							phone_number_id: "pn-1",
+							display_phone_number: "+155****0000",
+						},
+						contacts: [
+							{
+								wa_id: "15551234567",
+							},
+						],
+						statuses: [
+							{
+								id: "wamid.outbound.referral",
+								status: "sent",
+								timestamp: "1711111222",
+								...status,
+							},
+						],
+					},
+				},
+			],
+		},
+	],
+});
+
 const buildFakeAdmin = (message: Row, seed: Partial<Store> = {}) => {
 	const store: Store = {
 		workspaces: [
@@ -281,6 +314,15 @@ const buildFakeAdmin = (message: Row, seed: Partial<Store> = {}) => {
 			}),
 			order: vi.fn(() => api),
 			limit: vi.fn(() => api),
+			// biome-ignore lint/suspicious/noThenProperty: fake Supabase query builders are awaitable in adapter tests.
+			then: vi.fn(
+				(resolve: (value: { data: Row[]; error: null }) => unknown) => {
+					return Promise.resolve({
+						data: filteredRows(),
+						error: null,
+					}).then(resolve);
+				},
+			),
 			insert: vi.fn((value: unknown) => {
 				state.pendingInsert = value as Row;
 				const inserted = insertRow();
@@ -407,6 +449,206 @@ describe("processStoredWebhookEventInSupabase — button replies and consent saf
 				(job) => job.job_type === "ctwa.attribution.enrich",
 			),
 		).toBe(false);
+	});
+
+	it("records and labels status-only Meta referral conversions when Meta omits message referral fields", async () => {
+		const { admin, store } = buildFakeAdmin(
+			{},
+			{
+				messages: [
+					{
+						id: "inbound-origin",
+						workspace_id: "ws-1",
+						conversation_id: "conv-1",
+						channel_id: "ch-1",
+						contact_id: "contact-1",
+						provider_message_id: "wamid.inbound.origin",
+						direction: "inbound",
+						status: "delivered",
+						body: "Ciao! Posso ricevere più informazioni in merito?",
+						payload: {},
+						created_at: "2026-06-03T07:06:28.000Z",
+						updated_at: "2026-06-03T07:06:28.000Z",
+					},
+					{
+						id: "outbound-referral",
+						workspace_id: "ws-1",
+						conversation_id: "conv-1",
+						channel_id: "ch-1",
+						contact_id: "contact-1",
+						provider_message_id: "wamid.outbound.referral",
+						direction: "outbound",
+						status: "queued",
+						body: "Buongiorno",
+						payload: {},
+						error_code: null,
+						created_at: "2026-06-03T07:07:32.000Z",
+						updated_at: "2026-06-03T07:07:32.000Z",
+					},
+				],
+				webhook_events: [
+					{
+						id: "wh-1",
+						workspace_id: "ws-1",
+						channel_id: "ch-1",
+						direction: "inbound",
+						source: "meta",
+						topic: "message_status",
+						delivery_id: "delivery-status-1",
+						dedupe_key: "meta:delivery-status-1",
+						signature_header: "sha256=sig",
+						signature_valid: true,
+						request_headers: {},
+						raw_body: "{}",
+						payload: baseStatusWebhookPayload({
+							conversation: {
+								id: "meta-conversation-1",
+								origin: { type: "referral_conversion" },
+								expiration_timestamp: "1711369680",
+							},
+							pricing: {
+								billable: false,
+								category: "referral_conversion",
+								pricing_model: "PMP",
+								type: "free_entry_point",
+							},
+						}),
+						processing_status: "queued",
+						attempt_count: 1,
+						last_error: null,
+						received_at: "2026-06-03T07:07:35.000Z",
+						processed_at: null,
+						dead_letter_at: null,
+					},
+				],
+			},
+		);
+
+		await processStoredWebhookEventInSupabase(admin, "wh-1");
+
+		expect(store.conversation_attributions).toEqual([
+			expect.objectContaining({
+				workspace_id: "ws-1",
+				conversation_id: "conv-1",
+				contact_id: "contact-1",
+				first_message_id: "inbound-origin",
+				source_type: "referral_conversion",
+				source_id: "meta-conversation-1",
+				headline: "Meta referral conversion",
+				enrichment_status: "unavailable",
+				enrichment_error: "status_only_referral_conversion_no_message_referral",
+				raw_referral: expect.objectContaining({
+					source_type: "referral_conversion",
+					whatsapp_conversation_id: "meta-conversation-1",
+				}),
+			}),
+		]);
+		expect(store.conversation_labels).toEqual([
+			expect.objectContaining({
+				workspace_id: "ws-1",
+				name: "meta",
+				color: "#1877F2",
+			}),
+		]);
+		expect(store.conversation_label_links).toEqual([
+			expect.objectContaining({
+				conversation_id: "conv-1",
+				label_id: store.conversation_labels[0]?.id,
+			}),
+		]);
+	});
+
+	it("does not add generic status-only attribution when a real message referral already exists", async () => {
+		const { admin, store } = buildFakeAdmin(
+			{},
+			{
+				messages: [
+					{
+						id: "inbound-origin",
+						workspace_id: "ws-1",
+						conversation_id: "conv-1",
+						channel_id: "ch-1",
+						contact_id: "contact-1",
+						provider_message_id: "wamid.inbound.origin",
+						direction: "inbound",
+						status: "delivered",
+						body: "Ciao",
+						payload: {
+							ctwaReferral: {
+								sourceType: "ad",
+								sourceId: "ad-1",
+							},
+						},
+						created_at: "2026-06-03T07:06:28.000Z",
+						updated_at: "2026-06-03T07:06:28.000Z",
+					},
+					{
+						id: "outbound-referral",
+						workspace_id: "ws-1",
+						conversation_id: "conv-1",
+						channel_id: "ch-1",
+						contact_id: "contact-1",
+						provider_message_id: "wamid.outbound.referral",
+						direction: "outbound",
+						status: "queued",
+						body: "Buongiorno",
+						payload: {},
+						error_code: null,
+						created_at: "2026-06-03T07:07:32.000Z",
+						updated_at: "2026-06-03T07:07:32.000Z",
+					},
+				],
+				conversation_attributions: [
+					{
+						id: "attrib-ad-1",
+						workspace_id: "ws-1",
+						conversation_id: "conv-1",
+						provider: "meta_whatsapp_cloud",
+						source_type: "ad",
+						source_id: "ad-1",
+						first_message_id: "inbound-origin",
+					},
+				],
+				webhook_events: [
+					{
+						id: "wh-1",
+						workspace_id: "ws-1",
+						channel_id: "ch-1",
+						direction: "inbound",
+						source: "meta",
+						topic: "message_status",
+						delivery_id: "delivery-status-1",
+						dedupe_key: "meta:delivery-status-1",
+						signature_header: "sha256=sig",
+						signature_valid: true,
+						request_headers: {},
+						raw_body: "{}",
+						payload: baseStatusWebhookPayload({
+							conversation: {
+								id: "meta-conversation-1",
+								origin: { type: "referral_conversion" },
+							},
+						}),
+						processing_status: "queued",
+						attempt_count: 1,
+						last_error: null,
+						received_at: "2026-06-03T07:07:35.000Z",
+						processed_at: null,
+						dead_letter_at: null,
+					},
+				],
+			},
+		);
+
+		await processStoredWebhookEventInSupabase(admin, "wh-1");
+
+		expect(store.conversation_attributions).toEqual([
+			expect.objectContaining({
+				id: "attrib-ad-1",
+				source_type: "ad",
+				source_id: "ad-1",
+			}),
+		]);
 	});
 
 	it("does not record a free-text STOP opt-out for a template quick reply and queues normalized buttonId", async () => {
