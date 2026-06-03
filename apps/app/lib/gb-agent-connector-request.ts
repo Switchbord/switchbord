@@ -35,7 +35,16 @@ export const DRAFT_STREAM_ENDPOINT_PATH = "/api/agent/draft-stream" as const;
 export const MAX_IDENTIFIER_LENGTH = 200;
 export const MAX_MESSAGE_BODY_LENGTH = 4096;
 export const MAX_OPERATOR_INSTRUCTIONS_LENGTH = 2000;
-export const MAX_CONTEXT_MESSAGES = 12;
+export const MAX_CONTEXT_MESSAGES = 30;
+
+// The Flow-inquiry anchor (below) may only TRIM context that is clearly older
+// than the live engagement. It must never starve the agent: WhatsApp customers
+// fragment a single inquiry across many short messages (destination, dates,
+// party size, board type on separate lines), so collapsing to just the prompt
+// before a Flow response made drafts read as if they had seen only one message.
+// We therefore guarantee at least this many recent visible messages reach the
+// connector regardless of any Flow boundary.
+export const MIN_VISIBLE_CONTEXT_MESSAGES = 12;
 
 export type GbAgentDraftMode = "draft_reply" | "draft_with_me";
 
@@ -591,21 +600,40 @@ const buildBoundedThreadContext = (
 	const inboundIndex = conversation.messages.findIndex(
 		(message) => message.id === inboundMessage.id,
 	);
-	const scopedMessages =
-		inboundIndex >= 0
-			? conversation.messages.slice(
-					activeInquiryStartIndex(conversation.messages, inboundIndex),
-					inboundIndex + 1,
-				)
-			: [inboundMessage];
-	const visible = scopedMessages.filter(
+	if (inboundIndex < 0) {
+		return [inboundMessage].map(buildMessageContext);
+	}
+
+	// Everything up to and including the selected inbound, visible only.
+	const upToInbound = conversation.messages.slice(0, inboundIndex + 1);
+	const visibleUpToInbound = upToInbound.filter(
 		(message) => message.direction !== "internal",
 	);
-	const withInbound = visible.some(
+
+	// Soft Flow-inquiry anchor: a Flow response is a strong active-inquiry
+	// boundary, so we prefer to drop trip requests that predate it. BUT the
+	// anchor may only TRIM older context — it must never collapse the live
+	// thread below MIN_VISIBLE_CONTEXT_MESSAGES, otherwise fragmented WhatsApp
+	// replies (destination/dates/party-size on separate lines) get starved and
+	// the draft reads as if it saw a single message.
+	const anchorStart = activeInquiryStartIndex(
+		conversation.messages,
+		inboundIndex,
+	);
+	const anchoredVisible = conversation.messages
+		.slice(anchorStart, inboundIndex + 1)
+		.filter((message) => message.direction !== "internal");
+
+	const scopedVisible =
+		anchoredVisible.length >= MIN_VISIBLE_CONTEXT_MESSAGES
+			? anchoredVisible
+			: visibleUpToInbound;
+
+	const withInbound = scopedVisible.some(
 		(message) => message.id === inboundMessage.id,
 	)
-		? visible
-		: [...visible, inboundMessage];
+		? scopedVisible
+		: [...scopedVisible, inboundMessage];
 	return withInbound.slice(-MAX_CONTEXT_MESSAGES).map(buildMessageContext);
 };
 

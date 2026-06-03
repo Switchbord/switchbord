@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.75 — 2026-06-03
+
+- **fix(inbox):** stop the GB-Agent active-inquiry Flow anchor from starving connector context. The v0.16.74 anchor collapsed the bounded thread window to just the prompt immediately before the latest WhatsApp Flow response, so when a customer continued an inquiry with fragmented free-text WhatsApp messages (structure, party size, board type, dates on separate lines) `Draft with me` only saw one or two messages and re-asked details the customer had already given. The Flow boundary is now a *soft* anchor: it may only trim older context when at least `MIN_VISIBLE_CONTEXT_MESSAGES` recent visible messages still remain, otherwise the full recent visible window up to the selected inbound is sent. `MAX_CONTEXT_MESSAGES` raised 12 → 30. Redaction, Flow Response text, campaign summary, future/internal exclusion, and the no-auto-send invariant are unchanged.
+
 ## v0.16.74 — 2026-06-02
 
 - **fix(inbox):** anchor GB-Agent connector context to the current active inquiry when a WhatsApp Flow response is present. The bounded thread window now starts at the immediately preceding visible operator/ad prompt before the latest Flow reply, dropping older trip requests such as stale Ferragosto/party-size context so `Draft with me` no longer blends unrelated historical inquiries into the current draft.
