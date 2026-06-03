@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.78 — 2026-06-03
+
+- **feat(inbox):** linkify URLs in rendered message bubbles and pending AI-draft previews. A shared `LinkifiedText`/`detectLinks` helper turns `http(s)://` and bare `www.` URLs into clickable anchors (opened in a new tab with `rel="noopener noreferrer nofollow"`), composing with the existing WhatsApp text formatting so links inside `*bold*`/`_italic_`/`~strike~` spans are clickable while URLs inside triple-backtick `code` spans stay verbatim. Only `http(s)`/`www.` hosts are linkified, so hostile `javascript:`/`data:` schemes can never become anchors. The editable composer textarea is intentionally left as-is — links are not clickable while the operator is still editing.
+
 ## v0.16.76 — 2026-06-03
 
 - **feat(inbox):** render WhatsApp text formatting markers inside inbound and outbound message bubbles. Operators now see `*bold*`, `_italic_`, `~strikethrough~`, and triple-backtick monospace spans as formatted text while customer-supplied HTML remains escaped as plain text.
