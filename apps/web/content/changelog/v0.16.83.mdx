@@ -1,0 +1,13 @@
+---
+title: "v0.16.83 — GB-Agent active inquiry context"
+date: "2026-06-04"
+version: "v0.16.83"
+---
+
+## Inbox
+
+- GB-Agent Draft with me and queued drafts now receive a full active-inquiry packet: visible conversation history up to the selected inbound, Flow answers, and Meta ad/post/referral context. This brings Switchbord closer to the GBCA playground behavior while keeping operator approval, message-body redaction, and no-auto-send boundaries intact.
+
+## Behind the scenes
+
+- The worker and connector contract now preserve `context.activeInquiry` for GB-Agent. Internal/future messages stay excluded, raw phone remains redacted-only, and known contact email still travels only as approved contact metadata unless an opt-out flag exists.

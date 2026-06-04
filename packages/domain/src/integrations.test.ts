@@ -214,6 +214,63 @@ describe("connector integration contracts", () => {
 		);
 	});
 
+	it("accepts full active-inquiry context for GB-Agent playground parity", () => {
+		const parsed = connectorDraftRunRequestV1Schema.parse({
+			...draftRunRequest,
+			context: {
+				...draftRunRequest.context,
+				activeInquiry: {
+					version: "switchbord_active_inquiry_v1",
+					latestInboundMessageId: "message-1",
+					startedAtMessageId: "message-1",
+					transcriptText:
+						"Source 1: meta_ad · Estate Calabria · Porto Rhoca family ad\nConversation:\nINBOUND Vorrei un preventivo per luglio in Calabria",
+					messages: [
+						{
+							...draftRunRequest.messages[0],
+							senderLabel: "Maria",
+							flowResponseText:
+								"Flow Response:\nDomanda: Date\nRisposta: 12-19 luglio",
+						},
+					],
+					sourceCards: [
+						{
+							type: "meta_ad",
+							headline: "Mare in Calabria per famiglie",
+							body: "Porto Rhoca, luglio, bimbi gratis",
+							sourceUrl: "https://fb.me/porto-rhoca",
+							campaignName: "Estate Calabria",
+							adName: "Porto Rhoca family ad",
+							utmCampaign: "estate-calabria",
+						},
+					],
+				},
+			},
+		});
+
+		expect(parsed.context.activeInquiry?.messages?.[0]).toMatchObject({
+			id: "message-1",
+			senderLabel: "Maria",
+		});
+		expect(parsed.context.activeInquiry?.sourceCards?.[0]).toMatchObject({
+			type: "meta_ad",
+			campaignName: "Estate Calabria",
+			adName: "Porto Rhoca family ad",
+		});
+		expect(() =>
+			connectorDraftRunRequestV1Schema.parse({
+				...draftRunRequest,
+				context: {
+					...draftRunRequest.context,
+					activeInquiry: {
+						version: "switchbord_active_inquiry_v1",
+						messages: [{ ...draftRunRequest.messages[0], rawPayload: {} }],
+					},
+				},
+			}),
+		).toThrow();
+	});
+
 	it("accepts approved raw contact email metadata and opt-out state", () => {
 		expect(
 			connectorDraftRunRequestV1Schema.parse({

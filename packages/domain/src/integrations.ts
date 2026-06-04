@@ -355,6 +355,58 @@ const connectorCampaignSummarySchema = z
 	})
 	.strict();
 
+const connectorActiveInquiryMessageSchema = connectorMessageContextSchema
+	.extend({
+		senderLabel: z.string().trim().min(1).max(120).optional(),
+		displayTime: z.string().trim().min(1).max(120).optional(),
+		flowResponseText: z.string().trim().min(1).max(2000).optional(),
+	})
+	.strict();
+
+const connectorActiveInquirySourceCardSchema = z
+	.object({
+		type: z
+			.enum([
+				"meta_ad",
+				"meta_post",
+				"organic_post",
+				"campaign",
+				"ctwa",
+				"unknown",
+			])
+			.optional(),
+		headline: z.string().trim().min(1).max(300).optional(),
+		body: z.string().trim().min(1).max(4000).optional(),
+		sourceUrl: z.string().url().max(1000).optional(),
+		sourceId: z.string().trim().min(1).max(200).optional(),
+		sourceTypeRaw: z.string().trim().min(1).max(120).optional(),
+		campaignName: z.string().trim().min(1).max(200).optional(),
+		adName: z.string().trim().min(1).max(200).optional(),
+		adsetName: z.string().trim().min(1).max(200).optional(),
+		creativeName: z.string().trim().min(1).max(200).optional(),
+		utmCampaign: z.string().trim().min(1).max(200).optional(),
+		utmContent: z.string().trim().min(1).max(200).optional(),
+		enrichmentError: z.string().trim().min(1).max(200).optional(),
+		firstSeenAt: z.string().datetime().optional(),
+		lastEnrichedAt: z.string().datetime().optional(),
+	})
+	.strict();
+
+const connectorActiveInquirySchema = z
+	.object({
+		version: z.literal("switchbord_active_inquiry_v1"),
+		conversationTimezone: z.string().trim().min(1).max(80).optional(),
+		latestInboundMessageId: z.string().trim().min(1).max(200).optional(),
+		startedAtMessageId: z.string().trim().min(1).max(200).optional(),
+		transcriptText: z.string().trim().min(1).max(60000).optional(),
+		messages: z.array(connectorActiveInquiryMessageSchema).max(200).optional(),
+		sourceCards: z
+			.array(connectorActiveInquirySourceCardSchema)
+			.max(20)
+			.optional(),
+	})
+	.strict();
+
 export const connectorDraftRunRequestV1Schema = z
 	.object({
 		version: z.literal(CONNECTOR_DRAFT_RUN_REQUEST_V1_VERSION),
@@ -370,6 +422,7 @@ export const connectorDraftRunRequestV1Schema = z
 				campaignId: z.string().trim().min(1).max(200).optional(),
 				campaignRecipientId: z.string().trim().min(1).max(200).optional(),
 				campaignSummary: connectorCampaignSummarySchema.optional(),
+				activeInquiry: connectorActiveInquirySchema.optional(),
 				allowedActions: z.array(connectorAllowedActionSchema).min(1).max(20),
 				operatorInstructions: z.string().trim().min(1).max(2000).optional(),
 			})

@@ -521,7 +521,29 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 		expect(JSON.stringify(upstreamBody)).not.toContain(
 			"FUTURE MESSAGE SHOULD NOT BE SENT",
 		);
-		expect(upstreamBody.context).not.toHaveProperty("activeInquiry");
+		expect(upstreamBody.context.activeInquiry).toMatchObject({
+			version: "switchbord_active_inquiry_v1",
+			latestInboundMessageId: "m-email",
+			startedAtMessageId: "m-flow-prompt",
+		});
+		expect(
+			upstreamBody.context.activeInquiry.messages.map(
+				(message: { id: string }) => message.id,
+			),
+		).toEqual([
+			"m-flow-prompt",
+			"m-quote-slots",
+			"m-name",
+			"m-product",
+			"m-operator-email-request",
+			"m-email",
+		]);
+		expect(upstreamBody.context.activeInquiry.transcriptText).toContain(
+			"Nicotera beach village",
+		);
+		expect(upstreamBody.context.activeInquiry.transcriptText).toContain(
+			"[redacted-email]",
+		);
 	});
 
 	it("streams organic Meta post source cards inside strict campaignSummary fields", async () => {

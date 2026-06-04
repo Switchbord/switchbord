@@ -36,6 +36,9 @@ export const MAX_IDENTIFIER_LENGTH = 200;
 export const MAX_MESSAGE_BODY_LENGTH = 4096;
 export const MAX_OPERATOR_INSTRUCTIONS_LENGTH = 2000;
 export const MAX_CONTEXT_MESSAGES = 30;
+export const MAX_ACTIVE_INQUIRY_MESSAGES = 200;
+export const MAX_ACTIVE_INQUIRY_TRANSCRIPT_LENGTH = 60_000;
+export const MAX_ACTIVE_INQUIRY_SOURCE_CARDS = 20;
 
 // The Flow-inquiry anchor (below) may only TRIM context that is clearly older
 // than the live engagement. It must never starve the agent: WhatsApp customers
@@ -99,6 +102,47 @@ export type ConnectorDraftRunPayload = {
 			headline?: string;
 			body?: string;
 			sourceUrl?: string;
+		};
+		activeInquiry?: {
+			version: "switchbord_active_inquiry_v1";
+			conversationTimezone?: string;
+			latestInboundMessageId?: string;
+			startedAtMessageId?: string;
+			transcriptText?: string;
+			messages?: Array<{
+				id: string;
+				direction: "inbound" | "outbound" | "internal";
+				body: string;
+				createdAt: string;
+				templateName?: string;
+				mediaSummary?: string;
+				senderLabel?: string;
+				displayTime?: string;
+				flowResponseText?: string;
+			}>;
+			sourceCards?: Array<{
+				type?:
+					| "meta_ad"
+					| "meta_post"
+					| "organic_post"
+					| "campaign"
+					| "ctwa"
+					| "unknown";
+				headline?: string;
+				body?: string;
+				sourceUrl?: string;
+				sourceId?: string;
+				sourceTypeRaw?: string;
+				campaignName?: string;
+				adName?: string;
+				adsetName?: string;
+				creativeName?: string;
+				utmCampaign?: string;
+				utmContent?: string;
+				enrichmentError?: string;
+				firstSeenAt?: string;
+				lastEnrichedAt?: string;
+			}>;
 		};
 		allowedActions: ["draft_reply"];
 		operatorInstructions?: string;
@@ -570,12 +614,19 @@ const safePublicUrl = (value: unknown) => {
 
 type SourceSummary = {
 	sourceType?: string;
+	sourceId?: string;
 	sourceUrl?: string;
 	headline?: string;
 	body?: string | null;
 	welcomeMessageText?: string | null;
+	firstSeenAt?: string | null;
+	enrichmentError?: string | null;
 	metaCampaignName?: string | null;
 	metaAdName?: string | null;
+	metaAdsetName?: string | null;
+	creativeName?: string | null;
+	utmCampaign?: string | null;
+	utmContent?: string | null;
 };
 
 const connectorCampaignSource = (
@@ -611,13 +662,15 @@ const referralSummaryFromMessage = (
 	if (!referral) return undefined;
 	return {
 		sourceType: optionalTrimmedString(referral.sourceType, 80),
+		sourceId: optionalTrimmedString(referral.sourceId, 200),
 		sourceUrl: optionalTrimmedString(referral.sourceUrl, 1000),
 		headline: optionalTrimmedString(referral.headline, 300),
-		body: optionalTrimmedString(referral.body, 1000),
+		body: optionalTrimmedString(referral.body, 4000),
 		welcomeMessageText: optionalTrimmedString(
 			referral.welcomeMessageText,
-			1000,
+			4000,
 		),
+		firstSeenAt: optionalTrimmedString(referral.firstSeenAt, 80),
 	};
 };
 
@@ -650,26 +703,41 @@ const buildCampaignSummary = (
 	const attributionSource: SourceSummary | undefined = attribution
 		? {
 				sourceType: attribution.sourceType,
+				sourceId: attribution.sourceId,
 				sourceUrl: attribution.sourceUrl,
 				headline: attribution.headline,
 				body: attribution.adBodyPreview,
 				welcomeMessageText: attribution.welcomeMessageText,
+				firstSeenAt: attribution.firstSeenAt,
+				enrichmentError: attribution.enrichmentError,
 				metaCampaignName: attribution.metaCampaignName,
 				metaAdName: attribution.metaAdName,
+				metaAdsetName: attribution.metaAdsetName,
+				creativeName: attribution.creativeName,
+				utmCampaign: attribution.utmCampaign,
+				utmContent: attribution.utmContent,
 			}
 		: undefined;
 	const source: SourceSummary | undefined =
 		attributionSource || referral
 			? {
 					sourceType: attributionSource?.sourceType ?? referral?.sourceType,
+					sourceId: attributionSource?.sourceId ?? referral?.sourceId,
 					sourceUrl: attributionSource?.sourceUrl ?? referral?.sourceUrl,
 					headline: attributionSource?.headline ?? referral?.headline,
 					body: attributionSource?.body ?? referral?.body,
 					welcomeMessageText:
 						attributionSource?.welcomeMessageText ??
 						referral?.welcomeMessageText,
+					firstSeenAt: attributionSource?.firstSeenAt ?? referral?.firstSeenAt,
+					enrichmentError:
+						attributionSource?.enrichmentError ?? referral?.enrichmentError,
 					metaCampaignName: attributionSource?.metaCampaignName,
 					metaAdName: attributionSource?.metaAdName,
+					metaAdsetName: attributionSource?.metaAdsetName,
+					creativeName: attributionSource?.creativeName,
+					utmCampaign: attributionSource?.utmCampaign,
+					utmContent: attributionSource?.utmContent,
 				}
 			: undefined;
 	const summary = {
@@ -713,6 +781,214 @@ const buildMessageContext = (message: Message) => {
 		...(mediaSummary
 			? { mediaSummary: redactMessageText(mediaSummary).slice(0, 1000) }
 			: {}),
+	};
+};
+
+const optionalIsoTimestamp = (value: unknown) => {
+	const candidate = optionalTrimmedString(value, 80);
+	if (!candidate) return undefined;
+	const timestamp = new Date(candidate).getTime();
+	return Number.isFinite(timestamp)
+		? new Date(timestamp).toISOString()
+		: undefined;
+};
+
+const activeInquirySourceType = (
+	sourceType: string | undefined,
+	fallback: "campaign" | "unknown" = "unknown",
+):
+	| "meta_ad"
+	| "meta_post"
+	| "organic_post"
+	| "campaign"
+	| "ctwa"
+	| "unknown" => {
+	if (sourceType === "ad") return "meta_ad";
+	if (sourceType === "post") return "meta_post";
+	if (sourceType === "organic") return "organic_post";
+	if (sourceType === "ctwa") return "ctwa";
+	return fallback;
+};
+
+const activeInquirySourceCard = (
+	source: SourceSummary | undefined,
+	fallback: "campaign" | "unknown" = "unknown",
+) => {
+	if (!source) return undefined;
+	const card = {
+		...(source.sourceType
+			? { type: activeInquirySourceType(source.sourceType, fallback) }
+			: { type: fallback }),
+		...(safeSummaryText(source.headline, 300)
+			? { headline: safeSummaryText(source.headline, 300) }
+			: {}),
+		...(safeSummaryText(sourceBodyText(source), 4000)
+			? { body: safeSummaryText(sourceBodyText(source), 4000) }
+			: {}),
+		...(safePublicUrl(source.sourceUrl)
+			? { sourceUrl: safePublicUrl(source.sourceUrl) }
+			: {}),
+		...(safeSummaryText(source.sourceId, 200)
+			? { sourceId: safeSummaryText(source.sourceId, 200) }
+			: {}),
+		...(safeSummaryText(source.sourceType, 120)
+			? { sourceTypeRaw: safeSummaryText(source.sourceType, 120) }
+			: {}),
+		...(safeSummaryText(source.metaCampaignName, 200)
+			? { campaignName: safeSummaryText(source.metaCampaignName, 200) }
+			: {}),
+		...(safeSummaryText(source.metaAdName, 200)
+			? { adName: safeSummaryText(source.metaAdName, 200) }
+			: {}),
+		...(safeSummaryText(source.metaAdsetName, 200)
+			? { adsetName: safeSummaryText(source.metaAdsetName, 200) }
+			: {}),
+		...(safeSummaryText(source.creativeName, 200)
+			? { creativeName: safeSummaryText(source.creativeName, 200) }
+			: {}),
+		...(safeSummaryText(source.utmCampaign, 200)
+			? { utmCampaign: safeSummaryText(source.utmCampaign, 200) }
+			: {}),
+		...(safeSummaryText(source.utmContent, 200)
+			? { utmContent: safeSummaryText(source.utmContent, 200) }
+			: {}),
+		...(safeSummaryText(source.enrichmentError, 200)
+			? { enrichmentError: safeSummaryText(source.enrichmentError, 200) }
+			: {}),
+		...(optionalIsoTimestamp(source.firstSeenAt)
+			? { firstSeenAt: optionalIsoTimestamp(source.firstSeenAt) }
+			: {}),
+	};
+	return Object.keys(card).length > 1 || "type" in card ? card : undefined;
+};
+
+const activeInquirySourceCards = (
+	conversation: Conversation,
+	inboundMessage: Message,
+	campaignSummary: ReturnType<typeof buildCampaignSummary>,
+) => {
+	const attribution = conversation.attribution;
+	const referral = latestReferralSummary(conversation, inboundMessage);
+	const attributionSource: SourceSummary | undefined = attribution
+		? {
+				sourceType: attribution.sourceType,
+				sourceId: attribution.sourceId,
+				sourceUrl: attribution.sourceUrl,
+				headline: attribution.headline,
+				body: attribution.adBodyPreview,
+				welcomeMessageText: attribution.welcomeMessageText,
+				firstSeenAt: attribution.firstSeenAt,
+				enrichmentError: attribution.enrichmentError,
+				metaCampaignName: attribution.metaCampaignName,
+				metaAdName: attribution.metaAdName,
+				metaAdsetName: attribution.metaAdsetName,
+				creativeName: attribution.creativeName,
+				utmCampaign: attribution.utmCampaign,
+				utmContent: attribution.utmContent,
+			}
+		: undefined;
+	const campaignSource: SourceSummary | undefined = campaignSummary
+		? {
+				sourceType: campaignSummary.source,
+				sourceUrl: campaignSummary.sourceUrl,
+				headline: campaignSummary.headline,
+				body: campaignSummary.body,
+				metaCampaignName: campaignSummary.campaignName,
+				metaAdName: campaignSummary.adName,
+			}
+		: conversation.campaign
+			? { metaCampaignName: conversation.campaign.name }
+			: undefined;
+	const cards = [
+		activeInquirySourceCard(attributionSource),
+		activeInquirySourceCard(referral),
+		activeInquirySourceCard(campaignSource, "campaign"),
+	].filter((card): card is NonNullable<typeof card> => Boolean(card));
+	return cards.slice(0, MAX_ACTIVE_INQUIRY_SOURCE_CARDS);
+};
+
+const buildActiveInquiryMessageContext = (message: Message) => {
+	const base = buildMessageContext(message);
+	const senderLabel = optionalTrimmedString(message.authorLabel, 120);
+	const flowResponseText = buildFlowResponseText(message);
+	return {
+		...base,
+		...(senderLabel && !isPhoneLikeDisplayValue(senderLabel)
+			? { senderLabel }
+			: {}),
+		...(flowResponseText
+			? { flowResponseText: redactMessageText(flowResponseText).slice(0, 2000) }
+			: {}),
+	};
+};
+
+const buildFullVisibleThreadContext = (
+	conversation: Conversation,
+	inboundMessage: Message,
+) => {
+	const inboundIndex = conversation.messages.findIndex(
+		(message) => message.id === inboundMessage.id,
+	);
+	const messages =
+		inboundIndex >= 0
+			? conversation.messages.slice(0, inboundIndex + 1)
+			: [inboundMessage];
+	return messages
+		.filter((message) => message.direction !== "internal")
+		.slice(-MAX_ACTIVE_INQUIRY_MESSAGES)
+		.map(buildActiveInquiryMessageContext);
+};
+
+const activeInquiryTranscript = (
+	messages: ReturnType<typeof buildFullVisibleThreadContext>,
+	sourceCards: ReturnType<typeof activeInquirySourceCards>,
+) => {
+	const sourceLines = sourceCards.flatMap((card, index) => [
+		`Source ${index + 1}: ${[
+			card.type,
+			card.campaignName,
+			card.adName,
+			card.headline,
+		]
+			.filter(Boolean)
+			.join(" · ")}`,
+		card.body ? `Source body: ${card.body}` : undefined,
+		card.sourceUrl ? `Source URL: ${card.sourceUrl}` : undefined,
+	]);
+	const messageLines = messages.map((message) =>
+		[
+			`${message.direction.toUpperCase()} ${message.createdAt}`,
+			message.senderLabel ? `(${message.senderLabel})` : undefined,
+			message.body,
+		]
+			.filter(Boolean)
+			.join(" "),
+	);
+	return [...sourceLines, "Conversation:", ...messageLines]
+		.flatMap((line) => (line ? [line] : []))
+		.join("\n")
+		.slice(0, MAX_ACTIVE_INQUIRY_TRANSCRIPT_LENGTH);
+};
+
+const buildActiveInquiryContext = (
+	conversation: Conversation,
+	inboundMessage: Message,
+	campaignSummary: ReturnType<typeof buildCampaignSummary>,
+) => {
+	const messages = buildFullVisibleThreadContext(conversation, inboundMessage);
+	const sourceCards = activeInquirySourceCards(
+		conversation,
+		inboundMessage,
+		campaignSummary,
+	);
+	const transcriptText = activeInquiryTranscript(messages, sourceCards);
+	return {
+		version: "switchbord_active_inquiry_v1" as const,
+		latestInboundMessageId: inboundMessage.id,
+		...(messages[0]?.id ? { startedAtMessageId: messages[0].id } : {}),
+		...(transcriptText ? { transcriptText } : {}),
+		...(messages.length > 0 ? { messages } : {}),
+		...(sourceCards.length > 0 ? { sourceCards } : {}),
 	};
 };
 
@@ -811,6 +1087,12 @@ export const buildPayload = (input: {
 		clientContext?.campaignRecipientId,
 		200,
 	);
+	const campaignSummary = buildCampaignSummary(conversation, inboundMessage);
+	const activeInquiry = buildActiveInquiryContext(
+		conversation,
+		inboundMessage,
+		campaignSummary,
+	);
 
 	return {
 		enabled: true,
@@ -830,11 +1112,8 @@ export const buildPayload = (input: {
 		context: {
 			...(campaignId ? { campaignId } : {}),
 			...(campaignRecipientId ? { campaignRecipientId } : {}),
-			...(buildCampaignSummary(conversation, inboundMessage)
-				? {
-						campaignSummary: buildCampaignSummary(conversation, inboundMessage),
-					}
-				: {}),
+			...(campaignSummary ? { campaignSummary } : {}),
+			activeInquiry,
 			// Both draft_reply and draft_with_me only ever PROPOSE a draft — the
 			// stream still never auto-sends, so allowedActions stays draft_reply.
 			allowedActions: ["draft_reply"],
