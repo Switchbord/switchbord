@@ -53,7 +53,7 @@ export const POST = async (req: NextRequest) => {
 	let body: unknown;
 	try {
 		body = await req.json();
-	} catch (error) {
+	} catch {
 		return Response.json({ error: "Invalid JSON body" }, { status: 400 });
 	}
 
