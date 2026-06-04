@@ -156,6 +156,7 @@ import {
 	queueOutboxJobInSupabase,
 	rateLimitOutboxJobInSupabase,
 	recordConsentEventInSupabase,
+	recordConsentOverrideInSupabase,
 	recordWebhookDeliveryInSupabase,
 	recordWebhookEventInSupabase,
 	removeWorkspaceMemberFromSupabase,
@@ -209,6 +210,7 @@ export type {
 	ConsentEventRecord,
 	ConsentEventSource,
 	ConsentEventType,
+	ConsentOverrideResult,
 	ConsentStateValue,
 	ContactDataExport,
 	ContactInput,
@@ -347,7 +349,11 @@ import {
 	emitMessageSent,
 	emitMessageStatusUpdated,
 } from "./messaging-events";
-import type { ConsentEventRecord, ConsentStateValue } from "./supabase-adapter";
+import type {
+	ConsentEventRecord,
+	ConsentOverrideResult,
+	ConsentStateValue,
+} from "./supabase-adapter";
 
 export type { OperatorWithLoad, UserSettingsProfile };
 
@@ -2316,6 +2322,12 @@ export const getConsentState = async (
 	input: Parameters<typeof getConsentStateInSupabase>[1],
 ): Promise<ConsentStateValue> => {
 	return getConsentStateInSupabase(createAdminClient(), input);
+};
+
+export const recordConsentOverride = async (
+	input: Parameters<typeof recordConsentOverrideInSupabase>[1],
+): Promise<ConsentOverrideResult> => {
+	return recordConsentOverrideInSupabase(createAdminClient(), input);
 };
 
 export const listConsentHistory = async (

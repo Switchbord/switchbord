@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.79 — 2026-06-04
+
+- **feat(inbox):** operator opt-out override from the conversation actions menu. The `/inbox` chat-pane dropdown (desktop + mobile) gains an "Override opt-out" item that opens a popup card with an optional reason field. Submitting calls the new transactional `apply_consent_override` RPC, which atomically records a first-class `consent_events` row (`event_type='opted_in'`, `source='override'`) capturing the acting operator (`actor` + `metadata.overriddenBy`/`overriddenByName`), the optional reason, and the previous consent state for the audit trail, then re-syncs the legacy `contacts.subscriber_status` to `subscribed` in the same transaction so the send-eligibility gate stops suppressing the contact. Hard-`blocked` contacts are refused (returns `409 contact_blocked`) — the inbox override only clears a soft opt-out and never silently re-enables a hard block. Migrations: `20260602000000_consent_override_source.sql` adds `'override'` to the `consent_events.source` CHECK; `20260602010000_apply_consent_override_rpc.sql` adds the service-role-only transactional RPC. The consent ledger remains the audit record — no new table.
+
 ## v0.16.78 — 2026-06-03
 
 - **feat(inbox):** linkify URLs in rendered message bubbles and pending AI-draft previews. A shared `LinkifiedText`/`detectLinks` helper turns `http(s)://` and bare `www.` URLs into clickable anchors (opened in a new tab with `rel="noopener noreferrer nofollow"`), composing with the existing WhatsApp text formatting so links inside `*bold*`/`_italic_`/`~strike~` spans are clickable while URLs inside triple-backtick `code` spans stay verbatim. Only `http(s)`/`www.` hosts are linkified, so hostile `javascript:`/`data:` schemes can never become anchors. The editable composer textarea is intentionally left as-is — links are not clickable while the operator is still editing.

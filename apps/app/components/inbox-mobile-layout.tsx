@@ -915,6 +915,12 @@ const ConversationDetailPane = ({
 						archived: Boolean(conversation.archivedAt),
 						mutedUntil: conversation.mutedUntil ?? null,
 					}}
+					contactConsentState={
+						conversation.contact.subscriberStatus === "unsubscribed" ||
+						conversation.contact.subscriberStatus === "blocked"
+							? "opted_out"
+							: null
+					}
 				/>
 				<button
 					type="button"

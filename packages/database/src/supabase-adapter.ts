@@ -75,6 +75,7 @@ export type {
 	ConsentEventRecord,
 	ConsentEventSource,
 	ConsentEventType,
+	ConsentOverrideResult,
 	ConsentStateValue,
 } from "./adapters/consent";
 // ─── Consent ───
@@ -82,6 +83,7 @@ export {
 	getConsentStateInSupabase,
 	listConsentHistoryInSupabase,
 	recordConsentEventInSupabase,
+	recordConsentOverrideInSupabase,
 } from "./adapters/consent";
 export type {
 	ContactDataExport,

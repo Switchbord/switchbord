@@ -1360,7 +1360,20 @@
 			"markAsUnread": "Marquer comme non lu",
 			"copyConversationLink": "Copy conversation link",
 			"copyConversationLinkSuccess": "Conversation link copied",
-			"copyConversationLinkError": "Unable to copy conversation link"
+			"copyConversationLinkError": "Unable to copy conversation link",
+			"overrideOptOut": "Override opt-out",
+			"overrideConsent": "Override consent state",
+			"overrideDialog": {
+				"title": "Override opt-out",
+				"description": "Re-enable messaging for this contact. This is recorded against your account in the consent audit trail.",
+				"reasonLabel": "Reason (optional)",
+				"reasonPlaceholder": "e.g. Customer confirmed consent by phone",
+				"auditNote": "Your name and an optional reason are stored with this override.",
+				"error": "Could not apply the override. Please try again.",
+				"cancel": "Cancel",
+				"confirm": "Override opt-out",
+				"submitting": "Applying…"
+			}
 		},
 		"newConversation": {
 			"title": "Nouveau message",
