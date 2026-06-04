@@ -1,66 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { recordConsentOverrideInSupabase } from "./consent";
 
-// Minimal fake admin client capturing the consent_events insert and the
-// contacts subscriber_status sync, plus serving the pre-override consent_state
-// read. No real Supabase; we only assert the adapter's write contract.
-const makeAdmin = (currentConsentState: string) => {
-	const calls = {
-		insertedConsentEvent: null as Record<string, unknown> | null,
-		contactUpdate: null as Record<string, unknown> | null,
-	};
+// The adapter now delegates to the transactional apply_consent_override RPC.
+// We mock admin.rpc() and assert the adapter forwards the right params and maps
+// the jsonb result (applied / blocked / contact_not_found) correctly.
+const makeAdmin = (rpcResult: {
+	data?: unknown;
+	error?: { message: string } | null;
+}) => {
+	const calls: { rpcName?: string; params?: Record<string, unknown> } = {};
 	const admin = {
-		from(table: string) {
-			if (table === "consent_events") {
-				return {
-					insert(row: Record<string, unknown>) {
-						calls.insertedConsentEvent = row;
-						return {
-							select: () => ({
-								single: async () => ({
-									data: {
-										id: "evt-1",
-										workspace_id: row.workspace_id,
-										contact_id: row.contact_id,
-										channel_id: row.channel_id ?? null,
-										event_type: row.event_type,
-										source: row.source,
-										actor: row.actor ?? null,
-										metadata: row.metadata ?? {},
-										created_at: "2026-06-02T00:00:00.000Z",
-									},
-									error: null,
-								}),
-							}),
-						};
-					},
-				};
-			}
-			if (table === "contacts") {
-				return {
-					// getConsentStateInSupabase path
-					select: () => ({
-						eq: () => ({
-							eq: () => ({
-								maybeSingle: async () => ({
-									data: { consent_state: currentConsentState },
-									error: null,
-								}),
-							}),
-						}),
-					}),
-					// subscriber_status sync path
-					update(patch: Record<string, unknown>) {
-						calls.contactUpdate = patch;
-						return {
-							eq: () => ({
-								eq: async () => ({ error: null }),
-							}),
-						};
-					},
-				};
-			}
-			throw new Error(`unexpected table ${table}`);
+		rpc(name: string, params: Record<string, unknown>) {
+			calls.rpcName = name;
+			calls.params = params;
+			return Promise.resolve(rpcResult);
 		},
 	};
 	// biome-ignore lint/suspicious/noExplicitAny: test double
@@ -68,8 +21,15 @@ const makeAdmin = (currentConsentState: string) => {
 };
 
 describe("recordConsentOverrideInSupabase", () => {
-	it("records an opted_in override event with operator + reason audit metadata", async () => {
-		const { admin, calls } = makeAdmin("opted_out");
+	it("calls apply_consent_override with operator + reason params", async () => {
+		const { admin, calls } = makeAdmin({
+			data: {
+				ok: true,
+				event_id: "evt-1",
+				previous_consent_state: "opted_out",
+			},
+			error: null,
+		});
 
 		const result = await recordConsentOverrideInSupabase(admin, {
 			workspaceId: "ws-1",
@@ -80,29 +40,63 @@ describe("recordConsentOverrideInSupabase", () => {
 			reason: "Customer confirmed consent by phone",
 		});
 
+		expect(calls.rpcName).toBe("apply_consent_override");
+		expect(calls.params).toEqual({
+			p_workspace_id: "ws-1",
+			p_contact_id: "contact-1",
+			p_channel_id: "channel-1",
+			p_overridden_by: "user-1",
+			p_overridden_by_name: "Nadia Operator",
+			p_reason: "Customer confirmed consent by phone",
+		});
+		expect(result.status).toBe("applied");
 		expect(result.previousConsentState).toBe("opted_out");
-		expect(calls.insertedConsentEvent).toMatchObject({
-			workspace_id: "ws-1",
-			contact_id: "contact-1",
-			channel_id: "channel-1",
-			event_type: "opted_in",
-			source: "override",
-			actor: "user-1",
-		});
-		const metadata = calls.insertedConsentEvent?.metadata as Record<
-			string,
-			unknown
-		>;
-		expect(metadata).toMatchObject({
-			overriddenBy: "user-1",
-			overriddenByName: "Nadia Operator",
-			reason: "Customer confirmed consent by phone",
-			previousConsentState: "opted_out",
-		});
+		expect(result.event?.source).toBe("override");
+		expect(result.event?.eventType).toBe("opted_in");
 	});
 
-	it("re-syncs the legacy subscriber_status to subscribed", async () => {
-		const { admin, calls } = makeAdmin("opted_out");
+	it("maps a hard-blocked contact to status 'blocked' (does NOT un-block)", async () => {
+		const { admin } = makeAdmin({
+			data: {
+				ok: false,
+				reason: "contact_blocked",
+				previous_consent_state: "opted_out",
+			},
+			error: null,
+		});
+
+		const result = await recordConsentOverrideInSupabase(admin, {
+			workspaceId: "ws-1",
+			contactId: "contact-1",
+			overriddenBy: "user-1",
+		});
+
+		expect(result.status).toBe("blocked");
+		expect(result.event).toBeUndefined();
+		expect(result.previousConsentState).toBe("opted_out");
+	});
+
+	it("maps a missing contact to status 'contact_not_found'", async () => {
+		const { admin } = makeAdmin({
+			data: { ok: false, reason: "contact_not_found" },
+			error: null,
+		});
+
+		const result = await recordConsentOverrideInSupabase(admin, {
+			workspaceId: "ws-1",
+			contactId: "missing",
+			overriddenBy: "user-1",
+		});
+
+		expect(result.status).toBe("contact_not_found");
+		expect(result.previousConsentState).toBe("unknown");
+	});
+
+	it("passes nulls through for optional channel/name/reason", async () => {
+		const { admin, calls } = makeAdmin({
+			data: { ok: true, event_id: "evt-2", previous_consent_state: "unknown" },
+			error: null,
+		});
 
 		await recordConsentOverrideInSupabase(admin, {
 			workspaceId: "ws-1",
@@ -110,24 +104,25 @@ describe("recordConsentOverrideInSupabase", () => {
 			overriddenBy: "user-1",
 		});
 
-		expect(calls.contactUpdate).toEqual({ subscriber_status: "subscribed" });
+		expect(calls.params).toMatchObject({
+			p_channel_id: null,
+			p_overridden_by_name: null,
+			p_reason: null,
+		});
 	});
 
-	it("omits reason from metadata when it is blank/whitespace", async () => {
-		const { admin, calls } = makeAdmin("opted_out");
-
-		await recordConsentOverrideInSupabase(admin, {
-			workspaceId: "ws-1",
-			contactId: "contact-1",
-			overriddenBy: "user-1",
-			reason: "   ",
+	it("throws when the RPC errors", async () => {
+		const { admin } = makeAdmin({
+			data: null,
+			error: { message: "boom" },
 		});
 
-		const metadata = calls.insertedConsentEvent?.metadata as Record<
-			string,
-			unknown
-		>;
-		expect(metadata).not.toHaveProperty("reason");
-		expect(metadata).not.toHaveProperty("overriddenByName");
+		await expect(
+			recordConsentOverrideInSupabase(admin, {
+				workspaceId: "ws-1",
+				contactId: "contact-1",
+				overriddenBy: "user-1",
+			}),
+		).rejects.toThrow(/apply_consent_override: boom/);
 	});
 });

@@ -7,11 +7,10 @@
 -- existing apply_consent_event() trigger flips contacts.consent_state back to
 -- 'opted_in' and the audit trail captures WHO overrode and WHY.
 --
--- This migration only widens the consent_events.source CHECK constraint:
---   * adds 'override' for the new operator override path;
---   * reconciles two values the application already inserts but that the
---     original BORD-193 CHECK omitted ('inbound_message', 'campaign_button'),
---     closing a latent constraint-vs-code drift.
+-- This migration widens the consent_events.source CHECK constraint to add
+-- 'override' for the new operator override path. ('inbound_message' and
+-- 'campaign_button' were already added by 20260427192000; this migration only
+-- adds 'override'. We re-state the full allowed set idempotently.)
 --
 -- No data is mutated. The override actor + reason live in consent_events.actor
 -- and consent_events.metadata (jsonb), so no new column or table is required —

@@ -108,11 +108,27 @@ export const POST = async (request: Request, context: RouteContext) => {
 			reason: parsed.data.reason ?? null,
 		});
 
+		if (result.status === "contact_not_found") {
+			return NextResponse.json({ error: "not_found" }, { status: 404 });
+		}
+		if (result.status === "blocked") {
+			// A hard-blocked contact (abuse / hard opt-out) is not clearable via the
+			// inbox override. Surface a distinct, user-readable conflict.
+			return NextResponse.json(
+				{
+					error: "contact_blocked",
+					hint: "This contact is hard-blocked and cannot be re-enabled from the inbox override.",
+					previousConsentState: result.previousConsentState,
+				},
+				{ status: 409 },
+			);
+		}
+
 		return NextResponse.json({
 			ok: true,
 			consentState: "opted_in" as const,
 			previousConsentState: result.previousConsentState,
-			eventId: result.event.id,
+			eventId: result.event?.id ?? null,
 		});
 	} catch (error) {
 		console.error("[consent-override] unhandled", error);

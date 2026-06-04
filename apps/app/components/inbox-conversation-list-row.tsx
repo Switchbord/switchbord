@@ -61,7 +61,9 @@ const findLabelByName = (labels: readonly ConversationLabel[], name: string) =>
 	labels.find((label) => label.name.trim().toLowerCase() === name);
 
 const isMetaAttributionSource = (sourceType: string | undefined) =>
-	sourceType === "ad" || sourceType === "post";
+	sourceType === "ad" ||
+	sourceType === "post" ||
+	sourceType === "referral_conversion";
 
 export const resolveConversationRowMacroLabels = ({
 	conversation,

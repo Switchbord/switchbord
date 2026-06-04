@@ -102,6 +102,7 @@ describe("ConversationListRow activity timestamp", () => {
 	it.each([
 		"ad",
 		"post",
+		"referral_conversion",
 	])("shows an accessible Meta logo source indicator for Meta %s referrals", (sourceType) => {
 		cleanup();
 		const conversation = makeConversation({

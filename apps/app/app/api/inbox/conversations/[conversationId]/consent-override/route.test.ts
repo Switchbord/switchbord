@@ -84,6 +84,7 @@ describe("POST /api/inbox/conversations/[conversationId]/consent-override", () =
 			}),
 		);
 		recordConsentOverrideMock.mockResolvedValue({
+			status: "applied",
 			event: { id: "consent-event-1" },
 			previousConsentState: "opted_out",
 		});
@@ -136,6 +137,20 @@ describe("POST /api/inbox/conversations/[conversationId]/consent-override", () =
 		expect(recordConsentOverrideMock).toHaveBeenCalledWith(
 			expect.objectContaining({ overriddenByName: "ops@example.com" }),
 		);
+	});
+
+	it("returns 409 contact_blocked when the override targets a hard-blocked contact", async () => {
+		recordConsentOverrideMock.mockResolvedValue({
+			status: "blocked",
+			previousConsentState: "opted_out",
+		});
+
+		const response = await POST(request({}), routeContext());
+
+		expect(response.status).toBe(409);
+		await expect(response.json()).resolves.toMatchObject({
+			error: "contact_blocked",
+		});
 	});
 
 	it("returns 401 for unauthenticated operators and records nothing", async () => {
