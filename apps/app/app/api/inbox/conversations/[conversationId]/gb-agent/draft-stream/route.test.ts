@@ -266,6 +266,10 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 					// Extra non-schema fields must be stripped on proxy.
 					rawSecret: "do-not-leak",
 				}),
+				frame({
+					type: "reasoning",
+					text: "Ragionamento: Non posso generare direttamente un link...",
+				}),
 				frame({ type: "draft_delta", text: "Ciao", extra: "x" }),
 				frame({
 					type: "final",
@@ -306,6 +310,9 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 		// Non-schema fields are stripped.
 		expect(text).not.toContain("rawSecret");
 		expect(text).not.toContain("do-not-leak");
+		expect(text).not.toContain('"type":"reasoning"');
+		expect(text).not.toContain("Ragionamento");
+		expect(text).not.toContain("Non posso generare");
 		// Bearer NEVER appears in client-visible output.
 		expect(text).not.toContain("super-secret-bearer");
 
@@ -407,6 +414,171 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 		expect(upstreamBody.contact).not.toHaveProperty("email");
 		expect(JSON.stringify(upstreamBody)).not.toContain(
 			"maria.rossi@example.com",
+		);
+	});
+
+	it("streams message-history email and prior quote context for latest email-only inbound", async () => {
+		const messages = [
+			{
+				id: "m-flow-prompt",
+				direction: "inbound",
+				deliveryStatus: "read",
+				authorLabel: "Giovanna",
+				body: "Richiedi un preventivo o parla con un consulente di viaggi.",
+				createdAt: "2026-06-03T19:10:00.000Z",
+			},
+			{
+				id: "m-quote-slots",
+				direction: "inbound",
+				deliveryStatus: "read",
+				authorLabel: "Giovanna",
+				body: "Buonasera! Vorrei un preventivo per la settimana 18-25 luglio per 4 persone: 2 adulti e due bambine di 4 e 9 anni. Pensione completa. All inclusive",
+				createdAt: "2026-06-03T19:15:00.000Z",
+			},
+			{
+				id: "m-name",
+				direction: "inbound",
+				deliveryStatus: "read",
+				authorLabel: "Giovanna",
+				body: "Sono Giovanna di Benevento.",
+				createdAt: "2026-06-03T19:16:00.000Z",
+			},
+			{
+				id: "m-product",
+				direction: "inbound",
+				deliveryStatus: "read",
+				authorLabel: "Giovanna",
+				body: "Nicotera beach village. Vibo Valencia. Calabria.",
+				createdAt: "2026-06-03T19:17:00.000Z",
+			},
+			{
+				id: "m-operator-email-request",
+				direction: "outbound",
+				deliveryStatus: "sent",
+				authorLabel: "Operator",
+				body: "ciao Giovanna\nMi scrivi la tua mail?",
+				createdAt: "2026-06-03T19:18:00.000Z",
+			},
+			{
+				id: "m-email",
+				direction: "inbound",
+				deliveryStatus: "read",
+				authorLabel: "Giovanna",
+				body: "giovanna.facchino@libero.it",
+				createdAt: "2026-06-03T19:19:00.000Z",
+			},
+			{
+				id: "m-future",
+				direction: "inbound",
+				deliveryStatus: "read",
+				authorLabel: "Giovanna",
+				body: "FUTURE MESSAGE SHOULD NOT BE SENT future@example.com",
+				createdAt: "2026-06-03T19:19:00.000Z",
+			},
+		];
+		getConversationByIdMock.mockResolvedValueOnce({
+			...conversation,
+			contact: { ...conversation.contact, email: undefined },
+			messages,
+		});
+		upstreamFetchMock.mockResolvedValueOnce(
+			sseUpstream([frame({ type: "done" })]),
+		);
+
+		const response = await POST(
+			request({ inboundMessageId: "m-email" }),
+			routeContext(),
+		);
+
+		expect(response.status).toBe(200);
+		const [, init] = upstreamFetchMock.mock.calls[0];
+		const upstreamBody = JSON.parse(String((init as RequestInit).body));
+		expect(upstreamBody.contact).toMatchObject({
+			id: "contact-1",
+			email: "giovanna.facchino@libero.it",
+			emailSource: "message_history",
+		});
+		expect(
+			upstreamBody.messages.map((message: { id: string }) => message.id),
+		).toEqual([
+			"m-flow-prompt",
+			"m-quote-slots",
+			"m-name",
+			"m-product",
+			"m-operator-email-request",
+			"m-email",
+		]);
+		const serializedMessages = JSON.stringify(upstreamBody.messages);
+		expect(serializedMessages).toContain("Nicotera beach village");
+		expect(serializedMessages).toContain("18-25 luglio");
+		expect(serializedMessages).toContain("2 adulti");
+		expect(serializedMessages).toContain("4 e 9 anni");
+		expect(serializedMessages).toContain("All inclusive");
+		expect(serializedMessages).toContain("Mi scrivi la tua mail");
+		expect(serializedMessages).toContain("[redacted-email]");
+		expect(serializedMessages).not.toContain("giovanna.facchino@libero.it");
+		expect(JSON.stringify(upstreamBody)).not.toContain("future@example.com");
+		expect(JSON.stringify(upstreamBody)).not.toContain(
+			"FUTURE MESSAGE SHOULD NOT BE SENT",
+		);
+		expect(upstreamBody.context).not.toHaveProperty("activeInquiry");
+	});
+
+	it("streams organic Meta post source cards inside strict campaignSummary fields", async () => {
+		const inbound = {
+			id: "m-scoglitti",
+			direction: "inbound",
+			deliveryStatus: "read",
+			authorLabel: "Nella",
+			body: "Salve saremo in due desidererei maggiori informazioni per quanto riguarda la struttura di Scoglitti",
+			createdAt: "2026-06-03T19:19:00.000Z",
+		};
+		getConversationByIdMock.mockResolvedValueOnce({
+			...conversation,
+			attribution: {
+				provider: "meta_whatsapp_cloud",
+				sourceType: "post",
+				sourceUrl: "https://fb.me/1Yz1XV030z",
+				headline: "GB Viaggi",
+				adBodyPreview:
+					"Sicilia da 87€ ... GH Baraka Village 4* 📍 Scoglitti ... soggiorni fino al 7 giugno ... GH Avalon Sikani",
+				enrichmentStatus: "unavailable",
+				enrichmentError: "source_type_not_ad",
+			},
+			messages: [inbound],
+		});
+		upstreamFetchMock.mockResolvedValueOnce(
+			sseUpstream([frame({ type: "done" })]),
+		);
+
+		const response = await POST(
+			request({ inboundMessageId: "m-scoglitti" }),
+			routeContext(),
+		);
+
+		expect(response.status).toBe(200);
+		const [, init] = upstreamFetchMock.mock.calls[0];
+		const upstreamBody = JSON.parse(String((init as RequestInit).body));
+		expect(upstreamBody.context.campaignSummary).toMatchObject({
+			source: "unknown",
+			headline: "GB Viaggi",
+			sourceUrl: "https://fb.me/1Yz1XV030z",
+		});
+		expect(upstreamBody.context.campaignSummary.body).toContain(
+			"Post Meta organico/post",
+		);
+		expect(upstreamBody.context.campaignSummary.body).toContain(
+			"GH Baraka Village",
+		);
+		expect(upstreamBody.context.campaignSummary.body).toContain("Scoglitti");
+		expect(upstreamBody.context.campaignSummary.body).toContain(
+			"soggiorni fino al 7 giugno",
+		);
+		expect(upstreamBody.context.campaignSummary.body).toContain(
+			"GH Avalon Sikani",
+		);
+		expect(upstreamBody.context.campaignSummary).not.toHaveProperty(
+			"sourceTypeRaw",
 		);
 	});
 

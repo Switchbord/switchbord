@@ -138,10 +138,13 @@ export const useGbAgentDraftStream = ({
 	const commitFinal = useCallback(
 		(frame: FinalFrame) => {
 			const draftBody = asString(frame.response?.draft?.body);
-			const usableBody = asString(draftTextRef.current) ?? draftBody;
+			const usableBody = draftBody ?? asString(draftTextRef.current);
 			if (frame.status === "draft_created" && usableBody) {
-				// COMPOSER ONLY. Never send, never include trace text.
+				// COMPOSER ONLY. The authoritative final draft body wins over
+				// any partial/stale deltas and never includes trace text.
 				useInboxStore.getState().setDraft(conversationId, usableBody);
+				setFinalDraftText(usableBody);
+				draftTextRef.current = usableBody;
 				setStatus("final");
 				return;
 			}
