@@ -92,9 +92,16 @@ const isStatusOnlyReferralConversion = (
 	attribution: ConversationAttributionSummary,
 ) => attribution.sourceType === "referral_conversion";
 
+const isEntrypointPromptReferral = (
+	attribution: ConversationAttributionSummary,
+) => attribution.sourceType === "entrypoint_prompt";
+
 const formatStatus = (attribution: ConversationAttributionSummary) => {
 	if (isStatusOnlyReferralConversion(attribution)) {
 		return { label: "tracciato da stato", tone: "muted" } as const;
+	}
+	if (isEntrypointPromptReferral(attribution)) {
+		return { label: "messaggio precompilato", tone: "muted" } as const;
 	}
 	if (!isAdReferral(attribution)) {
 		return { label: "organico/post", tone: "muted" } as const;
@@ -130,12 +137,15 @@ export const CtwaAttributionCard = ({
 	const isAd = isAdReferral(attribution);
 	const isPost = isPostReferral(attribution);
 	const isStatusOnlyReferral = isStatusOnlyReferralConversion(attribution);
+	const isEntrypointPrompt = isEntrypointPromptReferral(attribution);
 	const status = formatStatus(attribution);
 	const sourceLabel = isAd
 		? "Annuncio Meta"
 		: isPost
 			? "Post Meta"
-			: "Referral Meta";
+			: isEntrypointPrompt
+				? "Punto ingresso Meta"
+				: "Referral Meta";
 	const headlineLabel =
 		(isAd
 			? (attribution.metaCampaignName ?? attribution.metaAdName)

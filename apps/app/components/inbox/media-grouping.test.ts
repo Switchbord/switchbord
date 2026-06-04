@@ -191,6 +191,58 @@ describe("buildMessageRenderModel", () => {
 		);
 	});
 
+	it("inserts an inline attribution box for the first ad when it re-enters an existing thread", () => {
+		const model = buildMessageRenderModel([
+			makeText("old-1", "inbound", "2026-05-13T06:06:22Z", "Tropea"),
+			makeText("old-2", "outbound", "2026-05-13T09:54:04Z", "Le mando"),
+			makeAdMessage(
+				"ad-return",
+				"2026-06-03T16:58:42Z",
+				"Promo Last Minute Giugno in Puglia",
+			),
+		]);
+
+		const kinds = model.items.map((i) => i.kind);
+		const inlineIndex = kinds.indexOf("ctwa-inline-attribution");
+		expect(inlineIndex).toBeGreaterThan(-1);
+		expect(model.items[inlineIndex]).toMatchObject({
+			kind: "ctwa-inline-attribution",
+			messageId: "ad-return",
+			referral: {
+				sourceId: "ad-return",
+				headline: "Promo Last Minute Giugno in Puglia",
+			},
+		});
+		const nextMessage = model.items
+			.slice(inlineIndex + 1)
+			.find((i) => i.kind === "message");
+		expect(nextMessage?.message.id).toBe("ad-return");
+	});
+
+	it("marks the standard Meta prefilled quote prompt even when Meta sends no referral payload", () => {
+		const model = buildMessageRenderModel([
+			makeText(
+				"meta-prompt",
+				"inbound",
+				"2026-06-03T17:02:39Z",
+				"Richiedi un preventivo o parla con un consulente di viaggi.",
+			),
+		]);
+
+		expect(model.items[1]).toMatchObject({
+			kind: "ctwa-inline-attribution",
+			messageId: "meta-prompt",
+			referral: {
+				sourceType: "entrypoint_prompt",
+				headline: "Messaggio precompilato Meta",
+			},
+		});
+		expect(model.items[2]).toMatchObject({
+			kind: "message",
+			message: { id: "meta-prompt" },
+		});
+	});
+
 	it("inserts an inline attribution box before each SUBSEQUENT ad re-entry", () => {
 		const model = buildMessageRenderModel([
 			makeAdMessage("ad1", "2026-05-30T07:25:26Z", "Origin ad"),

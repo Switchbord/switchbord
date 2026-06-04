@@ -36,10 +36,19 @@ export const CtwaInlineAttributionCard = ({
 	referral,
 }: CtwaInlineAttributionCardProps) => {
 	const isAd = referral.sourceType === "ad";
+	const isEntrypointPrompt = referral.sourceType === "entrypoint_prompt";
 	const label = isAd
 		? "Tornato da un nuovo annuncio Meta"
-		: "Tornato da un nuovo post Meta";
-	const headline = referral.headline ?? (isAd ? "Annuncio Meta" : "Post Meta");
+		: isEntrypointPrompt
+			? "Arrivato da un punto di ingresso Meta"
+			: "Tornato da un nuovo post Meta";
+	const headline =
+		referral.headline ??
+		(isAd
+			? "Annuncio Meta"
+			: isEntrypointPrompt
+				? "Messaggio precompilato Meta"
+				: "Post Meta");
 	const safeImage = safeImageSrc(referral.imageUrl);
 
 	return (

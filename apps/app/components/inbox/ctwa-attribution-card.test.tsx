@@ -150,6 +150,31 @@ describe("CtwaAttributionCard", () => {
 		expect(screen.queryByText("Aggiorna da Meta")).toBeNull();
 	});
 
+	it("renders generic Meta entry-point prompts without suggesting ad enrichment", () => {
+		cleanup();
+		render(
+			<CtwaAttributionCard
+				attribution={buildAttribution({
+					sourceType: "entrypoint_prompt",
+					sourceId: "standard-quote-consultant-prompt",
+					sourceUrl: undefined,
+					headline: "Messaggio precompilato Meta",
+					enrichmentStatus: "unavailable",
+					metaCampaignName: null,
+					metaAdName: null,
+					adBodyPreview:
+						"Richiedi un preventivo o parla con un consulente di viaggi.",
+				})}
+				conversationId="conv-1"
+			/>,
+		);
+
+		expect(screen.getByText("Punto ingresso Meta")).toBeDefined();
+		expect(screen.getByText("Messaggio precompilato Meta")).toBeDefined();
+		expect(screen.getByText("messaggio precompilato")).toBeDefined();
+		expect(screen.queryByText("Aggiorna da Meta")).toBeNull();
+	});
+
 	it("expands to show campaign/adset/ad/creative breakdown", () => {
 		const { container } = render(
 			<CtwaAttributionCard

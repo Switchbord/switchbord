@@ -367,11 +367,43 @@ const safeSha256Hex = async (
 
 const isMetaReferralAttributionSource = (
 	sourceType: string | null | undefined,
-): sourceType is "ad" | "post" => sourceType === "ad" || sourceType === "post";
+): sourceType is "ad" | "post" | "entrypoint_prompt" =>
+	sourceType === "ad" ||
+	sourceType === "post" ||
+	sourceType === "entrypoint_prompt";
 
 const isMetaStatusOnlyReferralConversionSource = (
 	sourceType: string | null | undefined,
 ): sourceType is "referral_conversion" => sourceType === "referral_conversion";
+
+const isMetaEntrypointPromptSource = (
+	sourceType: string | null | undefined,
+): sourceType is "entrypoint_prompt" => sourceType === "entrypoint_prompt";
+
+const STANDARD_META_ENTRYPOINT_PROMPT =
+	"Richiedi un preventivo o parla con un consulente di viaggi.";
+
+const buildMetaEntrypointPromptReferral = (
+	message: import("@repo/whatsapp").NormalizedWebhookMessage,
+): MetaConversationAttributionReferral | undefined => {
+	if (message.referral) return undefined;
+	if (message.body.trim() !== STANDARD_META_ENTRYPOINT_PROMPT) return undefined;
+	return {
+		sourceType: "entrypoint_prompt",
+		sourceId: "standard-quote-consultant-prompt",
+		headline: "Messaggio precompilato Meta",
+		body: STANDARD_META_ENTRYPOINT_PROMPT,
+		urlParams: {},
+		utm: {},
+		raw: {
+			source_type: "entrypoint_prompt",
+			source_id: "standard-quote-consultant-prompt",
+			headline: "Messaggio precompilato Meta",
+			prompt_text: STANDARD_META_ENTRYPOINT_PROMPT,
+			provider_message_id: message.providerMessageId,
+		},
+	};
+};
 
 /**
  * BORD-405 review fix: validate the referral image URL against Meta's CDN
@@ -416,9 +448,17 @@ type StatusOnlyReferralConversionInput = {
 const hasMessageReferralPayload = (row: Row<"messages"> | null): boolean => {
 	if (!row) return false;
 	const payload = extractPayloadRecord(row.payload);
-	return Boolean(
-		readRecord(payload?.ctwaReferral) ?? readRecord(payload?.referral),
-	);
+	const ctwaReferral = readRecord(payload?.ctwaReferral);
+	const rawReferral = readRecord(payload?.referral);
+	const sourceType =
+		(typeof ctwaReferral?.sourceType === "string"
+			? ctwaReferral.sourceType
+			: undefined) ??
+		(typeof rawReferral?.source_type === "string"
+			? rawReferral.source_type
+			: undefined);
+	if (sourceType === "entrypoint_prompt") return false;
+	return Boolean(ctwaReferral ?? rawReferral);
 };
 
 const findExistingMetaAttributionForConversation = async (
@@ -426,8 +466,12 @@ const findExistingMetaAttributionForConversation = async (
 	input: {
 		readonly workspaceId: string;
 		readonly conversationId: string;
+		readonly includeEntrypointPrompt?: boolean;
 	},
 ): Promise<string | null> => {
+	const sourceTypes = input.includeEntrypointPrompt
+		? ["ad", "post", "entrypoint_prompt", "referral_conversion"]
+		: ["ad", "post", "referral_conversion"];
 	// biome-ignore lint/suspicious/noExplicitAny: conversation_attributions generated types lag migration.
 	const result = await (admin as any)
 		.from("conversation_attributions")
@@ -435,7 +479,7 @@ const findExistingMetaAttributionForConversation = async (
 		.eq("workspace_id", input.workspaceId)
 		.eq("conversation_id", input.conversationId)
 		.eq("provider", "meta_whatsapp_cloud")
-		.in("source_type", ["ad", "post", "referral_conversion"])
+		.in("source_type", sourceTypes)
 		.limit(1)
 		.maybeSingle();
 	if (result.error) {
@@ -482,6 +526,9 @@ const recordCtwaAttributionInSupabase = async (
 	const adBodyPreview = body ? body.slice(0, 500) : null;
 	const adBodyHash = await safeSha256Hex(body);
 	const isStatusOnlyReferral = isMetaStatusOnlyReferralConversionSource(
+		input.referral.sourceType,
+	);
+	const isEntrypointPromptReferral = isMetaEntrypointPromptSource(
 		input.referral.sourceType,
 	);
 	const referralRaw =
@@ -532,13 +579,19 @@ const recordCtwaAttributionInSupabase = async (
 					fbclid:
 						"fbclid" in input.referral ? (input.referral.fbclid ?? null) : null,
 					raw_referral: referralRaw as Json,
-					enrichment_status: isStatusOnlyReferral ? "unavailable" : undefined,
-					enrichment_attempted_at: isStatusOnlyReferral
-						? new Date().toISOString()
-						: undefined,
+					enrichment_status:
+						isStatusOnlyReferral || isEntrypointPromptReferral
+							? "unavailable"
+							: undefined,
+					enrichment_attempted_at:
+						isStatusOnlyReferral || isEntrypointPromptReferral
+							? new Date().toISOString()
+							: undefined,
 					enrichment_error: isStatusOnlyReferral
 						? "status_only_referral_conversion_no_message_referral"
-						: undefined,
+						: isEntrypointPromptReferral
+							? "meta_entrypoint_prompt_no_referral_payload"
+							: undefined,
 					first_seen_at: input.firstSeenAt,
 					last_seen_at: input.firstSeenAt,
 					updated_at: new Date().toISOString(),
@@ -1255,6 +1308,8 @@ export const processStoredWebhookEventInSupabase = async (
 					? { parseError: message.flowResponseParseError }
 					: redactFlowResponseForStorage(message.flowResponse)
 				: undefined;
+		const messageAttributionReferral =
+			message.referral ?? buildMetaEntrypointPromptReferral(message);
 		const persistedMessage = await upsertInboundMessage(admin, {
 			workspaceId: context.workspaceId,
 			conversationId: conversation.id,
@@ -1281,7 +1336,7 @@ export const processStoredWebhookEventInSupabase = async (
 					}
 				: {}),
 			media: resolvedMedia,
-			referral: message.referral,
+			referral: messageAttributionReferral,
 		});
 		await insertMessageEvent(admin, {
 			workspaceId: context.workspaceId,
@@ -1308,38 +1363,57 @@ export const processStoredWebhookEventInSupabase = async (
 			}
 		}
 
-		if (isMetaReferralAttributionSource(message.referral?.sourceType)) {
+		if (
+			isMetaReferralAttributionSource(messageAttributionReferral?.sourceType)
+		) {
 			let attributionId: string | null = null;
-			try {
-				attributionId = await recordCtwaAttributionInSupabase(admin, {
-					workspaceId: context.workspaceId,
-					conversationId: conversation.id,
-					contactId: contact.id,
-					messageId: persistedMessage.id,
-					firstSeenAt: message.timestamp,
-					referral: message.referral,
-				});
-				if (message.referral.sourceType !== "ad" && attributionId) {
-					// Meta post referrals are first-touch attribution for the same
-					// operator UI, but their source_id is not a Marketing API ad id.
-					// Mark them terminal so the inbox card does not show a stuck
-					// enrichment queue and the worker never calls Graph for a post id.
-					// biome-ignore lint/suspicious/noExplicitAny: conversation_attributions generated types lag migration.
-					await (admin as any)
-						.from("conversation_attributions")
-						.update({
-							enrichment_status: "unavailable",
-							enrichment_attempted_at: new Date().toISOString(),
-							enrichment_error: "source_type_not_ad",
-							updated_at: new Date().toISOString(),
-						})
-						.eq("workspace_id", context.workspaceId)
-						.eq("id", attributionId);
+			const skipGenericPromptAttribution = isMetaEntrypointPromptSource(
+				messageAttributionReferral.sourceType,
+			)
+				? Boolean(
+						await findExistingMetaAttributionForConversation(admin, {
+							workspaceId: context.workspaceId,
+							conversationId: conversation.id,
+							includeEntrypointPrompt: true,
+						}),
+					)
+				: false;
+			if (!skipGenericPromptAttribution) {
+				try {
+					attributionId = await recordCtwaAttributionInSupabase(admin, {
+						workspaceId: context.workspaceId,
+						conversationId: conversation.id,
+						contactId: contact.id,
+						messageId: persistedMessage.id,
+						firstSeenAt: message.timestamp,
+						referral: messageAttributionReferral,
+					});
+					if (messageAttributionReferral.sourceType !== "ad" && attributionId) {
+						// Meta post/referral prompt rows are first-touch attribution for the
+						// same operator UI, but their source_id is not a Marketing API ad
+						// id. Mark them terminal so the inbox card does not show a stuck
+						// enrichment queue and the worker never calls Graph for these ids.
+						// biome-ignore lint/suspicious/noExplicitAny: conversation_attributions generated types lag migration.
+						await (admin as any)
+							.from("conversation_attributions")
+							.update({
+								enrichment_status: "unavailable",
+								enrichment_attempted_at: new Date().toISOString(),
+								enrichment_error: isMetaEntrypointPromptSource(
+									messageAttributionReferral.sourceType,
+								)
+									? "meta_entrypoint_prompt_no_referral_payload"
+									: "source_type_not_ad",
+								updated_at: new Date().toISOString(),
+							})
+							.eq("workspace_id", context.workspaceId)
+							.eq("id", attributionId);
+					}
+				} catch (attributionError) {
+					console.warn(
+						`[processStoredWebhookEvent] CTWA attribution failed for message ${persistedMessage.id}: ${attributionError instanceof Error ? attributionError.message : String(attributionError)}`,
+					);
 				}
-			} catch (attributionError) {
-				console.warn(
-					`[processStoredWebhookEvent] CTWA attribution failed for message ${persistedMessage.id}: ${attributionError instanceof Error ? attributionError.message : String(attributionError)}`,
-				);
 			}
 			try {
 				await ensureMetaConversationLabel(admin, {
@@ -1351,7 +1425,7 @@ export const processStoredWebhookEventInSupabase = async (
 					`[processStoredWebhookEvent] CTWA meta label failed for conversation ${conversation.id}: ${labelError instanceof Error ? labelError.message : String(labelError)}`,
 				);
 			}
-			if (attributionId && message.referral.sourceType === "ad") {
+			if (attributionId && messageAttributionReferral.sourceType === "ad") {
 				try {
 					const { queueCtwaAttributionEnrichmentJob } = await import(
 						"./ctwa-attribution-enrichment"
@@ -1360,7 +1434,7 @@ export const processStoredWebhookEventInSupabase = async (
 						workspaceId: context.workspaceId,
 						attributionId,
 						conversationId: conversation.id,
-						sourceId: message.referral.sourceId ?? null,
+						sourceId: messageAttributionReferral.sourceId ?? null,
 						reason: "ctwa-inbound",
 					});
 				} catch (queueError) {

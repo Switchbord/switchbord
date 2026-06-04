@@ -558,6 +558,114 @@ describe("processStoredWebhookEventInSupabase — button replies and consent saf
 		]);
 	});
 
+	it("records generic Meta entry-point context when Meta sends the standard prompt without referral fields", async () => {
+		const { admin, store } = buildFakeAdmin({
+			type: "text",
+			text: {
+				body: "Richiedi un preventivo o parla con un consulente di viaggi.",
+			},
+		});
+
+		await processStoredWebhookEventInSupabase(admin, "wh-1");
+
+		expect(store.conversation_attributions).toEqual([
+			expect.objectContaining({
+				workspace_id: "ws-1",
+				conversation_id: "conv-1",
+				contact_id: "contact-1",
+				first_message_id: store.messages[0]?.id,
+				source_type: "entrypoint_prompt",
+				source_id: "standard-quote-consultant-prompt",
+				headline: "Messaggio precompilato Meta",
+				ad_body_preview:
+					"Richiedi un preventivo o parla con un consulente di viaggi.",
+				enrichment_status: "unavailable",
+				enrichment_error: "meta_entrypoint_prompt_no_referral_payload",
+				raw_referral: expect.objectContaining({
+					source_type: "entrypoint_prompt",
+					prompt_text:
+						"Richiedi un preventivo o parla con un consulente di viaggi.",
+				}),
+			}),
+		]);
+		expect(store.conversation_labels).toEqual([
+			expect.objectContaining({
+				workspace_id: "ws-1",
+				name: "meta",
+				color: "#1877F2",
+			}),
+		]);
+		expect(store.conversation_label_links).toEqual([
+			expect.objectContaining({
+				conversation_id: "conv-1",
+				label_id: store.conversation_labels[0]?.id,
+			}),
+		]);
+		expect(store.messages[0]?.payload).toMatchObject({
+			ctwaReferral: expect.objectContaining({
+				sourceType: "entrypoint_prompt",
+				headline: "Messaggio precompilato Meta",
+			}),
+		});
+		expect(
+			store.outbox_jobs.some(
+				(job) => job.job_type === "ctwa.attribution.enrich",
+			),
+		).toBe(false);
+	});
+
+	it("records generic Meta entry-point context when the standard prompt re-enters an existing thread", async () => {
+		const { admin, store } = buildFakeAdmin(
+			{
+				type: "text",
+				text: {
+					body: "Richiedi un preventivo o parla con un consulente di viaggi.",
+				},
+			},
+			{
+				messages: [
+					{
+						id: "older-inbound",
+						workspace_id: "ws-1",
+						conversation_id: "conv-1",
+						channel_id: "ch-1",
+						contact_id: "contact-1",
+						provider_message_id: "wamid.older.inbound",
+						direction: "inbound",
+						status: "delivered",
+						body: "Ciao",
+						payload: {},
+						created_at: "2026-06-02T17:02:39.000Z",
+						updated_at: "2026-06-02T17:02:39.000Z",
+					},
+				],
+			},
+		);
+
+		await processStoredWebhookEventInSupabase(admin, "wh-1");
+
+		expect(store.conversation_attributions).toEqual([
+			expect.objectContaining({
+				workspace_id: "ws-1",
+				conversation_id: "conv-1",
+				contact_id: "contact-1",
+				source_type: "entrypoint_prompt",
+				source_id: "standard-quote-consultant-prompt",
+			}),
+		]);
+		expect(store.conversation_labels).toEqual([
+			expect.objectContaining({
+				workspace_id: "ws-1",
+				name: "meta",
+			}),
+		]);
+		expect(store.messages.at(-1)?.payload).toMatchObject({
+			ctwaReferral: expect.objectContaining({
+				sourceType: "entrypoint_prompt",
+			}),
+		});
+	});
+
 	it("does not add generic status-only attribution when a real message referral already exists", async () => {
 		const { admin, store } = buildFakeAdmin(
 			{},
