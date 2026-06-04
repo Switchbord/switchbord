@@ -214,6 +214,32 @@ describe("connector integration contracts", () => {
 		);
 	});
 
+	it("accepts approved raw contact email metadata and opt-out state", () => {
+		expect(
+			connectorDraftRunRequestV1Schema.parse({
+				...draftRunRequest,
+				contact: {
+					...draftRunRequest.contact,
+					email: "maria.rossi@example.com",
+					emailSource: "contact_profile",
+				},
+			}).contact,
+		).toMatchObject({
+			email: "maria.rossi@example.com",
+			emailSource: "contact_profile",
+		});
+
+		expect(
+			connectorDraftRunRequestV1Schema.parse({
+				...draftRunRequest,
+				contact: {
+					...draftRunRequest.contact,
+					emailOptOut: true,
+				},
+			}).contact,
+		).toMatchObject({ emailOptOut: true });
+	});
+
 	it("rejects draft-run request messages that include raw provider payloads", () => {
 		expect(() =>
 			connectorDraftRunRequestV1Schema.parse({

@@ -125,4 +125,13 @@ describe("mapContactRow.lastSeenAt (BORD-347 exposure)", () => {
 		);
 		expect(contact.lastSeenAt).toBe("2026-04-22T17:30:00Z");
 	});
+
+	it("maps consent_state for opt-out-aware consumers", () => {
+		const contact = mapContactRow(
+			// biome-ignore lint/suspicious/noExplicitAny: fixture cast
+			{ ...base, consent_state: "opted_out" } as any,
+			[],
+		);
+		expect(contact.consentState).toBe("opted_out");
+	});
 });

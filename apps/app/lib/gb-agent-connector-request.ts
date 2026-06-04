@@ -76,6 +76,9 @@ export type ConnectorDraftRunPayload = {
 		id: string;
 		displayName?: string;
 		phoneE164Redacted?: string;
+		email?: string;
+		emailSource?: string;
+		emailOptOut?: boolean;
 		locale?: string;
 	};
 	messages: Array<{
@@ -111,6 +114,13 @@ export const optionalTrimmedString = (value: unknown, maxLength = 200) => {
 	const normalized = value.trim();
 	if (!normalized) return undefined;
 	return normalized.slice(0, maxLength);
+};
+
+const EMAIL_CONTEXT_RE = /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i;
+
+const optionalContactEmail = (value: unknown) => {
+	const candidate = optionalTrimmedString(value, 320);
+	return candidate && EMAIL_CONTEXT_RE.test(candidate) ? candidate : undefined;
 };
 
 export const validateIdentifier = (value: string, label: string) => {
@@ -392,6 +402,29 @@ const pickRedactedPhone = (contact: Conversation["contact"]) => {
 	return undefined;
 };
 
+const hasContactEmailOptOut = (contact: Conversation["contact"]) => {
+	const rawContact = contact as unknown as Record<string, unknown>;
+	const subscriberStatus = optionalTrimmedString(
+		contact.subscriberStatus,
+		40,
+	)?.toLowerCase();
+	const consentState =
+		optionalTrimmedString(rawContact.consentState, 40)?.toLowerCase() ??
+		optionalTrimmedString(rawContact.consent_state, 40)?.toLowerCase();
+	return (
+		subscriberStatus === "unsubscribed" ||
+		subscriberStatus === "blocked" ||
+		consentState === "opted_out" ||
+		rawContact.emailOptOut === true ||
+		rawContact.email_opt_out === true
+	);
+};
+
+const pickContactEmail = (contact: Conversation["contact"]) => {
+	if (hasContactEmailOptOut(contact)) return undefined;
+	return optionalContactEmail(contact.email);
+};
+
 const isPhoneLikeDisplayValue = (value: string | undefined) => {
 	if (!value) return false;
 	const digits = value.replace(/\D/g, "");
@@ -411,10 +444,14 @@ const buildContactContext = (conversation: Conversation) => {
 		: displayNameCandidate;
 	const locale = optionalTrimmedString(contact.locale, 20);
 	const phoneE164Redacted = pickRedactedPhone(contact);
+	const emailOptOut = hasContactEmailOptOut(contact);
+	const email = pickContactEmail(contact);
 	return {
 		id: contact.id,
 		...(displayName ? { displayName } : {}),
 		...(phoneE164Redacted ? { phoneE164Redacted } : {}),
+		...(email ? { email, emailSource: "contact_profile" } : {}),
+		...(emailOptOut ? { emailOptOut: true } : {}),
 		...(locale ? { locale } : {}),
 	};
 };

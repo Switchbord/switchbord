@@ -85,7 +85,17 @@ const Field = ({
 const isAdReferral = (attribution: ConversationAttributionSummary) =>
 	attribution.sourceType === "ad";
 
+const isPostReferral = (attribution: ConversationAttributionSummary) =>
+	attribution.sourceType === "post";
+
+const isStatusOnlyReferralConversion = (
+	attribution: ConversationAttributionSummary,
+) => attribution.sourceType === "referral_conversion";
+
 const formatStatus = (attribution: ConversationAttributionSummary) => {
+	if (isStatusOnlyReferralConversion(attribution)) {
+		return { label: "tracciato da stato", tone: "muted" } as const;
+	}
 	if (!isAdReferral(attribution)) {
 		return { label: "organico/post", tone: "muted" } as const;
 	}
@@ -118,8 +128,14 @@ export const CtwaAttributionCard = ({
 	const [refreshError, setRefreshError] = useState<string | null>(null);
 	const [refreshedAt, setRefreshedAt] = useState<string | null>(null);
 	const isAd = isAdReferral(attribution);
+	const isPost = isPostReferral(attribution);
+	const isStatusOnlyReferral = isStatusOnlyReferralConversion(attribution);
 	const status = formatStatus(attribution);
-	const sourceLabel = isAd ? "Annuncio Meta" : "Post Meta";
+	const sourceLabel = isAd
+		? "Annuncio Meta"
+		: isPost
+			? "Post Meta"
+			: "Referral Meta";
 	const headlineLabel =
 		(isAd
 			? (attribution.metaCampaignName ?? attribution.metaAdName)
@@ -191,6 +207,13 @@ export const CtwaAttributionCard = ({
 					<p className="mt-1 truncate text-sm text-orange-950 dark:text-orange-100">
 						{headlineLabel}
 					</p>
+					{isStatusOnlyReferral ? (
+						<p className="mt-1 line-clamp-2 text-xs text-orange-900/90 dark:text-orange-200/90">
+							Meta sent only referral-conversion status metadata for this
+							thread, so no ad/form content was available in the message
+							payload.
+						</p>
+					) : null}
 					{attribution.adBodyPreview ? (
 						<p className="mt-1 line-clamp-2 text-xs text-orange-900/90 dark:text-orange-200/90">
 							{attribution.adBodyPreview}
@@ -258,7 +281,11 @@ export const CtwaAttributionCard = ({
 							className="inline-flex h-7 items-center gap-1 px-2 text-xs text-orange-800 hover:underline dark:text-orange-200"
 						>
 							<ExternalLinkIcon className="h-3.5 w-3.5" />
-							{isAd ? "Apri link annuncio" : "Apri link post"}
+							{isAd
+								? "Apri link annuncio"
+								: isPost
+									? "Apri link post"
+									: "Apri link Meta"}
 						</a>
 					) : null}
 					{refreshError ? (

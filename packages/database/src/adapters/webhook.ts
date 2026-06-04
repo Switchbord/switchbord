@@ -369,6 +369,10 @@ const isMetaReferralAttributionSource = (
 	sourceType: string | null | undefined,
 ): sourceType is "ad" | "post" => sourceType === "ad" || sourceType === "post";
 
+const isMetaStatusOnlyReferralConversionSource = (
+	sourceType: string | null | undefined,
+): sourceType is "referral_conversion" => sourceType === "referral_conversion";
+
 /**
  * BORD-405 review fix: validate the referral image URL against Meta's CDN
  * hostnames before persisting it. The CTWA referral payload is operator-
@@ -389,6 +393,78 @@ export const safeMetaImageUrl = (
 	return META_CDN_HOST_RE.test(trimmed) ? trimmed : null;
 };
 
+type MetaConversationAttributionReferral = NonNullable<
+	import("@repo/whatsapp").NormalizedWebhookMessage["referral"]
+>;
+
+type MetaStatusOnlyReferralConversion = {
+	readonly sourceType: "referral_conversion";
+	readonly sourceId: string;
+	readonly headline: string;
+	readonly raw: Record<string, unknown>;
+};
+
+type StatusOnlyReferralConversionInput = {
+	readonly workspaceId: string;
+	readonly contactId: string;
+	readonly conversationId: string;
+	readonly fallbackMessageId: string;
+	readonly status: import("@repo/whatsapp").NormalizedWebhookStatus;
+	readonly occurredAt: string;
+};
+
+const hasMessageReferralPayload = (row: Row<"messages"> | null): boolean => {
+	if (!row) return false;
+	const payload = extractPayloadRecord(row.payload);
+	return Boolean(
+		readRecord(payload?.ctwaReferral) ?? readRecord(payload?.referral),
+	);
+};
+
+const findExistingMetaAttributionForConversation = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly conversationId: string;
+	},
+): Promise<string | null> => {
+	// biome-ignore lint/suspicious/noExplicitAny: conversation_attributions generated types lag migration.
+	const result = await (admin as any)
+		.from("conversation_attributions")
+		.select("id, source_type")
+		.eq("workspace_id", input.workspaceId)
+		.eq("conversation_id", input.conversationId)
+		.eq("provider", "meta_whatsapp_cloud")
+		.in("source_type", ["ad", "post", "referral_conversion"])
+		.limit(1)
+		.maybeSingle();
+	if (result.error) {
+		throw new Error(`load existing meta attribution: ${result.error.message}`);
+	}
+	return typeof result.data?.id === "string" ? result.data.id : null;
+};
+
+const findInboundMessagesForConversation = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly conversationId: string;
+	},
+): Promise<Row<"messages">[]> => {
+	const result = await admin
+		.from("messages")
+		.select("*")
+		.eq("workspace_id", input.workspaceId)
+		.eq("conversation_id", input.conversationId)
+		.eq("direction", "inbound")
+		.order("created_at", { ascending: true })
+		.limit(1000);
+	if (result.error) {
+		throw new Error(`load inbound messages: ${result.error.message}`);
+	}
+	return (result.data ?? []) as Row<"messages">[];
+};
+
 const recordCtwaAttributionInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: {
@@ -397,14 +473,24 @@ const recordCtwaAttributionInSupabase = async (
 		readonly contactId: string;
 		readonly messageId: string;
 		readonly firstSeenAt: string;
-		readonly referral: NonNullable<
-			import("@repo/whatsapp").NormalizedWebhookMessage["referral"]
-		>;
+		readonly referral:
+			| MetaConversationAttributionReferral
+			| MetaStatusOnlyReferralConversion;
 	},
-) => {
-	const body = input.referral.body;
+): Promise<string | null> => {
+	const body = "body" in input.referral ? input.referral.body : undefined;
 	const adBodyPreview = body ? body.slice(0, 500) : null;
 	const adBodyHash = await safeSha256Hex(body);
+	const isStatusOnlyReferral = isMetaStatusOnlyReferralConversionSource(
+		input.referral.sourceType,
+	);
+	const referralRaw =
+		input.referral.raw && typeof input.referral.raw === "object"
+			? input.referral.raw
+			: {};
+	const urlParams =
+		"urlParams" in input.referral ? input.referral.urlParams : {};
+	const utm = "utm" in input.referral ? input.referral.utm : {};
 	// biome-ignore lint/suspicious/noExplicitAny: conversation_attributions generated types lag migration.
 	const result = await (admin as any)
 		.from("conversation_attributions")
@@ -418,21 +504,41 @@ const recordCtwaAttributionInSupabase = async (
 					provider: "meta_whatsapp_cloud",
 					source_type: input.referral.sourceType ?? null,
 					source_id: input.referral.sourceId ?? null,
-					source_url: input.referral.sourceUrl ?? null,
+					source_url:
+						"sourceUrl" in input.referral
+							? (input.referral.sourceUrl ?? null)
+							: null,
 					headline: input.referral.headline ?? null,
-					media_type: input.referral.mediaType ?? null,
+					media_type:
+						"mediaType" in input.referral
+							? (input.referral.mediaType ?? null)
+							: null,
 					ad_body_hash: adBodyHash,
 					ad_body_preview: adBodyPreview,
-					image_url: safeMetaImageUrl(input.referral.imageUrl),
-					welcome_message_text: input.referral.welcomeMessageText ?? null,
-					url_params: input.referral.urlParams as Json,
-					utm_source: input.referral.utm.source ?? null,
-					utm_medium: input.referral.utm.medium ?? null,
-					utm_campaign: input.referral.utm.campaign ?? null,
-					utm_content: input.referral.utm.content ?? null,
-					utm_term: input.referral.utm.term ?? null,
-					fbclid: input.referral.fbclid ?? null,
-					raw_referral: input.referral.raw as Json,
+					image_url:
+						"imageUrl" in input.referral
+							? safeMetaImageUrl(input.referral.imageUrl)
+							: null,
+					welcome_message_text:
+						"welcomeMessageText" in input.referral
+							? (input.referral.welcomeMessageText ?? null)
+							: null,
+					url_params: urlParams as Json,
+					utm_source: utm.source ?? null,
+					utm_medium: utm.medium ?? null,
+					utm_campaign: utm.campaign ?? null,
+					utm_content: utm.content ?? null,
+					utm_term: utm.term ?? null,
+					fbclid:
+						"fbclid" in input.referral ? (input.referral.fbclid ?? null) : null,
+					raw_referral: referralRaw as Json,
+					enrichment_status: isStatusOnlyReferral ? "unavailable" : undefined,
+					enrichment_attempted_at: isStatusOnlyReferral
+						? new Date().toISOString()
+						: undefined,
+					enrichment_error: isStatusOnlyReferral
+						? "status_only_referral_conversion_no_message_referral"
+						: undefined,
 					first_seen_at: input.firstSeenAt,
 					last_seen_at: input.firstSeenAt,
 					updated_at: new Date().toISOString(),
@@ -449,6 +555,89 @@ const recordCtwaAttributionInSupabase = async (
 		throw new Error(`record ctwa attribution: ${result.error.message}`);
 	}
 	return (result.data?.id as string | undefined) ?? null;
+};
+
+const ensureMetaConversationLabel = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly conversationId: string;
+	},
+) => {
+	const label = await getOrCreateConversationLabel(
+		admin,
+		input.workspaceId,
+		"meta",
+		"#1877F2",
+	);
+	await addLabelToConversation(
+		admin,
+		input.workspaceId,
+		input.conversationId,
+		label.id,
+	);
+};
+
+const buildStatusOnlyReferralConversion = (
+	status: import("@repo/whatsapp").NormalizedWebhookStatus,
+): MetaStatusOnlyReferralConversion | null => {
+	if (
+		!isMetaStatusOnlyReferralConversionSource(status.conversationOriginType)
+	) {
+		return null;
+	}
+	const sourceId = status.conversationId ?? status.providerMessageId;
+	return {
+		sourceType: "referral_conversion",
+		sourceId,
+		headline: "Meta referral conversion",
+		raw: {
+			source_type: "referral_conversion",
+			source_id: sourceId,
+			whatsapp_conversation_id: status.conversationId ?? null,
+			provider_message_id: status.providerMessageId,
+			status: status.status,
+			origin_type: status.conversationOriginType,
+			raw_status: status.raw,
+		},
+	};
+};
+
+const recordStatusOnlyReferralConversionInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: StatusOnlyReferralConversionInput,
+) => {
+	const referral = buildStatusOnlyReferralConversion(input.status);
+	if (!referral) return null;
+	const existingAttributionId =
+		await findExistingMetaAttributionForConversation(admin, {
+			workspaceId: input.workspaceId,
+			conversationId: input.conversationId,
+		});
+	if (existingAttributionId) {
+		return null;
+	}
+	const inboundMessages = await findInboundMessagesForConversation(admin, {
+		workspaceId: input.workspaceId,
+		conversationId: input.conversationId,
+	});
+	if (inboundMessages.some(hasMessageReferralPayload)) {
+		return null;
+	}
+	const firstInbound = inboundMessages[0] ?? null;
+	const attributionId = await recordCtwaAttributionInSupabase(admin, {
+		workspaceId: input.workspaceId,
+		conversationId: input.conversationId,
+		contactId: input.contactId,
+		messageId: firstInbound?.id ?? input.fallbackMessageId,
+		firstSeenAt: firstInbound?.created_at ?? input.occurredAt,
+		referral,
+	});
+	await ensureMetaConversationLabel(admin, {
+		workspaceId: input.workspaceId,
+		conversationId: input.conversationId,
+	});
+	return attributionId;
 };
 
 // ---------------------------------------------------------------------------
@@ -1153,18 +1342,10 @@ export const processStoredWebhookEventInSupabase = async (
 				);
 			}
 			try {
-				const label = await getOrCreateConversationLabel(
-					admin,
-					context.workspaceId,
-					"meta",
-					"#1877F2",
-				);
-				await addLabelToConversation(
-					admin,
-					context.workspaceId,
-					conversation.id,
-					label.id,
-				);
+				await ensureMetaConversationLabel(admin, {
+					workspaceId: context.workspaceId,
+					conversationId: conversation.id,
+				});
 			} catch (labelError) {
 				console.warn(
 					`[processStoredWebhookEvent] CTWA meta label failed for conversation ${conversation.id}: ${labelError instanceof Error ? labelError.message : String(labelError)}`,
@@ -1633,6 +1814,24 @@ export const processStoredWebhookEventInSupabase = async (
 			scopedStatusUpdates.push(
 				buildScopedStatusPayload(webhookEventId, applied),
 			);
+			if (
+				isMetaStatusOnlyReferralConversionSource(status.conversationOriginType)
+			) {
+				try {
+					await recordStatusOnlyReferralConversionInSupabase(admin, {
+						workspaceId: context.workspaceId,
+						contactId: applied.contactId,
+						conversationId: applied.conversationId,
+						fallbackMessageId: applied.messageId,
+						status,
+						occurredAt: status.timestamp ?? nowIso(),
+					});
+				} catch (attributionError) {
+					console.warn(
+						`[processStoredWebhookEvent] status-only CTWA attribution failed for message ${applied.messageId}: ${attributionError instanceof Error ? attributionError.message : String(attributionError)}`,
+					);
+				}
+			}
 		} else {
 			unmatchedStatuses += 1;
 		}

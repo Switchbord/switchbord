@@ -49,6 +49,8 @@ const payload = {
 		id: "contact-1",
 		displayName: "Maria",
 		phoneE164Redacted: "+39••••1234",
+		email: "maria.rossi@example.com",
+		emailSource: "contact_profile",
 	},
 	messages: [
 		{
@@ -160,6 +162,8 @@ describe("connector draft-run runtime", () => {
 				id: "contact-1",
 				displayName: "Maria",
 				phoneE164Redacted: "+39••••1234",
+				email: "maria.rossi@example.com",
+				emailSource: "contact_profile",
 			},
 		});
 		expect(JSON.stringify(sentBody)).not.toContain("12345678");
@@ -176,6 +180,78 @@ describe("connector draft-run runtime", () => {
 		});
 		expect(result.summary).toBe(
 			"connector.draft_run created_draft connector=gb-customer-agent inbound=inbound-1 draft=draft-1",
+		);
+	});
+
+	it("passes through URL-bearing checkout drafts and evidence without auto-send side effects", async () => {
+		readWorkspaceSecretMock.mockResolvedValue("connector-token");
+		const checkoutUrl =
+			"https://www.gbviaggi.it/book/porto-rhoca-12-19-7-26-2ad";
+		const connectorResponse = {
+			version: "connector_draft_run_response_v1",
+			connectorId: "gb-customer-agent",
+			runId: "gb-run-1",
+			status: "draft_created",
+			draft: {
+				body: `Perfetto, per il Villaggio Porto Rhoca dal 12-19 luglio per 2 adulti ti lascio qui il link:\n${checkoutUrl}\n\nSe vuoi puoi vedere tutto da lì, oppure resto qui e ti aiuto io su WhatsApp 😊`,
+				language: "it",
+				safeToAutoSend: false,
+				requiresHumanApproval: true,
+			},
+			evidence: [
+				{ type: "message", id: "inbound-1" },
+				{
+					type: "external_reference",
+					id: "checkout_link:porto-rhoca-12-19-7-26-2ad",
+					url: checkoutUrl,
+					quote:
+						"Checkout link for Villaggio Porto Rhoca, 2026-07-12 to 2026-07-19, 2 adults.",
+				},
+			],
+			proposedActions: [{ type: "draft_reply", requiresHumanApproval: true }],
+		};
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: true,
+			status: 200,
+			json: async () => connectorResponse,
+		});
+		vi.stubGlobal("fetch", fetchMock);
+		recordConnectorDraftRunInSupabaseMock.mockResolvedValue({
+			action: "created_draft",
+			draftId: "draft-checkout-link",
+			idempotencyKey: "idem-checkout-link",
+			route: "draft_reply",
+		});
+
+		const result = await runConnectorDraftRunJob({ admin, job, payload });
+
+		expect(recordConnectorDraftRunInSupabaseMock).toHaveBeenCalledWith(admin, {
+			workspaceId: "workspace-1",
+			conversationId: "conversation-1",
+			inboundMessageId: "inbound-1",
+			connectorId: "gb-customer-agent",
+			connectorRunId: "gb-run-1",
+			connectorVersion: "connector:draft-run:v1",
+			latencyMs: expect.any(Number),
+			response: connectorResponse,
+		});
+		expect(fetchMock).toHaveBeenCalledWith(
+			"https://gb-agent.example.com/api/agent/draft-run",
+			expect.objectContaining({
+				method: "POST",
+				redirect: "error",
+				headers: expect.objectContaining({
+					Authorization: "Bearer connector-token",
+					"Content-Type": "application/json",
+				}),
+			}),
+		);
+		expect(connectorResponse.draft.safeToAutoSend).toBe(false);
+		expect(connectorResponse.draft.requiresHumanApproval).toBe(true);
+		expect(JSON.stringify(connectorResponse)).toContain(checkoutUrl);
+		expect(JSON.stringify(connectorResponse)).not.toContain("sourceRowPlan");
+		expect(result.summary).toBe(
+			"connector.draft_run created_draft connector=gb-customer-agent inbound=inbound-1 draft=draft-checkout-link",
 		);
 	});
 

@@ -317,6 +317,9 @@ const connectorContactContextSchema = z
 				message: "phoneE164Redacted must not expose raw phone digits",
 			})
 			.optional(),
+		email: z.string().trim().email().max(320).optional(),
+		emailSource: z.string().trim().min(1).max(80).optional(),
+		emailOptOut: z.boolean().optional(),
 		locale: z.string().trim().min(2).max(20).optional(),
 	})
 	.strict();

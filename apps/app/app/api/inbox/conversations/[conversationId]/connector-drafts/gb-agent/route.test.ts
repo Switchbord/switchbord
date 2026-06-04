@@ -547,11 +547,55 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 		const serialized = JSON.stringify(queuedPayload);
 		expect(serialized).not.toContain("+39••••4567");
 		expect(serialized).not.toContain("+393331234567");
-		expect(queuedPayload.contact).toEqual({
+		expect(queuedPayload.contact).toMatchObject({
 			id: "contact-1",
 			locale: "it",
 			phoneE164Redacted: "+39******567",
+			email: "maria.rossi@example.com",
+			emailSource: "contact_profile",
 		});
+		expect(queuedPayload.contact).not.toHaveProperty("displayName");
+	});
+
+	it("passes known contact email into queued connector context when there is no opt-out", async () => {
+		const response = await POST(
+			request({ inboundMessageId: "msg-inbound-1" }),
+			routeContext(),
+		);
+
+		expect(response.status).toBe(201);
+		const queuedPayload = queueOutboxJobMock.mock.calls[0][0].payload;
+		expect(queuedPayload.contact).toMatchObject({
+			id: "contact-1",
+			email: "maria.rossi@example.com",
+			emailSource: "contact_profile",
+		});
+	});
+
+	it("omits known contact email from queued connector context when the contact opted out", async () => {
+		getConversationByIdMock.mockResolvedValueOnce({
+			...conversation,
+			contact: {
+				...conversation.contact,
+				consentState: "opted_out",
+			},
+		});
+
+		const response = await POST(
+			request({ inboundMessageId: "msg-inbound-1" }),
+			routeContext(),
+		);
+
+		expect(response.status).toBe(201);
+		const queuedPayload = queueOutboxJobMock.mock.calls[0][0].payload;
+		expect(queuedPayload.contact).toMatchObject({
+			id: "contact-1",
+			emailOptOut: true,
+		});
+		expect(queuedPayload.contact).not.toHaveProperty("email");
+		expect(JSON.stringify(queuedPayload)).not.toContain(
+			"maria.rossi@example.com",
+		);
 	});
 
 	it("queues a redacted connector.draft_run job with deterministic dedupe metadata", async () => {
@@ -612,6 +656,8 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 					id: "contact-1",
 					displayName: "Maria Rossi",
 					phoneE164Redacted: "+39******635",
+					email: "maria.rossi@example.com",
+					emailSource: "contact_profile",
 					locale: "it",
 				},
 				context: expect.objectContaining({
@@ -648,8 +694,11 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 		expect(inboundContext.createdAt).toBe("2026-06-01T10:14:24.000Z");
 		expect(inboundContext.body.length).toBeLessThanOrEqual(4096);
 		expect(inboundContext.body).toContain("Flow Response:");
+		expect(inboundContext.body).toContain("Domanda: Quando vorrebbe partire?");
 		expect(inboundContext.body).toContain("Risposta: Settembre");
+		expect(inboundContext.body).toContain("Domanda: In quanti siete?");
 		expect(inboundContext.body).toContain("Risposta: 2 adulti");
+		expect(inboundContext.body).toContain("Domanda: Dove vorrebbe andare?");
 		expect(inboundContext.body).toContain("Risposta: Puglia");
 		expect(queuedPayload.context.campaignSummary).toMatchObject({
 			source: "ad",
@@ -661,7 +710,8 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 		expect(queuedPayload.context.allowedActions).toEqual(["draft_reply"]);
 		const serialized = JSON.stringify(queuedPayload);
 		expect(serialized).not.toContain("+393****4635");
-		expect(serialized).not.toContain("maria.rossi@example.com");
+		expect(queuedPayload.contact.email).toBe("maria.rossi@example.com");
+		expect(queuedPayload.contact.emailSource).toBe("contact_profile");
 		expect(serialized).not.toContain("cliente@example.com");
 		expect(serialized).not.toContain("ads@example.com");
 		expect(serialized).not.toContain("access_token");
@@ -710,52 +760,30 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 		expect(readWorkspaceSecretMock).not.toHaveBeenCalled();
 	});
 
-	it("keeps fragmented free-text qualifiers when a Flow response precedes the live inquiry (BORD GB-Agent context regression)", async () => {
-		// Reproduces the real Alessandro/Tropea incident: the customer answered an
-		// old qualification Flow, then a NEW campaign re-engagement landed and the
-		// customer typed their current request as several short WhatsApp messages
-		// (structure, party size, board type, dates) on separate lines. The Flow
-		// anchor must NOT collapse the window to just the prompt before the Flow,
-		// or the draft re-asks details the customer already gave.
-		const liveInbound = {
-			id: "msg-live-dates",
+	it("keeps fragmented free-text qualifiers that PRECEDE a later Flow response (BORD GB-Agent context regression)", async () => {
+		// Reproduces the real Alessandro/Tropea incident in the shape that the
+		// OLD hard-anchor actually starved: the customer typed their current
+		// request as several short WhatsApp messages (structure, party size,
+		// board type, dates) on separate lines, and ONLY THEN tapped a Flow whose
+		// response is the selected inbound. The v0.16.74 hard anchor would scope
+		// to just [operator-prompt-before-flow, flow] and drop every earlier
+		// free-text qualifier; the soft anchor keeps them because trimming would
+		// leave < MIN_VISIBLE_CONTEXT_MESSAGES.
+		const flowInbound = {
+			id: "msg-flow-inbound",
 			direction: "inbound" as const,
 			deliveryStatus: "read",
 			authorLabel: "Alessandro",
-			body: "Dal 2 al 9 agosto",
-			createdAt: "2026-06-03T10:19:00.000Z",
+			body: "Sent",
+			meta: {
+				replyKind: "interactive_flow",
+				flowResponseRedacted: { confirm: "Sì, procedi" },
+			},
+			createdAt: "2026-06-03T12:40:00.000Z",
 		};
 		const fragmentedConversation = {
 			...conversation,
 			messages: [
-				{
-					id: "msg-flow-old",
-					direction: "inbound" as const,
-					deliveryStatus: "read",
-					authorLabel: "Alessandro",
-					body: "Sent",
-					meta: {
-						replyKind: "interactive_flow",
-						flowResponseRedacted: { period: "Ferragosto", party: "4 adulti" },
-					},
-					createdAt: "2026-05-24T13:00:00.000Z",
-				},
-				{
-					id: "msg-campaign-reengage",
-					direction: "outbound" as const,
-					deliveryStatus: "sent",
-					authorLabel: "Campaign",
-					body: "Ciao Alessandro, ti preparo 2-3 alternative aggiornate con il codice SWITCH5.",
-					createdAt: "2026-06-03T11:07:00.000Z",
-				},
-				{
-					id: "msg-live-info",
-					direction: "inbound" as const,
-					deliveryStatus: "read",
-					authorLabel: "Alessandro",
-					body: "Ciao! Posso ricevere più informazioni in merito?",
-					createdAt: "2026-06-03T12:34:00.000Z",
-				},
 				{
 					id: "msg-live-structure",
 					direction: "inbound" as const,
@@ -780,13 +808,29 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 					body: "Pensione completa",
 					createdAt: "2026-06-03T12:37:00.000Z",
 				},
-				liveInbound,
+				{
+					id: "msg-live-dates",
+					direction: "inbound" as const,
+					deliveryStatus: "read",
+					authorLabel: "Alessandro",
+					body: "Dal 2 al 9 agosto",
+					createdAt: "2026-06-03T12:38:00.000Z",
+				},
+				{
+					id: "msg-operator-prompt",
+					direction: "outbound" as const,
+					deliveryStatus: "sent",
+					authorLabel: "Elisa",
+					body: "Perfetto, confermi che procediamo con il preventivo?",
+					createdAt: "2026-06-03T12:39:00.000Z",
+				},
+				flowInbound,
 			],
 		};
 		getConversationByIdMock.mockResolvedValue(fragmentedConversation);
 
 		const response = await POST(
-			request({ inboundMessageId: "msg-live-dates" }),
+			request({ inboundMessageId: "msg-flow-inbound" }),
 			routeContext(),
 		);
 
@@ -795,12 +839,14 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 		const ids = queuedPayload.messages.map(
 			(message: { id: string }) => message.id,
 		);
-		// Every live-inquiry fragment must reach the connector — the Flow boundary
-		// no longer starves the window.
+		// The qualifier fragments that came BEFORE the Flow must survive. Under the
+		// old hard anchor these were dropped (window collapsed to
+		// [msg-operator-prompt, msg-flow-inbound]); the soft anchor keeps them.
 		expect(ids).toContain("msg-live-structure");
 		expect(ids).toContain("msg-live-party");
 		expect(ids).toContain("msg-live-board");
 		expect(ids).toContain("msg-live-dates");
+		expect(ids).toContain("msg-flow-inbound");
 		const serialized = JSON.stringify(queuedPayload.messages);
 		expect(serialized).toContain("Tropea");
 		expect(serialized).toContain("2 persone");

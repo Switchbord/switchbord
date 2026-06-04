@@ -2,9 +2,26 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.80 — 2026-06-04
+
+- **fix(inbox):** stop the GB-Agent active-inquiry Flow anchor from starving connector context. The v0.16.74 anchor collapsed the bounded thread window to just the prompt immediately before the latest WhatsApp Flow response, so when a customer continued an inquiry with fragmented free-text WhatsApp messages (structure, party size, board type, dates on separate lines) `Draft with me` only saw one or two messages and re-asked details the customer had already given. The Flow boundary is now a *soft* anchor: it may only trim older context when at least `MIN_VISIBLE_CONTEXT_MESSAGES` (12) recent visible messages still remain after trimming, otherwise the full recent visible window up to the selected inbound is sent. `MAX_CONTEXT_MESSAGES` raised 12 → 30. Redaction, Flow Response text, campaign summary, future/internal exclusion, and the no-auto-send invariant are unchanged.
+
+## v0.16.78 — 2026-06-03
+
+- **feat(inbox):** linkify URLs in rendered message bubbles and pending AI-draft previews. A shared `LinkifiedText`/`detectLinks` helper turns `http(s)://` and bare `www.` URLs into clickable anchors (opened in a new tab with `rel="noopener noreferrer nofollow"`), composing with the existing WhatsApp text formatting so links inside `*bold*`/`_italic_`/`~strike~` spans are clickable while URLs inside triple-backtick `code` spans stay verbatim. Only `http(s)`/`www.` hosts are linkified, so hostile `javascript:`/`data:` schemes can never become anchors. The editable composer textarea is intentionally left as-is — links are not clickable while the operator is still editing.
+
+## v0.16.77 — 2026-06-03
+
+- **feat(inbox):** pass approved known contact email context to GB-Agent when no opt-out flag is present. Queued draft runs, Draft with me streaming, the worker runtime, and the strict connector domain schema now preserve `contact.email`/`emailSource`, set `emailOptOut` for opted-out contacts, and keep raw phone and message-body email redaction intact. The worker build marker is bumped for fresh Railway deployment.
+
+## v0.16.76 — 2026-06-03
+
+- **feat(inbox):** render WhatsApp text formatting markers inside inbound and outbound message bubbles. Operators now see `*bold*`, `_italic_`, `~strikethrough~`, and triple-backtick monospace spans as formatted text while customer-supplied HTML remains escaped as plain text.
+- **feat(inbox):** replace the one-click thumbs-up reaction action with a WhatsApp-style reaction emoji picker. The action opens a compact defaults row plus searchable emoji grid and sends the selected emoji as the Meta reaction payload, while keeping reactions limited to inbound messages with provider IDs per Meta's reaction-message constraints.
+
 ## v0.16.75 — 2026-06-03
 
-- **fix(inbox):** stop the GB-Agent active-inquiry Flow anchor from starving connector context. The v0.16.74 anchor collapsed the bounded thread window to just the prompt immediately before the latest WhatsApp Flow response, so when a customer continued an inquiry with fragmented free-text WhatsApp messages (structure, party size, board type, dates on separate lines) `Draft with me` only saw one or two messages and re-asked details the customer had already given. The Flow boundary is now a *soft* anchor: it may only trim older context when at least `MIN_VISIBLE_CONTEXT_MESSAGES` recent visible messages still remain, otherwise the full recent visible window up to the selected inbound is sent. `MAX_CONTEXT_MESSAGES` raised 12 → 30. Redaction, Flow Response text, campaign summary, future/internal exclusion, and the no-auto-send invariant are unchanged.
+- **feat(inbox):** preserve GBCA checkout-link drafts end-to-end. URL-bearing GB-Agent connector responses now persist the customer-visible `/book/<slug>` link in the pending draft body, keep the matching safe `external_reference` checkout evidence available to operator-only preview surfaces, and retain the no-auto-send/human-approval contract. The worker build marker is bumped for fresh Railway deployment.
 
 ## v0.16.74 — 2026-06-02
 

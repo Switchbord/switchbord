@@ -70,8 +70,8 @@ const conversation = {
 		id: "contact-1",
 		name: "Maria Rossi",
 		// Production contacts expose raw snake_case phone/email columns. The proxy
-		// must redact phone before sending anything to GBCA, and must not leak email
-		// until the connector contract explicitly supports a redacted email field.
+		// must redact phone, while approved GBCA/Switchbord contexts may pass raw
+		// contact email unless an opt-out flag is present.
 		phone_e164: "+393****4635",
 		email: "maria.rossi@example.com",
 		locale: "it",
@@ -334,6 +334,8 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 				id: "contact-1",
 				displayName: "Maria Rossi",
 				phoneE164Redacted: "+39******635",
+				email: "maria.rossi@example.com",
+				emailSource: "contact_profile",
 				locale: "it",
 			},
 		});
@@ -363,9 +365,7 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 		expect(upstreamBody).not.toHaveProperty("expectedEndpointHost");
 		expect(upstreamBody).not.toHaveProperty("connectorRunId");
 		expect(JSON.stringify(upstreamBody)).not.toContain("+393331234635");
-		expect(JSON.stringify(upstreamBody)).not.toContain(
-			"maria.rossi@example.com",
-		);
+		expect(upstreamBody.contact.email).toBe("maria.rossi@example.com");
 		expect(JSON.stringify(upstreamBody)).not.toContain("cliente@example.com");
 		expect(JSON.stringify(upstreamBody)).not.toContain("ads@example.com");
 		expect(JSON.stringify(upstreamBody)).not.toContain("access_token");
@@ -378,6 +378,36 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 		expect(JSON.stringify(upstreamBody)).not.toContain("should-not-leak");
 		expect(JSON.stringify(upstreamBody)).not.toContain("NOTA INTERNA");
 		expect(JSON.stringify(upstreamBody)).not.toContain("margine");
+	});
+
+	it("omits known contact email from streamed connector context when the contact opted out", async () => {
+		getConversationByIdMock.mockResolvedValueOnce({
+			...conversation,
+			contact: {
+				...conversation.contact,
+				consentState: "opted_out",
+			},
+		});
+		upstreamFetchMock.mockResolvedValueOnce(
+			sseUpstream([frame({ type: "done" })]),
+		);
+
+		const response = await POST(
+			request({ inboundMessageId: "msg-inbound-1" }),
+			routeContext(),
+		);
+
+		expect(response.status).toBe(200);
+		const [, init] = upstreamFetchMock.mock.calls[0];
+		const upstreamBody = JSON.parse(String((init as RequestInit).body));
+		expect(upstreamBody.contact).toMatchObject({
+			id: "contact-1",
+			emailOptOut: true,
+		});
+		expect(upstreamBody.contact).not.toHaveProperty("email");
+		expect(JSON.stringify(upstreamBody)).not.toContain(
+			"maria.rossi@example.com",
+		);
 	});
 
 	it("returns 502 when the GBCA stream token is missing", async () => {

@@ -1494,6 +1494,7 @@ export type AppliedProviderStatusUpdate = {
 	readonly messageId: string;
 	readonly id: string;
 	readonly conversationId: string;
+	readonly contactId: string;
 	readonly providerMessageId: string;
 	readonly status: Row<"messages">["status"];
 	readonly updatedAt: string;
@@ -1614,6 +1615,7 @@ export const applyProviderStatusUpdate = async (
 		messageId: updatedMessage.id,
 		id: updatedMessage.id,
 		conversationId: updatedMessage.conversation_id,
+		contactId: updatedMessage.contact_id,
 		providerMessageId,
 		status: updatedMessage.status,
 		updatedAt: updatedMessage.updated_at ?? statusUpdatedAt,
