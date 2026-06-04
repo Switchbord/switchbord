@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.83 — 2026-06-04
+
+- **feat(inbox):** send GB-Agent a first-class active-inquiry packet for Draft with me / queued draft parity with the GBCA playground. The shared connector builder now keeps the existing bounded `messages` window for compatibility, and additionally sends `context.activeInquiry` with full visible conversation history up to the selected inbound (internal/future messages excluded), a redacted transcript string, Flow response text, and source/ad cards carrying Meta post/ad/referral copy plus campaign/ad/creative/UTM names. The worker parser preserves the same packet for queued jobs, the domain contract accepts it, raw phone remains redacted-only, message-body emails remain redacted, and raw `contact.email` still travels only as approved contact metadata unless opt-out exists.
+
 ## v0.16.82 — 2026-06-04
 
 - **fix(security):** narrow `conversation_attributions` RLS to read-only for workspace members. An audit found it was the only recently added table with a `FOR ALL` policy, letting any authenticated workspace member INSERT/UPDATE/DELETE CTWA attribution rows (`source_id`, `utm_*`, `enrichment_status`, headline) directly via PostgREST. All application access runs through the service-role admin client (which bypasses RLS), so the new SELECT-only policy (`20260604120000_conversation_attributions_rls_select_only.sql`) matches the service-role-write posture of every sibling table without affecting any legitimate write path. anon was already blocked. Also applies the previously-merged-but-unpushed `20260603150000_status_only_referral_conversion_attributions.sql` backfill to production (Meta status-only `referral_conversion` attributions for threads where Meta omitted the inbound `referral` object), recovering attribution + the `meta` conversation label for those conversations.

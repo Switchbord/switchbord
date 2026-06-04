@@ -836,7 +836,29 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 		expect(JSON.stringify(queuedPayload)).not.toContain(
 			"FUTURE MESSAGE SHOULD NOT BE SENT",
 		);
-		expect(queuedPayload.context).not.toHaveProperty("activeInquiry");
+		expect(queuedPayload.context.activeInquiry).toMatchObject({
+			version: "switchbord_active_inquiry_v1",
+			latestInboundMessageId: "m-email",
+			startedAtMessageId: "m-flow-prompt",
+		});
+		expect(
+			queuedPayload.context.activeInquiry.messages.map(
+				(message: { id: string }) => message.id,
+			),
+		).toEqual([
+			"m-flow-prompt",
+			"m-quote-slots",
+			"m-name",
+			"m-product",
+			"m-operator-email-request",
+			"m-email",
+		]);
+		expect(queuedPayload.context.activeInquiry.transcriptText).toContain(
+			"Nicotera beach village",
+		);
+		expect(queuedPayload.context.activeInquiry.transcriptText).toContain(
+			"[redacted-email]",
+		);
 	});
 
 	it("queues organic Meta post source cards inside strict campaignSummary fields", async () => {

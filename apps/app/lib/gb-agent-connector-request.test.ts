@@ -140,7 +140,36 @@ describe("GB-Agent connector request payload convergence", () => {
 		);
 		expect(request.contact?.email).toBe("giovanna.facchino@libero.it");
 		expect(request.contact?.emailSource).toBe("message_history");
-		expect(request.context).not.toHaveProperty("activeInquiry");
+		expect(request.context.activeInquiry).toMatchObject({
+			version: "switchbord_active_inquiry_v1",
+			latestInboundMessageId: "m-email",
+			startedAtMessageId: "m-flow-prompt",
+		});
+		expect(
+			request.context.activeInquiry?.messages?.map((item) => item.id),
+		).toEqual([
+			"m-flow-prompt",
+			"m-quote-slots",
+			"m-name",
+			"m-product",
+			"m-operator-email-request",
+			"m-email",
+		]);
+		expect(request.context.activeInquiry?.transcriptText).toContain(
+			"Nicotera beach village",
+		);
+		expect(request.context.activeInquiry?.transcriptText).toContain(
+			"18-25 luglio",
+		);
+		expect(request.context.activeInquiry?.transcriptText).toContain(
+			"[redacted-email]",
+		);
+		expect(JSON.stringify(request.context.activeInquiry)).not.toContain(
+			"giovanna.facchino@libero.it",
+		);
+		expect(JSON.stringify(request.context.activeInquiry)).not.toContain(
+			"FUTURE MESSAGE SHOULD NOT BE SENT",
+		);
 	});
 
 	it("does not extract message-history email when the contact has opted out", () => {
@@ -231,6 +260,18 @@ describe("GB-Agent connector request payload convergence", () => {
 		);
 		expect(request.context.campaignSummary?.body).toContain("GH Avalon Sikani");
 		expect(request.context.campaignSummary).not.toHaveProperty("sourceTypeRaw");
+		expect(request.context.activeInquiry?.sourceCards?.[0]).toMatchObject({
+			type: "meta_post",
+			headline: "GB Viaggi",
+			body: expect.stringContaining("GH Baraka Village"),
+			sourceUrl: "https://fb.me/1Yz1XV030z",
+			sourceTypeRaw: "post",
+			enrichmentError: "source_type_not_ad",
+		});
+		expect(request.context.activeInquiry?.transcriptText).toContain("Source 1");
+		expect(request.context.activeInquiry?.transcriptText).toContain(
+			"Salve saremo in due",
+		);
 	});
 
 	it("falls back to the latest inbound CTWA referral when conversation attribution is absent", () => {
@@ -266,5 +307,12 @@ describe("GB-Agent connector request payload convergence", () => {
 			"GH Baraka Village",
 		);
 		expect(request.context.campaignSummary?.body).toContain("Scoglitti");
+		expect(request.context.activeInquiry?.sourceCards?.[0]).toMatchObject({
+			type: "meta_post",
+			headline: "GB Viaggi",
+			body: expect.stringContaining("GH Baraka Village"),
+			sourceUrl: "https://fb.me/1Yz1XV030z",
+			sourceId: "fb-post-1",
+		});
 	});
 });

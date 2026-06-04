@@ -70,6 +70,30 @@ const payload = {
 			headline: "Mare in Calabria per famiglie",
 			body: "Porto Rhoca, giugno, bimbi gratis",
 		},
+		activeInquiry: {
+			version: "switchbord_active_inquiry_v1",
+			latestInboundMessageId: "inbound-1",
+			transcriptText:
+				"Source 1: meta_ad · Estate Calabria · Porto Rhoca family ad · Mare in Calabria per famiglie\nConversation:\nINBOUND Vorrei un preventivo per Futura",
+			messages: [
+				{
+					id: "inbound-1",
+					direction: "inbound",
+					body: "Vorrei un preventivo per Futura",
+					createdAt: "2026-05-19T07:00:00.000Z",
+					senderLabel: "Maria",
+				},
+			],
+			sourceCards: [
+				{
+					type: "meta_ad",
+					headline: "Mare in Calabria per famiglie",
+					body: "Porto Rhoca, giugno, bimbi gratis",
+					campaignName: "Estate Calabria",
+					adName: "Porto Rhoca family ad",
+				},
+			],
+		},
 		allowedActions: ["draft_reply", "human_review"],
 	},
 } as const;
@@ -169,6 +193,18 @@ describe("connector draft-run runtime", () => {
 		expect(sentBody.context.campaignSummary).toMatchObject({
 			source: "ad",
 			body: "Porto Rhoca, giugno, bimbi gratis",
+		});
+		expect(sentBody.context.activeInquiry).toMatchObject({
+			version: "switchbord_active_inquiry_v1",
+			latestInboundMessageId: "inbound-1",
+			messages: [{ id: "inbound-1", senderLabel: "Maria" }],
+			sourceCards: [
+				{
+					type: "meta_ad",
+					campaignName: "Estate Calabria",
+					adName: "Porto Rhoca family ad",
+				},
+			],
 		});
 		expect(JSON.stringify(sentBody)).not.toContain("12345678");
 		expect(JSON.stringify(sentBody)).not.toContain("rawProviderPayload");
@@ -305,7 +341,15 @@ describe("connector draft-run runtime", () => {
 			"Post Meta organico/post",
 		);
 		expect(parsed.context.campaignSummary?.body).toContain("GH Baraka Village");
-		expect(JSON.stringify(parsed)).not.toContain("activeInquiry");
+		expect(parsed.context.activeInquiry).toMatchObject({
+			version: "switchbord_active_inquiry_v1",
+			latestInboundMessageId: "inbound-1",
+		});
+		expect(parsed.context.activeInquiry?.sourceCards?.[0]).toMatchObject({
+			type: "meta_ad",
+			campaignName: "Estate Calabria",
+			adName: "Porto Rhoca family ad",
+		});
 	});
 
 	it("rejects missing trusted host and host mismatches before reading the token", async () => {

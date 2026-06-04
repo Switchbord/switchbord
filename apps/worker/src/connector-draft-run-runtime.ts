@@ -19,6 +19,50 @@ const GB_AGENT_SECRET_KIND = "gb-agent-tool-surface-token" as const;
 
 type AdminClient = ReturnType<typeof createAdminClient>;
 
+type ConnectorActiveInquirySourceType =
+	| "meta_ad"
+	| "meta_post"
+	| "organic_post"
+	| "campaign"
+	| "ctwa"
+	| "unknown";
+
+type ConnectorActiveInquiry = {
+	readonly version: "switchbord_active_inquiry_v1";
+	readonly conversationTimezone?: string;
+	readonly latestInboundMessageId?: string;
+	readonly startedAtMessageId?: string;
+	readonly transcriptText?: string;
+	readonly messages?: ReadonlyArray<{
+		readonly id: string;
+		readonly direction: "inbound" | "outbound" | "internal";
+		readonly body: string;
+		readonly createdAt: string;
+		readonly templateName?: string;
+		readonly mediaSummary?: string;
+		readonly senderLabel?: string;
+		readonly displayTime?: string;
+		readonly flowResponseText?: string;
+	}>;
+	readonly sourceCards?: ReadonlyArray<{
+		readonly type?: ConnectorActiveInquirySourceType;
+		readonly headline?: string;
+		readonly body?: string;
+		readonly sourceUrl?: string;
+		readonly sourceId?: string;
+		readonly sourceTypeRaw?: string;
+		readonly campaignName?: string;
+		readonly adName?: string;
+		readonly adsetName?: string;
+		readonly creativeName?: string;
+		readonly utmCampaign?: string;
+		readonly utmContent?: string;
+		readonly enrichmentError?: string;
+		readonly firstSeenAt?: string;
+		readonly lastEnrichedAt?: string;
+	}>;
+};
+
 export type ConnectorDraftRunJobPayload = {
 	readonly enabled: boolean;
 	readonly connectorId: string;
@@ -59,6 +103,7 @@ export type ConnectorDraftRunJobPayload = {
 			readonly body?: string;
 			readonly sourceUrl?: string;
 		};
+		readonly activeInquiry?: ConnectorActiveInquiry;
 		readonly allowedActions: ReadonlyArray<"draft_reply" | "human_review">;
 		readonly operatorInstructions?: string;
 	};
@@ -214,6 +259,162 @@ const parseCampaignSummary = (
 	return Object.keys(summary).length > 0 ? summary : undefined;
 };
 
+const activeInquirySourceType = (
+	value: unknown,
+): ConnectorActiveInquirySourceType => {
+	if (
+		value === "meta_ad" ||
+		value === "meta_post" ||
+		value === "organic_post" ||
+		value === "campaign" ||
+		value === "ctwa" ||
+		value === "unknown"
+	) {
+		return value;
+	}
+	return "unknown";
+};
+
+const optionalIsoTimestamp = (value: unknown) => {
+	const text = optionalString(value, 80);
+	if (!text) return undefined;
+	const timestamp = new Date(text).getTime();
+	return Number.isFinite(timestamp)
+		? new Date(timestamp).toISOString()
+		: undefined;
+};
+
+const parseActiveInquiryMessages = (
+	value: unknown,
+): NonNullable<ConnectorActiveInquiry["messages"]> =>
+	parseMessages(value)
+		.slice(0, 200)
+		.map((message) => {
+			const source = Array.isArray(value)
+				? value.find(
+						(candidate) => isRecord(candidate) && candidate.id === message.id,
+					)
+				: undefined;
+			return {
+				...message,
+				...(isRecord(source) && optionalRedactedString(source.senderLabel, 120)
+					? { senderLabel: optionalRedactedString(source.senderLabel, 120) }
+					: {}),
+				...(isRecord(source) && optionalRedactedString(source.displayTime, 120)
+					? { displayTime: optionalRedactedString(source.displayTime, 120) }
+					: {}),
+				...(isRecord(source) &&
+				optionalRedactedString(source.flowResponseText, 2000)
+					? {
+							flowResponseText: optionalRedactedString(
+								source.flowResponseText,
+								2000,
+							),
+						}
+					: {}),
+			};
+		});
+
+const parseActiveInquirySourceCards = (
+	value: unknown,
+): NonNullable<ConnectorActiveInquiry["sourceCards"]> => {
+	if (!Array.isArray(value)) return [];
+	return value
+		.flatMap((item) => {
+			if (!isRecord(item)) return [];
+			const card = {
+				type: activeInquirySourceType(item.type),
+				...(optionalRedactedString(item.headline, 300)
+					? { headline: optionalRedactedString(item.headline, 300) }
+					: {}),
+				...(optionalRedactedString(item.body, 4000)
+					? { body: optionalRedactedString(item.body, 4000) }
+					: {}),
+				...(optionalSafeUrl(item.sourceUrl)
+					? { sourceUrl: optionalSafeUrl(item.sourceUrl) }
+					: {}),
+				...(optionalRedactedString(item.sourceId, 200)
+					? { sourceId: optionalRedactedString(item.sourceId, 200) }
+					: {}),
+				...(optionalRedactedString(item.sourceTypeRaw, 120)
+					? { sourceTypeRaw: optionalRedactedString(item.sourceTypeRaw, 120) }
+					: {}),
+				...(optionalRedactedString(item.campaignName, 200)
+					? { campaignName: optionalRedactedString(item.campaignName, 200) }
+					: {}),
+				...(optionalRedactedString(item.adName, 200)
+					? { adName: optionalRedactedString(item.adName, 200) }
+					: {}),
+				...(optionalRedactedString(item.adsetName, 200)
+					? { adsetName: optionalRedactedString(item.adsetName, 200) }
+					: {}),
+				...(optionalRedactedString(item.creativeName, 200)
+					? { creativeName: optionalRedactedString(item.creativeName, 200) }
+					: {}),
+				...(optionalRedactedString(item.utmCampaign, 200)
+					? { utmCampaign: optionalRedactedString(item.utmCampaign, 200) }
+					: {}),
+				...(optionalRedactedString(item.utmContent, 200)
+					? { utmContent: optionalRedactedString(item.utmContent, 200) }
+					: {}),
+				...(optionalRedactedString(item.enrichmentError, 200)
+					? {
+							enrichmentError: optionalRedactedString(
+								item.enrichmentError,
+								200,
+							),
+						}
+					: {}),
+				...(optionalIsoTimestamp(item.firstSeenAt)
+					? { firstSeenAt: optionalIsoTimestamp(item.firstSeenAt) }
+					: {}),
+				...(optionalIsoTimestamp(item.lastEnrichedAt)
+					? { lastEnrichedAt: optionalIsoTimestamp(item.lastEnrichedAt) }
+					: {}),
+			};
+			return [card];
+		})
+		.slice(0, 20);
+};
+
+const parseActiveInquiry = (
+	value: unknown,
+): ConnectorActiveInquiry | undefined => {
+	if (!isRecord(value) || value.version !== "switchbord_active_inquiry_v1") {
+		return undefined;
+	}
+	const messages = parseActiveInquiryMessages(value.messages);
+	const sourceCards = parseActiveInquirySourceCards(value.sourceCards);
+	const activeInquiry: ConnectorActiveInquiry = {
+		version: "switchbord_active_inquiry_v1",
+		...(optionalRedactedString(value.conversationTimezone, 80)
+			? {
+					conversationTimezone: optionalRedactedString(
+						value.conversationTimezone,
+						80,
+					),
+				}
+			: {}),
+		...(optionalString(value.latestInboundMessageId, 200)
+			? {
+					latestInboundMessageId: optionalString(
+						value.latestInboundMessageId,
+						200,
+					),
+				}
+			: {}),
+		...(optionalString(value.startedAtMessageId, 200)
+			? { startedAtMessageId: optionalString(value.startedAtMessageId, 200) }
+			: {}),
+		...(optionalRedactedString(value.transcriptText, 60000)
+			? { transcriptText: optionalRedactedString(value.transcriptText, 60000) }
+			: {}),
+		...(messages.length > 0 ? { messages } : {}),
+		...(sourceCards.length > 0 ? { sourceCards } : {}),
+	};
+	return activeInquiry;
+};
+
 const parseContext = (
 	value: unknown,
 ): ConnectorDraftRunJobPayload["context"] => {
@@ -230,6 +431,9 @@ const parseContext = (
 			: {}),
 		...(parseCampaignSummary(record.campaignSummary)
 			? { campaignSummary: parseCampaignSummary(record.campaignSummary) }
+			: {}),
+		...(parseActiveInquiry(record.activeInquiry)
+			? { activeInquiry: parseActiveInquiry(record.activeInquiry) }
 			: {}),
 		allowedActions:
 			allowedActions.length > 0 ? allowedActions : ["draft_reply"],
