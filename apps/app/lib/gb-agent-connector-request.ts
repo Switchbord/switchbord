@@ -117,11 +117,20 @@ export const optionalTrimmedString = (value: unknown, maxLength = 200) => {
 };
 
 const EMAIL_CONTEXT_RE = /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i;
+const EMAIL_TOKEN_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 
 const optionalContactEmail = (value: unknown) => {
 	const candidate = optionalTrimmedString(value, 320);
 	return candidate && EMAIL_CONTEXT_RE.test(candidate) ? candidate : undefined;
 };
+
+const extractEmailTokens = (value: string) =>
+	Array.from(value.matchAll(EMAIL_TOKEN_RE), (match) =>
+		match[0].replace(/[.,;:!?]+$/g, ""),
+	).flatMap((candidate) => {
+		const email = optionalContactEmail(candidate);
+		return email ? [email] : [];
+	});
 
 export const validateIdentifier = (value: string, label: string) => {
 	const normalized = value.trim();
@@ -425,13 +434,22 @@ const pickContactEmail = (contact: Conversation["contact"]) => {
 	return optionalContactEmail(contact.email);
 };
 
+const selectedInboundMessageHistoryEmail = (inboundMessage: Message) => {
+	if (inboundMessage.direction !== "inbound") return undefined;
+	const emails = extractEmailTokens(inboundMessage.body);
+	return emails.length > 0 ? emails[emails.length - 1] : undefined;
+};
+
 const isPhoneLikeDisplayValue = (value: string | undefined) => {
 	if (!value) return false;
 	const digits = value.replace(/\D/g, "");
 	return digits.length >= 7 || (/[*•xX+]/.test(value) && digits.length >= 3);
 };
 
-const buildContactContext = (conversation: Conversation) => {
+const buildContactContext = (
+	conversation: Conversation,
+	inboundMessage: Message,
+) => {
 	const contact = conversation.contact;
 	const displayNameCandidate =
 		optionalTrimmedString(contact.name, 200) ??
@@ -445,12 +463,22 @@ const buildContactContext = (conversation: Conversation) => {
 	const locale = optionalTrimmedString(contact.locale, 20);
 	const phoneE164Redacted = pickRedactedPhone(contact);
 	const emailOptOut = hasContactEmailOptOut(contact);
-	const email = pickContactEmail(contact);
+	const contactEmail = pickContactEmail(contact);
+	const messageHistoryEmail =
+		emailOptOut || contactEmail
+			? undefined
+			: selectedInboundMessageHistoryEmail(inboundMessage);
+	const email = contactEmail ?? messageHistoryEmail;
+	const emailSource = contactEmail
+		? "contact_profile"
+		: messageHistoryEmail
+			? "message_history"
+			: undefined;
 	return {
 		id: contact.id,
 		...(displayName ? { displayName } : {}),
 		...(phoneE164Redacted ? { phoneE164Redacted } : {}),
-		...(email ? { email, emailSource: "contact_profile" } : {}),
+		...(email && emailSource ? { email, emailSource } : {}),
 		...(emailOptOut ? { emailOptOut: true } : {}),
 		...(locale ? { locale } : {}),
 	};
@@ -540,49 +568,133 @@ const safePublicUrl = (value: unknown) => {
 	}
 };
 
-const buildCampaignSummary = (conversation: Conversation) => {
+type SourceSummary = {
+	sourceType?: string;
+	sourceUrl?: string;
+	headline?: string;
+	body?: string | null;
+	welcomeMessageText?: string | null;
+	metaCampaignName?: string | null;
+	metaAdName?: string | null;
+};
+
+const connectorCampaignSource = (
+	sourceType: string | undefined,
+	campaign: Conversation["campaign"],
+): "ad" | "campaign" | "ctwa" | "unknown" | undefined => {
+	if (sourceType === "ad") return "ad";
+	if (sourceType === "ctwa") return "ctwa";
+	if (sourceType) return "unknown";
+	return campaign ? "campaign" : undefined;
+};
+
+const sourceKindPrefix = (sourceType: string | undefined) => {
+	if (!sourceType || sourceType === "ad" || sourceType === "ctwa")
+		return undefined;
+	if (sourceType === "post" || sourceType === "organic")
+		return "Post Meta organico/post";
+	return `Post Meta ${sourceType}`.slice(0, 120);
+};
+
+const sourceBodyText = (source: SourceSummary | undefined) => {
+	const body = source?.body ?? source?.welcomeMessageText;
+	const prefix = sourceKindPrefix(source?.sourceType);
+	return [prefix, body].filter(Boolean).join("\n");
+};
+
+const referralSummaryFromMessage = (
+	message: Message,
+): SourceSummary | undefined => {
+	const referral = isRecord(message.meta?.ctwaReferral)
+		? message.meta.ctwaReferral
+		: undefined;
+	if (!referral) return undefined;
+	return {
+		sourceType: optionalTrimmedString(referral.sourceType, 80),
+		sourceUrl: optionalTrimmedString(referral.sourceUrl, 1000),
+		headline: optionalTrimmedString(referral.headline, 300),
+		body: optionalTrimmedString(referral.body, 1000),
+		welcomeMessageText: optionalTrimmedString(
+			referral.welcomeMessageText,
+			1000,
+		),
+	};
+};
+
+const latestReferralSummary = (
+	conversation: Conversation,
+	inboundMessage: Message,
+) => {
+	const inboundIndex = conversation.messages.findIndex(
+		(message) => message.id === inboundMessage.id,
+	);
+	const messages =
+		inboundIndex >= 0
+			? conversation.messages.slice(0, inboundIndex + 1)
+			: [inboundMessage];
+	for (const message of [...messages].reverse()) {
+		if (message.direction !== "inbound") continue;
+		const summary = referralSummaryFromMessage(message);
+		if (summary) return summary;
+	}
+	return undefined;
+};
+
+const buildCampaignSummary = (
+	conversation: Conversation,
+	inboundMessage: Message,
+) => {
 	const attribution = conversation.attribution;
+	const referral = latestReferralSummary(conversation, inboundMessage);
 	const campaign = conversation.campaign;
-	const summary = {
-		...(attribution?.sourceType
+	const attributionSource: SourceSummary | undefined = attribution
+		? {
+				sourceType: attribution.sourceType,
+				sourceUrl: attribution.sourceUrl,
+				headline: attribution.headline,
+				body: attribution.adBodyPreview,
+				welcomeMessageText: attribution.welcomeMessageText,
+				metaCampaignName: attribution.metaCampaignName,
+				metaAdName: attribution.metaAdName,
+			}
+		: undefined;
+	const source: SourceSummary | undefined =
+		attributionSource || referral
 			? {
-					source:
-						attribution.sourceType === "ad"
-							? ("ad" as const)
-							: attribution.sourceType === "ctwa"
-								? ("ctwa" as const)
-								: ("unknown" as const),
+					sourceType: attributionSource?.sourceType ?? referral?.sourceType,
+					sourceUrl: attributionSource?.sourceUrl ?? referral?.sourceUrl,
+					headline: attributionSource?.headline ?? referral?.headline,
+					body: attributionSource?.body ?? referral?.body,
+					welcomeMessageText:
+						attributionSource?.welcomeMessageText ??
+						referral?.welcomeMessageText,
+					metaCampaignName: attributionSource?.metaCampaignName,
+					metaAdName: attributionSource?.metaAdName,
 				}
-			: campaign
-				? { source: "campaign" as const }
-				: {}),
-		...(safeSummaryText(attribution?.metaCampaignName ?? campaign?.name, 200)
+			: undefined;
+	const summary = {
+		...(connectorCampaignSource(source?.sourceType, campaign)
+			? { source: connectorCampaignSource(source?.sourceType, campaign) }
+			: {}),
+		...(safeSummaryText(source?.metaCampaignName ?? campaign?.name, 200)
 			? {
 					campaignName: safeSummaryText(
-						attribution?.metaCampaignName ?? campaign?.name,
+						source?.metaCampaignName ?? campaign?.name,
 						200,
 					),
 				}
 			: {}),
-		...(safeSummaryText(attribution?.metaAdName, 200)
-			? { adName: safeSummaryText(attribution?.metaAdName, 200) }
+		...(safeSummaryText(source?.metaAdName, 200)
+			? { adName: safeSummaryText(source?.metaAdName, 200) }
 			: {}),
-		...(safeSummaryText(attribution?.headline, 300)
-			? { headline: safeSummaryText(attribution?.headline, 300) }
+		...(safeSummaryText(source?.headline, 300)
+			? { headline: safeSummaryText(source?.headline, 300) }
 			: {}),
-		...(safeSummaryText(
-			attribution?.adBodyPreview ?? attribution?.welcomeMessageText,
-			1000,
-		)
-			? {
-					body: safeSummaryText(
-						attribution?.adBodyPreview ?? attribution?.welcomeMessageText,
-						1000,
-					),
-				}
+		...(safeSummaryText(sourceBodyText(source), 1000)
+			? { body: safeSummaryText(sourceBodyText(source), 1000) }
 			: {}),
-		...(safePublicUrl(attribution?.sourceUrl)
-			? { sourceUrl: safePublicUrl(attribution?.sourceUrl) }
+		...(safePublicUrl(source?.sourceUrl)
+			? { sourceUrl: safePublicUrl(source?.sourceUrl) }
 			: {}),
 	};
 	return Object.keys(summary).length > 0 ? summary : undefined;
@@ -713,13 +825,15 @@ export const buildPayload = (input: {
 			? { channelId: optionalTrimmedString(conversation.channel?.id, 200) }
 			: {}),
 		...(contactLocale ? { locale: contactLocale } : {}),
-		contact: buildContactContext(conversation),
+		contact: buildContactContext(conversation, inboundMessage),
 		messages: buildBoundedThreadContext(conversation, inboundMessage),
 		context: {
 			...(campaignId ? { campaignId } : {}),
 			...(campaignRecipientId ? { campaignRecipientId } : {}),
-			...(buildCampaignSummary(conversation)
-				? { campaignSummary: buildCampaignSummary(conversation) }
+			...(buildCampaignSummary(conversation, inboundMessage)
+				? {
+						campaignSummary: buildCampaignSummary(conversation, inboundMessage),
+					}
 				: {}),
 			// Both draft_reply and draft_with_me only ever PROPOSE a draft — the
 			// stream still never auto-sends, so allowedActions stays draft_reply.

@@ -103,16 +103,21 @@ describe("useGbAgentDraftStream", () => {
 		expect(JSON.stringify(init.headers ?? {})).not.toContain("Authorization");
 	});
 
-	it("never writes trace/reasoning frames into the composer", async () => {
+	it("never writes trace/reasoning frames into the composer and uses the final draft body", async () => {
 		stubFetchOnce(
 			sseStream([
 				frame({
 					type: "trace",
-					label: "Deciding tone",
+					label: "step-start",
 					detailType: "decision",
 					status: "ok",
 				}),
-				frame({ type: "trace", label: "Checking policy", detailType: "event" }),
+				frame({
+					type: "reasoning",
+					text: "Ragionamento: Non posso generare direttamente un link...",
+				}),
+				frame({ type: "draft_delta", text: "Customer reply with stale delta" }),
+				draftCreatedFinal("Customer reply"),
 				frame({ type: "done" }),
 			]),
 		);
@@ -125,9 +130,16 @@ describe("useGbAgentDraftStream", () => {
 			await result.current.start({ inboundMessageId: "msg-1" });
 		});
 
-		await waitFor(() => expect(result.current.status).not.toBe("streaming"));
-		expect(setDraftMock).not.toHaveBeenCalled();
-		expect(result.current.traceEvents).toHaveLength(2);
+		await waitFor(() => expect(result.current.status).toBe("final"));
+		expect(setDraftMock).toHaveBeenCalledTimes(1);
+		expect(setDraftMock).toHaveBeenCalledWith("conv-1", "Customer reply");
+		expect(result.current.finalDraftText).toBe("Customer reply");
+		expect(result.current.finalDraftText).not.toContain("Ragionamento");
+		expect(result.current.finalDraftText).not.toContain("Non posso generare");
+		expect(result.current.finalDraftText).not.toContain("step-start");
+		expect(result.current.traceEvents).toEqual([
+			expect.objectContaining({ label: "step-start" }),
+		]);
 	});
 
 	it("sets a handoffReason and does NOT touch the composer on human_review", async () => {

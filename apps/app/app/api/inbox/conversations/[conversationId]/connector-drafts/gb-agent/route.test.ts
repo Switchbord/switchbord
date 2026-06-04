@@ -736,6 +736,215 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 		expect(updateWorkspaceSecretsMock).not.toHaveBeenCalled();
 	});
 
+	it("queues message-history email and prior quote context for latest email-only inbound", async () => {
+		const messages = [
+			{
+				id: "m-flow-prompt",
+				direction: "inbound",
+				deliveryStatus: "read",
+				authorLabel: "Giovanna",
+				body: "Richiedi un preventivo o parla con un consulente di viaggi.",
+				createdAt: "2026-06-03T19:10:00.000Z",
+			},
+			{
+				id: "m-quote-slots",
+				direction: "inbound",
+				deliveryStatus: "read",
+				authorLabel: "Giovanna",
+				body: "Buonasera! Vorrei un preventivo per la settimana 18-25 luglio per 4 persone: 2 adulti e due bambine di 4 e 9 anni. Pensione completa. All inclusive",
+				createdAt: "2026-06-03T19:15:00.000Z",
+			},
+			{
+				id: "m-name",
+				direction: "inbound",
+				deliveryStatus: "read",
+				authorLabel: "Giovanna",
+				body: "Sono Giovanna di Benevento.",
+				createdAt: "2026-06-03T19:16:00.000Z",
+			},
+			{
+				id: "m-product",
+				direction: "inbound",
+				deliveryStatus: "read",
+				authorLabel: "Giovanna",
+				body: "Nicotera beach village. Vibo Valencia. Calabria.",
+				createdAt: "2026-06-03T19:17:00.000Z",
+			},
+			{
+				id: "m-operator-email-request",
+				direction: "outbound",
+				deliveryStatus: "sent",
+				authorLabel: "Operator",
+				body: "ciao Giovanna\nMi scrivi la tua mail?",
+				createdAt: "2026-06-03T19:18:00.000Z",
+			},
+			{
+				id: "m-email",
+				direction: "inbound",
+				deliveryStatus: "read",
+				authorLabel: "Giovanna",
+				body: "giovanna.facchino@libero.it",
+				createdAt: "2026-06-03T19:19:00.000Z",
+			},
+			{
+				id: "m-future",
+				direction: "inbound",
+				deliveryStatus: "read",
+				authorLabel: "Giovanna",
+				body: "FUTURE MESSAGE SHOULD NOT BE SENT future@example.com",
+				createdAt: "2026-06-03T19:19:00.000Z",
+			},
+		];
+		getConversationByIdMock.mockResolvedValueOnce({
+			...conversation,
+			contact: { ...conversation.contact, email: undefined },
+			messages,
+		});
+
+		const response = await POST(
+			request({ inboundMessageId: "m-email" }),
+			routeContext(),
+		);
+
+		expect(response.status).toBe(201);
+		const queuedPayload = queueOutboxJobMock.mock.calls[0][0].payload;
+		expect(queuedPayload.contact).toMatchObject({
+			id: "contact-1",
+			email: "giovanna.facchino@libero.it",
+			emailSource: "message_history",
+		});
+		expect(
+			queuedPayload.messages.map((message: { id: string }) => message.id),
+		).toEqual([
+			"m-flow-prompt",
+			"m-quote-slots",
+			"m-name",
+			"m-product",
+			"m-operator-email-request",
+			"m-email",
+		]);
+		const serializedMessages = JSON.stringify(queuedPayload.messages);
+		expect(serializedMessages).toContain("Nicotera beach village");
+		expect(serializedMessages).toContain("18-25 luglio");
+		expect(serializedMessages).toContain("2 adulti");
+		expect(serializedMessages).toContain("4 e 9 anni");
+		expect(serializedMessages).toContain("All inclusive");
+		expect(serializedMessages).toContain("Mi scrivi la tua mail");
+		expect(serializedMessages).toContain("[redacted-email]");
+		expect(serializedMessages).not.toContain("giovanna.facchino@libero.it");
+		expect(JSON.stringify(queuedPayload)).not.toContain("future@example.com");
+		expect(JSON.stringify(queuedPayload)).not.toContain(
+			"FUTURE MESSAGE SHOULD NOT BE SENT",
+		);
+		expect(queuedPayload.context).not.toHaveProperty("activeInquiry");
+	});
+
+	it("queues organic Meta post source cards inside strict campaignSummary fields", async () => {
+		const inbound = {
+			id: "m-scoglitti",
+			direction: "inbound",
+			deliveryStatus: "read",
+			authorLabel: "Nella",
+			body: "Salve saremo in due desidererei maggiori informazioni per quanto riguarda la struttura di Scoglitti",
+			createdAt: "2026-06-03T19:19:00.000Z",
+		};
+		getConversationByIdMock.mockResolvedValueOnce({
+			...conversation,
+			attribution: {
+				provider: "meta_whatsapp_cloud",
+				sourceType: "post",
+				sourceUrl: "https://fb.me/1Yz1XV030z",
+				headline: "GB Viaggi",
+				adBodyPreview:
+					"Sicilia da 87€ ... GH Baraka Village 4* 📍 Scoglitti ... soggiorni fino al 7 giugno ... GH Avalon Sikani",
+				enrichmentStatus: "unavailable",
+				enrichmentError: "source_type_not_ad",
+			},
+			messages: [inbound],
+		});
+
+		const response = await POST(
+			request({ inboundMessageId: "m-scoglitti" }),
+			routeContext(),
+		);
+
+		expect(response.status).toBe(201);
+		const queuedPayload = queueOutboxJobMock.mock.calls[0][0].payload;
+		expect(queuedPayload.context.campaignSummary).toMatchObject({
+			source: "unknown",
+			headline: "GB Viaggi",
+			sourceUrl: "https://fb.me/1Yz1XV030z",
+		});
+		expect(queuedPayload.context.campaignSummary.body).toContain(
+			"Post Meta organico/post",
+		);
+		expect(queuedPayload.context.campaignSummary.body).toContain(
+			"GH Baraka Village",
+		);
+		expect(queuedPayload.context.campaignSummary.body).toContain("Scoglitti");
+		expect(queuedPayload.context.campaignSummary.body).toContain(
+			"soggiorni fino al 7 giugno",
+		);
+		expect(queuedPayload.context.campaignSummary.body).toContain(
+			"GH Avalon Sikani",
+		);
+		expect(queuedPayload.context.campaignSummary).not.toHaveProperty(
+			"sourceTypeRaw",
+		);
+	});
+
+	it("uses per-message CTWA referral copy when top-level attribution is missing body text", async () => {
+		const inbound = {
+			id: "m-referral",
+			direction: "inbound",
+			deliveryStatus: "read",
+			authorLabel: "Nella",
+			body: "Vorrei info per Scoglitti",
+			createdAt: "2026-06-03T19:19:00.000Z",
+			meta: {
+				ctwaReferral: {
+					sourceType: "post",
+					sourceUrl: "https://fb.me/1Yz1XV030z",
+					headline: "GB Viaggi",
+					body: "GH Baraka Village 4* Scoglitti soggiorni fino al 7 giugno",
+				},
+			},
+		};
+		getConversationByIdMock.mockResolvedValueOnce({
+			...conversation,
+			attribution: {
+				provider: "meta_whatsapp_cloud",
+				sourceType: "post",
+				sourceUrl: "https://fb.me/1Yz1XV030z",
+				headline: "GB Viaggi",
+				adBodyPreview: null,
+				enrichmentStatus: "unavailable",
+				enrichmentError: "source_type_not_ad",
+			},
+			messages: [inbound],
+		});
+
+		const response = await POST(
+			request({ inboundMessageId: "m-referral" }),
+			routeContext(),
+		);
+
+		expect(response.status).toBe(201);
+		const queuedPayload = queueOutboxJobMock.mock.calls[0][0].payload;
+		expect(queuedPayload.context.campaignSummary).toMatchObject({
+			source: "unknown",
+			headline: "GB Viaggi",
+			sourceUrl: "https://fb.me/1Yz1XV030z",
+		});
+		expect(queuedPayload.context.campaignSummary.body).toContain(
+			"Post Meta organico/post",
+		);
+		expect(queuedPayload.context.campaignSummary.body).toContain(
+			"GH Baraka Village",
+		);
+		expect(queuedPayload.context.campaignSummary.body).toContain("Scoglitti");
+	});
+
 	it("maps duplicate dedupe-key insert failures to an already-queued response", async () => {
 		queueOutboxJobMock.mockRejectedValue(
 			Object.assign(
