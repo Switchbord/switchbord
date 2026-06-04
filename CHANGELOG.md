@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.84 — 2026-06-04
+
+- **feat(inbox):** apply the **meta** conversation label to URL-only Click-to-WhatsApp referrals. Meta sometimes delivers an inbound `referral` object carrying only a `source_url` (e.g. a `https://fb.me/...` click-through link) with no `source_type`/`source_id`. Previously these fell through the attribution gate entirely — no `conversation_attributions` row AND no label — so operators had no signal the thread originated from a Meta link. The webhook processor now treats any present referral object (attributable ad/post OR a URL-only/headline/body-only referral) as a Meta-arrival signal and ensures the **meta** label. Attribution-row creation stays gated on attributable sources (`ad`/`post`) only — we don't fabricate ad/post attribution we can't stand behind. Going forward this closes the gap for the URL-only referral cohort; existing such conversations can be recovered by reprocessing their stored webhooks with `scripts/backfill-webhook-reprocess.mjs --referral-only`. Adds `hasMetaReferralSignal` + regression tests. Worker build marker bumped for fresh Railway deployment.
+
 ## v0.16.83 — 2026-06-04
 
 - **feat(inbox):** send GB-Agent a first-class active-inquiry packet for Draft with me / queued draft parity with the GBCA playground. The shared connector builder now keeps the existing bounded `messages` window for compatibility, and additionally sends `context.activeInquiry` with full visible conversation history up to the selected inbound (internal/future messages excluded), a redacted transcript string, Flow response text, and source/ad cards carrying Meta post/ad/referral copy plus campaign/ad/creative/UTM names. The worker parser preserves the same packet for queued jobs, the domain contract accepts it, raw phone remains redacted-only, message-body emails remain redacted, and raw `contact.email` still travels only as approved contact metadata unless opt-out exists.
