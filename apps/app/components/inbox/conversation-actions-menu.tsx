@@ -4,6 +4,14 @@
 
 import { Button } from "@repo/design-system/components/ui/button";
 import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@repo/design-system/components/ui/dialog";
+import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
@@ -13,6 +21,8 @@ import {
 	DropdownMenuSubTrigger,
 	DropdownMenuTrigger,
 } from "@repo/design-system/components/ui/dropdown-menu";
+import { Label } from "@repo/design-system/components/ui/label";
+import { Textarea } from "@repo/design-system/components/ui/textarea";
 import {
 	ArchiveIcon,
 	BellOffIcon,
@@ -20,9 +30,10 @@ import {
 	MailIcon,
 	MoreHorizontalIcon,
 	PinIcon,
+	ShieldCheckIcon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useCallback, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import { buildConversationHandoffUrl } from "@/lib/inbox-conversation-links";
 
 export interface ConversationActionsState {
@@ -36,6 +47,14 @@ interface ConversationActionsMenuProps {
 	readonly state: ConversationActionsState;
 	readonly onChange?: (next: ConversationActionsState) => void;
 	readonly onMarkUnread?: () => void;
+	/**
+	 * Current contact consent state. When "opted_out" the override item is
+	 * highlighted as the primary remedy; the action is available regardless so an
+	 * operator can re-affirm consent at any time.
+	 */
+	readonly contactConsentState?: "unknown" | "opted_in" | "opted_out" | null;
+	/** Fired after a successful opt-out override so the parent can refresh. */
+	readonly onConsentOverridden?: () => void;
 }
 
 const muteUntilFromHours = (hours: number) =>
@@ -65,6 +84,8 @@ export const ConversationActionsMenu = ({
 	state,
 	onChange,
 	onMarkUnread,
+	contactConsentState,
+	onConsentOverridden,
 }: ConversationActionsMenuProps) => {
 	const t = useTranslations("inbox.actions");
 	const [busy, setBusy] = useState(false);
@@ -72,6 +93,11 @@ export const ConversationActionsMenu = ({
 	const [copyStatus, setCopyStatus] = useState<"copied" | "failed" | null>(
 		null,
 	);
+	const [overrideOpen, setOverrideOpen] = useState(false);
+	const [overrideReason, setOverrideReason] = useState("");
+	const [overrideBusy, setOverrideBusy] = useState(false);
+	const [overrideErr, setOverrideErr] = useState<string | null>(null);
+	const reasonFieldId = useId();
 
 	const run = useCallback(
 		async (
@@ -149,6 +175,36 @@ export const ConversationActionsMenu = ({
 		}
 	}, [conversationId]);
 
+	const submitOverride = useCallback(async () => {
+		setOverrideBusy(true);
+		setOverrideErr(null);
+		try {
+			const res = await fetch(
+				`/api/inbox/conversations/${encodeURIComponent(conversationId)}/consent-override`,
+				{
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify(
+						overrideReason.trim() ? { reason: overrideReason.trim() } : {},
+					),
+				},
+			);
+			if (!res.ok) {
+				const payload = (await res.json().catch(() => ({}))) as {
+					error?: string;
+				};
+				throw new Error(payload.error ?? `override_failed_${res.status}`);
+			}
+			setOverrideOpen(false);
+			setOverrideReason("");
+			onConsentOverridden?.();
+		} catch (e) {
+			setOverrideErr(e instanceof Error ? e.message : "override_failed");
+		} finally {
+			setOverrideBusy(false);
+		}
+	}, [conversationId, overrideReason, onConsentOverridden]);
+
 	return (
 		<>
 			<DropdownMenu>
@@ -167,6 +223,20 @@ export const ConversationActionsMenu = ({
 					<DropdownMenuItem onSelect={copyConversationLink}>
 						<LinkIcon className="size-4" />
 						{t("copyConversationLink")}
+					</DropdownMenuItem>
+					<DropdownMenuSeparator />
+					<DropdownMenuItem
+						onSelect={(event) => {
+							// Keep the dropdown from stealing focus from the dialog.
+							event.preventDefault();
+							setOverrideErr(null);
+							setOverrideOpen(true);
+						}}
+					>
+						<ShieldCheckIcon className="size-4" />
+						{contactConsentState === "opted_out"
+							? t("overrideOptOut")
+							: t("overrideConsent")}
 					</DropdownMenuItem>
 					<DropdownMenuSeparator />
 					<DropdownMenuItem onSelect={togglePin}>
@@ -214,6 +284,55 @@ export const ConversationActionsMenu = ({
 					</DropdownMenuItem>
 				</DropdownMenuContent>
 			</DropdownMenu>
+			<Dialog open={overrideOpen} onOpenChange={setOverrideOpen}>
+				<DialogContent className="sm:max-w-md">
+					<DialogHeader>
+						<DialogTitle>{t("overrideDialog.title")}</DialogTitle>
+						<DialogDescription>
+							{t("overrideDialog.description")}
+						</DialogDescription>
+					</DialogHeader>
+					<div className="space-y-2">
+						<Label htmlFor={reasonFieldId}>
+							{t("overrideDialog.reasonLabel")}
+						</Label>
+						<Textarea
+							id={reasonFieldId}
+							value={overrideReason}
+							onChange={(event) => setOverrideReason(event.target.value)}
+							placeholder={t("overrideDialog.reasonPlaceholder")}
+							maxLength={1000}
+							rows={3}
+							disabled={overrideBusy}
+						/>
+						<p className="text-xs text-muted-foreground">
+							{t("overrideDialog.auditNote")}
+						</p>
+						{overrideErr ? (
+							<p className="text-xs text-destructive" role="alert">
+								{t("overrideDialog.error")}
+							</p>
+						) : null}
+					</div>
+					<DialogFooter>
+						<Button
+							variant="outline"
+							onClick={() => setOverrideOpen(false)}
+							disabled={overrideBusy}
+						>
+							{t("overrideDialog.cancel")}
+						</Button>
+						<Button
+							onClick={() => void submitOverride()}
+							disabled={overrideBusy}
+						>
+							{overrideBusy
+								? t("overrideDialog.submitting")
+								: t("overrideDialog.confirm")}
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
 			{copyStatus ? (
 				<span
 					className={

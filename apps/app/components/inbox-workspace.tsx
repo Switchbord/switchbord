@@ -4609,6 +4609,19 @@ export const InboxWorkspace = ({
 														]);
 													}}
 													onMarkUnread={handleMarkUnread}
+													contactConsentState={
+														selectedConversation.contact.subscriberStatus ===
+															"unsubscribed" ||
+														selectedConversation.contact.subscriberStatus ===
+															"blocked"
+															? "opted_out"
+															: null
+													}
+													onConsentOverridden={() => {
+														void refreshConversations([
+															selectedConversation.id,
+														]);
+													}}
 												/>
 											</div>
 										</div>
