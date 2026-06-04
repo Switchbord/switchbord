@@ -342,13 +342,18 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 		expect(upstreamBody.runId).toMatch(
 			/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
 		);
+		// This fixture has only two visible messages up to the inbound, so the
+		// full window IS [msg-outbound-1, msg-inbound-1]; the soft anchor cannot
+		// trim below what already exists.
 		expect(
 			upstreamBody.messages.map((message: { id: string }) => message.id),
 		).toEqual(["msg-outbound-1", "msg-inbound-1"]);
-		expect(upstreamBody.messages[1].body).toContain("Flow Response:");
-		expect(upstreamBody.messages[1].body).toContain("Risposta: Settembre");
-		expect(upstreamBody.messages[1].body).toContain("Risposta: 2 adulti");
-		expect(upstreamBody.messages[1].body).toContain("Risposta: Puglia");
+		const inboundContext =
+			upstreamBody.messages[upstreamBody.messages.length - 1];
+		expect(inboundContext.body).toContain("Flow Response:");
+		expect(inboundContext.body).toContain("Risposta: Settembre");
+		expect(inboundContext.body).toContain("Risposta: 2 adulti");
+		expect(inboundContext.body).toContain("Risposta: Puglia");
 		expect(upstreamBody.context.campaignSummary).toMatchObject({
 			source: "ad",
 			campaignName: "Estate Calabria",

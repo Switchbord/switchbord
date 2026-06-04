@@ -670,38 +670,36 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 			}),
 		});
 		const queuedPayload = queueOutboxJobMock.mock.calls[0][0].payload;
+		// Soft Flow anchor: the Flow boundary alone would scope to
+		// [msg-outbound-1, msg-inbound-1], but that is below
+		// MIN_VISIBLE_CONTEXT_MESSAGES, so the full recent visible window is sent
+		// instead. Internal notes and future-dated messages are still excluded.
 		expect(
 			queuedPayload.messages.map((message: { id: string }) => message.id),
-		).toEqual(["msg-outbound-1", "msg-inbound-1"]);
-		expect(JSON.stringify(queuedPayload.messages)).not.toContain("Ferragosto");
-		expect(JSON.stringify(queuedPayload.messages)).not.toContain(
-			"ragazza di 13",
-		);
-		expect(queuedPayload.messages[0]).toMatchObject({
-			id: "msg-outbound-1",
-			direction: "outbound",
-		});
-		expect(queuedPayload.messages[1]).toMatchObject({
+		).toEqual([
+			"msg-old-inbound-1",
+			"msg-old-outbound-1",
+			"msg-outbound-1",
+			"msg-inbound-1",
+		]);
+		// Prior inquiry context is now preserved (the anchor only trims when it
+		// still leaves a usable window) so the agent is not starved of history.
+		expect(JSON.stringify(queuedPayload.messages)).toContain("Ferragosto");
+		const inboundContext =
+			queuedPayload.messages[queuedPayload.messages.length - 1];
+		expect(inboundContext).toMatchObject({
 			id: "msg-inbound-1",
 			direction: "inbound",
 		});
-		expect(queuedPayload.messages[1].createdAt).toBe(
-			"2026-06-01T10:14:24.000Z",
-		);
-		expect(queuedPayload.messages[1].body.length).toBeLessThanOrEqual(4096);
-		expect(queuedPayload.messages[1].body).toContain("Flow Response:");
-		expect(queuedPayload.messages[1].body).toContain(
-			"Domanda: Quando vorrebbe partire?",
-		);
-		expect(queuedPayload.messages[1].body).toContain("Risposta: Settembre");
-		expect(queuedPayload.messages[1].body).toContain(
-			"Domanda: In quanti siete?",
-		);
-		expect(queuedPayload.messages[1].body).toContain("Risposta: 2 adulti");
-		expect(queuedPayload.messages[1].body).toContain(
-			"Domanda: Dove vorrebbe andare?",
-		);
-		expect(queuedPayload.messages[1].body).toContain("Risposta: Puglia");
+		expect(inboundContext.createdAt).toBe("2026-06-01T10:14:24.000Z");
+		expect(inboundContext.body.length).toBeLessThanOrEqual(4096);
+		expect(inboundContext.body).toContain("Flow Response:");
+		expect(inboundContext.body).toContain("Domanda: Quando vorrebbe partire?");
+		expect(inboundContext.body).toContain("Risposta: Settembre");
+		expect(inboundContext.body).toContain("Domanda: In quanti siete?");
+		expect(inboundContext.body).toContain("Risposta: 2 adulti");
+		expect(inboundContext.body).toContain("Domanda: Dove vorrebbe andare?");
+		expect(inboundContext.body).toContain("Risposta: Puglia");
 		expect(queuedPayload.context.campaignSummary).toMatchObject({
 			source: "ad",
 			campaignName: "Estate Calabria",
@@ -760,5 +758,100 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 		expect(queueOutboxJobMock).toHaveBeenCalledTimes(1);
 		expect(appendOutboundMessageMock).not.toHaveBeenCalled();
 		expect(readWorkspaceSecretMock).not.toHaveBeenCalled();
+	});
+
+	it("keeps fragmented free-text qualifiers that PRECEDE a later Flow response (BORD GB-Agent context regression)", async () => {
+		// Reproduces the real Alessandro/Tropea incident in the shape that the
+		// OLD hard-anchor actually starved: the customer typed their current
+		// request as several short WhatsApp messages (structure, party size,
+		// board type, dates) on separate lines, and ONLY THEN tapped a Flow whose
+		// response is the selected inbound. The v0.16.74 hard anchor would scope
+		// to just [operator-prompt-before-flow, flow] and drop every earlier
+		// free-text qualifier; the soft anchor keeps them because trimming would
+		// leave < MIN_VISIBLE_CONTEXT_MESSAGES.
+		const flowInbound = {
+			id: "msg-flow-inbound",
+			direction: "inbound" as const,
+			deliveryStatus: "read",
+			authorLabel: "Alessandro",
+			body: "Sent",
+			meta: {
+				replyKind: "interactive_flow",
+				flowResponseRedacted: { confirm: "Sì, procedi" },
+			},
+			createdAt: "2026-06-03T12:40:00.000Z",
+		};
+		const fragmentedConversation = {
+			...conversation,
+			messages: [
+				{
+					id: "msg-live-structure",
+					direction: "inbound" as const,
+					deliveryStatus: "read",
+					authorLabel: "Alessandro",
+					body: "Struttura Tropea sul mare",
+					createdAt: "2026-06-03T12:35:00.000Z",
+				},
+				{
+					id: "msg-live-party",
+					direction: "inbound" as const,
+					deliveryStatus: "read",
+					authorLabel: "Alessandro",
+					body: "X 2 persone",
+					createdAt: "2026-06-03T12:36:00.000Z",
+				},
+				{
+					id: "msg-live-board",
+					direction: "inbound" as const,
+					deliveryStatus: "read",
+					authorLabel: "Alessandro",
+					body: "Pensione completa",
+					createdAt: "2026-06-03T12:37:00.000Z",
+				},
+				{
+					id: "msg-live-dates",
+					direction: "inbound" as const,
+					deliveryStatus: "read",
+					authorLabel: "Alessandro",
+					body: "Dal 2 al 9 agosto",
+					createdAt: "2026-06-03T12:38:00.000Z",
+				},
+				{
+					id: "msg-operator-prompt",
+					direction: "outbound" as const,
+					deliveryStatus: "sent",
+					authorLabel: "Elisa",
+					body: "Perfetto, confermi che procediamo con il preventivo?",
+					createdAt: "2026-06-03T12:39:00.000Z",
+				},
+				flowInbound,
+			],
+		};
+		getConversationByIdMock.mockResolvedValue(fragmentedConversation);
+
+		const response = await POST(
+			request({ inboundMessageId: "msg-flow-inbound" }),
+			routeContext(),
+		);
+
+		expect(response.status).toBe(201);
+		const queuedPayload = queueOutboxJobMock.mock.calls[0][0].payload;
+		const ids = queuedPayload.messages.map(
+			(message: { id: string }) => message.id,
+		);
+		// The qualifier fragments that came BEFORE the Flow must survive. Under the
+		// old hard anchor these were dropped (window collapsed to
+		// [msg-operator-prompt, msg-flow-inbound]); the soft anchor keeps them.
+		expect(ids).toContain("msg-live-structure");
+		expect(ids).toContain("msg-live-party");
+		expect(ids).toContain("msg-live-board");
+		expect(ids).toContain("msg-live-dates");
+		expect(ids).toContain("msg-flow-inbound");
+		const serialized = JSON.stringify(queuedPayload.messages);
+		expect(serialized).toContain("Tropea");
+		expect(serialized).toContain("2 persone");
+		expect(serialized).toContain("Pensione completa");
+		expect(serialized).toContain("2 al 9 agosto");
+		expect(appendOutboundMessageMock).not.toHaveBeenCalled();
 	});
 });
