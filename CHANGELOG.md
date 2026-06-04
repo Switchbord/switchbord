@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.81 — 2026-06-04
+
+- **fix(inbox):** bring GB-Agent Draft with me closer to playground context fidelity without widening the strict GBCA connector schema. The shared queued/streaming payload builder now extracts a latest inbound message-history email into `contact.email` when the profile lacks one and no opt-out exists, keeps the raw email out of message bodies, preserves prior quote context for email-only follow-ups, and carries organic Meta post/CTWA referral copy through the existing `campaignSummary` fields (`source: "unknown"`) so GBCA can infer product/date context. The Draft with me composer now uses the authoritative final GBCA draft body over any partial deltas and continues to ignore trace/reasoning frames.
+
 ## v0.16.80 — 2026-06-04
 
 - **fix(inbox):** stop the GB-Agent active-inquiry Flow anchor from starving connector context. The v0.16.74 anchor collapsed the bounded thread window to just the prompt immediately before the latest WhatsApp Flow response, so when a customer continued an inquiry with fragmented free-text WhatsApp messages (structure, party size, board type, dates on separate lines) `Draft with me` only saw one or two messages and re-asked details the customer had already given. The Flow boundary is now a *soft* anchor: it may only trim older context when at least `MIN_VISIBLE_CONTEXT_MESSAGES` (12) recent visible messages still remain after trimming, otherwise the full recent visible window up to the selected inbound is sent. `MAX_CONTEXT_MESSAGES` raised 12 → 30. Redaction, Flow Response text, campaign summary, future/internal exclusion, and the no-auto-send invariant are unchanged.

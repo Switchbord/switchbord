@@ -1,0 +1,270 @@
+import type { Conversation, Message } from "@repo/domain";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@repo/auth/server", () => ({ auth: vi.fn() }));
+vi.mock("@repo/database", () => ({ getSettingsOverview: vi.fn() }));
+vi.mock("@/lib/operator-access", () => ({
+	resolveOperatorWorkspaceAccessForRequest: vi.fn(),
+}));
+
+import {
+	buildConnectorDraftRunRequest,
+	buildPayload,
+	DRAFT_RUN_ENDPOINT_PATH,
+} from "./gb-agent-connector-request";
+
+const endpointUrl = new URL(
+	`https://gb-agent.example.com${DRAFT_RUN_ENDPOINT_PATH}`,
+);
+
+const message = (input: {
+	id: string;
+	direction?: "inbound" | "outbound" | "internal";
+	body: string;
+	createdAt?: string;
+	meta?: Record<string, unknown>;
+}): Message =>
+	({
+		id: input.id,
+		direction: input.direction ?? "inbound",
+		deliveryStatus: "read",
+		authorLabel: input.direction === "outbound" ? "Operator" : "Giovanna",
+		body: input.body,
+		createdAt: input.createdAt ?? "2026-06-03T10:00:00.000Z",
+		...(input.meta ? { meta: input.meta } : {}),
+	}) as Message;
+
+const baseConversation = (
+	overrides: Partial<Conversation> = {},
+): Conversation =>
+	({
+		id: "conversation-1",
+		channel: { id: "channel-1", provider: "meta_whatsapp_cloud" },
+		contact: {
+			id: "contact-1",
+			externalReferenceId: "contact-ext-1",
+			name: "Giovanna Facchino",
+			phoneNumber: "+39••••1234",
+			email: undefined,
+			locale: "it",
+			subscriberStatus: "subscribed",
+			totalOrders: 0,
+			lifetimeValue: 0,
+			notes: [],
+			tags: [],
+		},
+		queue: "default",
+		unreadCount: 0,
+		lastMessageAt: "2026-06-03T10:00:00.000Z",
+		serviceWindowClosesAt: "2026-06-04T10:00:00.000Z",
+		serviceWindowState: "open",
+		tags: [],
+		notes: [],
+		quickActions: [],
+		messages: [],
+		...overrides,
+	}) as Conversation;
+
+const build = (conversation: Conversation, inboundMessage: Message) => {
+	const payload = buildPayload({
+		conversation,
+		inboundMessage,
+		endpointUrl,
+		mode: "draft_with_me",
+	});
+	return {
+		payload,
+		request: buildConnectorDraftRunRequest(payload, {
+			workspaceId: "workspace-1",
+		}),
+	};
+};
+
+describe("GB-Agent connector request payload convergence", () => {
+	it("extracts contact.email from latest inbound email-only follow-up while preserving prior active quote context", () => {
+		const messages = [
+			message({
+				id: "m-flow-prompt",
+				body: "Richiedi un preventivo o parla con un consulente di viaggi.",
+			}),
+			message({
+				id: "m-quote-slots",
+				body: "Buonasera! Vorrei un preventivo per la settimana 18-25 luglio per 4 persone: 2 adulti e due bambine di 4 e 9 anni. Pensione completa. All inclusive",
+			}),
+			message({ id: "m-name", body: "Sono Giovanna di Benevento." }),
+			message({
+				id: "m-product",
+				body: "Nicotera beach village. Vibo Valencia. Calabria.",
+			}),
+			message({
+				id: "m-operator-email-request",
+				direction: "outbound",
+				body: "ciao Giovanna\nMi scrivi la tua mail?",
+			}),
+			message({ id: "m-email", body: "giovanna.facchino@libero.it" }),
+			message({
+				id: "m-future",
+				body: "future@example.com FUTURE MESSAGE SHOULD NOT BE SENT",
+			}),
+		];
+		const conversation = baseConversation({ messages });
+
+		const { payload, request } = build(conversation, messages[5] as Message);
+		const serializedMessages = JSON.stringify(payload.messages);
+		const serializedPayload = JSON.stringify(payload);
+
+		expect(payload.contact).toMatchObject({
+			id: "contact-1",
+			email: "giovanna.facchino@libero.it",
+			emailSource: "message_history",
+		});
+		expect(payload.messages.map((item) => item.id)).toEqual([
+			"m-flow-prompt",
+			"m-quote-slots",
+			"m-name",
+			"m-product",
+			"m-operator-email-request",
+			"m-email",
+		]);
+		expect(serializedMessages).toContain("Nicotera beach village");
+		expect(serializedMessages).toContain("18-25 luglio");
+		expect(serializedMessages).toContain("2 adulti");
+		expect(serializedMessages).toContain("4 e 9 anni");
+		expect(serializedMessages).toContain("All inclusive");
+		expect(serializedMessages).toContain("Mi scrivi la tua mail");
+		expect(serializedMessages).toContain("[redacted-email]");
+		expect(serializedMessages).not.toContain("giovanna.facchino@libero.it");
+		expect(serializedPayload).not.toContain("future@example.com");
+		expect(serializedPayload).not.toContain(
+			"FUTURE MESSAGE SHOULD NOT BE SENT",
+		);
+		expect(request.contact?.email).toBe("giovanna.facchino@libero.it");
+		expect(request.contact?.emailSource).toBe("message_history");
+		expect(request.context).not.toHaveProperty("activeInquiry");
+	});
+
+	it("does not extract message-history email when the contact has opted out", () => {
+		const messages = [
+			message({ id: "m-request", body: "Nicotera 18-25 luglio per 2 adulti" }),
+			message({ id: "m-email", body: "giovanna.facchino@libero.it" }),
+		];
+		const conversation = baseConversation({
+			contact: {
+				...baseConversation().contact,
+				consentState: "opted_out",
+			},
+			messages,
+		});
+
+		const { payload } = build(conversation, messages[1] as Message);
+
+		expect(payload.contact).toMatchObject({
+			id: "contact-1",
+			emailOptOut: true,
+		});
+		expect(payload.contact).not.toHaveProperty("email");
+		expect(JSON.stringify(payload)).not.toContain(
+			"giovanna.facchino@libero.it",
+		);
+	});
+
+	it("prefers contact profile email over a different message-history email", () => {
+		const messages = [
+			message({ id: "m-request", body: "Nicotera 18-25 luglio per 2 adulti" }),
+			message({ id: "m-email", body: "other.customer@example.com" }),
+		];
+		const conversation = baseConversation({
+			contact: {
+				...baseConversation().contact,
+				email: "profile@example.com",
+			},
+			messages,
+		});
+
+		const { payload } = build(conversation, messages[1] as Message);
+
+		expect(payload.contact).toMatchObject({
+			email: "profile@example.com",
+			emailSource: "contact_profile",
+		});
+		expect(JSON.stringify(payload.messages)).not.toContain(
+			"other.customer@example.com",
+		);
+	});
+
+	it("preserves organic Meta post source cards in strict campaignSummary fields", () => {
+		const body =
+			"Sicilia da 87€ ... GH Baraka Village 4* 📍 Scoglitti ... soggiorni fino al 7 giugno ... GH Avalon Sikani";
+		const inbound = message({
+			id: "m-scoglitti",
+			body: "Salve saremo in due desidererei maggiori informazioni per quanto riguarda la struttura di Scoglitti",
+		});
+		const conversation = baseConversation({
+			attribution: {
+				provider: "meta_whatsapp_cloud",
+				sourceType: "post",
+				sourceUrl: "https://fb.me/1Yz1XV030z",
+				headline: "GB Viaggi",
+				adBodyPreview: body,
+				enrichmentStatus: "unavailable",
+				enrichmentError: "source_type_not_ad",
+			},
+			messages: [inbound],
+		});
+
+		const { request } = build(conversation, inbound);
+
+		expect(request.context.campaignSummary).toMatchObject({
+			source: "unknown",
+			headline: "GB Viaggi",
+			sourceUrl: "https://fb.me/1Yz1XV030z",
+		});
+		expect(request.context.campaignSummary?.body).toContain(
+			"Post Meta organico/post",
+		);
+		expect(request.context.campaignSummary?.body).toContain(
+			"GH Baraka Village",
+		);
+		expect(request.context.campaignSummary?.body).toContain("Scoglitti");
+		expect(request.context.campaignSummary?.body).toContain(
+			"soggiorni fino al 7 giugno",
+		);
+		expect(request.context.campaignSummary?.body).toContain("GH Avalon Sikani");
+		expect(request.context.campaignSummary).not.toHaveProperty("sourceTypeRaw");
+	});
+
+	it("falls back to the latest inbound CTWA referral when conversation attribution is absent", () => {
+		const inbound = message({
+			id: "m-referral",
+			body: "Vorrei info per Scoglitti",
+			meta: {
+				ctwaReferral: {
+					sourceType: "post",
+					sourceId: "fb-post-1",
+					sourceUrl: "https://fb.me/1Yz1XV030z",
+					headline: "GB Viaggi",
+					body: "GH Baraka Village 4* Scoglitti soggiorni fino al 7 giugno",
+				},
+			},
+		});
+		const conversation = baseConversation({
+			attribution: null,
+			messages: [inbound],
+		});
+
+		const { request } = build(conversation, inbound);
+
+		expect(request.context.campaignSummary).toMatchObject({
+			source: "unknown",
+			headline: "GB Viaggi",
+			sourceUrl: "https://fb.me/1Yz1XV030z",
+		});
+		expect(request.context.campaignSummary?.body).toContain(
+			"Post Meta organico/post",
+		);
+		expect(request.context.campaignSummary?.body).toContain(
+			"GH Baraka Village",
+		);
+		expect(request.context.campaignSummary?.body).toContain("Scoglitti");
+	});
+});

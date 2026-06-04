@@ -166,6 +166,10 @@ describe("connector draft-run runtime", () => {
 				emailSource: "contact_profile",
 			},
 		});
+		expect(sentBody.context.campaignSummary).toMatchObject({
+			source: "ad",
+			body: "Porto Rhoca, giugno, bimbi gratis",
+		});
 		expect(JSON.stringify(sentBody)).not.toContain("12345678");
 		expect(JSON.stringify(sentBody)).not.toContain("rawProviderPayload");
 		expect(recordConnectorDraftRunInSupabaseMock).toHaveBeenCalledWith(admin, {
@@ -253,6 +257,55 @@ describe("connector draft-run runtime", () => {
 		expect(result.summary).toBe(
 			"connector.draft_run created_draft connector=gb-customer-agent inbound=inbound-1 draft=draft-checkout-link",
 		);
+	});
+
+	it("preserves message-history email and organic post campaign summary in worker payloads", async () => {
+		const parsed = parseConnectorDraftRunJobPayload({
+			...payload,
+			contact: {
+				...payload.contact,
+				email: "giovanna.facchino@libero.it",
+				emailSource: "message_history",
+			},
+			messages: [
+				{
+					id: "m-quote-slots",
+					direction: "inbound",
+					body: "Nicotera beach village 18-25 luglio 2 adulti e bambine 4 e 9 anni",
+					createdAt: "2026-06-03T19:15:00.000Z",
+				},
+				{
+					id: "m-email",
+					direction: "inbound",
+					body: "[redacted-email]",
+					createdAt: "2026-06-03T19:19:00.000Z",
+				},
+			],
+			context: {
+				...payload.context,
+				campaignSummary: {
+					source: "unknown",
+					headline: "GB Viaggi",
+					body: "Post Meta organico/post\nGH Baraka Village 4* Scoglitti soggiorni fino al 7 giugno",
+					sourceUrl: "https://fb.me/1Yz1XV030z",
+				},
+			},
+		});
+
+		expect(parsed.contact).toMatchObject({
+			email: "giovanna.facchino@libero.it",
+			emailSource: "message_history",
+		});
+		expect(parsed.context.campaignSummary).toMatchObject({
+			source: "unknown",
+			headline: "GB Viaggi",
+			sourceUrl: "https://fb.me/1Yz1XV030z",
+		});
+		expect(parsed.context.campaignSummary?.body).toContain(
+			"Post Meta organico/post",
+		);
+		expect(parsed.context.campaignSummary?.body).toContain("GH Baraka Village");
+		expect(JSON.stringify(parsed)).not.toContain("activeInquiry");
 	});
 
 	it("rejects missing trusted host and host mismatches before reading the token", async () => {
