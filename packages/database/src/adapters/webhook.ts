@@ -369,6 +369,37 @@ const isMetaReferralAttributionSource = (
 	sourceType: string | null | undefined,
 ): sourceType is "ad" | "post" => sourceType === "ad" || sourceType === "post";
 
+/**
+ * A referral object can arrive on an inbound message with NO attributable
+ * `source_type` (Meta sometimes sends only a `source_url` such as a
+ * `https://fb.me/...` click-through link, with no `source_type`/`source_id`).
+ * These are genuine Meta entry-point arrivals — the thread came from a Meta
+ * link — but they carry too little structured signal to justify a
+ * `conversation_attributions` row (we do not fabricate ad/post attribution
+ * we cannot stand behind). We still want operators to SEE that the
+ * conversation originated from Meta, so any present referral object (with an
+ * attributable source OR just a `source_url`/other referral field) is treated
+ * as a Meta-label signal. Attribution-row creation stays gated on
+ * `isMetaReferralAttributionSource` (ad/post) only.
+ * @internal Exported for unit tests.
+ */
+export const hasMetaReferralSignal = (
+	referral:
+		| import("@repo/whatsapp").NormalizedWebhookMessage["referral"]
+		| null
+		| undefined,
+): boolean => {
+	if (!referral) return false;
+	if (isMetaReferralAttributionSource(referral.sourceType)) return true;
+	// URL-only or otherwise non-attributable referral: still a Meta arrival.
+	return Boolean(
+		referral.sourceUrl ||
+			referral.sourceId ||
+			referral.headline ||
+			referral.body,
+	);
+};
+
 const isMetaStatusOnlyReferralConversionSource = (
 	sourceType: string | null | undefined,
 ): sourceType is "referral_conversion" => sourceType === "referral_conversion";
@@ -1308,38 +1339,47 @@ export const processStoredWebhookEventInSupabase = async (
 			}
 		}
 
-		if (isMetaReferralAttributionSource(message.referral?.sourceType)) {
+		if (hasMetaReferralSignal(message.referral)) {
 			let attributionId: string | null = null;
-			try {
-				attributionId = await recordCtwaAttributionInSupabase(admin, {
-					workspaceId: context.workspaceId,
-					conversationId: conversation.id,
-					contactId: contact.id,
-					messageId: persistedMessage.id,
-					firstSeenAt: message.timestamp,
-					referral: message.referral,
-				});
-				if (message.referral.sourceType !== "ad" && attributionId) {
-					// Meta post referrals are first-touch attribution for the same
-					// operator UI, but their source_id is not a Marketing API ad id.
-					// Mark them terminal so the inbox card does not show a stuck
-					// enrichment queue and the worker never calls Graph for a post id.
-					// biome-ignore lint/suspicious/noExplicitAny: conversation_attributions generated types lag migration.
-					await (admin as any)
-						.from("conversation_attributions")
-						.update({
-							enrichment_status: "unavailable",
-							enrichment_attempted_at: new Date().toISOString(),
-							enrichment_error: "source_type_not_ad",
-							updated_at: new Date().toISOString(),
-						})
-						.eq("workspace_id", context.workspaceId)
-						.eq("id", attributionId);
+			// Attribution rows are only created for attributable Meta sources
+			// (ad/post). URL-only / non-attributable referrals skip the row but
+			// still get the "meta" conversation label below for operator
+			// visibility that the thread originated from a Meta link.
+			if (
+				message.referral &&
+				isMetaReferralAttributionSource(message.referral.sourceType)
+			) {
+				try {
+					attributionId = await recordCtwaAttributionInSupabase(admin, {
+						workspaceId: context.workspaceId,
+						conversationId: conversation.id,
+						contactId: contact.id,
+						messageId: persistedMessage.id,
+						firstSeenAt: message.timestamp,
+						referral: message.referral,
+					});
+					if (message.referral.sourceType !== "ad" && attributionId) {
+						// Meta post referrals are first-touch attribution for the same
+						// operator UI, but their source_id is not a Marketing API ad id.
+						// Mark them terminal so the inbox card does not show a stuck
+						// enrichment queue and the worker never calls Graph for a post id.
+						// biome-ignore lint/suspicious/noExplicitAny: conversation_attributions generated types lag migration.
+						await (admin as any)
+							.from("conversation_attributions")
+							.update({
+								enrichment_status: "unavailable",
+								enrichment_attempted_at: new Date().toISOString(),
+								enrichment_error: "source_type_not_ad",
+								updated_at: new Date().toISOString(),
+							})
+							.eq("workspace_id", context.workspaceId)
+							.eq("id", attributionId);
+					}
+				} catch (attributionError) {
+					console.warn(
+						`[processStoredWebhookEvent] CTWA attribution failed for message ${persistedMessage.id}: ${attributionError instanceof Error ? attributionError.message : String(attributionError)}`,
+					);
 				}
-			} catch (attributionError) {
-				console.warn(
-					`[processStoredWebhookEvent] CTWA attribution failed for message ${persistedMessage.id}: ${attributionError instanceof Error ? attributionError.message : String(attributionError)}`,
-				);
 			}
 			try {
 				await ensureMetaConversationLabel(admin, {
@@ -1351,7 +1391,7 @@ export const processStoredWebhookEventInSupabase = async (
 					`[processStoredWebhookEvent] CTWA meta label failed for conversation ${conversation.id}: ${labelError instanceof Error ? labelError.message : String(labelError)}`,
 				);
 			}
-			if (attributionId && message.referral.sourceType === "ad") {
+			if (attributionId && message.referral?.sourceType === "ad") {
 				try {
 					const { queueCtwaAttributionEnrichmentJob } = await import(
 						"./ctwa-attribution-enrichment"
