@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.2 — 2026-06-06
+
+- **feat(workflows):** add the workspace-scoped workflow definition foundation: `workflow_definitions`, `workflow_runs`, and `workflow_run_steps` with RLS, status/trigger checks, safe JSONB summary fields, and run-step indexes.
+- **feat(workflows):** add database adapters and app API routes for listing/creating draft workflows with server-derived workspace/user scope.
+- **feat(workflows):** back the Workflows registry with real workflow definitions while preserving the PR1 empty-state shell when no definitions exist.
+
 ## v0.18.1 — 2026-06-06
 
 - **feat(workflows):** add the first-class workspace Workflows navigation item and read-only landing surface for composable automations across webhooks, buttons, message events, schedules, and templates.

@@ -1531,7 +1531,9 @@
 		"registry": {
 			"title": "Workflow registry",
 			"description": "Created workflows and recent runs will appear here as the engine moves beyond the webhook bridge.",
-			"badge": "Read-only in PR1"
+			"badge": "Read-only in PR1",
+			"createdAt": "Created {date}",
+			"noActions": "No actions yet"
 		},
 		"empty": {
 			"title": "No workflows yet",
@@ -1548,6 +1550,19 @@
 				"workflows": "Workflows",
 				"current": "Plan workflow"
 			}
+		},
+		"definitionStatus": {
+			"draft": "Draft",
+			"active": "Active",
+			"paused": "Paused",
+			"archived": "Archived"
+		},
+		"triggerTypes": {
+			"webhook": "Webhook",
+			"button": "Button",
+			"message_event": "Message event",
+			"schedule": "Schedule",
+			"manual": "Manual"
 		}
 	},
 	"inboundWebhooks": {

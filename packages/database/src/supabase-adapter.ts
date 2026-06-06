@@ -358,6 +358,16 @@ export {
 	type WhatsappFlowSummary,
 	type WhatsappFlowValidationIssue,
 } from "./adapters/whatsapp-flows";
+// ─── Workflows ───
+export {
+	createDraftWorkflowDefinitionInSupabase,
+	listWorkflowDefinitionsFromSupabase,
+	type WorkflowDefinition,
+	type WorkflowDefinitionActionSummary,
+	type WorkflowDefinitionCreateInput,
+	type WorkflowDefinitionStatus,
+	type WorkflowTriggerType,
+} from "./adapters/workflows";
 // ─── Workspaces ───
 export {
 	createWorkspaceInSupabase,
