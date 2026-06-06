@@ -103,4 +103,76 @@ describe("CampaignClientContextCard", () => {
 		expect(screen.queryByText(/snapshot/i)).toBeNull();
 		expect(screen.getByText("Fonte identity resolution")).toBeDefined();
 	});
+
+	it("renders family, preferences, history and budget highlights from travel context", () => {
+		renderWithIntl(
+			<CampaignClientContextCard
+				context={buildContext({
+					source: "udb_travel_context",
+					travel: {
+						version: "gb_travel_context_v1",
+						party: {
+							adultsCount: 2,
+							childrenCount: 2,
+							childrenAges: [7, 11],
+						},
+						preferences: {
+							flowDestinations: ["Puglia", "Sicilia"],
+							confirmedDestinations: ["Calabria"],
+							quotedDestinations: ["Sardegna"],
+							flowNotes: "date flessibili",
+						},
+						history: {
+							lastConfirmedTrip: {
+								destination: "Calabria",
+								departureDate: "2025-08-10",
+								paxCount: 4,
+								pricePerPax: 1050,
+							},
+							recentQuotes: [{ destination: "Sardegna", paxCount: 4 }],
+						},
+						commercial: { avgConfirmedPerPax: 1000 },
+						operatorHighlights: ["Cliente fedele dal 2022"],
+					},
+				})}
+			/>,
+		);
+
+		expect(screen.getByText("Cliente fedele dal 2022")).toBeDefined();
+		expect(screen.getByText(/ages 7, 11/i)).toBeDefined();
+		expect(screen.getByText("Puglia")).toBeDefined();
+		expect(screen.getByText("Sicilia")).toBeDefined();
+		expect(screen.getByText("Calabria")).toBeDefined();
+		expect(screen.getByText(/date flessibili/i)).toBeDefined();
+		// Practice links still render alongside travel context.
+		expect(
+			screen.getByRole("link", { name: /Pratica 1066600/i }),
+		).toBeDefined();
+	});
+
+	it("renders a travel-only context with no practice links", () => {
+		renderWithIntl(
+			<CampaignClientContextCard
+				context={buildContext({
+					practices: [],
+					source: "udb_travel_context",
+					travel: {
+						version: "gb_travel_context_v1",
+						operatorHighlights: ["Famiglia con due bambini"],
+					},
+				})}
+			/>,
+		);
+		expect(screen.getByText("Famiglia con due bambini")).toBeDefined();
+		expect(screen.queryByRole("link", { name: /Pratica/i })).toBeNull();
+	});
+
+	it("renders nothing when there are neither safe practices nor travel context", () => {
+		const { container } = renderWithIntl(
+			<CampaignClientContextCard
+				context={buildContext({ practices: [], travel: undefined })}
+			/>,
+		);
+		expect(container.textContent).toBe("");
+	});
 });

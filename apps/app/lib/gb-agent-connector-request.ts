@@ -7,6 +7,7 @@ import {
 	CONNECTOR_DRAFT_RUN_REQUEST_V1_VERSION,
 	type ConnectorDraftRunRequestV1,
 	type Conversation,
+	type CustomerTravelContext,
 	connectorDraftRunRequestV1Schema,
 	type Message,
 } from "@repo/domain";
@@ -146,6 +147,50 @@ export type ConnectorDraftRunPayload = {
 		};
 		allowedActions: ["draft_reply"];
 		operatorInstructions?: string;
+		customerTravelContext?: {
+			version: "gb_travel_context_v1";
+			promptSummary?: string;
+			operatorHighlights?: string[];
+			party?: {
+				typicalPaxCount?: number;
+				adultsCount?: number;
+				childrenCount?: number;
+				childrenAges?: number[];
+			};
+			preferences?: {
+				flowDestinations?: string[];
+				flowNotes?: string;
+				confirmedDestinations?: string[];
+				quotedDestinations?: string[];
+				historicalDestinations?: string[];
+				preferredMonths?: number[];
+				seasonality?: string[];
+			};
+			history?: {
+				lastConfirmedTrip?: {
+					destination?: string;
+					departureDate?: string;
+					returnDate?: string;
+					paxCount?: number;
+					pricePerPax?: number;
+					services?: string[];
+				};
+				recentQuotes?: Array<{
+					destination?: string;
+					departureDate?: string;
+					returnDate?: string;
+					paxCount?: number;
+					pricePerPax?: number;
+					services?: string[];
+					statusName?: string;
+				}>;
+			};
+			commercial?: {
+				avgConfirmedPerPax?: number;
+				lastPerPax?: number;
+				budgetSignals?: string[];
+			};
+		};
 	};
 	mode: GbAgentDraftMode;
 };
@@ -1062,6 +1107,202 @@ const buildBoundedThreadContext = (
 	return withInbound.slice(-MAX_CONTEXT_MESSAGES).map(buildMessageContext);
 };
 
+// ── Customer travel context sanitizer (draft grounding) ────────────────────
+//
+// Converts the domain CustomerTravelContext (already bounded, but may carry
+// first names in familyMembers and an internal clientMasterDataId) into the
+// STRICT prompt-safe connector shape. Names/surnames, the master-data id, and
+// raw LTV are intentionally NOT forwarded — the agent gets counts, child ages,
+// destinations, last/quoted trips, and budget proxies only. Every field is
+// re-clamped here so a malformed snapshot can never widen the payload, and the
+// downstream connectorCustomerTravelContextSchema enforces the same ceiling.
+
+const TRAVEL_MAX_STRING = 120;
+const TRAVEL_MAX_DESTINATIONS = 12;
+const TRAVEL_MAX_SERVICES = 12;
+const TRAVEL_MAX_QUOTES = 5;
+const TRAVEL_MAX_AGES = 16;
+const TRAVEL_MAX_HIGHLIGHTS = 5;
+const TRAVEL_MAX_BUDGET_SIGNALS = 8;
+const TRAVEL_MAX_SEASONALITY = 8;
+
+const clampNumber = (
+	value: unknown,
+	{ min, max, integer }: { min: number; max: number; integer?: boolean },
+): number | undefined => {
+	const num = typeof value === "number" ? value : Number(value);
+	if (!Number.isFinite(num) || num < min || num > max) return undefined;
+	return integer ? Math.trunc(num) : num;
+};
+
+const clampStringArray = (
+	value: unknown,
+	{ max, maxLen = TRAVEL_MAX_STRING }: { max: number; maxLen?: number },
+): string[] | undefined => {
+	if (!Array.isArray(value)) return undefined;
+	const out: string[] = [];
+	for (const item of value) {
+		const cleaned = optionalTrimmedString(item, maxLen);
+		if (cleaned && !out.includes(cleaned)) out.push(cleaned);
+		if (out.length >= max) break;
+	}
+	return out.length > 0 ? out : undefined;
+};
+
+const clampNumberArray = (
+	value: unknown,
+	opts: { max: number; min: number; maxVal: number; integer?: boolean },
+): number[] | undefined => {
+	if (!Array.isArray(value)) return undefined;
+	const out: number[] = [];
+	for (const item of value) {
+		const num = clampNumber(item, {
+			min: opts.min,
+			max: opts.maxVal,
+			integer: opts.integer,
+		});
+		if (num !== undefined) out.push(num);
+		if (out.length >= opts.max) break;
+	}
+	return out.length > 0 ? out : undefined;
+};
+
+const compact = <T extends Record<string, unknown>>(obj: T): T | undefined => {
+	const entries = Object.entries(obj).filter(([, v]) => v !== undefined);
+	return entries.length > 0 ? (Object.fromEntries(entries) as T) : undefined;
+};
+
+type ConnectorTravelTrip = NonNullable<
+	NonNullable<
+		ConnectorDraftRunPayload["context"]["customerTravelContext"]
+	>["history"]
+>["lastConfirmedTrip"];
+
+const sanitizeTrip = (trip: unknown): ConnectorTravelTrip | undefined => {
+	if (!isRecord(trip)) return undefined;
+	return compact({
+		destination: optionalTrimmedString(trip.destination, TRAVEL_MAX_STRING),
+		departureDate: optionalTrimmedString(trip.departureDate, 40),
+		returnDate: optionalTrimmedString(trip.returnDate, 40),
+		paxCount: clampNumber(trip.paxCount, { min: 0, max: 64, integer: true }),
+		pricePerPax: clampNumber(trip.pricePerPax, { min: 0, max: 1_000_000 }),
+		services: clampStringArray(trip.services, { max: TRAVEL_MAX_SERVICES }),
+		statusName: optionalTrimmedString(trip.statusName, 80),
+	}) as ConnectorTravelTrip;
+};
+
+export const buildCustomerTravelContext = (
+	travel: CustomerTravelContext | undefined | null,
+): ConnectorDraftRunPayload["context"]["customerTravelContext"] => {
+	if (!isRecord(travel)) return undefined;
+
+	const party = isRecord(travel.party)
+		? compact({
+				typicalPaxCount: clampNumber(travel.party.typicalPaxCount, {
+					min: 0,
+					max: 64,
+					integer: true,
+				}),
+				adultsCount: clampNumber(travel.party.adultsCount, {
+					min: 0,
+					max: 64,
+					integer: true,
+				}),
+				childrenCount: clampNumber(travel.party.childrenCount, {
+					min: 0,
+					max: 64,
+					integer: true,
+				}),
+				childrenAges: clampNumberArray(travel.party.childrenAges, {
+					max: TRAVEL_MAX_AGES,
+					min: 0,
+					maxVal: 120,
+					integer: true,
+				}),
+			})
+		: undefined;
+
+	const preferences = isRecord(travel.preferences)
+		? compact({
+				flowDestinations: clampStringArray(
+					travel.preferences.flowDestinations,
+					{
+						max: TRAVEL_MAX_DESTINATIONS,
+					},
+				),
+				flowNotes: optionalTrimmedString(travel.preferences.flowNotes, 1000),
+				confirmedDestinations: clampStringArray(
+					travel.preferences.confirmedDestinations,
+					{ max: TRAVEL_MAX_DESTINATIONS },
+				),
+				quotedDestinations: clampStringArray(
+					travel.preferences.quotedDestinations,
+					{ max: TRAVEL_MAX_DESTINATIONS },
+				),
+				historicalDestinations: clampStringArray(
+					travel.preferences.historicalDestinations,
+					{ max: TRAVEL_MAX_DESTINATIONS },
+				),
+				preferredMonths: clampNumberArray(travel.preferences.preferredMonths, {
+					max: 12,
+					min: 1,
+					maxVal: 12,
+					integer: true,
+				}),
+				seasonality: clampStringArray(travel.preferences.seasonality, {
+					max: TRAVEL_MAX_SEASONALITY,
+					maxLen: 40,
+				}),
+			})
+		: undefined;
+
+	const recentQuotes = Array.isArray(travel.history?.recentQuotes)
+		? travel.history.recentQuotes
+				.slice(0, TRAVEL_MAX_QUOTES)
+				.map(sanitizeTrip)
+				.filter((t): t is NonNullable<ConnectorTravelTrip> => Boolean(t))
+		: undefined;
+	const history = isRecord(travel.history)
+		? compact({
+				lastConfirmedTrip: sanitizeTrip(travel.history.lastConfirmedTrip),
+				recentQuotes:
+					recentQuotes && recentQuotes.length > 0 ? recentQuotes : undefined,
+			})
+		: undefined;
+
+	const commercial = isRecord(travel.commercial)
+		? compact({
+				avgConfirmedPerPax: clampNumber(travel.commercial.avgConfirmedPerPax, {
+					min: 0,
+					max: 1_000_000,
+				}),
+				lastPerPax: clampNumber(travel.commercial.lastPerPax, {
+					min: 0,
+					max: 1_000_000,
+				}),
+				budgetSignals: clampStringArray(travel.commercial.budgetSignals, {
+					max: TRAVEL_MAX_BUDGET_SIGNALS,
+					maxLen: 80,
+				}),
+			})
+		: undefined;
+
+	const sanitized = compact({
+		party,
+		preferences,
+		history,
+		commercial,
+		operatorHighlights: clampStringArray(travel.operatorHighlights, {
+			max: TRAVEL_MAX_HIGHLIGHTS,
+			maxLen: 240,
+		}),
+		promptSummary: optionalTrimmedString(travel.promptSummary, 1500),
+	});
+	// Nothing prompt-safe to forward beyond the version literal.
+	if (!sanitized) return undefined;
+	return { version: "gb_travel_context_v1", ...sanitized };
+};
+
 export const buildPayload = (input: {
 	readonly conversation: Conversation;
 	readonly inboundMessage: Message;
@@ -1093,6 +1334,11 @@ export const buildPayload = (input: {
 		inboundMessage,
 		campaignSummary,
 	);
+	const customerTravelContext = buildCustomerTravelContext(
+		isRecord(clientContext?.travel)
+			? (clientContext.travel as CustomerTravelContext)
+			: undefined,
+	);
 
 	return {
 		enabled: true,
@@ -1118,6 +1364,7 @@ export const buildPayload = (input: {
 			// stream still never auto-sends, so allowedActions stays draft_reply.
 			allowedActions: ["draft_reply"],
 			...(operatorInstructions ? { operatorInstructions } : {}),
+			...(customerTravelContext ? { customerTravelContext } : {}),
 		},
 		mode,
 	};
