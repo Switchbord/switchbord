@@ -1,0 +1,9 @@
+---
+title: "v0.16.87 — Travel context import tool"
+date: "2026-06-06"
+version: "v0.16.87"
+---
+
+## Behind the scenes
+
+- Added the operator-side loader that populates client travel context for GB Travio workspaces, so the inbox bio pane and "draft with me" (shipped in v0.16.86) can show real history once a workspace's data is imported. The tool validates and bounds every record and refuses any row containing personal identifiers it shouldn't store. No user-facing change on its own.
