@@ -280,14 +280,87 @@ export interface TravioPracticeLink {
 	readonly travioUrl: string;
 }
 
+/**
+ * A single past or quoted trip, compacted from UDB reservations for operator
+ * display and prompt grounding. Never carries surnames, document numbers, tax
+ * codes, addresses, or raw UDB rows — only the bounded fields below.
+ */
+export interface TravelContextTrip {
+	readonly reservationId?: string;
+	readonly destination?: string;
+	readonly departureDate?: string;
+	readonly returnDate?: string;
+	readonly month?: number;
+	readonly season?: string;
+	readonly paxCount?: number;
+	readonly priceGross?: number;
+	readonly priceNet?: number;
+	readonly pricePerPax?: number;
+	readonly statusName?: string;
+	readonly services?: readonly string[];
+}
+
+/**
+ * Compact, prompt-safe travel/customer context derived from UDB (Travio) plus
+ * Switchbord Flow events and metadata. Sourced from a server-only snapshot
+ * table; only the selected-conversation direct hydration ever attaches it.
+ * Must never include raw Flow/UDB payloads, document numbers, tax codes, full
+ * addresses, or unmasked phone numbers.
+ */
+export interface CustomerTravelContext {
+	readonly version: "gb_travel_context_v1";
+	readonly clientMasterDataId?: string;
+	readonly party?: {
+		readonly typicalPaxCount?: number;
+		readonly adultsCount?: number;
+		readonly childrenCount?: number;
+		readonly childrenAges?: readonly number[];
+		readonly familyMembers?: readonly {
+			readonly firstName?: string;
+			readonly role?: "adult" | "child" | "unknown";
+			readonly age?: number | null;
+		}[];
+		readonly confidence?: "high" | "medium" | "low";
+	};
+	readonly preferences?: {
+		readonly historicalDestinations?: readonly string[];
+		readonly confirmedDestinations?: readonly string[];
+		readonly quotedDestinations?: readonly string[];
+		readonly flowDestinations?: readonly string[];
+		readonly flowNotes?: string;
+		readonly preferredMonths?: readonly number[];
+		readonly seasonality?: readonly string[];
+	};
+	readonly history?: {
+		readonly reservationsCount?: number;
+		readonly confirmedCount?: number;
+		readonly quotedCount?: number;
+		readonly cancelledCount?: number;
+		readonly lastConfirmedTrip?: TravelContextTrip;
+		readonly recentQuotes?: readonly TravelContextTrip[];
+	};
+	readonly commercial?: {
+		readonly ltvNet?: number;
+		readonly avgConfirmedGross?: number;
+		readonly avgConfirmedNet?: number;
+		readonly avgConfirmedPerPax?: number;
+		readonly lastGross?: number;
+		readonly lastPerPax?: number;
+		readonly budgetSignals?: readonly string[];
+	};
+	readonly operatorHighlights?: readonly string[];
+	readonly promptSummary?: string;
+}
+
 export interface ConversationClientContext {
 	readonly provider: "travio";
-	readonly campaignId: string;
-	readonly campaignRecipientId: string;
+	readonly campaignId?: string;
+	readonly campaignRecipientId?: string;
 	readonly contactId: string;
 	readonly practices: readonly TravioPracticeLink[];
-	readonly source: "identity_resolution";
+	readonly source: "identity_resolution" | "udb_travel_context";
 	readonly snapshotAt: string;
+	readonly travel?: CustomerTravelContext;
 }
 
 export interface Conversation {

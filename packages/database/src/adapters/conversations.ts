@@ -13,6 +13,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Row } from "../../types";
 import { fetchClientContextsForConversationRows } from "./campaign-client-context";
 import { resolveWorkspaceChannel } from "./channels";
+import { fetchTravelContextsByContactIds } from "./contact-travel-context";
 import { fetchContactsByIds } from "./contacts";
 import {
 	type ConversationReviewRequest,
@@ -1840,6 +1841,7 @@ const hydrateConversationRow = async (
 		labelsByConversation,
 		activeReviewsByConversation,
 		clientContextsByConversation,
+		travelContextsByContact,
 		channelsById,
 	] = await Promise.all([
 		fetchAssigneesForConversationRows(admin, conversation.workspace_id, [
@@ -1863,6 +1865,11 @@ const hydrateConversationRow = async (
 		),
 		fetchClientContextsForConversationRows(admin, conversation.workspace_id, [
 			conversation,
+		]),
+		// Selected-conversation hydration only — travel context (family, child
+		// ages, prices) must never reach the list/envelope path or the inbox cache.
+		fetchTravelContextsByContactIds(admin, conversation.workspace_id, [
+			conversation.contact_id,
 		]),
 		fetchConversationChannelsByIds(admin, conversation.workspace_id, [
 			conversation.channel_id,
@@ -1914,6 +1921,27 @@ const hydrateConversationRow = async (
 		conversation.channel_id,
 	);
 
+	// Merge UDB travel context into clientContext for the selected conversation.
+	// If a campaign client-context row exists, attach travel to it (preserving
+	// practice links). Otherwise synthesize a travio clientContext carrying only
+	// the travel snapshot so the bio card and draft injection still get it.
+	const campaignClientContext =
+		clientContextsByConversation.get(conversation.id) ?? null;
+	const travelSnapshot = travelContextsByContact.get(conversation.contact_id);
+	let clientContext = campaignClientContext;
+	if (travelSnapshot) {
+		clientContext = campaignClientContext
+			? { ...campaignClientContext, travel: travelSnapshot.travel }
+			: {
+					provider: "travio",
+					contactId: conversation.contact_id,
+					practices: [],
+					source: "udb_travel_context",
+					snapshotAt: travelSnapshot.snapshotAt,
+					travel: travelSnapshot.travel,
+				};
+	}
+
 	return {
 		id: conversation.id,
 		contact,
@@ -1932,7 +1960,7 @@ const hydrateConversationRow = async (
 		review: mapConversationReviewState(
 			activeReviewsByConversation.get(conversation.id),
 		),
-		clientContext: clientContextsByConversation.get(conversation.id) ?? null,
+		clientContext: clientContext ?? null,
 		isGroup: isGroupConversationRow(conversation),
 		group: mapGroupConversationSummary(conversation),
 		serviceWindowClosesAt: resolveServiceWindowClosesAt(conversation),

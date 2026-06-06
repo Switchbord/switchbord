@@ -1469,7 +1469,26 @@
 			"open": "Open",
 			"praticaLabel": "Pratica {id}",
 			"sourceLabel": "Source identity resolution",
-			"snapshotLabel": "snapshot {date}"
+			"snapshotLabel": "snapshot {date}",
+			"travelTitle": "Client travel context",
+			"updatedLabel": "Updated {date}",
+			"familyTitle": "Family",
+			"familyAdults": "{count, plural, one {# adult} other {# adults}}",
+			"familyChildren": "{count, plural, one {# child} other {# children}}",
+			"childrenAges": "ages {ages}",
+			"preferencesTitle": "Preferences",
+			"currentPreferences": "Current",
+			"historyPreferences": "History",
+			"quotedPreferences": "Quoted",
+			"notesLabel": "Notes",
+			"historyTitle": "Travel history",
+			"lastConfirmedTrip": "Last confirmed trip",
+			"recentQuotes": "Recent quotes",
+			"perPax": "~{price}/pax",
+			"priorPriceNote": "Prior price, not a current offer",
+			"commercialTitle": "Budget context",
+			"budgetProxy": "Historical spend (budget proxy)",
+			"servicesTitle": "Properties seen/booked"
 		}
 	}
 }
