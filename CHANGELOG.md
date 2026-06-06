@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.85 — 2026-06-04
+
+- **chore(db):** migration hygiene — make `broadcast_outbox_status_check` idempotent (name-agnostic drop + re-add; audit M-1) and add a real `conversation_attributions_source_type_check` constraining source_type to `ad`/`post`/`referral_conversion` (the misnamed `_provider_source_check` only enforced `provider <> ''`; audit L-1). Constraint-only, additive, no data change. Both migrations are idempotent/re-run-safe.
+
 ## v0.16.84 — 2026-06-04
 
 - **feat(inbox):** apply the **meta** conversation label to URL-only Click-to-WhatsApp referrals. Meta sometimes delivers an inbound `referral` object carrying only a `source_url` (e.g. a `https://fb.me/...` click-through link) with no `source_type`/`source_id`. Previously these fell through the attribution gate entirely — no `conversation_attributions` row AND no label — so operators had no signal the thread originated from a Meta link. The webhook processor now treats any present referral object (attributable ad/post OR a URL-only/headline/body-only referral) as a Meta-arrival signal and ensures the **meta** label. Attribution-row creation stays gated on attributable sources (`ad`/`post`) only — we don't fabricate ad/post attribution we can't stand behind. Going forward this closes the gap for the URL-only referral cohort; existing such conversations can be recovered by reprocessing their stored webhooks with `scripts/backfill-webhook-reprocess.mjs --referral-only`. Adds `hasMetaReferralSignal` + regression tests. Worker build marker bumped for fresh Railway deployment.
