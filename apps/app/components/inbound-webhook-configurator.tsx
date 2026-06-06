@@ -37,13 +37,18 @@ import { Switch } from "@repo/design-system/components/ui/switch";
 import { Textarea } from "@repo/design-system/components/ui/textarea";
 import type { Template } from "@repo/domain";
 import {
+	ArrowRightIcon,
 	CheckIcon,
 	CopyIcon,
 	PlusIcon,
 	RefreshCwIcon,
 	Trash2Icon,
 	WebhookIcon,
+	WorkflowIcon,
 } from "lucide-react";
+import type { Route } from "next";
+import Link from "next/link";
+import { useTranslations } from "next-intl";
 import {
 	useCallback,
 	useEffect,
@@ -162,6 +167,7 @@ const mappingDisplayValue = (config: InboundWebhookConfig) =>
 		: "{}";
 
 export const InboundWebhookConfigurator = () => {
+	const workflowsBridgeT = useTranslations("inboundWebhooks.workflowsBridge");
 	const [configs, setConfigs] = useState<InboundWebhookConfig[]>([]);
 	const [runs, setRuns] = useState<InboundWebhookRun[]>([]);
 	const [templates, setTemplates] = useState<Template[]>([]);
@@ -474,6 +480,32 @@ export const InboundWebhookConfigurator = () => {
 
 	return (
 		<div className="grid gap-4">
+			<Card className="border-border/70 bg-muted/20">
+				<CardHeader>
+					<div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+						<div className="flex gap-3">
+							<div className="mt-1 rounded-lg border border-border/70 bg-background p-2">
+								<WorkflowIcon className="size-4 text-foreground" />
+							</div>
+							<div className="space-y-1">
+								<CardTitle className="text-base">
+									{workflowsBridgeT("title")}
+								</CardTitle>
+								<CardDescription>
+									{workflowsBridgeT("description")}
+								</CardDescription>
+							</div>
+						</div>
+						<Button asChild variant="outline">
+							<Link href={"/workflows" as Route}>
+								{workflowsBridgeT("cta")}
+								<ArrowRightIcon data-icon="inline-end" />
+							</Link>
+						</Button>
+					</div>
+				</CardHeader>
+			</Card>
+
 			<Card className="border-border/70">
 				<CardHeader>
 					<div className="flex items-center justify-between gap-3">

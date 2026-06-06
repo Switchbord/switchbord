@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.1 — 2026-06-06
+
+- **feat(workflows):** add the first-class workspace Workflows navigation item and read-only landing surface for composable automations across webhooks, buttons, message events, schedules, and templates.
+- **feat(webhooks):** bridge existing inbound webhook settings into Workflows with a clear migration banner while preserving the current webhook configurator path.
+- **chore(release):** hop the release train to v0.18.1 for the BORD-828 Workflows PR1 slice.
+
 ## v0.16.85 — 2026-06-04
 
 - **chore(db):** migration hygiene — make `broadcast_outbox_status_check` idempotent (name-agnostic drop + re-add; audit M-1) and add a real `conversation_attributions_source_type_check` constraining source_type to `ad`/`post`/`referral_conversion` (the misnamed `_provider_source_check` only enforced `provider <> ''`; audit L-1). Constraint-only, additive, no data change. Both migrations are idempotent/re-run-safe.
