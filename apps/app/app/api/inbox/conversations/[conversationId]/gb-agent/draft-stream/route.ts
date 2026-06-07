@@ -20,14 +20,14 @@ import {
 } from "@/lib/gb-agent-connector-request";
 
 export const runtime = "nodejs";
-// Match slow GBCA draft-stream price sweeps. Broad Travio recovery can run
-// multiple searches + checkout-link generation; 60s aborts before the final
-// composer frame even when GBCA would finish successfully.
-export const maxDuration = 120;
+// Match long GBCA draft-stream price sweeps. Broad regional recovery can run
+// multiple Travio searches + checkout-link generation and exceed 120s before
+// the final composer frame; keep the proxy and upstream abort aligned.
+export const maxDuration = 240;
 
 const GB_AGENT_DRAFT_MODE = "draft_with_me" as const;
 const GB_AGENT_SECRET_KIND = "gb-agent-tool-surface-token" as const;
-export const UPSTREAM_TIMEOUT_MS = 120_000;
+export const UPSTREAM_TIMEOUT_MS = 240_000;
 
 const triggerBodySchema = z
 	.object({

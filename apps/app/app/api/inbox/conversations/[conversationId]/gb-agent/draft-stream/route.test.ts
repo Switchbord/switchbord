@@ -165,8 +165,8 @@ const readResponseText = async (response: Response): Promise<string> => {
 
 describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream", () => {
 	it("allows enough serverless duration to proxy long GBCA price-sweep streams", () => {
-		expect(maxDuration).toBeGreaterThanOrEqual(120);
-		expect(UPSTREAM_TIMEOUT_MS).toBeGreaterThanOrEqual(120_000);
+		expect(maxDuration).toBeGreaterThanOrEqual(240);
+		expect(UPSTREAM_TIMEOUT_MS).toBeGreaterThanOrEqual(240_000);
 	});
 
 	beforeEach(() => {
