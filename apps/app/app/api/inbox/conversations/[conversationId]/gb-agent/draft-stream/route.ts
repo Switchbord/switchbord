@@ -20,14 +20,14 @@ import {
 } from "@/lib/gb-agent-connector-request";
 
 export const runtime = "nodejs";
-// Match the upstream GBCA draft-stream route. The Switchbord wrapper must stay
-// alive long enough to proxy a full multi-step draft; otherwise Vercel can
-// terminate the stream before GBCA returns the final composer text.
-export const maxDuration = 60;
+// Match slow GBCA draft-stream price sweeps. Broad Travio recovery can run
+// multiple searches + checkout-link generation; 60s aborts before the final
+// composer frame even when GBCA would finish successfully.
+export const maxDuration = 120;
 
 const GB_AGENT_DRAFT_MODE = "draft_with_me" as const;
 const GB_AGENT_SECRET_KIND = "gb-agent-tool-surface-token" as const;
-const UPSTREAM_TIMEOUT_MS = 60_000;
+export const UPSTREAM_TIMEOUT_MS = 120_000;
 
 const triggerBodySchema = z
 	.object({
