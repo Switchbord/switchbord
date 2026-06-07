@@ -6,7 +6,7 @@ import { requireSettingsAccess } from "@/lib/settings-auth";
 export const POST = async (
 	_request: Request,
 	{ params }: { params: Promise<{ campaignId: string }> },
-) => {
+): Promise<NextResponse> => {
 	try {
 		const { workspaceId } = await requireSettingsAccess();
 		const { campaignId } = await params;

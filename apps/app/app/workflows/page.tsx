@@ -1,3 +1,5 @@
+import { auth } from "@repo/auth/server";
+import { listWorkflowDefinitions } from "@repo/database";
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
@@ -20,51 +22,165 @@ import {
 } from "lucide-react";
 import type { Metadata, Route } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { AppShell } from "@/components/app-shell";
+import { formatDate } from "@/lib/format-date";
+import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 export const metadata: Metadata = { title: "Workflows" };
 
 const triggerCards = [
-	{
-		key: "inboundWebhook",
-		statusKey: "available",
-		icon: WebhookIcon,
-	},
+	{ key: "inboundWebhook", statusKey: "available", icon: WebhookIcon },
 	{
 		key: "operatorButton",
 		statusKey: "comingSoon",
 		icon: MousePointerClickIcon,
 	},
-	{
-		key: "messageEvent",
-		statusKey: "comingSoon",
-		icon: MessageSquareIcon,
-	},
-	{
-		key: "schedule",
-		statusKey: "comingSoon",
-		icon: CalendarClockIcon,
-	},
+	{ key: "messageEvent", statusKey: "comingSoon", icon: MessageSquareIcon },
+	{ key: "schedule", statusKey: "comingSoon", icon: CalendarClockIcon },
 ] as const;
 
 const actionCards = [
-	{
-		key: "sendTemplate",
-		icon: SendIcon,
-	},
-	{
-		key: "routeReview",
-		icon: TagsIcon,
-	},
-	{
-		key: "runHistory",
-		icon: HistoryIcon,
-	},
+	{ key: "sendTemplate", icon: SendIcon },
+	{ key: "routeReview", icon: TagsIcon },
+	{ key: "runHistory", icon: HistoryIcon },
 ] as const;
 
+type WorkflowDefinitionListItem = {
+	readonly id: string;
+	readonly name: string;
+	readonly description: string;
+	readonly status: "draft" | "active" | "paused" | "archived";
+	readonly triggerType:
+		| "webhook"
+		| "button"
+		| "message_event"
+		| "schedule"
+		| "manual";
+	readonly createdAt: string;
+	readonly actionSummary: {
+		readonly labels: readonly string[];
+	};
+};
+
+const resolveWorkflowsAccess = async () => {
+	const authState = await auth();
+	if (!authState.userId) {
+		redirect("/sign-in" as Route);
+	}
+
+	const access = await resolveOperatorWorkspaceAccessForRequest({
+		userId: authState.userId,
+		email: authState.user?.email,
+		emailConfirmed: Boolean(authState.user?.email_confirmed_at),
+		userMetadata: authState.user?.user_metadata as Record<string, unknown>,
+	});
+
+	if (access.status === "no_workspace") {
+		redirect("/create-workspace" as Route);
+	}
+	if (access.status !== "active" || !access.workspace) {
+		redirect("/pending-access?reason=pending" as Route);
+	}
+
+	return {
+		...access,
+		workspace: access.workspace,
+	};
+};
+
+const WorkflowDefinitionCard = ({
+	workflow,
+	statusLabel,
+	triggerLabel,
+	createdLabel,
+	actionFallback,
+}: {
+	readonly workflow: WorkflowDefinitionListItem;
+	readonly statusLabel: string;
+	readonly triggerLabel: string;
+	readonly createdLabel: string;
+	readonly actionFallback: string;
+}) => {
+	const actionLabels = workflow.actionSummary.labels.slice(0, 3);
+	return (
+		<Card className="border-border/70">
+			<CardHeader className="space-y-3">
+				<div className="flex flex-wrap items-start justify-between gap-3">
+					<div className="min-w-0 space-y-1">
+						<CardTitle className="truncate text-base">
+							{workflow.name}
+						</CardTitle>
+						<CardDescription>
+							{workflow.description || createdLabel}
+						</CardDescription>
+					</div>
+					<div className="flex flex-wrap gap-2">
+						<Badge
+							variant={workflow.status === "active" ? "secondary" : "outline"}
+						>
+							{statusLabel}
+						</Badge>
+						<Badge variant="outline">{triggerLabel}</Badge>
+					</div>
+				</div>
+			</CardHeader>
+			<CardContent className="space-y-3">
+				<div className="flex flex-wrap gap-2">
+					{actionLabels.length === 0 ? (
+						<Badge variant="outline">{actionFallback}</Badge>
+					) : (
+						actionLabels.map((label) => (
+							<Badge key={label} variant="outline">
+								{label}
+							</Badge>
+						))
+					)}
+				</div>
+				<p className="text-xs text-muted-foreground">{createdLabel}</p>
+			</CardContent>
+		</Card>
+	);
+};
+
 export default async function WorkflowsPage() {
-	const t = await getTranslations("workflows");
+	const [access, t] = await Promise.all([
+		resolveWorkflowsAccess(),
+		getTranslations("workflows"),
+	]);
+	const workflows = await listWorkflowDefinitions({
+		workspaceId: access.workspace.id,
+		limit: 50,
+	});
+	const statusLabelFor = (status: WorkflowDefinitionListItem["status"]) => {
+		switch (status) {
+			case "active":
+				return t("definitionStatus.active");
+			case "paused":
+				return t("definitionStatus.paused");
+			case "archived":
+				return t("definitionStatus.archived");
+			default:
+				return t("definitionStatus.draft");
+		}
+	};
+	const triggerLabelFor = (
+		triggerType: WorkflowDefinitionListItem["triggerType"],
+	) => {
+		switch (triggerType) {
+			case "button":
+				return t("triggerTypes.button");
+			case "message_event":
+				return t("triggerTypes.message_event");
+			case "schedule":
+				return t("triggerTypes.schedule");
+			case "manual":
+				return t("triggerTypes.manual");
+			default:
+				return t("triggerTypes.webhook");
+		}
+	};
 
 	return (
 		<AppShell
@@ -178,15 +294,32 @@ export default async function WorkflowsPage() {
 						</div>
 					</CardHeader>
 					<CardContent>
-						<div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border/70 bg-muted/20 px-6 py-10 text-center">
-							<ListChecksIcon className="size-8 text-muted-foreground" />
-							<div className="max-w-xl space-y-1">
-								<p className="font-medium">{t("empty.title")}</p>
-								<p className="text-sm text-muted-foreground">
-									{t("empty.description")}
-								</p>
+						{workflows.length === 0 ? (
+							<div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border/70 bg-muted/20 px-6 py-10 text-center">
+								<ListChecksIcon className="size-8 text-muted-foreground" />
+								<div className="max-w-xl space-y-1">
+									<p className="font-medium">{t("empty.title")}</p>
+									<p className="text-sm text-muted-foreground">
+										{t("empty.description")}
+									</p>
+								</div>
 							</div>
-						</div>
+						) : (
+							<div className="grid gap-4 md:grid-cols-2">
+								{workflows.map((workflow) => (
+									<WorkflowDefinitionCard
+										key={workflow.id}
+										workflow={workflow}
+										statusLabel={statusLabelFor(workflow.status)}
+										triggerLabel={triggerLabelFor(workflow.triggerType)}
+										createdLabel={t("registry.createdAt", {
+											date: formatDate(workflow.createdAt),
+										})}
+										actionFallback={t("registry.noActions")}
+									/>
+								))}
+							</div>
+						)}
 					</CardContent>
 				</Card>
 			</div>

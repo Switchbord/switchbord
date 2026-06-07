@@ -26,7 +26,7 @@ const mapSettingsError = (error: unknown, fallback: string) => {
 	return NextResponse.json({ error: message }, { status });
 };
 
-export const GET = async (request: Request) => {
+export const GET = async (request: Request): Promise<NextResponse> => {
 	try {
 		const { workspaceId } = await requireChannelConfigAccess();
 		const url = new URL(request.url);
@@ -41,7 +41,7 @@ export const GET = async (request: Request) => {
 	}
 };
 
-export const POST = async (request: Request) => {
+export const POST = async (request: Request): Promise<NextResponse> => {
 	try {
 		const { workspaceId } = await requireChannelConfigAccess();
 		const payload = metaPhoneNumberImportSchema.parse(await request.json());

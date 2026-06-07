@@ -1,9 +1,11 @@
 ---
-title: "v0.18.2 — Inbox context stays put"
-date: "2026-06-07"
+title: "v0.18.2 — Workflows data foundation"
+date: "2026-06-06"
 version: "v0.18.2"
 ---
 
-## Fixes
+## Workflows foundation
 
-- Fixed a glitch where the client context panel in the inbox (travel history and details for GB Travio workspaces) could briefly appear and then vanish a few seconds after opening a conversation. The panel now stays put through background refreshes.
+- Added the first workflow definition tables and run-history tables with workspace scoping, RLS policies, status checks, and safe JSONB summary fields.
+- Added database adapters and app API routes for listing and creating draft workflow definitions using the authenticated workspace, never a client-provided workspace id.
+- Backed the Workflows registry with real workflow definitions while keeping the empty-state experience for new workspaces.
