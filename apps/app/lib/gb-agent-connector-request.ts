@@ -1167,6 +1167,23 @@ const clampNumberArray = (
 	return out.length > 0 ? out : undefined;
 };
 
+const isIsoCalendarDate = (date: string) => {
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+	const [year, month, day] = date.split("-").map(Number);
+	if (!year || !month || !day) return false;
+	const parsed = new Date(Date.UTC(year, month - 1, day));
+	return (
+		parsed.getUTCFullYear() === year &&
+		parsed.getUTCMonth() === month - 1 &&
+		parsed.getUTCDate() === day
+	);
+};
+
+const optionalIsoDateString = (value: unknown) => {
+	const date = optionalTrimmedString(value, 40);
+	return date && isIsoCalendarDate(date) ? date : undefined;
+};
+
 const compact = <T extends Record<string, unknown>>(obj: T): T | undefined => {
 	const entries = Object.entries(obj).filter(([, v]) => v !== undefined);
 	return entries.length > 0 ? (Object.fromEntries(entries) as T) : undefined;
@@ -1182,8 +1199,8 @@ const sanitizeTrip = (trip: unknown): ConnectorTravelTrip | undefined => {
 	if (!isRecord(trip)) return undefined;
 	return compact({
 		destination: optionalTrimmedString(trip.destination, TRAVEL_MAX_STRING),
-		departureDate: optionalTrimmedString(trip.departureDate, 40),
-		returnDate: optionalTrimmedString(trip.returnDate, 40),
+		departureDate: optionalIsoDateString(trip.departureDate),
+		returnDate: optionalIsoDateString(trip.returnDate),
 		paxCount: clampNumber(trip.paxCount, { min: 0, max: 64, integer: true }),
 		pricePerPax: clampNumber(trip.pricePerPax, { min: 0, max: 1_000_000 }),
 		services: clampStringArray(trip.services, { max: TRAVEL_MAX_SERVICES }),

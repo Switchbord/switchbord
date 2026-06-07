@@ -407,11 +407,28 @@ const connectorActiveInquirySchema = z
 	})
 	.strict();
 
+const isConnectorTravelContextIsoDate = (value: string) => {
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+	const [year, month, day] = value.split("-").map(Number);
+	if (!year || !month || !day) return false;
+	const date = new Date(Date.UTC(year, month - 1, day));
+	return (
+		date.getUTCFullYear() === year &&
+		date.getUTCMonth() === month - 1 &&
+		date.getUTCDate() === day
+	);
+};
+
+const connectorTravelContextDateSchema = z
+	.string()
+	.trim()
+	.refine(isConnectorTravelContextIsoDate, "Expected YYYY-MM-DD calendar date");
+
 const connectorTravelContextTripSchema = z
 	.object({
 		destination: z.string().trim().min(1).max(120).optional(),
-		departureDate: z.string().trim().min(1).max(40).optional(),
-		returnDate: z.string().trim().min(1).max(40).optional(),
+		departureDate: connectorTravelContextDateSchema.optional(),
+		returnDate: connectorTravelContextDateSchema.optional(),
 		paxCount: z.number().int().min(0).max(64).optional(),
 		pricePerPax: z.number().min(0).max(1_000_000).optional(),
 		services: z.array(z.string().trim().min(1).max(120)).max(12).optional(),

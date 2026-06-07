@@ -243,8 +243,13 @@ export const useGbAgentDraftStream = ({
 					const frame = parseFrame(buffer);
 					if (frame) handleFrame(frame);
 				}
+				// The UI may only claim "ready in composer" after an explicit
+				// final/draft_created frame has committed a body. A closed stream with
+				// only trace/delta/done frames is an upstream/proxy failure, not a ready
+				// draft — otherwise operators see "Draft ready in composer" while the
+				// composer stays empty.
 				setStatus((prev) =>
-					prev === "streaming" || prev === "idle" ? "final" : prev,
+					prev === "streaming" || prev === "idle" ? "error" : prev,
 				);
 			} catch (error) {
 				if (

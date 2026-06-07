@@ -1,0 +1,11 @@
+---
+title: "v0.18.5 — Draft with me status hardening"
+date: "2026-06-07"
+version: "v0.18.5"
+---
+
+## Fixes
+
+- Fixed a Draft with me state issue where a stream that closed without a final draft could still show "Draft ready in composer" even though no text was inserted.
+- Added a visible animated thinking indicator above the composer while Draft with me is working.
+- Hardened typed composer guidance before it is sent to GBCA: sensitive credentials, booking references, phone/email-like values, and policy-control instructions are removed or blocked.

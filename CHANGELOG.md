@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.5 — 2026-06-07
+
+- **fix(inbox):** harden GB-Agent Draft with me context, status handling, and operator feedback. The stream hook now treats a closed stream without an explicit `draft_created` final frame as an error instead of claiming "Draft ready in composer" while leaving the composer empty. Draft with me shows a visible animated thinking indicator while streaming, uses strict calendar-date validation for travel context, and drops unsafe policy-control composer guidance while redacting credential, booking-reference, phone, and email forms before sending operator guidance to GBCA.
+
 ## v0.18.4 — 2026-06-07
 
 - **feat(workflows):** bridge signed inbound webhooks into workflow definitions. Webhook configs can now carry a workspace-scoped `workflow_id`, preserving HMAC verification, idempotency handling, redacted request logging, and legacy direct template-send behavior for unlinked configs.
