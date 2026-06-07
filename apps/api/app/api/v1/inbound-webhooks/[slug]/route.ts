@@ -67,6 +67,13 @@ export const POST = async (
 			status: result.status,
 			runId: result.run.id,
 			dryRun: result.config.dryRun,
+			...(result.workflowRun
+				? {
+						workflowRunId: result.workflowRun.id,
+						workflowRunStatus: result.workflowRun.status,
+						workflowStepCount: result.workflowRun.stepCount,
+					}
+				: {}),
 		});
 	} catch (error) {
 		captureException(error);

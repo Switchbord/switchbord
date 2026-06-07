@@ -1,6 +1,10 @@
 "use client";
 
-import type { InboundWebhookConfig, InboundWebhookRun } from "@repo/database";
+import type {
+	InboundWebhookConfig,
+	InboundWebhookRun,
+	WorkflowDefinition,
+} from "@repo/database";
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
@@ -76,6 +80,7 @@ type ListResponse = {
 	configs?: InboundWebhookConfig[];
 	runs?: InboundWebhookRun[];
 	templates?: Template[];
+	workflows?: WorkflowDefinition[];
 	error?: string;
 };
 
@@ -171,6 +176,7 @@ export const InboundWebhookConfigurator = () => {
 	const [configs, setConfigs] = useState<InboundWebhookConfig[]>([]);
 	const [runs, setRuns] = useState<InboundWebhookRun[]>([]);
 	const [templates, setTemplates] = useState<Template[]>([]);
+	const [workflows, setWorkflows] = useState<WorkflowDefinition[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
 	const [showCreateDialog, setShowCreateDialog] = useState(false);
@@ -192,6 +198,7 @@ export const InboundWebhookConfigurator = () => {
 	);
 	const [mappingText, setMappingText] = useState("{}");
 	const [showAdvancedJson, setShowAdvancedJson] = useState(false);
+	const [selectedWorkflowId, setSelectedWorkflowId] = useState("legacy");
 	const [dryRun, setDryRun] = useState(true);
 	const [isEnabled, setIsEnabled] = useState(false);
 	const [testState, setTestState] = useState<TestState>({ status: "idle" });
@@ -263,6 +270,7 @@ export const InboundWebhookConfigurator = () => {
 				setConfigs(body.configs);
 				setRuns(body.runs ?? []);
 				setTemplates(body.templates ?? []);
+				setWorkflows(body.workflows ?? []);
 				setError(null);
 			})
 			.catch((fetchError) => {
@@ -320,6 +328,7 @@ export const InboundWebhookConfigurator = () => {
 		setSamplePayloadText(DEFAULT_WEBHOOK_SAMPLE_PAYLOAD);
 		setMappingText("{}");
 		setShowAdvancedJson(false);
+		setSelectedWorkflowId("legacy");
 		setDryRun(true);
 		setIsEnabled(false);
 		setTestState({ status: "idle" });
@@ -424,6 +433,8 @@ export const InboundWebhookConfigurator = () => {
 					templateLocale: selectedTemplate.locale,
 					allowedTemplateNames: [selectedTemplate.name],
 					mapping: compiledMapping,
+					workflowId:
+						selectedWorkflowId === "legacy" ? null : selectedWorkflowId,
 					dryRun,
 					isEnabled: liveReady ? isEnabled : false,
 				}),
@@ -580,6 +591,11 @@ export const InboundWebhookConfigurator = () => {
 													{config.templateName ?? "mapped from payload"} ·
 													Created {formatDate(config.createdAt)}
 												</p>
+												{config.workflowId ? (
+													<p className="text-xs text-muted-foreground">
+														Workflow trigger linked: {config.workflowId}
+													</p>
+												) : null}
 											</div>
 											<div className="flex shrink-0 flex-wrap gap-2">
 												<Button
@@ -761,6 +777,34 @@ export const InboundWebhookConfigurator = () => {
 											) : null}
 										</Field>
 									</div>
+									<Field>
+										<FieldLabel htmlFor="workflow-select">
+											Workflow bridge
+										</FieldLabel>
+										<Select
+											onValueChange={setSelectedWorkflowId}
+											value={selectedWorkflowId}
+										>
+											<SelectTrigger id="workflow-select">
+												<SelectValue placeholder="Choose workflow bridge" />
+											</SelectTrigger>
+											<SelectContent>
+												<SelectItem value="legacy">
+													Legacy webhook template send
+												</SelectItem>
+												{workflows.map((workflow) => (
+													<SelectItem key={workflow.id} value={workflow.id}>
+														{workflow.name} · {workflow.status}
+													</SelectItem>
+												))}
+											</SelectContent>
+										</Select>
+										<FieldDescription>
+											Linking a workflow keeps HMAC/idempotency on the webhook
+											but records a dry-run workflow run instead of using the
+											legacy direct template-send path.
+										</FieldDescription>
+									</Field>
 								</div>
 
 								<div className="grid gap-4 rounded-xl border border-border/70 p-4">

@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "../../types";
+import { nowIso } from "./shared";
+import { compileTransactionalTemplateComponents } from "./transactional-template-sends";
 
 export type WorkflowDefinitionStatus =
 	| "draft"
@@ -72,6 +74,53 @@ export interface WorkflowDefinitionCreateInput {
 	readonly definition?: Record<string, Json>;
 }
 
+export interface WorkflowRunRow {
+	id: string;
+	workspace_id: string;
+	workflow_id: string;
+	trigger_type: WorkflowTriggerType;
+	trigger_ref_id: string | null;
+	status: WorkflowRunStatus;
+	input_summary: Json;
+	output_summary: Json;
+	error_code: string | null;
+	error_message: string | null;
+	started_at: string | null;
+	finished_at: string | null;
+	created_at: string;
+}
+
+export interface WorkflowRunStepRow {
+	id: string;
+	workspace_id: string;
+	run_id: string;
+	step_key: string;
+	step_type: string;
+	status: WorkflowRunStepStatus;
+	input_summary: Json;
+	output_summary: Json;
+	error_code: string | null;
+	error_message: string | null;
+	started_at: string | null;
+	finished_at: string | null;
+	created_at: string;
+}
+
+export interface WebhookWorkflowDryRunInput {
+	readonly workflowId: string;
+	readonly workspaceId: string;
+	readonly webhookConfigId: string;
+	readonly inboundRunId: string;
+	readonly payload: unknown;
+	readonly idempotencyKey?: string;
+}
+
+export interface WorkflowRunExecutionSummary {
+	readonly id: string;
+	readonly status: "dry_run" | "failed";
+	readonly stepCount: number;
+}
+
 type WorkflowDefinitionQueryResult<T> = {
 	readonly data: T | null;
 	readonly error: { readonly message: string } | null;
@@ -87,6 +136,9 @@ type WorkflowDefinitionQuery = PromiseLike<
 		options?: { readonly ascending?: boolean },
 	) => WorkflowDefinitionQuery;
 	range: (from: number, to: number) => WorkflowDefinitionQuery;
+	maybeSingle: () => Promise<
+		WorkflowDefinitionQueryResult<WorkflowDefinitionRow>
+	>;
 	insert: (row: Record<string, unknown>) => WorkflowDefinitionInsertQuery;
 };
 
@@ -97,6 +149,50 @@ type WorkflowDefinitionInsertQuery = {
 
 type WorkflowDefinitionAdminClient = {
 	from: (table: "workflow_definitions") => WorkflowDefinitionQuery;
+};
+
+type WorkflowRunQueryResult<T> = {
+	readonly data: T | null;
+	readonly error: { readonly message: string } | null;
+};
+
+type WorkflowRunQuery = PromiseLike<
+	WorkflowRunQueryResult<WorkflowRunRow[]>
+> & {
+	select: (columns?: string) => WorkflowRunQuery;
+	eq: (column: string, value: unknown) => WorkflowRunQuery;
+	maybeSingle: () => Promise<WorkflowRunQueryResult<WorkflowRunRow>>;
+	insert: (row: Record<string, unknown>) => WorkflowRunInsertQuery;
+	update: (row: Record<string, unknown>) => WorkflowRunQuery;
+};
+
+type WorkflowRunInsertQuery = {
+	select: (columns?: string) => WorkflowRunInsertQuery;
+	single: () => Promise<WorkflowRunQueryResult<WorkflowRunRow>>;
+};
+
+type WorkflowRunStepQueryResult<T> = {
+	readonly data: T | null;
+	readonly error: { readonly message: string } | null;
+};
+
+type WorkflowRunStepQuery = PromiseLike<
+	WorkflowRunStepQueryResult<WorkflowRunStepRow[]>
+> & {
+	insert: (row: Record<string, unknown>) => WorkflowRunStepInsertQuery;
+};
+
+type WorkflowRunStepInsertQuery = {
+	select: (columns?: string) => WorkflowRunStepInsertQuery;
+	single: () => Promise<WorkflowRunStepQueryResult<WorkflowRunStepRow>>;
+};
+
+type WorkflowRunAdminClient = {
+	from: (table: "workflow_runs") => WorkflowRunQuery;
+};
+
+type WorkflowRunStepAdminClient = {
+	from: (table: "workflow_run_steps") => WorkflowRunStepQuery;
 };
 
 const WORKFLOW_TRIGGER_TYPES: ReadonlySet<string> = new Set([
@@ -127,6 +223,14 @@ const workflowDefinitionsTable = (admin: SupabaseClient<Database>) =>
 	(admin as unknown as WorkflowDefinitionAdminClient).from(
 		"workflow_definitions",
 	);
+
+const workflowRunsTable = (admin: SupabaseClient<Database>) =>
+	// Generated Supabase types lag this migration. Keep the shim local and table-specific.
+	(admin as unknown as WorkflowRunAdminClient).from("workflow_runs");
+
+const workflowRunStepsTable = (admin: SupabaseClient<Database>) =>
+	// Generated Supabase types lag this migration. Keep the shim local and table-specific.
+	(admin as unknown as WorkflowRunStepAdminClient).from("workflow_run_steps");
 
 const normalizeStatus = (value: string): WorkflowDefinitionStatus =>
 	WORKFLOW_STATUSES.has(value) ? (value as WorkflowDefinitionStatus) : "draft";
@@ -261,4 +365,321 @@ export const createDraftWorkflowDefinitionInSupabase = async (
 	}
 
 	return mapWorkflowDefinitionRow(data);
+};
+
+const PATH_PREFIX = "path:";
+const LITERAL_PREFIX = "literal:";
+const JSON_PREFIX = "json:";
+const UNSAFE_PATH_SEGMENTS = new Set(["__proto__", "prototype", "constructor"]);
+
+const getByDotPath = (input: unknown, path: string): unknown => {
+	if (!path) return undefined;
+	return path.split(".").reduce<unknown>((current, segment) => {
+		if (current === null || current === undefined) return undefined;
+		if (Array.isArray(current) && /^\d+$/.test(segment)) {
+			return current[Number(segment)];
+		}
+		if (typeof current === "object") {
+			return (current as Record<string, unknown>)[segment];
+		}
+		return undefined;
+	}, input);
+};
+
+const resolveMappingValue = (payload: unknown, expression: string): unknown => {
+	if (expression.startsWith(PATH_PREFIX)) {
+		return getByDotPath(payload, expression.slice(PATH_PREFIX.length).trim());
+	}
+	if (expression.startsWith(LITERAL_PREFIX)) {
+		return expression.slice(LITERAL_PREFIX.length);
+	}
+	if (expression.startsWith(JSON_PREFIX)) {
+		try {
+			return JSON.parse(expression.slice(JSON_PREFIX.length));
+		} catch {
+			return undefined;
+		}
+	}
+	return getByDotPath(payload, expression);
+};
+
+const shouldCreateArrayForChild = (segment: string, nextSegment: string) =>
+	segment === "url" && /^\d+$/.test(nextSegment);
+
+const setByDotPath = (
+	target: Record<string, unknown>,
+	path: string,
+	value: unknown,
+) => {
+	const segments = path.split(".").filter(Boolean);
+	if (segments.length === 0) return;
+	if (segments.some((segment) => UNSAFE_PATH_SEGMENTS.has(segment))) {
+		throw new Error("unsafe_workflow_mapping_target");
+	}
+	let current: Record<string, unknown> | unknown[] = target;
+	segments.forEach((segment, index) => {
+		const isLast = index === segments.length - 1;
+		if (isLast) {
+			if (Array.isArray(current) && /^\d+$/.test(segment)) {
+				current[Number(segment)] = value;
+			} else {
+				(current as Record<string, unknown>)[segment] = value;
+			}
+			return;
+		}
+
+		const nextSegment = segments[index + 1] ?? "";
+		const nextContainer = shouldCreateArrayForChild(segment, nextSegment)
+			? []
+			: {};
+		if (Array.isArray(current) && /^\d+$/.test(segment)) {
+			const numericSegment = Number(segment);
+			if (!current[numericSegment]) current[numericSegment] = nextContainer;
+			current = current[numericSegment] as Record<string, unknown> | unknown[];
+			return;
+		}
+
+		const record = current as Record<string, unknown>;
+		if (!record[segment]) record[segment] = nextContainer;
+		current = record[segment] as Record<string, unknown> | unknown[];
+	});
+};
+
+const mapWebhookPayload = (
+	payload: unknown,
+	mapping: Record<string, unknown>,
+): Record<string, unknown> => {
+	const mapped: Record<string, unknown> = {};
+	for (const [target, expression] of Object.entries(mapping)) {
+		if (typeof expression !== "string") continue;
+		const value = resolveMappingValue(payload, expression);
+		if (value !== undefined) setByDotPath(mapped, target, value);
+	}
+	return mapped;
+};
+
+const actionKey = (index: number) => `action_${index + 1}`;
+
+const safeTemplateValidation = (
+	mappedRequest: Record<string, unknown>,
+): { ok: true } | { ok: false; code: string; message: string } => {
+	if (
+		typeof mappedRequest.templateName !== "string" ||
+		mappedRequest.templateName.trim().length === 0
+	) {
+		return {
+			ok: false,
+			code: "missing_template_name",
+			message: "Workflow send_template action must resolve a template name.",
+		};
+	}
+	if (
+		typeof mappedRequest.to !== "string" ||
+		mappedRequest.to.trim().length === 0
+	) {
+		return {
+			ok: false,
+			code: "missing_recipient",
+			message: "Workflow send_template action must resolve a recipient.",
+		};
+	}
+	if (
+		mappedRequest.parameters &&
+		typeof mappedRequest.parameters === "object" &&
+		!Array.isArray(mappedRequest.parameters)
+	) {
+		try {
+			compileTransactionalTemplateComponents(
+				mappedRequest.parameters as Parameters<
+					typeof compileTransactionalTemplateComponents
+				>[0],
+			);
+		} catch (error) {
+			const code =
+				error &&
+				typeof error === "object" &&
+				"code" in error &&
+				typeof error.code === "string"
+					? error.code
+					: "invalid_template_parameters";
+			return {
+				ok: false,
+				code,
+				message:
+					error instanceof Error
+						? error.message
+						: "Template parameters are invalid.",
+			};
+		}
+	}
+	return { ok: true };
+};
+
+const summarizeWorkflowInput = (input: WebhookWorkflowDryRunInput): Json =>
+	asJson({
+		trigger: "webhook.received",
+		webhookConfigId: input.webhookConfigId,
+		inboundRunId: input.inboundRunId,
+		payload:
+			input.payload && typeof input.payload === "object"
+				? Array.isArray(input.payload)
+					? { type: "array", itemCount: input.payload.length }
+					: {
+							type: "object",
+							keys: Object.keys(input.payload as Record<string, unknown>).slice(
+								0,
+								50,
+							),
+						}
+				: { type: typeof input.payload },
+	});
+
+const outputSummaryForMappedAction = (
+	action: Record<string, unknown>,
+	mapped: Record<string, unknown>,
+): Json =>
+	asJson({
+		dryRun: true,
+		actionType: action.type,
+		templateName: mapped.templateName,
+		templateLocale: mapped.templateLocale,
+		mappedKeys: Object.keys(mapped),
+	});
+
+export const runWebhookWorkflowDryRunInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: WebhookWorkflowDryRunInput,
+): Promise<WorkflowRunExecutionSummary> => {
+	if (!input.workspaceId) throw new Error("workflow_run_workspace_required");
+	if (!input.workflowId) throw new Error("workflow_run_workflow_required");
+	const { data: workflowRow, error: workflowError } =
+		await workflowDefinitionsTable(admin)
+			.select("*")
+			.eq("id", input.workflowId)
+			.eq("workspace_id", input.workspaceId)
+			.maybeSingle();
+
+	if (workflowError) {
+		throw new Error(
+			`Failed to load workflow definition: ${workflowError.message}`,
+		);
+	}
+	if (!workflowRow) {
+		throw new Error("workflow_definition_not_found");
+	}
+
+	const workflow = mapWorkflowDefinitionRow(workflowRow);
+	if (workflow.triggerType !== "webhook") {
+		throw new Error("workflow_trigger_type_mismatch");
+	}
+
+	const actions = Array.isArray(workflow.definition.actions)
+		? workflow.definition.actions
+		: [];
+	const startedAt = nowIso();
+	const { data: runRow, error: runError } = await workflowRunsTable(admin)
+		.insert({
+			workspace_id: input.workspaceId,
+			workflow_id: workflow.id,
+			trigger_type: "webhook",
+			trigger_ref_id: input.webhookConfigId,
+			status: "running",
+			input_summary: summarizeWorkflowInput(input),
+			output_summary: asJson({ dryRun: true, stepCount: actions.length }),
+			started_at: startedAt,
+		})
+		.select("*")
+		.single();
+
+	if (runError || !runRow) {
+		throw new Error(
+			`Failed to create workflow run: ${runError?.message ?? "unknown"}`,
+		);
+	}
+
+	let failed: {
+		readonly code: string;
+		readonly message: string;
+		readonly stepIndex: number;
+	} | null = null;
+	let stepCount = 0;
+	for (const [index, rawAction] of actions.entries()) {
+		if (!isRecord(rawAction)) continue;
+		stepCount += 1;
+		const type =
+			typeof rawAction.type === "string" ? rawAction.type : "unknown";
+		const mapping = isRecord(rawAction.mapping) ? rawAction.mapping : {};
+		const mapped = mapWebhookPayload(input.payload, mapping);
+		const validation =
+			type === "send_template"
+				? safeTemplateValidation(mapped)
+				: {
+						ok: false as const,
+						code: "unsupported_action_type",
+						message: "Workflow dry-run only supports send_template actions.",
+					};
+		const status: WorkflowRunStepStatus = validation.ok
+			? "completed"
+			: "failed";
+		const { error: stepError } = await workflowRunStepsTable(admin)
+			.insert({
+				workspace_id: input.workspaceId,
+				run_id: runRow.id,
+				step_key: actionKey(index),
+				step_type: type,
+				status,
+				input_summary: asJson({
+					dryRun: true,
+					mappingKeys: Object.keys(mapping),
+				}),
+				output_summary: outputSummaryForMappedAction(rawAction, mapped),
+				error_code: validation.ok ? null : validation.code,
+				error_message: validation.ok ? null : validation.message,
+				started_at: startedAt,
+				finished_at: nowIso(),
+			})
+			.select("*")
+			.single();
+
+		if (stepError) {
+			throw new Error(
+				`Failed to create workflow run step: ${stepError.message}`,
+			);
+		}
+		if (!validation.ok && !failed) {
+			failed = {
+				code: validation.code,
+				message: validation.message,
+				stepIndex: index,
+			};
+		}
+	}
+
+	const finalStatus: "dry_run" | "failed" = failed ? "failed" : "dry_run";
+	const { data: finalRunRow, error: updateError } = await workflowRunsTable(
+		admin,
+	)
+		.update({
+			status: finalStatus,
+			output_summary: asJson({
+				dryRun: true,
+				stepCount,
+				...(failed !== null ? { failedStep: actionKey(failed.stepIndex) } : {}),
+			}),
+			error_code: failed?.code ?? null,
+			error_message: failed?.message ?? null,
+			finished_at: nowIso(),
+		})
+		.eq("id", runRow.id)
+		.eq("workspace_id", input.workspaceId)
+		.select("*")
+		.maybeSingle();
+
+	if (updateError || !finalRunRow) {
+		throw new Error(
+			`Failed to finalize workflow run: ${updateError?.message ?? "unknown"}`,
+		);
+	}
+
+	return { id: finalRunRow.id, status: finalStatus, stepCount };
 };
