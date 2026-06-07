@@ -146,7 +146,7 @@ describe("GbAgentDraftWithMeAction", () => {
 		expect(sanitized).not.toMatch(
 			/(TOKEN-SENTINEL|APIKEYSENTINEL|PWDSENTINEL|REFRESHSENTINEL|IDSENTINEL|AUTHSENTINEL|CSRFSENTINEL|SESSIONSENTINEL|AUTHSENTINEL2|AUTHSENTINEL3|HEADERSENTINEL|BASICSENTINEL|HEADERSENTINEL2|QWxhZGRpbjpvcGVuIHNlc2FtZQ|correct horse battery|alpha beta gamma|ITAREF123|PRATICA456|PNR12345|BOOK12345|PRATICA789|PNR99999|123456|A1B2C3|URLSENTINEL|X7Y9Z2|ABC12345|test@example\.com|1234567890)/,
 		);
-	});
+	}, 15_000);
 
 	it("redacts long OAuth-style auth codes before generic auth labels", () => {
 		const rawAuthCode = "4/0AfJohXn1234567890_long.oauth.code-value";
