@@ -216,7 +216,7 @@ export const POST = async () => {
 				: submitError
 					? "error"
 					: "submitted";
-			const dbStatus =
+			const dbStatus: "rejected" | "pending_approval" =
 				validationErrors || submitError ? "rejected" : "pending_approval";
 			const dbRejectionReason = validationSummary ?? submitError ?? null;
 			const dbRejectionDetails = validationErrors
@@ -263,12 +263,12 @@ export const POST = async () => {
 					updated_at: now,
 				};
 				const { error: upsertErr } = existingTemplate.data
-					? await (admin as any)
+					? await admin
 							.from("templates")
-							.update(templatePayload)
+							.update(templatePayload as never)
 							.eq("id", existingTemplate.data.id)
 							.eq("workspace_id", session.workspaceId)
-					: await (admin as any).from("templates").insert(templatePayload);
+					: await admin.from("templates").insert(templatePayload as never);
 				if (upsertErr) {
 					results.push({
 						name: tpl.name,

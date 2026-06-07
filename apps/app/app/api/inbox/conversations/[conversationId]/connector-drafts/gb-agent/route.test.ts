@@ -696,7 +696,9 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 		expect(inboundContext.body).toContain("Flow Response:");
 		expect(inboundContext.body).toContain("Domanda: Quando vorrebbe partire?");
 		expect(inboundContext.body).toContain("Risposta: Settembre");
-		expect(inboundContext.body).toContain("Domanda: In quanti siete?");
+		expect(inboundContext.body).toContain(
+			"Domanda: In quanti siete? Età bambini/ragazzi?",
+		);
 		expect(inboundContext.body).toContain("Risposta: 2 adulti");
 		expect(inboundContext.body).toContain("Domanda: Dove vorrebbe andare?");
 		expect(inboundContext.body).toContain("Risposta: Puglia");

@@ -48,7 +48,7 @@ describe("inbox Flow response helpers", () => {
 		expect(getFlowResponseEntries(message)).toEqual([
 			{
 				key: "party",
-				label: "In quanti siete?",
+				label: "In quanti siete? Età bambini/ragazzi?",
 				value: "2 adulti e 1 bimbo di 7 anni",
 			},
 			{
