@@ -208,6 +208,7 @@ describe("ConversationListRow macro labels", () => {
 				{ id: "switch5", label: "switch5", tone: "neutral" },
 				{ id: "flow", label: "flow:quote-qualification-v1", tone: "neutral" },
 				{ id: "review", label: "Review", tone: "neutral" },
+				{ id: "gb-agent-review", label: "gb-agent-review", tone: "neutral" },
 			],
 		});
 
@@ -217,7 +218,11 @@ describe("ConversationListRow macro labels", () => {
 			labels: undefined,
 		});
 
-		expect(macros.map((label) => label.name)).toEqual(["Review", "Campaign"]);
+		expect(macros.map((label) => label.name)).toEqual([
+			"Review",
+			"Campaign",
+			"gb-agent-review",
+		]);
 	});
 
 	it("keeps one row label visible and collapses extra macro labels behind an overflow pill", () => {
