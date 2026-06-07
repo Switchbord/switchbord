@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.7 — 2026-06-07
+
+- **feat(scripts):** add a UDB-backed travel-context builder for GB-Agent Draft with me. Contacts with `sourceClientMasterDataId` can now be enriched from UDB `reservations` and `reservation_pax` into bounded `gb_travel_context_v1` snapshots: structured party counts, child ages derived from birth dates, confirmed/recent quote trip dates, preferred August seasonality, and safe rooming highlights such as dietary needs or room-position preferences. The builder strips names, surnames, documents, phones, emails, raw UDB payloads, and prices; UDB access uses `psql` environment variables so the database URL is not exposed in process arguments.
+
 ## v0.18.6 — 2026-06-07
 
 - **fix(worker):** make the Realtime outbox-job listener self-healing (BORD-835). The worker's `postgres_changes` subscription on `outbox_jobs` previously only logged on `CHANNEL_ERROR`/`TIMED_OUT`; across repeated Railway reconnects the server-side `realtime.subscription` rows accumulated and eventually exhausted the Supabase connection pool, surfacing as Cloudflare 522s on every PostgREST path including webhook ingest. The listener now explicitly removes the wedged channel and resubscribes with bounded exponential backoff (resetting on a healthy `SUBSCRIBED`), and disposes cleanly on shutdown. Job-pickup correctness is unaffected — the 1 s polling loop remains the source of truth and this listener is purely a latency optimization.
