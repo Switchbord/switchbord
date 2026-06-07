@@ -135,7 +135,6 @@ export {
 	appendOutboundMessageInSupabase,
 	softDeleteMessageInSupabase,
 } from "./adapters/messages";
-
 export type {
 	CampaignMmMetrics,
 	LlmSpendByModelRow,
@@ -248,6 +247,13 @@ export {
 	type WhatsappFlowSummary,
 	type WhatsappFlowValidationIssue,
 } from "./adapters/whatsapp-flows";
+export type {
+	WorkflowDefinition,
+	WorkflowDefinitionActionSummary,
+	WorkflowDefinitionCreateInput,
+	WorkflowDefinitionStatus,
+	WorkflowTriggerType,
+} from "./adapters/workflows";
 export type { UserWorkspaceEntry } from "./adapters/workspaces";
 export { createAdminClient } from "./admin-client";
 export {

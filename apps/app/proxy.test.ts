@@ -92,6 +92,7 @@ describe("app proxy", () => {
 
 		for (const path of [
 			"/agents",
+			"/workflows/runs",
 			"/insights",
 			"/utilities",
 			"/user/settings",

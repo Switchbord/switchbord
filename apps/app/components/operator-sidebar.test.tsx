@@ -106,6 +106,29 @@ describe("OperatorSidebar", () => {
 		expect(subButton("Usage")?.getAttribute("data-active")).toBe("true");
 	});
 
+	it("renders Workflows as a workspace-level nav item after Agents and before Journeys", () => {
+		pathnameRef.current = "/workflows/runs";
+		renderSidebar();
+
+		const agentsLink = screen.getByRole("link", { name: "Agents" });
+		const workflowsLink = screen.getByRole("link", { name: "Workflows" });
+		const journeysButton = screen.getByRole("button", { name: "Journeys" });
+		const workflowsButton = workflowsLink.closest(
+			'[data-sidebar="menu-button"]',
+		);
+
+		expect(workflowsLink.getAttribute("href")).toBe("/workflows");
+		expect(
+			agentsLink.compareDocumentPosition(workflowsLink) &
+				Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBeTruthy();
+		expect(
+			workflowsLink.compareDocumentPosition(journeysButton) &
+				Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBeTruthy();
+		expect(workflowsButton?.getAttribute("data-active")).toBe("true");
+	});
+
 	it("keeps command palette search as the only nav search affordance", () => {
 		pathnameRef.current = "/inbox";
 		renderSidebar();

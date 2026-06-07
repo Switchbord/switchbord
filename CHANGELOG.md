@@ -2,6 +2,22 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.3 — 2026-06-07
+
+- **fix(inbox):** keep the selected conversation's hydrated GB/Travio client context (and full message history) when a broad list refresh runs. `listConversationsKeyset` rows intentionally omit `clientContext` (PII stays out of the list path/cache); the broad-refresh apply path preserved only `messages`, so a realtime/idle/filter-triggered refresh wiped the bio-pane travel card a few seconds after it hydrated. Extracted `applyBroadRefreshPreservation`, which mirrors `mergeConversations` — an `undefined` incoming `clientContext` means "keep what we already had" — and added a regression test that fails against the prior messages-only logic.
+
+## v0.18.2 — 2026-06-06
+
+- **feat(workflows):** add the workspace-scoped workflow definition foundation: `workflow_definitions`, `workflow_runs`, and `workflow_run_steps` with RLS, status/trigger checks, safe JSONB summary fields, and run-step indexes.
+- **feat(workflows):** add database adapters and app API routes for listing/creating draft workflows with server-derived workspace/user scope.
+- **feat(workflows):** back the Workflows registry with real workflow definitions while preserving the PR1 empty-state shell when no definitions exist.
+
+## v0.18.1 — 2026-06-06
+
+- **feat(workflows):** add the first-class workspace Workflows navigation item and read-only landing surface for composable automations across webhooks, buttons, message events, schedules, and templates.
+- **feat(webhooks):** bridge existing inbound webhook settings into Workflows with a clear migration banner while preserving the current webhook configurator path.
+- **chore(release):** hop the release train to v0.18.1 for the BORD-828 Workflows PR1 slice.
+
 ## v0.16.87 — 2026-06-06
 
 - **feat(scripts):** add `scripts/import-contact-travel-context.mjs` — the validated, idempotent loader that upserts bounded `gb_travel_context_v1` snapshots into the server-only `contact_travel_context_snapshots` table (the read/display/inject wiring shipped in v0.16.86). Mirrors `import-travio-practice-links.mjs`: `--dry-run`/`--apply`, JSONL or JSON-array input, contact-ownership validation against `contacts (workspace_id, id)`, upsert on `(workspace_id, contact_id)`, JSON report. Hardening: re-clamps every field to the bounded shape, enforces the 16KB context ceiling, and **skips** any row carrying disallowed PII keys anywhere (surname/lastName, phone, email, taxCode/fiscalCode, document/passport, address, dob/birthDate, IBAN, etc.). Verified end-to-end against production (dry-run + apply + read-back, then test row removed). The UDB→file extraction remains GB-side tooling outside this repo.
