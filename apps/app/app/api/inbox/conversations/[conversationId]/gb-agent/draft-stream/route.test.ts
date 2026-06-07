@@ -29,7 +29,7 @@ vi.mock("@repo/database", () => ({
 	queueOutboxJob: queueOutboxJobMock,
 }));
 
-import { POST } from "./route";
+import { maxDuration, POST } from "./route";
 
 const configuredOverview = {
 	developer: {
@@ -164,6 +164,10 @@ const readResponseText = async (response: Response): Promise<string> => {
 };
 
 describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream", () => {
+	it("allows enough serverless duration to proxy the upstream GBCA stream", () => {
+		expect(maxDuration).toBeGreaterThanOrEqual(60);
+	});
+
 	beforeEach(() => {
 		dnsLookupMock.mockReset();
 		dnsLookupMock.mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
