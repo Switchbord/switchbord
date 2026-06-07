@@ -89,6 +89,7 @@ import {
 	createCampaignInSupabase,
 	createContactInSupabase,
 	createDraftOutboundMessageInSupabase,
+	createDraftWorkflowDefinitionInSupabase,
 	createInboundWebhookConfigInSupabase,
 	createTemplateInSupabase,
 	createWebsiteWidgetChannel,
@@ -144,6 +145,7 @@ import {
 	listWebhookRejectionsFromSupabase,
 	listWebsiteWidgetChannels,
 	listWhatsappProviderAccounts,
+	listWorkflowDefinitionsFromSupabase,
 	listWorkspaceChannels,
 	listWorkspaceMembersInSupabase,
 	markConversationReadInSupabase,
@@ -2166,6 +2168,10 @@ import type {
 	InboundWebhookMapping,
 	InboundWebhookRun,
 } from "./adapters/inbound-webhooks";
+import type {
+	WorkflowDefinition,
+	WorkflowDefinitionCreateInput,
+} from "./adapters/workflows";
 
 export const createApiKey = async (input: {
 	readonly workspaceId: string;
@@ -2199,6 +2205,24 @@ export const validateApiKey = async (
 	fullKey: string,
 ): Promise<ApiKey | null> => {
 	return validateApiKeyInSupabase(createAdminClient(), fullKey);
+};
+
+// ---------------------------------------------------------------------------
+// Workflows (BORD-829)
+// ---------------------------------------------------------------------------
+
+export const listWorkflowDefinitions = async (input: {
+	readonly workspaceId: string;
+	readonly limit?: number;
+	readonly offset?: number;
+}): Promise<WorkflowDefinition[]> => {
+	return listWorkflowDefinitionsFromSupabase(createAdminClient(), input);
+};
+
+export const createDraftWorkflowDefinition = async (
+	input: WorkflowDefinitionCreateInput,
+): Promise<WorkflowDefinition> => {
+	return createDraftWorkflowDefinitionInSupabase(createAdminClient(), input);
 };
 
 // ---------------------------------------------------------------------------

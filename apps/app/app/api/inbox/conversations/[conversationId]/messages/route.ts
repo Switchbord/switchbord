@@ -370,7 +370,10 @@ const parseMessageSyncQuery = (request: Request) => {
 	};
 };
 
-export const GET = async (request: Request, context: RouteContext) => {
+export const GET = async (
+	request: Request,
+	context: RouteContext,
+): Promise<NextResponse> => {
 	const routeStartedAt = routeNowMs();
 	try {
 		const accessStartedAt = routeNowMs();
