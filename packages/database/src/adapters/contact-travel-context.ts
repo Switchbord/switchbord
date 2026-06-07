@@ -54,6 +54,23 @@ const cleanFiniteNumber = (
 	return integer ? Math.trunc(num) : num;
 };
 
+const isIsoCalendarDate = (date: string) => {
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+	const [year, month, day] = date.split("-").map(Number);
+	if (!year || !month || !day) return false;
+	const parsed = new Date(Date.UTC(year, month - 1, day));
+	return (
+		parsed.getUTCFullYear() === year &&
+		parsed.getUTCMonth() === month - 1 &&
+		parsed.getUTCDate() === day
+	);
+};
+
+const cleanIsoDate = (value: unknown): string | undefined => {
+	const date = cleanString(value, 40);
+	return date && isIsoCalendarDate(date) ? date : undefined;
+};
+
 const cleanStringArray = (
 	value: unknown,
 	{ max, maxLen = MAX_STRING }: { max: number; maxLen?: number },
@@ -108,8 +125,8 @@ const normalizeTrip = (value: unknown): TravelContextTrip | undefined => {
 	const trip = dropUndefined({
 		reservationId: cleanString(raw.reservationId, 64),
 		destination: cleanString(raw.destination),
-		departureDate: cleanString(raw.departureDate, 40),
-		returnDate: cleanString(raw.returnDate, 40),
+		departureDate: cleanIsoDate(raw.departureDate),
+		returnDate: cleanIsoDate(raw.returnDate),
 		month: cleanFiniteNumber(raw.month, { min: 1, max: 12, integer: true }),
 		season: cleanString(raw.season, 40),
 		paxCount: cleanFiniteNumber(raw.paxCount, {

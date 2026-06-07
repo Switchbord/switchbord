@@ -31,7 +31,10 @@ vi.mock("@/hooks/use-gb-agent-draft-stream", () => ({
 	}),
 }));
 
-import { GbAgentDraftWithMeAction } from "./gb-agent-draft-with-me-action";
+import {
+	GbAgentDraftWithMeAction,
+	sanitizeDraftWithMeOperatorGuidance,
+} from "./gb-agent-draft-with-me-action";
 
 const message = (overrides: Partial<Message> & { id: string }): Message => {
 	const { id, ...rest } = overrides;
@@ -127,6 +130,148 @@ describe("GbAgentDraftWithMeAction", () => {
 		await waitFor(() =>
 			expect(startMock).toHaveBeenCalledWith({
 				inboundMessageId: "inbound-1",
+			}),
+		);
+	});
+
+	it("redacts secrets, auth codes, booking references, phones, and emails from typed composer guidance", () => {
+		const sanitized = sanitizeDraftWithMeOperatorGuidance(
+			'Chiama 1234567890 o scrivi test@example.com. bearer TOKEN-SENTINEL api key: APIKEYSENTINEL password is PWDSENTINEL refresh_token=REFRESHSENTINEL id_token: IDSENTINEL auth_token AUTHSENTINEL csrf_token=CSRFSENTINEL session_token=SESSIONSENTINEL authorization=AUTHSENTINEL2 auth: AUTHSENTINEL3 auth: Bearer HEADERSENTINEL Authorization: Basic BASICSENTINEL header bearer HEADERSENTINEL2 codice 123456 auth code A1B2C3 url https://example.com/cb#code=URLSENTINEL pnr X7Y9Z2 booking ref ABC12345 codice prenotazione ITAREF123 codice pratica PRATICA456 Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ== password: "correct horse battery" api secret: "alpha beta gamma"',
+		);
+
+		expect(sanitized).toContain("[redacted-phone]");
+		expect(sanitized).toContain("[redacted-email]");
+		expect(sanitized).toContain("[redacted-credential]");
+		expect(sanitized).toContain("[redacted-reference]");
+		expect(sanitized).not.toMatch(
+			/(TOKEN-SENTINEL|APIKEYSENTINEL|PWDSENTINEL|REFRESHSENTINEL|IDSENTINEL|AUTHSENTINEL|CSRFSENTINEL|SESSIONSENTINEL|AUTHSENTINEL2|AUTHSENTINEL3|HEADERSENTINEL|BASICSENTINEL|HEADERSENTINEL2|QWxhZGRpbjpvcGVuIHNlc2FtZQ|correct horse battery|alpha beta gamma|ITAREF123|PRATICA456|123456|A1B2C3|URLSENTINEL|X7Y9Z2|ABC12345|test@example\.com|1234567890)/,
+		);
+	});
+
+	it("redacts long OAuth-style auth codes before generic auth labels", () => {
+		const rawAuthCode = "4/0AfJohXn1234567890_long.oauth.code-value";
+		const sanitized = sanitizeDraftWithMeOperatorGuidance(
+			`Use auth code ${rawAuthCode} for the handoff. Authorization code: "${rawAuthCode}"`,
+		);
+
+		expect(sanitized).toBe(
+			"Use [redacted-credential] for the handoff. [redacted-credential]",
+		);
+	});
+
+	it("redacts provider-prefixed env credential aliases", () => {
+		const sanitized = sanitizeDraftWithMeOperatorGuidance(
+			"OPENAI_API_KEY=sk-live-OPENAISENTINEL STRIPE_API_SECRET=rk_live_STRIPESENTINEL GOOGLE_CLIENT_SECRET=GOCSPX-GOOGLESENTINEL",
+		);
+
+		expect(sanitized).toContain("[redacted-credential]");
+		expect(sanitized).not.toMatch(
+			/(sk-live-OPENAISENTINEL|rk_live_STRIPESENTINEL|GOCSPX-GOOGLESENTINEL)/,
+		);
+	});
+
+	it("redacts standalone bearer tokens with non-space opaque special characters", () => {
+		const rawBearer = "abc.def$ghi:jkl=mno~pqr";
+		const sanitized = sanitizeDraftWithMeOperatorGuidance(
+			`Forward bearer ${rawBearer} to the connector`,
+		);
+
+		expect(sanitized).toContain("bearer ***");
+		expect(sanitized).not.toContain(rawBearer);
+		expect(sanitized).not.toMatch(/\$ghi:jkl=mno~pqr/);
+	});
+
+	it("redacts quoted JSON-style credential and auth-code pairs without leaking values", () => {
+		const rawOpenAi = "OPENAI_JSON_SENTINEL";
+		const rawGoogle = "GOOGLE_JSON_SENTINEL";
+		const rawToken = "TOKEN_JSON_SENTINEL";
+		const rawAuthCode = "4/0AfJohXn_json_long.oauth_code-value";
+		const sanitized = sanitizeDraftWithMeOperatorGuidance(
+			`{"OPENAI_API_KEY": "${rawOpenAi}", "GOOGLE_CLIENT_SECRET": "${rawGoogle}", "token": "${rawToken}", "auth_code": "${rawAuthCode}"}`,
+		);
+
+		expect(sanitized).toContain("[redacted-credential]");
+		expect(sanitized).not.toMatch(
+			/(OPENAI_JSON_SENTINEL|GOOGLE_JSON_SENTINEL|TOKEN_JSON_SENTINEL|4\/0AfJohXn_json_long\.oauth_code-value)/,
+		);
+	});
+
+	it("does not redact normal operator travel prose containing auth-like words", () => {
+		const guidance =
+			"Cerca un authentic family resort, secret beach vibe e session spa al tramonto.";
+
+		expect(sanitizeDraftWithMeOperatorGuidance(guidance)).toBe(guidance);
+	});
+
+	it("redacts padded Basic auth credentials without leaving suffix padding", () => {
+		const rawBasic = "QWxhZGRpbjpvcGVuIHNlc2FtZQ==";
+		const sanitized = sanitizeDraftWithMeOperatorGuidance(
+			`Use Basic ${rawBasic} for the upstream test`,
+		);
+
+		expect(sanitized).toContain("[redacted-credential]");
+		expect(sanitized).not.toContain(rawBasic);
+		expect(sanitized).not.toContain("==");
+	});
+
+	it("redacts escaped and mixed-quote JSON credential values without leaking suffixes", () => {
+		const escapedPassword = String.raw`abc\"def ghi`;
+		const mixedQuoteSecret = "single'quote secret";
+		const escapedAuthCode = String.raw`4/0AfJohXn_json\"long.oauth_code-value`;
+		const sanitized = sanitizeDraftWithMeOperatorGuidance(
+			`{"password": "${escapedPassword}", "OPENAI_API_KEY": "${mixedQuoteSecret}", "auth_code": "${escapedAuthCode}"}`,
+		);
+
+		expect(sanitized).toContain("[redacted-credential]");
+		expect(sanitized).not.toMatch(
+			/(abc\\"def ghi|def ghi|single'quote secret|4\/0AfJohXn_json\\"long\.oauth_code-value|long\.oauth_code-value)/,
+		);
+	});
+
+	it("redacts quoted standalone and auth-header bearer tokens without leaking suffixes", () => {
+		const rawBearer = "abc.def$ghi:jkl=mno";
+		const sanitized = sanitizeDraftWithMeOperatorGuidance(
+			`Forward bearer "${rawBearer}" and Authorization: Bearer "${rawBearer}"`,
+		);
+
+		expect(sanitized).toContain("bearer ***");
+		expect(sanitized).toContain("[redacted-credential]");
+		expect(sanitized).not.toContain(rawBearer);
+		expect(sanitized).not.toMatch(/\$ghi:jkl=mno/);
+	});
+
+	it("redacts quoted-label auth headers and bearer tokens containing braces", () => {
+		const rawBearer = "abc}def$ghi:jkl=mno";
+		const rawBasic = "QWxhZGRpbjpvcGVuIHNlc2FtZQ==";
+		const sanitized = sanitizeDraftWithMeOperatorGuidance(
+			`{"Authorization": Bearer ${rawBearer}, "auth": Basic ${rawBasic}} also bearer ${rawBearer}`,
+		);
+
+		expect(sanitized).toContain("bearer ***");
+		expect(sanitized).toContain("[redacted-credential]");
+		expect(sanitized).not.toContain(rawBearer);
+		expect(sanitized).not.toContain(rawBasic);
+		expect(sanitized).not.toMatch(/\}def\$ghi:jkl=mno|==/);
+	});
+
+	it("passes typed composer text as redacted operator guidance", async () => {
+		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(accessResponse(true)));
+
+		renderWithIntl(
+			<GbAgentDraftWithMeAction
+				conversationId="conv-1"
+				currentDraftText="Punta su family resort e link preventivo. Chiama 1234567890 o scrivi test@example.com. bearer sk-test-secret token=abc123 password=letmein codice 123456 https://example.com/cb?access_token=secret"
+				messages={[message({ id: "inbound-1" })]}
+			/>,
+		);
+
+		fireEvent.click(await screen.findByRole("button", { name: ACTION_LABEL }));
+
+		await waitFor(() =>
+			expect(startMock).toHaveBeenCalledWith({
+				inboundMessageId: "inbound-1",
+				operatorInstructions:
+					"Punta su family resort e link preventivo. Chiama [redacted-phone] o scrivi [redacted-email]. bearer *** [redacted-credential] [redacted-credential] [redacted-credential] [redacted-credential]",
 			}),
 		);
 	});

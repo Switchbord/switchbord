@@ -360,6 +360,7 @@ describe("GB-Agent connector customerTravelContext injection", () => {
 				lastConfirmedTrip: {
 					destination: "Calabria",
 					departureDate: "2025-08-10",
+					returnDate: "2025-13-99",
 					paxCount: 4,
 					pricePerPax: 1050,
 					services: ["Villaggio Porto Rhoca"],
@@ -387,6 +388,8 @@ describe("GB-Agent connector customerTravelContext injection", () => {
 		expect(ctx?.preferences?.flowDestinations).toEqual(["Puglia", "Sicilia"]);
 		expect(ctx?.preferences?.flowNotes).toBe("date flessibili, due bambini");
 		expect(ctx?.history?.lastConfirmedTrip?.destination).toBe("Calabria");
+		expect(ctx?.history?.lastConfirmedTrip?.departureDate).toBe("2025-08-10");
+		expect(ctx?.history?.lastConfirmedTrip?.returnDate).toBeUndefined();
 		expect(ctx?.commercial?.budgetSignals).toEqual([
 			"historical_per_pax_900_1200",
 		]);

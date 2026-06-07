@@ -453,6 +453,29 @@ describe("connector integration contracts", () => {
 		).toThrow();
 	});
 
+	it.each([
+		"token=leak",
+		"2025-13-99",
+	])("rejects invalid customerTravelContext trip date %s", (departureDate) => {
+		expect(() =>
+			connectorDraftRunRequestV1Schema.parse({
+				...draftRunRequest,
+				context: {
+					...draftRunRequest.context,
+					customerTravelContext: {
+						version: "gb_travel_context_v1",
+						history: {
+							lastConfirmedTrip: {
+								destination: "Calabria",
+								departureDate,
+							},
+						},
+					},
+				},
+			}),
+		).toThrow();
+	});
+
 	it("rejects a customerTravelContext with the wrong version literal", () => {
 		expect(() =>
 			connectorDraftRunRequestV1Schema.parse({

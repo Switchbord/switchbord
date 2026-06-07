@@ -7,6 +7,79 @@ import { useEffect, useMemo, useState } from "react";
 import { useGbAgentDraftStream } from "@/hooks/use-gb-agent-draft-stream";
 import { getLatestInboundMessageId } from "./gb-agent-draft-run-action";
 
+const MAX_OPERATOR_GUIDANCE_LENGTH = 2000;
+const OPERATOR_GUIDANCE_TOKEN_LABEL = `(?:[a-z0-9]+[_-]?)*token(?![a-z0-9_])`;
+const OPERATOR_GUIDANCE_PREFIXED_KEY_LABEL = String.raw`(?:[a-z0-9]+[_-]+)*(?:api\s*[_-]?\s*(?:key|secret)|api[_-]?(?:key|secret)|client\s*[_-]?\s*secret|client[_-]?secret)(?![a-z0-9_])`;
+const OPERATOR_GUIDANCE_EXPLICIT_LABEL = `(?:authorization|auth|secret|password|passwd|session)(?![a-z0-9_])`;
+const OPERATOR_GUIDANCE_HEADER_LABEL = `(?:authorization|auth|auth[_-]?header|header)(?![a-z0-9_])`;
+const OPERATOR_GUIDANCE_CREDENTIAL_LABEL = `(?:${OPERATOR_GUIDANCE_TOKEN_LABEL}|${OPERATOR_GUIDANCE_PREFIXED_KEY_LABEL}|${OPERATOR_GUIDANCE_EXPLICIT_LABEL})`;
+const OPERATOR_GUIDANCE_QUOTED_VALUE = String.raw`(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')`;
+const OPERATOR_GUIDANCE_OPAQUE_VALUE = String.raw`(?:${OPERATOR_GUIDANCE_QUOTED_VALUE}|[^\s,'";}]+)`;
+const OPERATOR_GUIDANCE_HEADER_VALUE = String.raw`(?:${OPERATOR_GUIDANCE_QUOTED_VALUE}|[^\s,;'"]+)`;
+const OPERATOR_GUIDANCE_JSON_AUTH_HEADER_RE = new RegExp(
+	String.raw`(['"])${OPERATOR_GUIDANCE_HEADER_LABEL}\1\s*:\s*(?:bearer|basic|token)\s+${OPERATOR_GUIDANCE_HEADER_VALUE}`,
+	"gi",
+);
+const OPERATOR_GUIDANCE_JSON_SECRET_RE = new RegExp(
+	String.raw`(['"])(?:${OPERATOR_GUIDANCE_CREDENTIAL_LABEL}|auth(?:entication)?\s*[_-]?\s*code(?![a-z0-9_])|authorization\s*[_-]?\s*code(?![a-z0-9_]))\1\s*:\s*${OPERATOR_GUIDANCE_OPAQUE_VALUE}`,
+	"gi",
+);
+const OPERATOR_GUIDANCE_QUOTED_SECRET_RE = new RegExp(
+	String.raw`(?:\b(?:${OPERATOR_GUIDANCE_TOKEN_LABEL}|${OPERATOR_GUIDANCE_PREFIXED_KEY_LABEL})\s*(?:is|=|:)?\s*${OPERATOR_GUIDANCE_QUOTED_VALUE}|\b${OPERATOR_GUIDANCE_EXPLICIT_LABEL}\s*(?:is|=|:)\s*${OPERATOR_GUIDANCE_QUOTED_VALUE})`,
+	"gi",
+);
+const OPERATOR_GUIDANCE_BASIC_AUTH_RE =
+	/\bbasic\s+[A-Za-z0-9+/]{8,}={0,2}(?=$|[\s,;'".])/gi;
+const OPERATOR_GUIDANCE_AUTH_HEADER_RE = new RegExp(
+	String.raw`\b${OPERATOR_GUIDANCE_HEADER_LABEL}\s*(?:is|=|:)?\s*(?:bearer|basic|token)\s+${OPERATOR_GUIDANCE_HEADER_VALUE}`,
+	"gi",
+);
+const OPERATOR_GUIDANCE_BEARER_RE = new RegExp(
+	String.raw`\bbearer\s+${OPERATOR_GUIDANCE_HEADER_VALUE}`,
+	"gi",
+);
+const OPERATOR_GUIDANCE_AUTH_CODE_RE = new RegExp(
+	String.raw`\b(?:auth(?:entication)?|authorization)\s*[_-]?\s*code\s*(?:is|=|:)?\s*${OPERATOR_GUIDANCE_OPAQUE_VALUE}`,
+	"gi",
+);
+const OPERATOR_GUIDANCE_SHORT_CODE_RE =
+	/\b(?:otp|codice|code)\s*(?:is|=|:)?\s*[A-Z0-9-]{4,12}\b/gi;
+const OPERATOR_GUIDANCE_SECRET_RE = new RegExp(
+	String.raw`(?:\b(?:${OPERATOR_GUIDANCE_TOKEN_LABEL}|${OPERATOR_GUIDANCE_PREFIXED_KEY_LABEL})\s*(?:is|=|:)?\s*${OPERATOR_GUIDANCE_OPAQUE_VALUE}|\b${OPERATOR_GUIDANCE_EXPLICIT_LABEL}\s*(?:is|=|:)\s*${OPERATOR_GUIDANCE_OPAQUE_VALUE}|https?:\/\/\S*(?:[?#&](?:[a-z0-9_%-]*token|api_key|api_secret|client_secret|authorization|auth|key|code|session|signature|sig)=)[^\s]*)`,
+	"gi",
+);
+const OPERATOR_GUIDANCE_BOOKING_REF_RE =
+	/\b(?:booking\s*(?:ref|reference)?|pnr|reservation\s*(?:code|ref|reference)|codice\s*(?:prenotazione|pratica)|pratica)\s*(?:is|=|:)?\s*[A-Z0-9-]{5,16}\b/gi;
+const OPERATOR_GUIDANCE_SENSITIVE_RE =
+	/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|\+?\d[\d\s().-]{7,}\d|\+?\d[\d\s().•*xX-]{4,}\d/gi;
+
+export const sanitizeDraftWithMeOperatorGuidance = (value?: string) => {
+	const trimmed = value?.trim();
+	if (!trimmed) return undefined;
+	const redacted = trimmed
+		.replace(OPERATOR_GUIDANCE_JSON_AUTH_HEADER_RE, "[redacted-credential]")
+		.replace(OPERATOR_GUIDANCE_JSON_SECRET_RE, "[redacted-credential]")
+		.replace(OPERATOR_GUIDANCE_QUOTED_SECRET_RE, "[redacted-credential]")
+		.replace(OPERATOR_GUIDANCE_AUTH_HEADER_RE, "[redacted-credential]")
+		.replace(OPERATOR_GUIDANCE_BASIC_AUTH_RE, "[redacted-credential]")
+		.replace(OPERATOR_GUIDANCE_BEARER_RE, (match) =>
+			match.replace(
+				/\s+(?:(?:"(?:\\.|[^"\\])*")|(?:'(?:\\.|[^'\\])*')|[^\s,;'"]+)$/u,
+				" ***",
+			),
+		)
+		.replace(OPERATOR_GUIDANCE_BOOKING_REF_RE, "[redacted-reference]")
+		.replace(OPERATOR_GUIDANCE_AUTH_CODE_RE, "[redacted-credential]")
+		.replace(OPERATOR_GUIDANCE_SHORT_CODE_RE, "[redacted-credential]")
+		.replace(OPERATOR_GUIDANCE_SECRET_RE, "[redacted-credential]")
+		.replace(OPERATOR_GUIDANCE_SENSITIVE_RE, (match) =>
+			match.includes("@") ? "[redacted-email]" : "[redacted-phone]",
+		)
+		.slice(0, MAX_OPERATOR_GUIDANCE_LENGTH)
+		.trim();
+	return redacted || undefined;
+};
+
 // FLAG-GATED-OFF "Draft with me" trigger. Mirrors GbAgentDraftRunAction's
 // access pattern (checks /api/inbox/gb-agent/access modes.draft_with_me.allowed
 // and hides itself when not allowed). On click it starts the streaming hook,
@@ -14,9 +87,11 @@ import { getLatestInboundMessageId } from "./gb-agent-draft-run-action";
 // inserted into the composer by the hook (never here, never auto-sent).
 export const GbAgentDraftWithMeAction = ({
 	conversationId,
+	currentDraftText,
 	messages,
 }: {
 	readonly conversationId: string;
+	readonly currentDraftText?: string;
 	readonly messages: readonly Message[];
 }) => {
 	const t = useTranslations("inbox.workspace.drafts");
@@ -80,7 +155,12 @@ export const GbAgentDraftWithMeAction = ({
 		}
 		if (!latestInboundMessageId || disabled) return;
 		setTraceExpanded(false);
-		void start({ inboundMessageId: latestInboundMessageId });
+		const operatorInstructions =
+			sanitizeDraftWithMeOperatorGuidance(currentDraftText);
+		void start({
+			inboundMessageId: latestInboundMessageId,
+			...(operatorInstructions ? { operatorInstructions } : {}),
+		});
 	};
 
 	return (

@@ -5250,6 +5250,11 @@ export const InboxWorkspace = ({
 													{/* Emoji picker — WhatsApp-style 8 categories + recents + search. */}
 													<EmojiPicker onSelect={insertEmoji} />
 												</div>
+												<GbAgentDraftWithMeAction
+													conversationId={selectedConversation.id}
+													currentDraftText={draft}
+													messages={threadMessages}
+												/>
 												<Textarea
 													id="inbox-message-composer"
 													name="inbox-message-composer"
@@ -5363,10 +5368,6 @@ export const InboxWorkspace = ({
 																	selectedConversation.id,
 																);
 															}}
-														/>
-														<GbAgentDraftWithMeAction
-															conversationId={selectedConversation.id}
-															messages={threadMessages}
 														/>
 													</div>
 													<div className="flex items-center justify-end gap-1">
