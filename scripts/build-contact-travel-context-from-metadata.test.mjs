@@ -29,7 +29,9 @@ describe("build-contact-travel-context-from-metadata buildContext", () => {
 		expect(ctx?.preferences?.historicalDestinations).toContain(
 			"Green Garden Club",
 		);
-		expect(ctx?.preferences?.quotedDestinations).toContain("Riva Marina Resort");
+		expect(ctx?.preferences?.quotedDestinations).toContain(
+			"Riva Marina Resort",
+		);
 		expect(ctx?.preferences?.seasonality).toEqual(["agosto"]);
 		expect(ctx?.preferences?.preferredMonths).toEqual([7]);
 		expect(ctx?.commercial?.ltvNet).toBe(5400);
