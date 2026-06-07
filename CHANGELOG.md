@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.6 — 2026-06-07
+
+- **fix(worker):** make the Realtime outbox-job listener self-healing (BORD-835). The worker's `postgres_changes` subscription on `outbox_jobs` previously only logged on `CHANNEL_ERROR`/`TIMED_OUT`; across repeated Railway reconnects the server-side `realtime.subscription` rows accumulated and eventually exhausted the Supabase connection pool, surfacing as Cloudflare 522s on every PostgREST path including webhook ingest. The listener now explicitly removes the wedged channel and resubscribes with bounded exponential backoff (resetting on a healthy `SUBSCRIBED`), and disposes cleanly on shutdown. Job-pickup correctness is unaffected — the 1 s polling loop remains the source of truth and this listener is purely a latency optimization.
+- **fix(db):** bound `service_role` so no single statement or abandoned transaction can pin a pooled connection (`statement_timeout=60s`, `idle_in_transaction_session_timeout=30s`, `lock_timeout=15s`). `anon`/`authenticated` already had ceilings; `service_role` (webhook ingest + worker) had none. Public-role ceilings are re-asserted idempotently as a fail-closed guard.
+- **test(worker):** cover the self-healing resubscribe path — teardown-before-reconnect, exponential backoff and reset, `TIMED_OUT`/`CLOSED` handling, and no-resubscribe-after-stop.
+
 ## v0.18.5 — 2026-06-07
 
 - **fix(inbox):** harden GB-Agent Draft with me context, status handling, and operator feedback. The stream hook now treats a closed stream without an explicit `draft_created` final frame as an error instead of claiming "Draft ready in composer" while leaving the composer empty. Draft with me shows a visible animated thinking indicator while streaming, uses strict calendar-date validation for travel context, and drops unsafe policy-control composer guidance while redacting credential, booking-reference, phone, and email forms before sending operator guidance to GBCA.
