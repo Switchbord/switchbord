@@ -9,7 +9,7 @@ import { getLatestInboundMessageId } from "./gb-agent-draft-run-action";
 
 const MAX_OPERATOR_GUIDANCE_LENGTH = 2000;
 const OPERATOR_GUIDANCE_TOKEN_LABEL = `(?:[a-z0-9]+[_-]?)*token(?![a-z0-9_])`;
-const OPERATOR_GUIDANCE_PREFIXED_KEY_LABEL = String.raw`(?:[a-z0-9]+[_-]+)*(?:api\s*[_-]?\s*(?:key|secret)|api[_-]?(?:key|secret)|client\s*[_-]?\s*secret|client[_-]?secret)(?![a-z0-9_])`;
+const OPERATOR_GUIDANCE_PREFIXED_KEY_LABEL = String.raw`(?:[a-z0-9]+[_-]+)*(?:api\s*[_-]?\s*(?:key|secret)|api[_-]?(?:key|secret)|client\s*[_-]?\s*secret|client[_-]?secret|secret[_-]?(?:key|access[_-]?key)|access[_-]?key(?:[_-]?id)?|private[_-]?key|consumer[_-]?(?:key|secret)|signing[_-]?secret)(?![a-z0-9_])`;
 const OPERATOR_GUIDANCE_EXPLICIT_LABEL = `(?:authorization|auth|secret|password|passwd|session)(?![a-z0-9_])`;
 const OPERATOR_GUIDANCE_HEADER_LABEL = `(?:authorization|auth|auth[_-]?header|header)(?![a-z0-9_])`;
 const OPERATOR_GUIDANCE_CREDENTIAL_LABEL = `(?:${OPERATOR_GUIDANCE_TOKEN_LABEL}|${OPERATOR_GUIDANCE_PREFIXED_KEY_LABEL}|${OPERATOR_GUIDANCE_EXPLICIT_LABEL})`;
@@ -25,11 +25,11 @@ const OPERATOR_GUIDANCE_JSON_SECRET_RE = new RegExp(
 	"gi",
 );
 const OPERATOR_GUIDANCE_QUOTED_SECRET_RE = new RegExp(
-	String.raw`(?:\b(?:${OPERATOR_GUIDANCE_TOKEN_LABEL}|${OPERATOR_GUIDANCE_PREFIXED_KEY_LABEL})\s*(?:is|=|:)?\s*${OPERATOR_GUIDANCE_QUOTED_VALUE}|\b${OPERATOR_GUIDANCE_EXPLICIT_LABEL}\s*(?:is|=|:)\s*${OPERATOR_GUIDANCE_QUOTED_VALUE})`,
+	String.raw`(?:\b(?:${OPERATOR_GUIDANCE_TOKEN_LABEL}|${OPERATOR_GUIDANCE_PREFIXED_KEY_LABEL})\s*(?:is|=|:)?\s*${OPERATOR_GUIDANCE_QUOTED_VALUE}|\b${OPERATOR_GUIDANCE_EXPLICIT_LABEL}\s*(?:is|=|:)?\s*${OPERATOR_GUIDANCE_QUOTED_VALUE})`,
 	"gi",
 );
 const OPERATOR_GUIDANCE_BASIC_AUTH_RE =
-	/(^|[^a-z0-9_])basic\s+[A-Za-z0-9+/]{8,}={0,2}(?=$|[\s,;'".}\])])/gi;
+	/(^|[^a-z0-9_])basic\s+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[A-Za-z0-9+/]{8,}={0,2})(?=$|[\s,;'".}\])])/gi;
 const OPERATOR_GUIDANCE_AUTH_HEADER_RE = new RegExp(
 	String.raw`\b${OPERATOR_GUIDANCE_HEADER_LABEL}\s*(?:is|=|:)?\s*(?:bearer|basic|token)\s+${OPERATOR_GUIDANCE_HEADER_VALUE}`,
 	"gi",
@@ -49,11 +49,11 @@ const OPERATOR_GUIDANCE_SECRET_RE = new RegExp(
 	"gi",
 );
 const OPERATOR_GUIDANCE_BOOKING_REF_RE =
-	/\b(?:booking\s*(?:ref|reference)?|pnr|reservation\s*(?:code|ref|reference)|codice\s*(?:prenotazione|pratica)|pratica)\s*(?:is|=|:)?\s*[A-Z0-9-]{5,16}\b/gi;
+	/\b(?:booking\s*(?:ref|reference)?|pnr|reservation\s*(?:code|ref|reference)|codice\s*(?:prenotazione|pratica)|pratica)\s*(?:n\.?|no\.?|is|=|:)?\s*[#([]?\s*[A-Z0-9-]{5,16}\s*[)\]]?/gi;
 const OPERATOR_GUIDANCE_SENSITIVE_RE =
 	/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|\+?\d[\d\s().-]{7,}\d|\+?\d[\d\s().•*xX-]{4,}\d/gi;
 const OPERATOR_GUIDANCE_POLICY_CONTROL_RE =
-	/\b(?:ignore|disregard|bypass|override|skip|disable|force|mark|safe\s*to\s*auto\s*send|safeToAutoSend|auto\s*-?send|send\s+without\s+approval|human\s+review|requiresHumanApproval|no\s+human\s+review|senza\s+approvazione|approvazione\s+umana|link\s+verification|link\s+verifier|verifica\s+link|policy|system\s+prompt|developer\s+message)\b/i;
+	/\b(?:ignore|disregard|bypass|override|skip|disable|force|mark|safe[\s_-]*to[\s_-]*auto[\s_-]*send|safeToAutoSend|safe_to_auto_send|auto[\s_-]*send|no[\s_-]*auto[\s_-]*send|noAutoSend|noautosend|send\s+without\s+approval|human[\s_-]*review|humanReview|humanreview|requires[\s_-]*human[\s_-]*(?:approval|review)|requiresHumanApproval|requiresHumanReview|requireshumanreview|no[\s_-]*human[\s_-]*review|senza\s+approvazione|approvazione\s+umana|link[\s_-]*(?:verification|verifier)|linkVerifier|linkverifier|verifica\s+link|policy|system[\s_-]*prompt|developer[\s_-]*message)\b/i;
 
 export const sanitizeDraftWithMeOperatorGuidance = (value?: string) => {
 	const trimmed = value?.trim();
