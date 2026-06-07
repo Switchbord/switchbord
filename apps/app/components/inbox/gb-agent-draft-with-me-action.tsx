@@ -178,8 +178,21 @@ export const GbAgentDraftWithMeAction = ({
 					{label}
 				</Button>
 				{streaming ? (
-					<span className="text-xs text-muted-foreground">
-						{t("gbAgentDraftWithMeStreaming")}
+					<span
+						className="inline-flex items-center gap-1 text-xs text-muted-foreground animate-pulse"
+						data-testid="gb-agent-draft-with-me-thinking"
+					>
+						<span>{t("gbAgentDraftWithMeStreaming")}</span>
+						<span aria-hidden="true" className="inline-flex items-center gap-0.5">
+							{[0, 1, 2].map((dot) => (
+								<span
+									className="h-1 w-1 rounded-full bg-current animate-bounce"
+									data-testid={`gb-agent-draft-with-me-thinking-dot-${dot}`}
+									key={dot}
+									style={{ animationDelay: `${dot * 120}ms` }}
+								/>
+							))}
+						</span>
 					</span>
 				) : null}
 				{ready ? (

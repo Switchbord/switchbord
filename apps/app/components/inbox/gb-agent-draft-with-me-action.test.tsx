@@ -276,7 +276,7 @@ describe("GbAgentDraftWithMeAction", () => {
 		);
 	});
 
-	it("keeps trace/reasoning collapsed by default while streaming", async () => {
+	it("shows an animated thinking indicator while streaming before trace details expand", async () => {
 		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(accessResponse(true)));
 		hookStateMock.status = "streaming";
 		hookStateMock.traceEvents = [
@@ -290,6 +290,9 @@ describe("GbAgentDraftWithMeAction", () => {
 			/>,
 		);
 
+		const thinking = await screen.findByTestId("gb-agent-draft-with-me-thinking");
+		expect(thinking.className).toContain("animate-pulse");
+		expect(screen.getByTestId("gb-agent-draft-with-me-thinking-dot-0").className).toContain("animate-bounce");
 		await screen.findByRole("button", {
 			name: /reasoning|trace/i,
 		});
