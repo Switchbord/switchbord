@@ -2,6 +2,8 @@
 
 ## Latest operational update
 
+2026-06-07 GB-Agent Draft-with-me timeout fix (round 2): direct prod GBCA replay of Raffaele's flow-response case (18/7–1/8, 2 adulti + ragazza 17, Puglia o Sicilia) returned a good `draft_created` but took 131s, so the previous 120s cap still let the Switchbord button fail before the final composer frame. The Switchbord inbox proxy route `/api/inbox/conversations/[conversationId]/gb-agent/draft-stream` now uses `maxDuration=240` and `UPSTREAM_TIMEOUT_MS=240_000`, aligned with the GBCA upstream route. This remains transport headroom only: no customer auto-send, no persisted draft acceptance, no bearer exposure, and frame sanitization/access gates remain unchanged.
+
 2026-06-07 GB-Agent Draft-with-me timeout fix: raised the Switchbord inbox proxy route `/api/inbox/conversations/[conversationId]/gb-agent/draft-stream` from `maxDuration=60`/`UPSTREAM_TIMEOUT_MS=60_000` to 120 seconds. Ale/Puglia/Appartamenti Gallipoli showed the GBCA playground could complete the multi-step search/recovery/checkout-link run and produce a good preventivo, but the operator button still failed because the proxy could abort before GBCA emitted the final composer frame. This is transport headroom only: no customer auto-send, no persisted draft acceptance, no bearer exposure, and frame sanitization/access gates remain unchanged. Targeted route test passed; route-level import/export compilation is covered by that test. Full app typecheck passed before the final timeout-constant export, but subsequent typecheck/build attempts in this constrained shell were terminated with SIGTERM 143, including a stashed-baseline build with no local changes.
 
 ## 1. What This Is
