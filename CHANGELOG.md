@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.4 — 2026-06-07
+
+- **feat(workflows):** bridge signed inbound webhooks into workflow definitions. Webhook configs can now carry a workspace-scoped `workflow_id`, preserving HMAC verification, idempotency handling, redacted request logging, and legacy direct template-send behavior for unlinked configs.
+- **feat(workflows):** add the first constrained webhook workflow dry-run runner. Linked webhooks create summarized `workflow_runs` and `workflow_run_steps` records for `send_template` actions without sending WhatsApp messages, and invalid signatures never invoke the workflow runner.
+- **feat(webhooks):** expose webhook-trigger workflows in the inbound webhook settings payload and creation flow so new webhook endpoints can be tied to the Workflows registry while live promotion remains locked behind dry-run safety.
+
 ## v0.18.3 — 2026-06-07
 
 - **fix(inbox):** keep the selected conversation's hydrated GB/Travio client context (and full message history) when a broad list refresh runs. `listConversationsKeyset` rows intentionally omit `clientContext` (PII stays out of the list path/cache); the broad-refresh apply path preserved only `messages`, so a realtime/idle/filter-triggered refresh wiped the bio-pane travel card a few seconds after it hydrated. Extracted `applyBroadRefreshPreservation`, which mirrors `mergeConversations` — an `undefined` incoming `clientContext` means "keep what we already had" — and added a regression test that fails against the prior messages-only logic.

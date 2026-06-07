@@ -27,6 +27,11 @@ describe("POST /api/v1/inbound-webhooks/[slug]", () => {
 				signatureValid: true,
 				status: "dry_run",
 			} as never,
+			workflowRun: {
+				id: "workflow_run_1",
+				status: "dry_run",
+				stepCount: 1,
+			},
 		});
 
 		const response = await POST(
@@ -42,6 +47,9 @@ describe("POST /api/v1/inbound-webhooks/[slug]", () => {
 			status: "dry_run",
 			runId: "run_1",
 			dryRun: true,
+			workflowRunId: "workflow_run_1",
+			workflowRunStatus: "dry_run",
+			workflowStepCount: 1,
 		});
 		expect(vi.mocked(db.processInboundWebhook)).toHaveBeenCalledWith(
 			expect.objectContaining({
