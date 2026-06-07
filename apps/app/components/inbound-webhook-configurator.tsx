@@ -14,7 +14,6 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
-import { Checkbox } from "@repo/design-system/components/ui/checkbox";
 import {
 	Dialog,
 	DialogContent,
@@ -199,8 +198,6 @@ export const InboundWebhookConfigurator = () => {
 	const [mappingText, setMappingText] = useState("{}");
 	const [showAdvancedJson, setShowAdvancedJson] = useState(false);
 	const [selectedWorkflowId, setSelectedWorkflowId] = useState("legacy");
-	const [dryRun, setDryRun] = useState(true);
-	const [isEnabled, setIsEnabled] = useState(false);
 	const [testState, setTestState] = useState<TestState>({ status: "idle" });
 	const [, startTransition] = useTransition();
 
@@ -329,8 +326,6 @@ export const InboundWebhookConfigurator = () => {
 		setMappingText("{}");
 		setShowAdvancedJson(false);
 		setSelectedWorkflowId("legacy");
-		setDryRun(true);
-		setIsEnabled(false);
 		setTestState({ status: "idle" });
 	};
 
@@ -408,8 +403,6 @@ export const InboundWebhookConfigurator = () => {
 		return preview.ok;
 	};
 
-	const liveReady = testState.status === "valid";
-
 	const handleCreate = () => {
 		if (!selectedTemplate) {
 			setError(
@@ -435,8 +428,8 @@ export const InboundWebhookConfigurator = () => {
 					mapping: compiledMapping,
 					workflowId:
 						selectedWorkflowId === "legacy" ? null : selectedWorkflowId,
-					dryRun,
-					isEnabled: liveReady ? isEnabled : false,
+					dryRun: true,
+					isEnabled: false,
 				}),
 			})
 				.then(async (response) => {
@@ -723,8 +716,8 @@ export const InboundWebhookConfigurator = () => {
 								<DialogDescription>
 									Generate a timestamped HMAC-only endpoint, then use the guided
 									builder to map your payload into a transactional template
-									request. Live mode stays locked until the dry-run preview
-									validates.
+									request. This slice creates endpoints disabled and dry-run
+									only; live promotion lands in the run-history flow.
 								</DialogDescription>
 							</DialogHeader>
 
@@ -916,8 +909,9 @@ export const InboundWebhookConfigurator = () => {
 											) : null}
 											{testState.status === "valid" ? (
 												<div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 text-sm text-emerald-700 dark:text-emerald-300">
-													Dry-run preview passed. Live enablement is now
-													available.
+													Dry-run preview passed. The endpoint will still be
+													created disabled and dry-run only; live promotion
+													lands in a future run-log flow.
 												</div>
 											) : null}
 											<pre className="max-h-80 overflow-auto rounded-lg bg-muted/60 p-3 text-xs">
@@ -967,34 +961,15 @@ export const InboundWebhookConfigurator = () => {
 									) : null}
 								</div>
 
-								<div className="grid gap-3 rounded-xl border border-border/70 p-4">
-									<div className="flex items-center gap-2 text-sm">
-										<Checkbox
-											checked={dryRun}
-											id="webhook-dry-run"
-											onCheckedChange={(value) => setDryRun(Boolean(value))}
-										/>
-										<FieldLabel htmlFor="webhook-dry-run">
-											Dry-run only
-										</FieldLabel>
-									</div>
-									<div className="flex items-center gap-2 text-sm">
-										<Checkbox
-											checked={isEnabled && liveReady}
-											disabled={!liveReady}
-											id="webhook-enabled"
-											onCheckedChange={(value) => setIsEnabled(Boolean(value))}
-										/>
-										<FieldLabel htmlFor="webhook-enabled">
-											Enable endpoint immediately
-										</FieldLabel>
-									</div>
-									{!liveReady ? (
-										<FieldDescription>
-											Run a passing dry-run preview before live enablement is
-											allowed.
-										</FieldDescription>
-									) : null}
+								<div className="grid gap-2 rounded-xl border border-border/70 bg-muted/30 p-4 text-xs text-muted-foreground">
+									<p className="font-medium text-foreground">
+										Live controls locked
+									</p>
+									<p>
+										New webhooks are always created disabled and dry-run only in
+										this slice. The upcoming run-history and promotion flow will
+										unlock verified live activation.
+									</p>
 								</div>
 							</FieldGroup>
 							<div className="mt-4 flex justify-end gap-2">
@@ -1002,7 +977,11 @@ export const InboundWebhookConfigurator = () => {
 									Cancel
 								</Button>
 								<Button
-									disabled={!name.trim() || !selectedTemplate || !liveReady}
+									disabled={
+										!name.trim() ||
+										!selectedTemplate ||
+										testState.status !== "valid"
+									}
 									onClick={handleCreate}
 								>
 									Create webhook
