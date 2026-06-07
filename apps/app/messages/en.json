@@ -3,6 +3,7 @@
 		"inbox": "Inbox",
 		"contacts": "Contacts",
 		"agents": "Agents",
+		"workflows": "Workflows",
 		"campaigns": "Campaigns",
 		"templates": "Templates",
 		"operations": "Operations",
@@ -1489,6 +1490,90 @@
 			"commercialTitle": "Budget context",
 			"budgetProxy": "Historical spend (budget proxy)",
 			"servicesTitle": "Properties seen/booked"
+		}
+	},
+	"workflows": {
+		"title": "Workflows",
+		"description": "Composable automations across webhooks, buttons, message events, schedules, and templates.",
+		"actions": {
+			"plan": "Plan workflow"
+		},
+		"status": {
+			"available": "Available",
+			"comingSoon": "Coming soon"
+		},
+		"hero": {
+			"badge": "Automation foundation",
+			"title": "Design workspace automations from one surface",
+			"description": "Workflows will unify inbound webhooks, operator-triggered actions, message events, schedules, and template sends into a composable automation layer. PR1 introduces the navigation and read-only landing surface while preserving the existing webhook configuration path."
+		},
+		"triggers": {
+			"title": "Triggers",
+			"description": "Start a workflow from a signed webhook today, then expand into button, message, and schedule triggers as the automation engine lands.",
+			"cards": {
+				"inboundWebhook": {
+					"title": "Inbound webhook",
+					"description": "Receive signed external events and map payloads into transactional template sends."
+				},
+				"operatorButton": {
+					"title": "Operator button",
+					"description": "Let teammates launch a guided automation from the inbox when a conversation needs it."
+				},
+				"messageEvent": {
+					"title": "Message event",
+					"description": "React to inbound replies, opt-in signals, labels, and handoff events as they arrive."
+				},
+				"schedule": {
+					"title": "Schedule",
+					"description": "Run recurring checks and time-based customer updates without a manual campaign launch."
+				}
+			}
+		},
+		"actionsSection": {
+			"title": "Actions",
+			"description": "The first workflow actions focus on safe template dispatch, conversation routing, and inspectable execution history.",
+			"cards": {
+				"sendTemplate": {
+					"title": "Send template",
+					"description": "Use approved WhatsApp templates as the first workflow action for utility notifications."
+				},
+				"routeReview": {
+					"title": "Label, assign, review",
+					"description": "Route conversations to teams, add audit labels, and pause runs for human review."
+				},
+				"runHistory": {
+					"title": "Run history",
+					"description": "Inspect execution status, dry-run failures, and promotion readiness from one log."
+				}
+			}
+		},
+		"registry": {
+			"title": "Workflow registry",
+			"description": "Created workflows and recent runs will appear here as the engine moves beyond the webhook bridge.",
+			"badge": "Read-only in PR1"
+		},
+		"empty": {
+			"title": "No workflows yet",
+			"description": "Use the webhook configurator for live inbound endpoints today. The Workflows registry will become the home for composed automations, run status, and promotion controls."
+		},
+		"new": {
+			"title": "Plan workflow",
+			"description": "Workflow creation is staged behind the PR1 landing surface.",
+			"badge": "Coming soon",
+			"cardTitle": "Workflow builder is not enabled yet",
+			"cardDescription": "PR1 adds the workspace navigation, landing surface, and webhook bridge. A later slice will turn this route into the composable builder for triggers, conditions, actions, and run promotion.",
+			"back": "Back to Workflows",
+			"breadcrumbs": {
+				"workflows": "Workflows",
+				"current": "Plan workflow"
+			}
+		}
+	},
+	"inboundWebhooks": {
+		"workflowsBridge": {
+			"title": "Webhook automations are moving to Workflows",
+			"description": "This settings page remains available for existing inbound webhook endpoints. New automation planning starts from the workspace Workflows surface, where webhooks will sit alongside button, message event, schedule, and template actions.",
+			"cta": "Open Workflows"
 		}
 	}
 }

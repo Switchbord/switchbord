@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.1 — 2026-06-06
+
+- **feat(workflows):** add the first-class workspace Workflows navigation item and read-only landing surface for composable automations across webhooks, buttons, message events, schedules, and templates.
+- **feat(webhooks):** bridge existing inbound webhook settings into Workflows with a clear migration banner while preserving the current webhook configurator path.
+- **chore(release):** hop the release train to v0.18.1 for the BORD-828 Workflows PR1 slice.
+
 ## v0.16.87 — 2026-06-06
 
 - **feat(scripts):** add `scripts/import-contact-travel-context.mjs` — the validated, idempotent loader that upserts bounded `gb_travel_context_v1` snapshots into the server-only `contact_travel_context_snapshots` table (the read/display/inject wiring shipped in v0.16.86). Mirrors `import-travio-practice-links.mjs`: `--dry-run`/`--apply`, JSONL or JSON-array input, contact-ownership validation against `contacts (workspace_id, id)`, upsert on `(workspace_id, contact_id)`, JSON report. Hardening: re-clamps every field to the bounded shape, enforces the 16KB context ceiling, and **skips** any row carrying disallowed PII keys anywhere (surname/lastName, phone, email, taxCode/fiscalCode, document/passport, address, dob/birthDate, IBAN, etc.). Verified end-to-end against production (dry-run + apply + read-back, then test row removed). The UDB→file extraction remains GB-side tooling outside this repo.
