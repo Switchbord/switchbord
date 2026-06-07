@@ -1079,12 +1079,16 @@ describe("applyBroadRefreshPreservation keeps hydrated travel context", () => {
 				{
 					id: "m-1",
 					direction: "inbound",
+					deliveryStatus: "delivered",
+					authorLabel: "Customer",
 					body: "Ciao",
 					createdAt: "2026-06-06T11:00:00Z",
 				},
 				{
 					id: "m-2",
 					direction: "outbound",
+					deliveryStatus: "delivered",
+					authorLabel: "Operator",
 					body: "Buongiorno",
 					createdAt: "2026-06-06T11:30:00Z",
 				},
@@ -1099,6 +1103,8 @@ describe("applyBroadRefreshPreservation keeps hydrated travel context", () => {
 				{
 					id: "m-2",
 					direction: "outbound",
+					deliveryStatus: "delivered",
+					authorLabel: "Operator",
 					body: "Buongiorno",
 					createdAt: "2026-06-06T11:30:00Z",
 				},
