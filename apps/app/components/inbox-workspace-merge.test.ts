@@ -1,6 +1,7 @@
 import type { Conversation } from "@repo/domain";
 import { describe, expect, it } from "vitest";
 import {
+	applyBroadRefreshPreservation,
 	applyRealtimeMessageToConversations,
 	applyRealtimeStatusToConversations,
 	buildMessageFromRealtimeRecord,
@@ -1052,5 +1053,88 @@ describe("mergeConversations preserves hydrated clientContext on list refresh", 
 
 		// Preserved current null — no fake clientContext was introduced.
 		expect(merged.clientContext).toBeNull();
+	});
+});
+
+describe("applyBroadRefreshPreservation keeps hydrated travel context", () => {
+	const travelContext = {
+		contactId: "contact-1",
+		provider: "travio" as const,
+		practices: [],
+		source: "udb_travel_context" as const,
+		snapshotAt: "2026-06-06T09:00:00.000Z",
+		travel: {
+			version: "gb_travel_context_v1" as const,
+			operatorHighlights: ["Famiglia: 2 adulti + 2 bambini (7, 11)"],
+			party: { adultsCount: 2, childrenCount: 2, childrenAges: [7, 11] },
+		},
+	};
+
+	it("preserves the selected thread's clientContext when the broad list refresh omits it (the disappear-after-a-few-seconds bug)", () => {
+		const current = makeConversation({
+			id: "ctx-thread",
+			lastMessageAt: "2026-06-06T12:00:00Z",
+			clientContext: travelContext,
+			messages: [
+				{
+					id: "m-1",
+					direction: "inbound",
+					body: "Ciao",
+					createdAt: "2026-06-06T11:00:00Z",
+				},
+				{
+					id: "m-2",
+					direction: "outbound",
+					body: "Buongiorno",
+					createdAt: "2026-06-06T11:30:00Z",
+				},
+			] as Conversation["messages"],
+		});
+		// listConversationsKeyset row: clientContext omitted (undefined), single
+		// preview message — exactly what a realtime/idle/filter broad refresh sends.
+		const broadRow = makeConversation({
+			id: "ctx-thread",
+			lastMessageAt: "2026-06-06T12:05:00Z",
+			messages: [
+				{
+					id: "m-2",
+					direction: "outbound",
+					body: "Buongiorno",
+					createdAt: "2026-06-06T11:30:00Z",
+				},
+			] as Conversation["messages"],
+		});
+
+		const [merged] = applyBroadRefreshPreservation([current], [broadRow]);
+
+		// Travel context survives the broad refresh...
+		expect(merged.clientContext).toEqual(travelContext);
+		// ...the richer message history is not regressed to the single preview...
+		expect(merged.messages).toHaveLength(2);
+		// ...and the fresher list metadata is still applied.
+		expect(merged.lastMessageAt).toBe("2026-06-06T12:05:00Z");
+	});
+
+	it("does not invent clientContext when the current row never had one", () => {
+		const current = makeConversation({
+			id: "plain-thread",
+			lastMessageAt: "2026-06-06T12:00:00Z",
+		});
+		const broadRow = makeConversation({
+			id: "plain-thread",
+			lastMessageAt: "2026-06-06T12:05:00Z",
+		});
+
+		const [merged] = applyBroadRefreshPreservation([current], [broadRow]);
+		expect(merged.clientContext ?? null).toBeNull();
+	});
+
+	it("returns the refreshed rows verbatim on initial load (no current state)", () => {
+		const broadRow = makeConversation({
+			id: "ctx-thread",
+			lastMessageAt: "2026-06-06T12:05:00Z",
+		});
+		const result = applyBroadRefreshPreservation([], [broadRow]);
+		expect(result).toEqual([broadRow]);
 	});
 });
