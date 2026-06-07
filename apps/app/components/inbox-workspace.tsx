@@ -3727,11 +3727,20 @@ export const InboxWorkspace = ({
 						draft.conversation_id === conversationId,
 				);
 				setPendingDrafts(pending);
+				const firstPendingDraft = pending[0];
+				// Bulk/offline GB-Agent drafts are stored server-side in message_drafts,
+				// while the composer itself is browser-local Zustand state. Seed the
+				// composer only when it is empty, never overwriting operator text, and
+				// leave the DB draft pending until an explicit operator send/accept/reject.
+				if (firstPendingDraft && !getDraft(conversationId).trim()) {
+					storeDraft(conversationId, firstPendingDraft.content);
+					editSeededDraftIdRef.current = firstPendingDraft.id;
+				}
 			} catch {
 				// Ignore network errors; realtime will re-trigger.
 			}
 		},
-		[draftsEndpointMissing],
+		[draftsEndpointMissing, getDraft, storeDraft],
 	);
 
 	// Fetch drafts on conversation selection.
