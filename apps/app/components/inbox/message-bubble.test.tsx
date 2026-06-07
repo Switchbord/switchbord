@@ -569,7 +569,9 @@ describe("MessageBubble", () => {
 		expect(screen.getByText("Flow Response")).toBeTruthy();
 		expect(screen.getAllByText("Domanda")).toHaveLength(4);
 		expect(screen.getAllByText("Risposta")).toHaveLength(4);
-		expect(screen.getByText("In quanti siete?")).toBeTruthy();
+		expect(
+			screen.getByText("In quanti siete? Età bambini/ragazzi?"),
+		).toBeTruthy();
 		expect(screen.getByText("2 adulti e 1 bimbo di 7 anni")).toBeTruthy();
 		expect(screen.getByText("Quando vorrebbe partire?")).toBeTruthy();
 		expect(screen.getByText("12-19 luglio")).toBeTruthy();
