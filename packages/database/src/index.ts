@@ -248,10 +248,14 @@ export {
 	type WhatsappFlowValidationIssue,
 } from "./adapters/whatsapp-flows";
 export type {
+	WebhookWorkflowDryRunInput,
 	WorkflowDefinition,
 	WorkflowDefinitionActionSummary,
 	WorkflowDefinitionCreateInput,
 	WorkflowDefinitionStatus,
+	WorkflowRunExecutionSummary,
+	WorkflowRunStatus,
+	WorkflowRunStepStatus,
 	WorkflowTriggerType,
 } from "./adapters/workflows";
 export type { UserWorkspaceEntry } from "./adapters/workspaces";

@@ -362,10 +362,15 @@ export {
 export {
 	createDraftWorkflowDefinitionInSupabase,
 	listWorkflowDefinitionsFromSupabase,
+	runWebhookWorkflowDryRunInSupabase,
+	type WebhookWorkflowDryRunInput,
 	type WorkflowDefinition,
 	type WorkflowDefinitionActionSummary,
 	type WorkflowDefinitionCreateInput,
 	type WorkflowDefinitionStatus,
+	type WorkflowRunExecutionSummary,
+	type WorkflowRunStatus,
+	type WorkflowRunStepStatus,
 	type WorkflowTriggerType,
 } from "./adapters/workflows";
 // ─── Workspaces ───

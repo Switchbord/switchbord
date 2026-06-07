@@ -2241,6 +2241,7 @@ export const createInboundWebhookConfig = async (input: {
 	readonly allowedTemplateNames?: readonly string[];
 	readonly dryRun?: boolean;
 	readonly isEnabled?: boolean;
+	readonly workflowId?: string | null;
 }): Promise<InboundWebhookConfigCreateResult> => {
 	return createInboundWebhookConfigInSupabase(createAdminClient(), input);
 };
@@ -2266,6 +2267,7 @@ export const updateInboundWebhookConfig = async (
 		readonly mapping?: InboundWebhookMapping;
 		readonly allowedTemplateNames?: readonly string[];
 		readonly dryRun?: boolean;
+		readonly workflowId?: string | null;
 	},
 ): Promise<InboundWebhookConfig> => {
 	return updateInboundWebhookConfigInSupabase(

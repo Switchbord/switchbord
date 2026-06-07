@@ -2,9 +2,15 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.5 — 2026-06-07
+
+- **fix(inbox):** harden GB-Agent Draft with me context, status handling, and operator feedback. The stream hook now treats a closed stream without an explicit `draft_created` final frame as an error instead of claiming "Draft ready in composer" while leaving the composer empty. Draft with me shows a visible animated thinking indicator while streaming, uses strict calendar-date validation for travel context, and drops unsafe policy-control composer guidance while redacting credential, booking-reference, phone, and email forms before sending operator guidance to GBCA.
+
 ## v0.18.4 — 2026-06-07
 
-- **fix(inbox):** harden GB-Agent Draft with me state handling and operator feedback. The streaming hook now treats a closed stream without an explicit `draft_created` final frame as an error instead of claiming "Draft ready in composer" while leaving the composer empty. Draft with me also shows a visible animated thinking indicator while streaming, and the regression suite covers the false-ready path, composer-only final insertion, and the animated status surface.
+- **feat(workflows):** bridge signed inbound webhooks into workflow definitions. Webhook configs can now carry a workspace-scoped `workflow_id`, preserving HMAC verification, idempotency handling, redacted request logging, and legacy direct template-send behavior for unlinked configs.
+- **feat(workflows):** add the first constrained webhook workflow dry-run runner. Linked webhooks create summarized `workflow_runs` and `workflow_run_steps` records for `send_template` actions without sending WhatsApp messages, and invalid signatures never invoke the workflow runner.
+- **feat(webhooks):** expose webhook-trigger workflows in the inbound webhook settings payload and creation flow so new webhook endpoints can be tied to the Workflows registry while live promotion remains locked behind dry-run safety.
 
 ## v0.18.3 — 2026-06-07
 
