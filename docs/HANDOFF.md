@@ -1,5 +1,9 @@
 # Handoff: GB WhatsApp Platform (switchbord)
 
+## Latest operational update
+
+2026-06-07 GB-Agent Draft-with-me timeout fix: raised the Switchbord inbox proxy route `/api/inbox/conversations/[conversationId]/gb-agent/draft-stream` from `maxDuration=60`/`UPSTREAM_TIMEOUT_MS=60_000` to 120 seconds. Ale/Puglia/Appartamenti Gallipoli showed the GBCA playground could complete the multi-step search/recovery/checkout-link run and produce a good preventivo, but the operator button still failed because the proxy could abort before GBCA emitted the final composer frame. This is transport headroom only: no customer auto-send, no persisted draft acceptance, no bearer exposure, and frame sanitization/access gates remain unchanged. Targeted route test passed; route-level import/export compilation is covered by that test. Full app typecheck passed before the final timeout-constant export, but subsequent typecheck/build attempts in this constrained shell were terminated with SIGTERM 143, including a stashed-baseline build with no local changes.
+
 ## 1. What This Is
 
 Internal Charles replacement. switchbord is the WhatsApp control plane for GB — it owns
