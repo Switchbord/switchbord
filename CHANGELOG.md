@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.4 — 2026-06-07
+
+- **fix(inbox):** harden GB-Agent Draft with me state handling and operator feedback. The streaming hook now treats a closed stream without an explicit `draft_created` final frame as an error instead of claiming "Draft ready in composer" while leaving the composer empty. Draft with me also shows a visible animated thinking indicator while streaming, and the regression suite covers the false-ready path, composer-only final insertion, and the animated status surface.
+
 ## v0.18.3 — 2026-06-07
 
 - **fix(inbox):** keep the selected conversation's hydrated GB/Travio client context (and full message history) when a broad list refresh runs. `listConversationsKeyset` rows intentionally omit `clientContext` (PII stays out of the list path/cache); the broad-refresh apply path preserved only `messages`, so a realtime/idle/filter-triggered refresh wiped the bio-pane travel card a few seconds after it hydrated. Extracted `applyBroadRefreshPreservation`, which mirrors `mergeConversations` — an `undefined` incoming `clientContext` means "keep what we already had" — and added a regression test that fails against the prior messages-only logic.
