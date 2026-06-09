@@ -19,6 +19,41 @@
 		"defaultSaved": "Default channel updated",
 		"defaultError": "Could not update the default channel"
 	},
+	"insights": {
+		"sources": {
+			"chartTitle": "Conversation sources",
+			"chartDescription": "Started conversations per day by first-touch source.",
+			"tableTitle": "Source breakdown",
+			"tableDescription": "Click a source to see its per-campaign or per-ad detail.",
+			"organic": "Organic",
+			"campaign": "Campaign",
+			"metaAd": "Meta ad",
+			"colSource": "Source",
+			"colConversations": "Conversations",
+			"colShare": "Share",
+			"colCampaign": "Campaign",
+			"colAdGroup": "Meta campaign / ad",
+			"loading": "Loading…",
+			"empty": "No conversations were started in this window.",
+			"emptyBreakdown": "No breakdown available for this source.",
+			"loadError": "Could not load conversation sources."
+		},
+		"metaCampaigns": {
+			"title": "Meta campaign comparison",
+			"description": "Campaigns from your Meta ad account joined with attributed conversations, leads, and replies.",
+			"colCampaign": "Campaign",
+			"colObjective": "Objective",
+			"colConversations": "Conversations",
+			"colLeads": "Leads",
+			"colReplies": "Replies",
+			"badgeInAdAccount": "In ad account",
+			"badgeHasConversations": "Has conversations",
+			"loading": "Loading…",
+			"empty": "No Meta campaigns found in this window.",
+			"notConfigured": "Link your Meta Marketing API token in Settings to compare campaigns.",
+			"loadError": "Could not load Meta campaign comparison."
+		}
+	},
 	"sidebar": {
 		"inbox": "Posta in arrivo",
 		"contacts": "Contatti",

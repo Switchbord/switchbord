@@ -38,8 +38,12 @@ import {
 } from "recharts";
 import { FilterTabs } from "@/components/ui/filter-tabs";
 import { PageHeader } from "@/components/ui/page-header";
+// BORD-850: Conversation Sources tab (separate file to minimize merge surface).
+import { SourcesTab } from "@/components/insights-sources-tab";
+// BORD-851: Meta campaign comparison card (rendered inside the Meta ads tab).
+import { MetaCampaignsCard } from "@/components/insights-meta-campaigns";
 
-type TabValue = "overview" | "messaging" | "ctwa" | "ai-spend";
+type TabValue = "overview" | "messaging" | "ctwa" | "ai-spend" | "sources";
 
 export interface InsightsChannelOptionView {
 	readonly id: string;
@@ -151,6 +155,7 @@ export function InsightsWorkspace({
 					{ label: "Overview", value: "overview" },
 					{ label: "Messaging", value: "messaging" },
 					{ label: "Meta ads", value: "ctwa" },
+					{ label: "Sources", value: "sources" },
 					{ label: "AI spend", value: "ai-spend" },
 				]}
 				ariaLabel="Insights view"
@@ -178,6 +183,7 @@ export function InsightsWorkspace({
 					ctwaLeads30d={ctwaLeads30d}
 				/>
 			) : null}
+			{tab === "sources" ? <SourcesTab /> : null}
 			{tab === "ai-spend" ? (
 				<AiSpendTab
 					spendByModel7d={spendByModel7d}
@@ -685,6 +691,9 @@ function CtwaTab({
 					)}
 				</CardContent>
 			</Card>
+
+			{/* BORD-851: Meta campaign comparison (ad-account campaigns ⋈ attributions). */}
+			<MetaCampaignsCard />
 		</div>
 	);
 }

@@ -96,6 +96,29 @@ export {
 export type { CtwaAttributionRow } from "./adapters/ctwa-attribution";
 export type { CtwaAttributionQueryOptions } from "./adapters/ctwa-attribution";
 export { getCtwaAttributionBySource } from "./adapters/ctwa-attribution";
+// BORD-850: Conversation Sources (first-touch classification) helpers.
+export type {
+	ConversationSource,
+	ConversationSourceBreakdownRow,
+	ConversationSourcesDayRow,
+	ConversationSourcesQueryOptions,
+} from "./adapters/conversation-sources";
+export {
+	getConversationSourceBreakdown,
+	getConversationSourcesByDay,
+} from "./adapters/conversation-sources";
+// BORD-851: Meta campaign comparison (ad-account campaigns ⋈ attributions).
+export type {
+	ListMetaCampaignsResult,
+	MetaAdAccountCampaign,
+	MetaCampaignComparisonQueryOptions,
+	MetaCampaignComparisonResult,
+	MetaCampaignComparisonRow,
+} from "./adapters/meta-campaign-comparison";
+export {
+	getMetaCampaignComparison,
+	listMetaCampaignsForWorkspace,
+} from "./adapters/meta-campaign-comparison";
 // BORD-847: Insights channel selector helpers + default-channel persistence.
 export type { InsightsChannelOption } from "./adapters/channels";
 export {
