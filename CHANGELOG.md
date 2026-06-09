@@ -2,6 +2,15 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.8 — 2026-06-09
+
+- **feat(insights):** flesh out `/insights` with a WhatsApp channel selector, date-range presets, and a settable per-workspace default channel (`workspaces.default_insights_channel_id`); all messaging/spend/CTWA rollups are now channel- and window-scoped via SSR search params (BORD-847).
+- **feat(insights):** add a Conversation Sources view — a daily stacked bar classifying every started conversation as organic, campaign response, or Meta ad using first-touch precedence (never double-counted), with per-campaign and per-ad daily drill-downs (BORD-850).
+- **feat(insights):** add a Meta campaign comparison that lists campaigns directly from the workspace ad account and joins them against enriched click-to-WhatsApp attributions to compare conversations, leads, and replies per Meta campaign; degrades to a "link Marketing API" hint when no ads token is configured (BORD-851).
+- **feat(settings):** store a Meta Marketing API token in Supabase Vault (new `meta-ads-token` secret kind) plus a per-channel `meta_ad_account_id`, with a settings panel and server-side validation; an existing WhatsApp token with `ads_read` can be reused (BORD-849).
+- **feat(db):** add `messaging_events.channel_id` (backfilled from conversations/messages) so messaging funnels can be scoped per WhatsApp number (BORD-848).
+- **fix(insights):** classify conversation sources by a conversation-scoped attribution lookup rather than an independent `first_seen_at` window, so late-enriched or clock-skewed click-to-WhatsApp attributions are never silently misclassified; chunk high-cardinality `in()` lookups to avoid PostgREST URL-length failures.
+
 ## v0.18.7 — 2026-06-07
 
 - **feat(scripts):** add a UDB-backed travel-context builder for GB-Agent Draft with me. Contacts with `sourceClientMasterDataId` can now be enriched from UDB `reservations` and `reservation_pax` into bounded `gb_travel_context_v1` snapshots: structured party counts, child ages derived from birth dates, confirmed/recent quote trip dates, preferred August seasonality, and safe rooming highlights such as dietary needs or room-position preferences. The builder strips names, surnames, documents, phones, emails, raw UDB payloads, and prices; UDB access uses `psql` environment variables so the database URL is not exposed in process arguments.
