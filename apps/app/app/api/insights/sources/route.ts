@@ -31,11 +31,12 @@ export const GET = async (request: Request) => {
 		const source = searchParams.get("source");
 
 		// "all" is the explicit sentinel for no channel filter.
-		const channelId =
-			channel && channel !== "all" ? channel : undefined;
+		const channelId = channel && channel !== "all" ? channel : undefined;
 		const opts = {
 			channelId,
-			fromIso: from ? new Date(`${from}T00:00:00.000Z`).toISOString() : undefined,
+			fromIso: from
+				? new Date(`${from}T00:00:00.000Z`).toISOString()
+				: undefined,
 			toIso: to ? new Date(`${to}T23:59:59.999Z`).toISOString() : undefined,
 			sinceDays,
 		};

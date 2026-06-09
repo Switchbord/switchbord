@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // touching pg/Supabase. Tests set the queue of responses per kind.
 const secretByKind = new Map<string, string | undefined>();
 vi.mock("../vault-store", () => ({
-	readWorkspaceSecret: vi.fn(
-		async (input: { kind: string }) => secretByKind.get(input.kind),
+	readWorkspaceSecret: vi.fn(async (input: { kind: string }) =>
+		secretByKind.get(input.kind),
 	),
 }));
 
@@ -123,7 +123,12 @@ describe("listMetaCampaignsForWorkspace", () => {
 		secretByKind.set("meta-ads-token", "SECRET_TOKEN_VALUE");
 		FETCH.mockResolvedValue(
 			okCampaignsResponse([
-				{ id: "111", name: "Spring", objective: "MESSAGES", effective_status: "ACTIVE" },
+				{
+					id: "111",
+					name: "Spring",
+					objective: "MESSAGES",
+					effective_status: "ACTIVE",
+				},
 			]),
 		);
 		const result = await listMetaCampaignsForWorkspace(
@@ -157,7 +162,12 @@ describe("getMetaCampaignComparison", () => {
 		secretByKind.set("meta-ads-token", "tok");
 		FETCH.mockResolvedValue(
 			okCampaignsResponse([
-				{ id: "111", name: "Spring", objective: "MESSAGES", effective_status: "ACTIVE" },
+				{
+					id: "111",
+					name: "Spring",
+					objective: "MESSAGES",
+					effective_status: "ACTIVE",
+				},
 			]),
 		);
 
@@ -214,7 +224,12 @@ describe("getMetaCampaignComparison", () => {
 		// Ad account returns a DIFFERENT campaign id.
 		FETCH.mockResolvedValue(
 			okCampaignsResponse([
-				{ id: "111", name: "Spring", objective: "MESSAGES", effective_status: "ACTIVE" },
+				{
+					id: "111",
+					name: "Spring",
+					objective: "MESSAGES",
+					effective_status: "ACTIVE",
+				},
 			]),
 		);
 

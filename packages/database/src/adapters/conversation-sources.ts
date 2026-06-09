@@ -102,6 +102,9 @@ async function loadWindow(
 		.gte("created_at", sinceIso);
 	if (opts?.channelId) convQuery = convQuery.eq("channel_id", opts.channelId);
 	if (opts?.toIso) convQuery = convQuery.lte("created_at", opts.toIso);
+	// NOTE: capped at 100k rows. A workspace exceeding this in one window would
+	// see silently truncated counts; acceptable for v1 (matches the observability
+	// helpers). Revisit with keyset pagination if any tenant approaches the cap.
 	const convResult = await convQuery.limit(100000);
 	if (convResult.error) {
 		console.warn(
@@ -110,33 +113,55 @@ async function loadWindow(
 		return { conversations: [], attributedIds: new Set(), attributions: [] };
 	}
 
+	const conversations = (convResult.data ?? []) as ConversationRow[];
+	const conversationIds = conversations
+		.map((c) => c.id)
+		.filter((id): id is string => Boolean(id));
+
+	// BORD-850 review fix (#1 date-skew): classification must be driven by whether
+	// THIS conversation has an attribution row, NOT by whether an attribution's
+	// `first_seen_at` falls in the same window as the conversation's `created_at`.
+	// Filtering attributions on their own `first_seen_at` window independently
+	// dropped valid meta_ad rows when enrichment landed late or clocks skewed,
+	// silently misclassifying CTWA conversations as campaign/organic. We instead
+	// look up attributions scoped to the loaded conversation ids.
+	//
+	// BORD-850 review fix (#2 PostgREST URL length): chunk the `.in()` so a window
+	// with many attributed conversations can't serialize an over-long GET URL.
 	const attrSelect = includeAttributionMeta
 		? "conversation_id, first_seen_at, source_id, meta_campaign_id, meta_campaign_name, meta_ad_id, meta_ad_name"
 		: "conversation_id, first_seen_at";
-	// biome-ignore lint/suspicious/noExplicitAny: conversation_attributions lags generated types.
-	let attrQuery = (admin as any)
-		.from("conversation_attributions")
-		.select(attrSelect)
-		.eq("workspace_id", workspaceId)
-		.gte("first_seen_at", sinceIso);
-	if (opts?.toIso) attrQuery = attrQuery.lte("first_seen_at", opts.toIso);
-	const attrResult = await attrQuery.limit(100000);
-	// Attribution read is best-effort: if it fails we degrade gracefully and
-	// classify everything as campaign/organic rather than failing the whole view.
-	if (attrResult.error) {
-		console.warn(
-			`[conversation-sources] loadWindow attributions failed: ${attrResult.error.message}`,
-		);
+	const attributions: AttributionRow[] = [];
+	const IN_CHUNK = 150;
+	for (let i = 0; i < conversationIds.length; i += IN_CHUNK) {
+		const chunk = conversationIds.slice(i, i + IN_CHUNK);
+		// biome-ignore lint/suspicious/noExplicitAny: conversation_attributions lags generated types.
+		const attrResult = await (admin as any)
+			.from("conversation_attributions")
+			.select(attrSelect)
+			.eq("workspace_id", workspaceId)
+			.in("conversation_id", chunk)
+			.limit(100000);
+		// Attribution read is best-effort: if a chunk fails we degrade gracefully
+		// (classify those as campaign/organic) rather than failing the whole view.
+		if (attrResult.error) {
+			console.warn(
+				`[conversation-sources] loadWindow attributions chunk failed: ${attrResult.error.message}`,
+			);
+			continue;
+		}
+		for (const row of (attrResult.data ?? []) as AttributionRow[]) {
+			attributions.push(row);
+		}
 	}
 
-	const attributions = (attrResult.error ? [] : (attrResult.data ?? [])) as AttributionRow[];
 	const attributedIds = new Set<string>();
 	for (const row of attributions) {
 		if (row.conversation_id) attributedIds.add(row.conversation_id);
 	}
 
 	return {
-		conversations: (convResult.data ?? []) as ConversationRow[],
+		conversations,
 		attributedIds,
 		attributions,
 	};
@@ -268,8 +293,7 @@ export async function getConversationSourceBreakdown(
 			const metaConvs = conversations.filter((c) => attributedIds.has(c.id));
 			for (const conv of metaConvs) {
 				const attr = attrByConv.get(conv.id);
-				const key =
-					attr?.meta_campaign_id ?? attr?.source_id ?? "unknown";
+				const key = attr?.meta_campaign_id ?? attr?.source_id ?? "unknown";
 				const label =
 					attr?.meta_campaign_name ??
 					attr?.meta_ad_name ??
@@ -323,7 +347,10 @@ async function loadCampaignNames(
 			);
 			return out;
 		}
-		for (const row of (data ?? []) as Array<{ id: string; name: string | null }>) {
+		for (const row of (data ?? []) as Array<{
+			id: string;
+			name: string | null;
+		}>) {
 			if (row.id && row.name) out.set(row.id, row.name);
 		}
 	} catch (err) {

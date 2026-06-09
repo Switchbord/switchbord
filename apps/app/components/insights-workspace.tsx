@@ -36,12 +36,12 @@ import {
 	XAxis,
 	YAxis,
 } from "recharts";
-import { FilterTabs } from "@/components/ui/filter-tabs";
-import { PageHeader } from "@/components/ui/page-header";
-// BORD-850: Conversation Sources tab (separate file to minimize merge surface).
-import { SourcesTab } from "@/components/insights-sources-tab";
 // BORD-851: Meta campaign comparison card (rendered inside the Meta ads tab).
 import { MetaCampaignsCard } from "@/components/insights-meta-campaigns";
+// BORD-850: Conversation Sources tab (separate file to minimize merge surface).
+import { SourcesTab } from "@/components/insights-sources-tab";
+import { FilterTabs } from "@/components/ui/filter-tabs";
+import { PageHeader } from "@/components/ui/page-header";
 
 type TabValue = "overview" | "messaging" | "ctwa" | "ai-spend" | "sources";
 

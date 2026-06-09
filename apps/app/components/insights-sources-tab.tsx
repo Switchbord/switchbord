@@ -52,7 +52,8 @@ const SOURCE_FILLS: Record<SourceKey, string> = {
 	meta_ad: "#f59e0b",
 };
 
-const numberFmt = (n: number): string => n.toLocaleString();
+const numberFmt = (n: number): string =>
+	Number.isFinite(n) ? n.toLocaleString() : "—";
 
 /** Build the API querystring from the current SSR searchParams. */
 const buildQuery = (
@@ -231,9 +232,7 @@ export function SourcesTab() {
 														: undefined
 												}
 												onClick={
-													isExpandable
-														? () => toggleSource(row.key)
-														: undefined
+													isExpandable ? () => toggleSource(row.key) : undefined
 												}
 											>
 												<td className="px-3 py-2">

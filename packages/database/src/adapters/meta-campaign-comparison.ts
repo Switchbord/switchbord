@@ -109,7 +109,10 @@ interface MetaCampaignListResponse {
  */
 const resolveAdsToken = async (
 	workspaceId: string,
-): Promise<{ token?: string; source: "meta-ads-token" | "meta-access-token" | "none" }> => {
+): Promise<{
+	token?: string;
+	source: "meta-ads-token" | "meta-access-token" | "none";
+}> => {
 	const env = keys();
 	const fallbackValue =
 		process.env.NODE_ENV === "production"
@@ -182,7 +185,10 @@ export async function listMetaCampaignsForWorkspace(
 	workspaceId: string,
 	opts?: { limit?: number },
 ): Promise<ListMetaCampaignsResult> {
-	const limit = Math.max(1, Math.min(opts?.limit ?? DEFAULT_CAMPAIGN_LIMIT, 500));
+	const limit = Math.max(
+		1,
+		Math.min(opts?.limit ?? DEFAULT_CAMPAIGN_LIMIT, 500),
+	);
 
 	let adAccountId: string | null = null;
 	try {
@@ -302,7 +308,8 @@ async function aggregateDbCampaigns(
 	opts?: MetaCampaignComparisonQueryOptions,
 ): Promise<Map<string, CampaignAggregate>> {
 	const out = new Map<string, CampaignAggregate>();
-	const sinceIso = opts?.fromIso ?? daysAgoIso(opts?.sinceDays ?? DEFAULT_SINCE_DAYS);
+	const sinceIso =
+		opts?.fromIso ?? daysAgoIso(opts?.sinceDays ?? DEFAULT_SINCE_DAYS);
 
 	// Optional, best-effort channel scoping: resolve the set of conversation
 	// ids belonging to the channel in the window. If this fails we skip the
@@ -353,7 +360,10 @@ async function aggregateDbCampaigns(
 	// one shot to compute replies.
 	const filtered = rows.filter((r) => {
 		if (!r.conversation_id) return false;
-		if (channelConversationIds && !channelConversationIds.has(r.conversation_id)) {
+		if (
+			channelConversationIds &&
+			!channelConversationIds.has(r.conversation_id)
+		) {
 			return false;
 		}
 		return true;
@@ -412,25 +422,32 @@ async function loadConversationsWithOutboundReply(
 ): Promise<Set<string>> {
 	const out = new Set<string>();
 	if (conversationIds.length === 0) return out;
+	// BORD-851 review fix (#2 PostgREST URL length): chunk the `.in()` so a
+	// workspace with many attributed conversations can't serialize an over-long
+	// GET URL (a known Switchbord pitfall that 400/414/500s at the PostgREST proxy).
+	const IN_CHUNK = 150;
 	try {
-		// biome-ignore lint/suspicious/noExplicitAny: select on evolving schema.
-		const result = await (admin as any)
-			.from("messages")
-			.select("conversation_id, direction")
-			.eq("workspace_id", workspaceId)
-			.eq("direction", "outbound")
-			.in("conversation_id", conversationIds)
-			.limit(100000);
-		if (result.error) {
-			console.warn(
-				`[meta-campaign-comparison] reply lookup failed: ${result.error.message}`,
-			);
-			return out;
-		}
-		for (const row of (result.data ?? []) as Array<{
-			conversation_id: string | null;
-		}>) {
-			if (row.conversation_id) out.add(row.conversation_id);
+		for (let i = 0; i < conversationIds.length; i += IN_CHUNK) {
+			const chunk = conversationIds.slice(i, i + IN_CHUNK);
+			// biome-ignore lint/suspicious/noExplicitAny: select on evolving schema.
+			const result = await (admin as any)
+				.from("messages")
+				.select("conversation_id, direction")
+				.eq("workspace_id", workspaceId)
+				.eq("direction", "outbound")
+				.in("conversation_id", chunk)
+				.limit(100000);
+			if (result.error) {
+				console.warn(
+					`[meta-campaign-comparison] reply lookup chunk failed: ${result.error.message}`,
+				);
+				continue;
+			}
+			for (const row of (result.data ?? []) as Array<{
+				conversation_id: string | null;
+			}>) {
+				if (row.conversation_id) out.add(row.conversation_id);
+			}
 		}
 	} catch (err) {
 		console.warn(
@@ -494,8 +511,7 @@ export async function getMetaCampaignComparison(
 		const conversations = fromDb?.conversationIds.size ?? 0;
 		const leads = fromDb?.leadConversationIds.size ?? 0;
 		const replies = fromDb?.replyConversationIds.size ?? 0;
-		const name =
-			fromAccount?.name ?? fromDb?.name ?? id;
+		const name = fromAccount?.name ?? fromDb?.name ?? id;
 		rows.push({
 			campaignId: id,
 			campaignName: name,

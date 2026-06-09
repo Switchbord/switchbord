@@ -51,10 +51,7 @@ export const PATCH = async (request: Request) => {
 			error instanceof Error &&
 			error.message === "workspace_channel_not_found"
 		) {
-			return NextResponse.json(
-				{ error: "channel_not_found" },
-				{ status: 404 },
-			);
+			return NextResponse.json({ error: "channel_not_found" }, { status: 404 });
 		}
 		captureException(error);
 		return NextResponse.json(

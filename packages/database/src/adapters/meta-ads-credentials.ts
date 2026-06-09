@@ -9,8 +9,9 @@
 // never in the URL, never in logs. Error bodies from Meta are sliced and the
 // token is never echoed back to the caller. Only a masked hint + validation
 // outcome are returned to the client.
-import type { SupabaseClient } from "@supabase/supabase-js";
+
 import { META_API_VERSION_DEFAULT } from "@repo/whatsapp";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types";
 import {
 	listWorkspaceSecretBindings,
@@ -91,7 +92,10 @@ const validateAdAccount = async (
 			headers: { Authorization: `Bearer ${token}` },
 		});
 	} catch {
-		return { status: "invalid", errorCode: "meta_ads_validation_network_error" };
+		return {
+			status: "invalid",
+			errorCode: "meta_ads_validation_network_error",
+		};
 	}
 	const text = await response.text();
 	if (!response.ok) {

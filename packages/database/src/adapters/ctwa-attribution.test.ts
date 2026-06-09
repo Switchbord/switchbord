@@ -6,9 +6,10 @@ import {
 
 // BORD-847: recording mock to assert the channel_id / date-window filters.
 type RecordedCall = { method: string; args: unknown[] };
-const recordingAdmin = (
-	result: { data: unknown; error: { message: string } | null },
-): { admin: unknown; calls: RecordedCall[] } => {
+const recordingAdmin = (result: {
+	data: unknown;
+	error: { message: string } | null;
+}): { admin: unknown; calls: RecordedCall[] } => {
 	const calls: RecordedCall[] = [];
 	const thenable: PromiseLike<typeof result> & Record<string, unknown> = {
 		// biome-ignore lint/suspicious/noThenProperty: intentional thenable mock of Supabase query builder

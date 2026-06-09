@@ -36,7 +36,13 @@ type AdsCredentialResponse = {
 };
 
 type PanelState = {
-	readonly status: "idle" | "saving" | "valid" | "invalid" | "unknown" | "error";
+	readonly status:
+		| "idle"
+		| "saving"
+		| "valid"
+		| "invalid"
+		| "unknown"
+		| "error";
 	readonly message?: string;
 };
 
@@ -138,7 +144,9 @@ export const MetaAdsCredentialsPanel = ({
 				})
 				.catch((error) => {
 					const code =
-						error instanceof Error ? error.message : "ads_credential_update_failed";
+						error instanceof Error
+							? error.message
+							: "ads_credential_update_failed";
 					if (code === "__store_unavailable__") {
 						setState({ status: "error", message: t("storeUnavailable") });
 						return;
@@ -172,7 +180,9 @@ export const MetaAdsCredentialsPanel = ({
 						)}
 						{validationStatus && validationStatus !== "unknown" ? (
 							<Badge
-								variant={validationStatus === "valid" ? "outline" : "destructive"}
+								variant={
+									validationStatus === "valid" ? "outline" : "destructive"
+								}
 								className={
 									validationStatus === "valid"
 										? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
@@ -184,7 +194,9 @@ export const MetaAdsCredentialsPanel = ({
 						) : null}
 					</div>
 				</div>
-				<CardDescription className="text-xs">{t("description")}</CardDescription>
+				<CardDescription className="text-xs">
+					{t("description")}
+				</CardDescription>
 			</CardHeader>
 			<CardContent className="pt-0">
 				<FieldSet>

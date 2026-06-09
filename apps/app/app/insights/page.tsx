@@ -37,12 +37,14 @@ type InsightsSearchParams = {
 	days?: string | string[];
 };
 
-const firstParam = (value: string | string[] | undefined): string | undefined =>
-	Array.isArray(value) ? value[0] : value;
+const firstParam = (
+	value: string | string[] | undefined,
+): string | undefined => (Array.isArray(value) ? value[0] : value);
 
 // Accept yyyy-mm-dd (date-only) and normalise to a UTC ISO instant. `to` is
 // pushed to the end of the day so the range is inclusive.
-const isDateOnly = (value: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(value);
+const isDateOnly = (value: string): boolean =>
+	/^\d{4}-\d{2}-\d{2}$/.test(value);
 const toFromIso = (value: string | undefined): string | undefined => {
 	if (!value) return undefined;
 	if (isDateOnly(value)) return `${value}T00:00:00.000Z`;

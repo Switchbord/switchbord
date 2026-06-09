@@ -1718,13 +1718,15 @@ export const listWorkspaceChannelsForInsights = async (
 		);
 	}
 
-	return ((result.data ?? []) as Array<{
-		id: string;
-		display_name: string | null;
-		phone_number_e164: string | null;
-		is_active: boolean;
-		provider: string | null;
-	}>)
+	return (
+		(result.data ?? []) as Array<{
+			id: string;
+			display_name: string | null;
+			phone_number_e164: string | null;
+			is_active: boolean;
+			provider: string | null;
+		}>
+	)
 		.filter((channel) => channel.provider !== "website_widget")
 		.map((channel) => ({
 			id: channel.id,
@@ -1750,9 +1752,7 @@ export const getWorkspaceDefaultInsightsChannelId = async (
 		.maybeSingle();
 
 	if (result.error) {
-		throw new Error(
-			`read default insights channel: ${result.error.message}`,
-		);
+		throw new Error(`read default insights channel: ${result.error.message}`);
 	}
 
 	const value = result.data?.default_insights_channel_id;

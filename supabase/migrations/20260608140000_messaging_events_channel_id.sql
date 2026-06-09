@@ -13,9 +13,16 @@ begin;
 alter table public.messaging_events
   add column if not exists channel_id uuid references public.channels(id) on delete set null;
 
--- Hot-path index for workspace + channel time-series queries
+-- Hot-path index for workspace + channel time-series queries.
+-- occurred_at is the canonical event-time column; created_at is the row-insert
+-- time the /insights observability helpers (getMessagingFunnel/getMessagingTrend)
+-- actually filter+order on. Index BOTH so channel-scoped queries on either key
+-- can use an index instead of scanning the workspace+channel partition.
 create index if not exists messaging_events_workspace_channel_idx
   on public.messaging_events (workspace_id, channel_id, occurred_at desc);
+
+create index if not exists messaging_events_workspace_channel_created_idx
+  on public.messaging_events (workspace_id, channel_id, created_at desc);
 
 -- Backfill via conversation_id -> conversations.channel_id
 update public.messaging_events me

@@ -45,7 +45,8 @@ interface ComparisonResponse {
 
 type SortKey = "campaignName" | "conversations" | "leads" | "replies";
 
-const numberFmt = (n: number): string => n.toLocaleString();
+const numberFmt = (n: number): string =>
+	Number.isFinite(n) ? n.toLocaleString() : "—";
 
 /** Build the API querystring from the current SSR searchParams. */
 const buildQuery = (searchParams: URLSearchParams): string => {
