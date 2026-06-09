@@ -75,9 +75,13 @@ export interface InsightsWorkspaceProps {
 	readonly selectedTo: string | null;
 }
 
-const numberFmt = (n: number): string => n.toLocaleString();
+// Pinned to a fixed locale so the server-rendered HTML and the client hydration
+// produce identical text. Using the runtime-default locale (`undefined`) makes
+// the server (often en-US/C) and an it-IT browser format "50,759" vs "50.759",
+// which triggers a React hydration mismatch (#418) on the SSR-rendered tiles.
+const numberFmt = (n: number): string => n.toLocaleString("en-US");
 const usdFmt = (n: number): string =>
-	n.toLocaleString(undefined, {
+	n.toLocaleString("en-US", {
 		style: "currency",
 		currency: "USD",
 		maximumFractionDigits: 4,
