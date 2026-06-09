@@ -88,6 +88,11 @@ export interface Note {
 export interface MessageCtwaReferral {
 	readonly sourceType?: string;
 	readonly sourceId?: string;
+	/**
+	 * WhatsApp webhook `messages[].referral.ctwa_clid`; used for Business
+	 * Messaging CAPI attribution.
+	 */
+	readonly ctwaClid?: string;
 	readonly sourceUrl?: string;
 	readonly headline?: string;
 	readonly body?: string;
@@ -233,6 +238,7 @@ export interface ConversationAttributionSummary {
 	readonly provider: "meta_whatsapp_cloud";
 	readonly sourceType?: string;
 	readonly sourceId?: string;
+	readonly ctwaClid?: string | null;
 	readonly sourceUrl?: string;
 	readonly headline?: string;
 	readonly mediaType?: string;
@@ -296,6 +302,8 @@ export interface TravelContextTrip {
 	readonly priceGross?: number;
 	readonly priceNet?: number;
 	readonly pricePerPax?: number;
+	/** Travio reservation status code: 0 quote, 3 confirmed booking. */
+	readonly status?: number;
 	readonly statusName?: string;
 	readonly services?: readonly string[];
 }

@@ -6,6 +6,7 @@ import { dispatchCampaignInSupabase } from "./campaigns";
 import { processContactImportJob } from "./contact-imports";
 import { resumeJourneyRun, startJourneyRun } from "./journey-engine";
 import { dispatchMessageViaMetaInSupabase } from "./messages";
+import { dispatchMetaCapiEventInSupabase } from "./meta-capi-dispatch";
 import { extractPayloadRecord, mapOutboxRow, nowIso } from "./shared";
 import { syncTemplatesFromMetaInSupabase } from "./templates";
 import { processStoredWebhookEventInSupabase } from "./webhook";
@@ -309,6 +310,17 @@ export const executeOutboxJobInSupabase = async (
 			jobType: job.job_type,
 			summary: `replayed ${result.processedMessages} messages, ${result.processedStatuses} statuses, and ${result.processedAccountAlerts} account alerts`,
 		};
+	}
+
+	if (job.job_type === "meta.capi.dispatch") {
+		const eventId =
+			typeof payload?.eventId === "string" ? payload.eventId : null;
+		if (!eventId) throw new Error(`outbox job ${jobId} is missing eventId`);
+		const result = await dispatchMetaCapiEventInSupabase(admin, {
+			eventId,
+			workspaceId: job.workspace_id,
+		});
+		return { jobType: job.job_type, summary: result.summary };
 	}
 
 	if (job.job_type === "message.reaction.dispatch") {

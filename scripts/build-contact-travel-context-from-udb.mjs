@@ -7,9 +7,11 @@
  * DATABASE_URL. Output JSONL is compatible with import-contact-travel-context.mjs.
  *
  * Safety posture: derive bounded structured context only. Do not emit family
- * names/surnames, documents, tax codes, addresses, raw phone/email, raw UDB
- * payloads, prices, or reservation IDs into the prompt context. Rooming notes
- * are reduced to an allowlisted dietary/mobility/room-preference summary.
+ * names/surnames, documents, tax codes, addresses, raw phone/email, or raw UDB
+ * payloads into the prompt context. Bounded reservation IDs may be included in
+ * server-only snapshots for CAPI event idempotency; connector prompt payloads
+ * strip them. Rooming notes are reduced to an allowlisted dietary/mobility/
+ * room-preference summary.
  */
 import { execFileSync } from "node:child_process";
 import { createWriteStream } from "node:fs";
@@ -254,6 +256,10 @@ export const buildContextFromUdbRows = ({ reservations, paxRows }) => {
 		.slice(0, 5)
 		.map((r) =>
 			compact({
+				reservationId:
+					r.travio_id !== undefined && r.travio_id !== null
+						? String(r.travio_id).slice(0, 64)
+						: undefined,
 				destination: r.destination
 					? String(r.destination).slice(0, 120)
 					: undefined,
@@ -262,12 +268,18 @@ export const buildContextFromUdbRows = ({ reservations, paxRows }) => {
 				paxCount: Number.isFinite(Number(r.pax_count))
 					? Math.trunc(Number(r.pax_count))
 					: undefined,
+				status: 0,
 				statusName: "Preventivo",
 			}),
 		)
 		.filter(Boolean);
 	const lastConfirmedTrip = lastConfirmed
 		? compact({
+				reservationId:
+					lastConfirmed.travio_id !== undefined &&
+					lastConfirmed.travio_id !== null
+						? String(lastConfirmed.travio_id).slice(0, 64)
+						: undefined,
 				destination: lastConfirmed.destination
 					? String(lastConfirmed.destination).slice(0, 120)
 					: undefined,
@@ -276,6 +288,7 @@ export const buildContextFromUdbRows = ({ reservations, paxRows }) => {
 				paxCount: Number.isFinite(Number(lastConfirmed.pax_count))
 					? Math.trunc(Number(lastConfirmed.pax_count))
 					: undefined,
+				status: Number(lastConfirmed.status) === 3 ? 3 : 4,
 				statusName:
 					Number(lastConfirmed.status) === 3 ? "Confirmed" : "Completed",
 			})
