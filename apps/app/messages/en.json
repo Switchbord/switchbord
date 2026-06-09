@@ -106,6 +106,28 @@
 			"empty": "No Meta campaigns found in this window.",
 			"notConfigured": "Link your Meta Marketing API token in Settings to compare campaigns.",
 			"loadError": "Could not load Meta campaign comparison."
+		},
+		"billing": {
+			"messagesSent": "Messages sent",
+			"messagesDelivered": "Messages delivered",
+			"deliveryRate": "{rate} delivered",
+			"totalCharges": "Approximate total charges",
+			"approximate": "Approximate, in your WhatsApp Business account currency.",
+			"byCategoryTitle": "Delivered by category",
+			"byCategoryDescription": "Message volume per WhatsApp pricing category (Marketing, Utility, Authentication, Service, …).",
+			"freeTitle": "Free messages",
+			"freeDescription": "Free customer service and free entry-point conversations.",
+			"paidTitle": "Paid by category",
+			"paidDescription": "Billable volume and charges per pricing category.",
+			"colCategory": "Category",
+			"colType": "Type",
+			"colVolume": "Volume",
+			"colCharge": "Charge",
+			"loading": "Loading…",
+			"empty": "No billing data in this window.",
+			"notConfigured": "Connect your WhatsApp Business account / Meta token in Settings to see billing insights.",
+			"loadError": "Could not load billing insights.",
+			"disclaimer": "All insights data is approximate and may differ from what's shown on your invoices due to small variations in data processing."
 		}
 	},
 	"page": {

@@ -4,6 +4,15 @@ export type {
 	TranscriptionResult,
 } from "./adapters/audio-transcription";
 export { transcribeAudioMessage } from "./adapters/audio-transcription";
+// BORD-852: WhatsApp billing/charges ingestion + read path.
+export type {
+	BillingMatrix,
+	BillingMatrixQueryOptions,
+	CategoryVolume,
+	PaidCategory,
+	TypeVolume,
+} from "./adapters/billing-insights";
+export { getBillingMatrix } from "./adapters/billing-insights";
 export type {
 	CampaignComparisonRow as CampaignComparisonRowV2,
 	CampaignComparisonSortKey,
@@ -266,6 +275,14 @@ export {
 	type UserSettingsProfile,
 	updateUserSettingsProfileInSupabase,
 } from "./adapters/user-settings";
+export type {
+	SyncBillingOptions,
+	SyncBillingSummary,
+} from "./adapters/whatsapp-billing-ingest";
+export {
+	syncAllWorkspacesBillingMetrics,
+	syncWorkspaceBillingMetrics,
+} from "./adapters/whatsapp-billing-ingest";
 export {
 	getWhatsappFlowByIdInSupabase,
 	listWhatsappFlowsInSupabase,
