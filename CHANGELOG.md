@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.10 — 2026-06-09
+
+- **feat(insights):** add WhatsApp billing/charges ingestion from Meta WABA analytics (BORD-852). The daily sync reads each workspace WABA's native currency, `pricing_analytics` category/type/volume/cost rows, and legacy `analytics` sent/delivered counts through Vault-backed Meta tokens, then stores local rollups so `/insights` never calls Meta on page load.
+- **feat(insights):** add a Billing tab with messages sent/delivered, delivered-by-category, free vs paid splits, and approximate total charges in the WABA currency, including Meta's approximate-data disclaimer.
+- **chore(cron):** register a `CRON_SECRET`-guarded daily billing sync route for `apps/api`, with workspace-scoped RLS rollup tables and server-side manual refresh support.
+
 ## v0.18.9 — 2026-06-09
 
 - **feat(whatsapp/capi):** add ledger-first Meta Business Messaging CAPI instrumentation for Click-to-WhatsApp: captures `ctwa_clid` on inbound messages and conversation attributions, adds channel-scoped CAPI dataset bindings and health reporting, queues deterministic `Lead`, `QuoteRequested`, and status-3 `Purchase` events, and dispatches them through the existing `meta.capi.dispatch` outbox worker with dry-run previews, verified-live guards, Authorization-header token handling, and retry persistence.
