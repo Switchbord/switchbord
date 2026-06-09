@@ -53,7 +53,7 @@ const SOURCE_FILLS: Record<SourceKey, string> = {
 };
 
 const numberFmt = (n: number): string =>
-	Number.isFinite(n) ? n.toLocaleString() : "—";
+	Number.isFinite(n) ? n.toLocaleString("en-US") : "—";
 
 /** Build the API querystring from the current SSR searchParams. */
 const buildQuery = (
