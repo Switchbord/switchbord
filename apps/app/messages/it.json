@@ -1,4 +1,24 @@
 {
+	"insightsControls": {
+		"channelLabel": "Channel",
+		"allChannels": "All channels",
+		"dateRangeLabel": "Date range",
+		"preset7d": "Last 7 days",
+		"preset14d": "Last 14 days",
+		"preset30d": "Last 30 days",
+		"preset90d": "Last 90 days",
+		"presetMtd": "Month to date",
+		"customRange": "Custom range",
+		"fromLabel": "From",
+		"toLabel": "To",
+		"apply": "Apply",
+		"setAsDefault": "Set as default",
+		"isDefault": "Default channel",
+		"clearDefault": "Clear default",
+		"savingDefault": "Saving…",
+		"defaultSaved": "Default channel updated",
+		"defaultError": "Could not update the default channel"
+	},
 	"sidebar": {
 		"inbox": "Posta in arrivo",
 		"contacts": "Contatti",

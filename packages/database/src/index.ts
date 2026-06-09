@@ -94,7 +94,15 @@ export {
 	unassignConversation,
 } from "./adapters/conversation-routing";
 export type { CtwaAttributionRow } from "./adapters/ctwa-attribution";
+export type { CtwaAttributionQueryOptions } from "./adapters/ctwa-attribution";
 export { getCtwaAttributionBySource } from "./adapters/ctwa-attribution";
+// BORD-847: Insights channel selector helpers + default-channel persistence.
+export type { InsightsChannelOption } from "./adapters/channels";
+export {
+	getWorkspaceDefaultInsightsChannelId,
+	listWorkspaceChannelsForInsights,
+	setWorkspaceDefaultInsightsChannel,
+} from "./adapters/channels";
 export type {
 	MetaAdsCredentialInput,
 	MetaAdsCredentialResult,
@@ -142,6 +150,7 @@ export {
 } from "./adapters/messages";
 export type {
 	CampaignMmMetrics,
+	InsightsQueryOptions,
 	LlmSpendByModelRow,
 	LlmSpendBySourceRow,
 	MessagingFunnel,

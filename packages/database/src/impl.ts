@@ -1104,8 +1104,11 @@ export const getMetaUsageCampaigns = async (
 	},
 ) => getMetaUsageByCampaignRaw(createAdminClient(), workspaceId, options);
 
-export const getCtwaAttribution = async (workspaceId: string, sinceDays = 30) =>
-	getCtwaAttributionBySourceRaw(createAdminClient(), workspaceId, sinceDays);
+export const getCtwaAttribution = async (
+	workspaceId: string,
+	sinceDays = 30,
+	opts?: import("./adapters/ctwa-attribution").CtwaAttributionQueryOptions,
+) => getCtwaAttributionBySourceRaw(createAdminClient(), workspaceId, sinceDays, opts);
 
 export const getWorkspaceRole = async (
 	userId: string,

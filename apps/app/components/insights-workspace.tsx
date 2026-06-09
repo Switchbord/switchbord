@@ -21,8 +21,10 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
-import { MousePointerClickIcon } from "lucide-react";
-import { useState } from "react";
+import { MousePointerClickIcon, StarIcon } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { useState, useTransition } from "react";
 import {
 	Bar,
 	BarChart,
@@ -39,12 +41,26 @@ import { PageHeader } from "@/components/ui/page-header";
 
 type TabValue = "overview" | "messaging" | "ctwa" | "ai-spend";
 
+export interface InsightsChannelOptionView {
+	readonly id: string;
+	readonly displayName: string;
+	readonly phoneE164: string | null;
+	readonly isDefault: boolean;
+}
+
 export interface InsightsWorkspaceProps {
 	readonly ctwa30d: readonly CtwaAttributionRow[];
 	readonly spendByModel7d: readonly LlmSpendByModelRow[];
 	readonly spendBySource7d: readonly LlmSpendBySourceRow[];
 	readonly funnel7d: MessagingFunnel;
 	readonly trend14d: readonly MessagingTrendPoint[];
+	// BORD-847: channel + date-range selector state (SSR-driven via searchParams).
+	readonly channels: readonly InsightsChannelOptionView[];
+	readonly selectedChannelId: string | null;
+	readonly defaultChannelId: string | null;
+	readonly selectedDays: number | null;
+	readonly selectedFrom: string | null;
+	readonly selectedTo: string | null;
 }
 
 const numberFmt = (n: number): string => n.toLocaleString();
@@ -85,6 +101,12 @@ export function InsightsWorkspace({
 	spendBySource7d,
 	funnel7d,
 	trend14d,
+	channels,
+	selectedChannelId,
+	defaultChannelId,
+	selectedDays,
+	selectedFrom,
+	selectedTo,
 }: InsightsWorkspaceProps) {
 	const [tab, setTab] = useState<TabValue>("overview");
 
@@ -111,6 +133,15 @@ export function InsightsWorkspace({
 			<PageHeader
 				title="Insights"
 				description="Workspace-scoped observability for messaging throughput and AI spend."
+			/>
+
+			<InsightsControls
+				channels={channels}
+				selectedChannelId={selectedChannelId}
+				defaultChannelId={defaultChannelId}
+				selectedDays={selectedDays}
+				selectedFrom={selectedFrom}
+				selectedTo={selectedTo}
 			/>
 
 			<FilterTabs<TabValue>
@@ -153,6 +184,308 @@ export function InsightsWorkspace({
 					spendBySource7d={spendBySource7d}
 				/>
 			) : null}
+		</div>
+	);
+}
+
+// BORD-847: Channel + date-range selector header. SSR-driven: every change
+// rewrites the URL searchParams via router.push, which re-runs the server
+// component fetch. We never fetch data client-side here.
+type DatePreset = "7d" | "14d" | "30d" | "90d" | "mtd" | "custom";
+
+function resolveActivePreset(
+	selectedDays: number | null,
+	selectedFrom: string | null,
+): DatePreset {
+	if (selectedFrom) return "custom";
+	switch (selectedDays) {
+		case 7:
+			return "7d";
+		case 14:
+			return "14d";
+		case 30:
+			return "30d";
+		case 90:
+			return "90d";
+		default:
+			return "14d";
+	}
+}
+
+function InsightsControls({
+	channels,
+	selectedChannelId,
+	defaultChannelId,
+	selectedDays,
+	selectedFrom,
+	selectedTo,
+}: {
+	channels: readonly InsightsChannelOptionView[];
+	selectedChannelId: string | null;
+	defaultChannelId: string | null;
+	selectedDays: number | null;
+	selectedFrom: string | null;
+	selectedTo: string | null;
+}) {
+	const t = useTranslations("insightsControls");
+	const router = useRouter();
+	const searchParams = useSearchParams();
+	const [isPending, startTransition] = useTransition();
+	const [savingDefault, setSavingDefault] = useState(false);
+	const [defaultError, setDefaultError] = useState<string | null>(null);
+	// Optimistic local view of the workspace default so the star toggles
+	// immediately after a successful PATCH without waiting for a full refresh.
+	const [localDefaultId, setLocalDefaultId] = useState<string | null>(
+		defaultChannelId,
+	);
+
+	const activePreset = resolveActivePreset(selectedDays, selectedFrom);
+
+	// Push a new searchParams object, preserving unrelated params.
+	const pushParams = (mutate: (params: URLSearchParams) => void) => {
+		const params = new URLSearchParams(searchParams?.toString() ?? "");
+		mutate(params);
+		const query = params.toString();
+		startTransition(() => {
+			router.push(query ? `/insights?${query}` : "/insights");
+		});
+	};
+
+	const onChannelChange = (value: string) => {
+		pushParams((params) => {
+			// "all" is an explicit sentinel that overrides the workspace default.
+			if (value === "all") params.set("channel", "all");
+			else if (value) params.set("channel", value);
+			else params.delete("channel");
+		});
+	};
+
+	const onPresetChange = (preset: DatePreset) => {
+		pushParams((params) => {
+			params.delete("from");
+			params.delete("to");
+			params.delete("days");
+			switch (preset) {
+				case "7d":
+					params.set("days", "7");
+					break;
+				case "14d":
+					params.set("days", "14");
+					break;
+				case "30d":
+					params.set("days", "30");
+					break;
+				case "90d":
+					params.set("days", "90");
+					break;
+				case "mtd": {
+					const now = new Date();
+					const first = new Date(
+						Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1),
+					);
+					params.set("from", first.toISOString().slice(0, 10));
+					params.set("to", now.toISOString().slice(0, 10));
+					break;
+				}
+				default:
+					break;
+			}
+		});
+	};
+
+	const onCustomRange = (from: string, to: string) => {
+		if (!from) return;
+		pushParams((params) => {
+			params.delete("days");
+			params.set("from", from);
+			if (to) params.set("to", to);
+			else params.delete("to");
+		});
+	};
+
+	// The channel the selector currently resolves to (explicit selection or the
+	// workspace default). null = all channels.
+	const effectiveChannelId = selectedChannelId;
+	const isDefaultSelected =
+		effectiveChannelId !== null && effectiveChannelId === localDefaultId;
+	const canSetDefault =
+		effectiveChannelId !== null && effectiveChannelId !== localDefaultId;
+
+	const setAsDefault = async (channelId: string | null) => {
+		setSavingDefault(true);
+		setDefaultError(null);
+		try {
+			const res = await fetch("/api/insights/default-channel", {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ channelId }),
+			});
+			if (!res.ok) throw new Error("request_failed");
+			setLocalDefaultId(channelId);
+			// Refresh server data so isDefault flags / fallback resolution update.
+			startTransition(() => router.refresh());
+		} catch {
+			setDefaultError(t("defaultError"));
+		} finally {
+			setSavingDefault(false);
+		}
+	};
+
+	const presets: { value: DatePreset; label: string }[] = [
+		{ value: "7d", label: t("preset7d") },
+		{ value: "14d", label: t("preset14d") },
+		{ value: "30d", label: t("preset30d") },
+		{ value: "90d", label: t("preset90d") },
+		{ value: "mtd", label: t("presetMtd") },
+	];
+
+	return (
+		<div className="flex flex-col gap-3 rounded-lg border border-border/70 p-3">
+			<div className="flex flex-wrap items-end gap-4">
+				{/* Channel selector */}
+				<div className="flex flex-col gap-1">
+					<label
+						className="text-xs font-medium text-muted-foreground"
+						htmlFor="insights-channel"
+					>
+						{t("channelLabel")}
+					</label>
+					<div className="flex items-center gap-2">
+						<select
+							id="insights-channel"
+							className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+							value={effectiveChannelId ?? "all"}
+							onChange={(e) => onChannelChange(e.target.value)}
+							disabled={isPending}
+						>
+							<option value="all">{t("allChannels")}</option>
+							{channels.map((channel) => (
+								<option key={channel.id} value={channel.id}>
+									{channel.phoneE164
+										? `${channel.displayName} (${channel.phoneE164})`
+										: channel.displayName}
+								</option>
+							))}
+						</select>
+						<button
+							type="button"
+							className="inline-flex h-9 items-center gap-1.5 rounded-md border border-input px-2.5 text-sm disabled:opacity-50"
+							title={isDefaultSelected ? t("isDefault") : t("setAsDefault")}
+							aria-pressed={isDefaultSelected}
+							disabled={savingDefault || (!canSetDefault && !isDefaultSelected)}
+							onClick={() =>
+								isDefaultSelected
+									? setAsDefault(null)
+									: setAsDefault(effectiveChannelId)
+							}
+						>
+							<StarIcon
+								className={
+									isDefaultSelected
+										? "size-4 fill-amber-400 text-amber-400"
+										: "size-4 text-muted-foreground"
+								}
+							/>
+							<span>
+								{savingDefault
+									? t("savingDefault")
+									: isDefaultSelected
+										? t("clearDefault")
+										: t("setAsDefault")}
+							</span>
+						</button>
+					</div>
+				</div>
+
+				{/* Date-range presets */}
+				<div className="flex flex-col gap-1">
+					<span className="text-xs font-medium text-muted-foreground">
+						{t("dateRangeLabel")}
+					</span>
+					<div className="flex flex-wrap gap-1.5">
+						{presets.map((preset) => (
+							<button
+								key={preset.value}
+								type="button"
+								className={`h-9 rounded-md border px-3 text-sm ${
+									activePreset === preset.value
+										? "border-primary bg-primary/10 text-primary"
+										: "border-input text-foreground"
+								}`}
+								disabled={isPending}
+								onClick={() => onPresetChange(preset.value)}
+							>
+								{preset.label}
+							</button>
+						))}
+					</div>
+				</div>
+
+				{/* Custom range (nice-to-have) */}
+				<CustomRangeFields
+					initialFrom={selectedFrom}
+					initialTo={selectedTo}
+					isActive={activePreset === "custom"}
+					disabled={isPending}
+					onApply={onCustomRange}
+				/>
+			</div>
+			{defaultError ? (
+				<p className="text-xs text-destructive">{defaultError}</p>
+			) : null}
+		</div>
+	);
+}
+
+function CustomRangeFields({
+	initialFrom,
+	initialTo,
+	isActive,
+	disabled,
+	onApply,
+}: {
+	initialFrom: string | null;
+	initialTo: string | null;
+	isActive: boolean;
+	disabled: boolean;
+	onApply: (from: string, to: string) => void;
+}) {
+	const t = useTranslations("insightsControls");
+	const [from, setFrom] = useState(initialFrom ?? "");
+	const [to, setTo] = useState(initialTo ?? "");
+
+	return (
+		<div className="flex flex-col gap-1">
+			<span className="text-xs font-medium text-muted-foreground">
+				{t("customRange")}
+			</span>
+			<div className="flex items-center gap-2">
+				<input
+					type="date"
+					aria-label={t("fromLabel")}
+					className={`h-9 rounded-md border bg-background px-2 text-sm ${
+						isActive ? "border-primary" : "border-input"
+					}`}
+					value={from}
+					onChange={(e) => setFrom(e.target.value)}
+				/>
+				<span className="text-xs text-muted-foreground">–</span>
+				<input
+					type="date"
+					aria-label={t("toLabel")}
+					className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+					value={to}
+					onChange={(e) => setTo(e.target.value)}
+				/>
+				<button
+					type="button"
+					className="h-9 rounded-md border border-input px-3 text-sm disabled:opacity-50"
+					disabled={disabled || !from}
+					onClick={() => onApply(from, to)}
+				>
+					{t("apply")}
+				</button>
+			</div>
 		</div>
 	);
 }

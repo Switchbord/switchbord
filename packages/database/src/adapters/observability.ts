@@ -46,8 +46,29 @@ export interface MessagingTrendPoint {
 
 // ─── Helpers ───
 
+/**
+ * BORD-847: Optional channel + explicit date-window filters for the /insights
+ * SSR controls. All fields optional → callers using the plain `sinceDays`
+ * positional argument keep working unchanged.
+ *
+ * - `channelId`  : restrict to a single channel (tables that HAVE channel_id).
+ * - `fromIso`/`toIso`: explicit ISO window; when provided they REPLACE the
+ *   `daysAgoIso(sinceDays)` lower bound (and add an upper bound when `toIso`).
+ */
+export interface InsightsQueryOptions {
+	readonly channelId?: string;
+	readonly fromIso?: string;
+	readonly toIso?: string;
+}
+
 const daysAgoIso = (days: number): string =>
 	new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+
+/** Resolve the lower bound: explicit `fromIso` wins, else `daysAgoIso`. */
+const resolveSinceIso = (
+	sinceDays: number,
+	opts?: InsightsQueryOptions,
+): string => opts?.fromIso ?? daysAgoIso(sinceDays);
 
 const toDateKey = (iso: string): string => iso.slice(0, 10);
 
@@ -74,15 +95,21 @@ export async function getLlmSpendByModel(
 	admin: SupabaseClient<Database> | SupabaseClient<any, any, any>,
 	workspaceId: string,
 	sinceDays: number,
+	opts?: InsightsQueryOptions,
 ): Promise<LlmSpendByModelRow[]> {
 	try {
+		// NOTE (BORD-847): AI spend is workspace-scoped only. `llm_usage_events`
+		// has no `channel_id` column, so `opts.channelId` is intentionally ignored
+		// here — there is no reliable per-channel attribution for LLM usage. The
+		// date window (fromIso/toIso) IS honoured.
 		// biome-ignore lint/suspicious/noExplicitAny: select on evolving schema.
-		const { data, error } = await (admin as any)
+		let query = (admin as any)
 			.from("llm_usage_events")
 			.select("model, input_tokens, output_tokens, total_tokens, cost_usd")
 			.eq("workspace_id", workspaceId)
-			.gte("created_at", daysAgoIso(sinceDays))
-			.limit(50000);
+			.gte("created_at", resolveSinceIso(sinceDays, opts));
+		if (opts?.toIso) query = query.lte("created_at", opts.toIso);
+		const { data, error } = await query.limit(50000);
 
 		if (error) {
 			console.warn(
@@ -130,15 +157,20 @@ export async function getLlmSpendBySource(
 	admin: SupabaseClient<Database> | SupabaseClient<any, any, any>,
 	workspaceId: string,
 	sinceDays: number,
+	opts?: InsightsQueryOptions,
 ): Promise<LlmSpendBySourceRow[]> {
 	try {
+		// NOTE (BORD-847): AI spend is workspace-scoped only — `llm_usage_events`
+		// has no `channel_id`, so `opts.channelId` is ignored here. The date
+		// window (fromIso/toIso) IS honoured.
 		// biome-ignore lint/suspicious/noExplicitAny: see above.
-		const { data, error } = await (admin as any)
+		let query = (admin as any)
 			.from("llm_usage_events")
 			.select("source, input_tokens, output_tokens, total_tokens, cost_usd")
 			.eq("workspace_id", workspaceId)
-			.gte("created_at", daysAgoIso(sinceDays))
-			.limit(50000);
+			.gte("created_at", resolveSinceIso(sinceDays, opts));
+		if (opts?.toIso) query = query.lte("created_at", opts.toIso);
+		const { data, error } = await query.limit(50000);
 
 		if (error) {
 			console.warn(
@@ -195,6 +227,7 @@ export async function getMessagingFunnel(
 	admin: SupabaseClient<Database> | SupabaseClient<any, any, any>,
 	workspaceId: string,
 	sinceDays: number,
+	opts?: InsightsQueryOptions,
 ): Promise<MessagingFunnel> {
 	const empty: MessagingFunnel = {
 		sent: 0,
@@ -206,12 +239,15 @@ export async function getMessagingFunnel(
 
 	try {
 		// biome-ignore lint/suspicious/noExplicitAny: evolving schema.
-		const { data, error } = await (admin as any)
+		let query = (admin as any)
 			.from("messaging_events")
 			.select("event_type, payload")
 			.eq("workspace_id", workspaceId)
-			.gte("created_at", daysAgoIso(sinceDays))
-			.limit(100000);
+			.gte("created_at", resolveSinceIso(sinceDays, opts));
+		// BORD-847: messaging_events HAS channel_id (BORD-848) → scope by channel.
+		if (opts?.channelId) query = query.eq("channel_id", opts.channelId);
+		if (opts?.toIso) query = query.lte("created_at", opts.toIso);
+		const { data, error } = await query.limit(100000);
 
 		if (error) {
 			console.warn(
@@ -360,14 +396,19 @@ export async function getMessagingTrend(
 	admin: SupabaseClient<Database> | SupabaseClient<any, any, any>,
 	workspaceId: string,
 	days: number,
+	opts?: InsightsQueryOptions,
 ): Promise<MessagingTrendPoint[]> {
 	try {
 		// biome-ignore lint/suspicious/noExplicitAny: evolving schema.
-		const { data, error } = await (admin as any)
+		let query = (admin as any)
 			.from("messaging_events")
 			.select("event_type, payload, created_at")
 			.eq("workspace_id", workspaceId)
-			.gte("created_at", daysAgoIso(days))
+			.gte("created_at", resolveSinceIso(days, opts));
+		// BORD-847: scope to a single channel when requested.
+		if (opts?.channelId) query = query.eq("channel_id", opts.channelId);
+		if (opts?.toIso) query = query.lte("created_at", opts.toIso);
+		const { data, error } = await query
 			.order("created_at", { ascending: true })
 			.limit(100000);
 
