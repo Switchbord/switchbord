@@ -36,6 +36,8 @@ import {
 	XAxis,
 	YAxis,
 } from "recharts";
+// BORD-852: WhatsApp Billing tab (separate file to minimize merge surface).
+import { BillingTab } from "@/components/insights-billing-tab";
 // BORD-851: Meta campaign comparison card (rendered inside the Meta ads tab).
 import { MetaCampaignsCard } from "@/components/insights-meta-campaigns";
 // BORD-850: Conversation Sources tab (separate file to minimize merge surface).
@@ -43,7 +45,13 @@ import { SourcesTab } from "@/components/insights-sources-tab";
 import { FilterTabs } from "@/components/ui/filter-tabs";
 import { PageHeader } from "@/components/ui/page-header";
 
-type TabValue = "overview" | "messaging" | "ctwa" | "ai-spend" | "sources";
+type TabValue =
+	| "overview"
+	| "messaging"
+	| "ctwa"
+	| "ai-spend"
+	| "sources"
+	| "billing";
 
 export interface InsightsChannelOptionView {
 	readonly id: string;
@@ -156,6 +164,7 @@ export function InsightsWorkspace({
 					{ label: "Messaging", value: "messaging" },
 					{ label: "Meta ads", value: "ctwa" },
 					{ label: "Sources", value: "sources" },
+					{ label: "Billing", value: "billing" },
 					{ label: "AI spend", value: "ai-spend" },
 				]}
 				ariaLabel="Insights view"
@@ -184,6 +193,7 @@ export function InsightsWorkspace({
 				/>
 			) : null}
 			{tab === "sources" ? <SourcesTab /> : null}
+			{tab === "billing" ? <BillingTab /> : null}
 			{tab === "ai-spend" ? (
 				<AiSpendTab
 					spendByModel7d={spendByModel7d}
