@@ -95,6 +95,11 @@ export {
 } from "./adapters/conversation-routing";
 export type { CtwaAttributionRow } from "./adapters/ctwa-attribution";
 export { getCtwaAttributionBySource } from "./adapters/ctwa-attribution";
+export type {
+	MetaAdsCredentialInput,
+	MetaAdsCredentialResult,
+} from "./adapters/meta-ads-credentials";
+export { upsertMetaAdsCredentialInSupabase } from "./adapters/meta-ads-credentials";
 export {
 	enrichCtwaAttributionInSupabase,
 	findCtwaAttributionForConversation,

@@ -1558,6 +1558,16 @@ export const validateWorkspaceSecrets = async (
 	return validateWorkspaceSecretsInSupabase(createAdminClient(), workspaceId);
 };
 
+// BORD-849: store + validate the Meta Marketing API credential (admin client wrapper).
+export const upsertMetaAdsCredential = async (
+	input: import("./adapters/meta-ads-credentials").MetaAdsCredentialInput,
+): Promise<import("./adapters/meta-ads-credentials").MetaAdsCredentialResult> => {
+	const { upsertMetaAdsCredentialInSupabase } = await import(
+		"./adapters/meta-ads-credentials"
+	);
+	return upsertMetaAdsCredentialInSupabase(createAdminClient(), input);
+};
+
 export const resolveWorkspaceSecret = async (
 	kind:
 		| "meta-access-token"

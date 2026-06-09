@@ -1301,6 +1301,7 @@ export type Database = {
 					campaign_id: string | null;
 					category: string;
 					channel: string;
+					channel_id: string | null;
 					contact_id: string | null;
 					conversation_id: string | null;
 					created_at: string;
@@ -1322,6 +1323,7 @@ export type Database = {
 					campaign_id?: string | null;
 					category?: string;
 					channel?: string;
+					channel_id?: string | null;
 					contact_id?: string | null;
 					conversation_id?: string | null;
 					created_at?: string;
@@ -1343,6 +1345,7 @@ export type Database = {
 					campaign_id?: string | null;
 					category?: string;
 					channel?: string;
+					channel_id?: string | null;
 					contact_id?: string | null;
 					conversation_id?: string | null;
 					created_at?: string;
@@ -1360,6 +1363,13 @@ export type Database = {
 					workspace_id?: string;
 				};
 				Relationships: [
+					{
+						foreignKeyName: "messaging_events_channel_id_fkey";
+						columns: ["channel_id"];
+						isOneToOne: false;
+						referencedRelation: "channels";
+						referencedColumns: ["id"];
+					},
 					{
 						foreignKeyName: "messaging_events_workspace_id_fkey";
 						columns: ["workspace_id"];

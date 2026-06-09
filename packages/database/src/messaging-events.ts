@@ -5,6 +5,11 @@
  * Each emitter inserts a row into `messaging_events` and wraps the
  * operation in try/catch so a logging failure never blocks the
  * primary business operation (fail-open).
+ *
+ * NOTE: There is no messaging-events.test.ts in this package and no existing
+ * harness for these emitters (they create their own admin client internally),
+ * so no unit test is added here for BORD-848. The new `channelId` field is
+ * optional and additive, preserving all existing call sites.
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -39,6 +44,10 @@ const insertMessagingEvent = async (
 		readonly payload: Record<string, unknown>;
 		readonly traceId?: string;
 		readonly category?: string;
+		// BORD-848: optional per-channel FK. Additive — omitted by callers that
+		// don't have the channel id, in which case channel_id stays null and is
+		// backfilled by the migration where possible.
+		readonly channelId?: string;
 	},
 ): Promise<void> => {
 	const { error } = await admin.from("messaging_events").insert({
@@ -49,6 +58,7 @@ const insertMessagingEvent = async (
 		payload: input.payload as unknown as Json,
 		trace_id: input.traceId ?? null,
 		category: input.category ?? "other",
+		channel_id: input.channelId ?? null,
 	});
 
 	if (error) {
@@ -69,6 +79,8 @@ export const emitMessageSent = async (
 	workspaceId: string,
 	messageId: string,
 	traceId?: string,
+	// BORD-848: optional channel id; threaded through when the caller has it.
+	channelId?: string,
 ): Promise<void> => {
 	try {
 		await insertMessagingEvent(createAdminClient(), {
@@ -78,6 +90,7 @@ export const emitMessageSent = async (
 			entityType: "message",
 			payload: {},
 			traceId,
+			channelId,
 		});
 	} catch (err) {
 		console.warn(
@@ -95,6 +108,7 @@ export const emitMessageStatusUpdated = async (
 	messageId: string,
 	status: string,
 	traceId?: string,
+	channelId?: string,
 ): Promise<void> => {
 	try {
 		await insertMessagingEvent(createAdminClient(), {
@@ -104,6 +118,7 @@ export const emitMessageStatusUpdated = async (
 			entityType: "message",
 			payload: { status },
 			traceId,
+			channelId,
 		});
 	} catch (err) {
 		console.warn(
@@ -121,6 +136,7 @@ export const emitInboundMessageReceived = async (
 	messageId: string,
 	conversationId: string,
 	traceId?: string,
+	channelId?: string,
 ): Promise<void> => {
 	try {
 		await insertMessagingEvent(createAdminClient(), {
@@ -130,6 +146,7 @@ export const emitInboundMessageReceived = async (
 			entityType: "message",
 			payload: { conversationId },
 			traceId,
+			channelId,
 		});
 	} catch (err) {
 		console.warn(
@@ -147,6 +164,7 @@ export const emitConversationStateChanged = async (
 	conversationId: string,
 	changeType: string,
 	traceId?: string,
+	channelId?: string,
 ): Promise<void> => {
 	try {
 		await insertMessagingEvent(createAdminClient(), {
@@ -156,6 +174,7 @@ export const emitConversationStateChanged = async (
 			entityType: "conversation",
 			payload: { changeType },
 			traceId,
+			channelId,
 		});
 	} catch (err) {
 		console.warn(

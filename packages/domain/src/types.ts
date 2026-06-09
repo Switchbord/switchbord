@@ -618,7 +618,9 @@ export type WorkspaceSecretKind =
 	// External agent connectors
 	| "gb-agent-tool-surface-token"
 	// Website widget verified identity (BORD-602)
-	| "widget-identity-secret";
+	| "widget-identity-secret"
+	// Meta Marketing API / ads token (BORD-849)
+	| "meta-ads-token";
 
 export type CredentialValidationDetails = {
 	readonly endpoint?: string;

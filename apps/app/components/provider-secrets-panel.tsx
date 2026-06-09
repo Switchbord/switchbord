@@ -28,6 +28,7 @@ import {
 	TriangleAlertIcon,
 } from "lucide-react";
 import { useCallback, useMemo, useState, useTransition } from "react";
+import { MetaAdsCredentialsPanel } from "@/components/meta-ads-credentials-panel";
 
 type CredentialSaveState = {
 	readonly saving: boolean;
@@ -174,6 +175,7 @@ export const ProviderSecretsPanel = ({
 		"groq-api-key": "",
 		"gb-agent-tool-surface-token": "",
 		"widget-identity-secret": "",
+		"meta-ads-token": "",
 	});
 
 	// Per-credential save state
@@ -190,6 +192,7 @@ export const ProviderSecretsPanel = ({
 		"groq-api-key": initialCredState,
 		"gb-agent-tool-surface-token": initialCredState,
 		"widget-identity-secret": initialCredState,
+		"meta-ads-token": initialCredState,
 	});
 
 	const [validationState, setValidationState] = useState<ValidationState>({
@@ -463,6 +466,9 @@ export const ProviderSecretsPanel = ({
 						) : null}
 					</div>
 				</div>
+
+				{/* BORD-849: Meta Ads / Marketing API credential */}
+				<MetaAdsCredentialsPanel />
 			</div>
 
 			{/* Right: runtime status + webhook */}

@@ -675,6 +675,33 @@
 				"statusConfigured": "{enabled}/{count} enabled"
 			}
 		},
+		"metaAds": {
+			"title": "Meta Ads / Marketing API",
+			"description": "Connect a Meta Marketing API ad account so Switchbord can read campaign performance. The token is stored encrypted in Vault and never shown again.",
+			"tokenLabel": "Ads access token",
+			"tokenHelper": "A System User token with ads_management and ads_read permissions. Write-only — after saving, only a masked hint is shown.",
+			"tokenPlaceholder": "EAAG... (ads_management + ads_read)",
+			"tokenTooltip": "Generate in Meta Business Suite → System Users with ads_management and ads_read. Stored only in Vault; never returned to the browser.",
+			"savedHintLabel": "Saved token",
+			"reuseLabel": "Reuse WhatsApp access token",
+			"reuseHelper": "Use the existing Meta access token instead of a separate ads token. Requires that token to also have ads permissions.",
+			"adAccountLabel": "Ad account ID",
+			"adAccountHelper": "Format: act_ followed by digits, e.g. act_474265269673453.",
+			"adAccountPlaceholder": "act_000000000000000",
+			"adAccountInvalid": "Ad account must look like act_<digits>.",
+			"validateButton": "Save & validate",
+			"validating": "Validating…",
+			"saved": "Saved",
+			"notSet": "Not set",
+			"statusValid": "Verified",
+			"statusInvalid": "Invalid",
+			"statusUnknown": "Not validated",
+			"validationOk": "Ad account reachable — credential verified.",
+			"validationFailed": "Validation failed ({code}). Check the token permissions and ad account ID.",
+			"missingToken": "No token available. Enter an ads token or enable “Reuse WhatsApp access token”.",
+			"errorGeneric": "Unable to save ({code}). Retry or review the token.",
+			"storeUnavailable": "Secret storage unavailable — configure SUPABASE_DB_URL and retry."
+		},
 		"websiteWidget": {
 			"header": {
 				"badge": "Website widget channel",
