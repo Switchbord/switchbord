@@ -1,4 +1,59 @@
 {
+	"insightsControls": {
+		"channelLabel": "Channel",
+		"allChannels": "All channels",
+		"dateRangeLabel": "Date range",
+		"preset7d": "Last 7 days",
+		"preset14d": "Last 14 days",
+		"preset30d": "Last 30 days",
+		"preset90d": "Last 90 days",
+		"presetMtd": "Month to date",
+		"customRange": "Custom range",
+		"fromLabel": "From",
+		"toLabel": "To",
+		"apply": "Apply",
+		"setAsDefault": "Set as default",
+		"isDefault": "Default channel",
+		"clearDefault": "Clear default",
+		"savingDefault": "Saving…",
+		"defaultSaved": "Default channel updated",
+		"defaultError": "Could not update the default channel"
+	},
+	"insights": {
+		"sources": {
+			"chartTitle": "Conversation sources",
+			"chartDescription": "Started conversations per day by first-touch source.",
+			"tableTitle": "Source breakdown",
+			"tableDescription": "Click a source to see its per-campaign or per-ad detail.",
+			"organic": "Organic",
+			"campaign": "Campaign",
+			"metaAd": "Meta ad",
+			"colSource": "Source",
+			"colConversations": "Conversations",
+			"colShare": "Share",
+			"colCampaign": "Campaign",
+			"colAdGroup": "Meta campaign / ad",
+			"loading": "Loading…",
+			"empty": "No conversations were started in this window.",
+			"emptyBreakdown": "No breakdown available for this source.",
+			"loadError": "Could not load conversation sources."
+		},
+		"metaCampaigns": {
+			"title": "Meta campaign comparison",
+			"description": "Campaigns from your Meta ad account joined with attributed conversations, leads, and replies.",
+			"colCampaign": "Campaign",
+			"colObjective": "Objective",
+			"colConversations": "Conversations",
+			"colLeads": "Leads",
+			"colReplies": "Replies",
+			"badgeInAdAccount": "In ad account",
+			"badgeHasConversations": "Has conversations",
+			"loading": "Loading…",
+			"empty": "No Meta campaigns found in this window.",
+			"notConfigured": "Link your Meta Marketing API token in Settings to compare campaigns.",
+			"loadError": "Could not load Meta campaign comparison."
+		}
+	},
 	"sidebar": {
 		"inbox": "Posta in arrivo",
 		"contacts": "Contatti",
@@ -674,6 +729,33 @@
 				"statusNotConfigured": "Not configured",
 				"statusConfigured": "{enabled}/{count} enabled"
 			}
+		},
+		"metaAds": {
+			"title": "Meta Ads / Marketing API",
+			"description": "Connect a Meta Marketing API ad account so Switchbord can read campaign performance. The token is stored encrypted in Vault and never shown again.",
+			"tokenLabel": "Ads access token",
+			"tokenHelper": "A System User token with ads_management and ads_read permissions. Write-only — after saving, only a masked hint is shown.",
+			"tokenPlaceholder": "EAAG... (ads_management + ads_read)",
+			"tokenTooltip": "Generate in Meta Business Suite → System Users with ads_management and ads_read. Stored only in Vault; never returned to the browser.",
+			"savedHintLabel": "Saved token",
+			"reuseLabel": "Reuse WhatsApp access token",
+			"reuseHelper": "Use the existing Meta access token instead of a separate ads token. Requires that token to also have ads permissions.",
+			"adAccountLabel": "Ad account ID",
+			"adAccountHelper": "Format: act_ followed by digits, e.g. act_474265269673453.",
+			"adAccountPlaceholder": "act_000000000000000",
+			"adAccountInvalid": "Ad account must look like act_<digits>.",
+			"validateButton": "Save & validate",
+			"validating": "Validating…",
+			"saved": "Saved",
+			"notSet": "Not set",
+			"statusValid": "Verified",
+			"statusInvalid": "Invalid",
+			"statusUnknown": "Not validated",
+			"validationOk": "Ad account reachable — credential verified.",
+			"validationFailed": "Validation failed ({code}). Check the token permissions and ad account ID.",
+			"missingToken": "No token available. Enter an ads token or enable “Reuse WhatsApp access token”.",
+			"errorGeneric": "Unable to save ({code}). Retry or review the token.",
+			"storeUnavailable": "Secret storage unavailable — configure SUPABASE_DB_URL and retry."
 		},
 		"websiteWidget": {
 			"header": {

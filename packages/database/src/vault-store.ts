@@ -417,6 +417,7 @@ const workspaceSecretNames: Record<WorkspaceSecretKind, string> = {
 	"groq-api-key": "Groq API key",
 	"gb-agent-tool-surface-token": "GB agent tool surface token",
 	"widget-identity-secret": "Website widget identity signing secret",
+	"meta-ads-token": "Meta Marketing API ads token",
 };
 
 // ── Supabase RPC availability ──────────────────────────────────────────────

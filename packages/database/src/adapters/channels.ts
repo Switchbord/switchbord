@@ -1681,3 +1681,118 @@ export const resolveWorkspaceSecretInSupabase = async (
 		fallbackValue: input.fallbackValue,
 	});
 };
+
+// ─── BORD-847: Insights channel selector ───
+
+export interface InsightsChannelOption {
+	readonly id: string;
+	readonly displayName: string;
+	readonly phoneE164: string | null;
+	readonly isActive: boolean;
+}
+
+/**
+ * BORD-847: Lightweight active-channel list for the /insights channel selector.
+ *
+ * Returns WhatsApp (non-website-widget) channels for the workspace ordered by
+ * active-first then most-recent. Unlike `listWorkspaceChannels` this avoids the
+ * heavier ChannelSettingsSummary mapping (secrets/widget joins) — the selector
+ * only needs id + display name + phone.
+ */
+export const listWorkspaceChannelsForInsights = async (
+	// biome-ignore lint/suspicious/noExplicitAny: generated types may lag.
+	admin: SupabaseClient<Database> | SupabaseClient<any, any, any>,
+	workspaceId: string,
+): Promise<readonly InsightsChannelOption[]> => {
+	// biome-ignore lint/suspicious/noExplicitAny: generated types may lag.
+	const result = await (admin as any)
+		.from("channels")
+		.select("id, display_name, phone_number_e164, is_active, provider")
+		.eq("workspace_id", workspaceId)
+		.order("is_active", { ascending: false })
+		.order("created_at", { ascending: false });
+
+	if (result.error) {
+		throw new Error(
+			`list workspace channels for insights: ${result.error.message}`,
+		);
+	}
+
+	return (
+		(result.data ?? []) as Array<{
+			id: string;
+			display_name: string | null;
+			phone_number_e164: string | null;
+			is_active: boolean;
+			provider: string | null;
+		}>
+	)
+		.filter((channel) => channel.provider !== "website_widget")
+		.map((channel) => ({
+			id: channel.id,
+			displayName: channel.display_name ?? "Unnamed channel",
+			phoneE164: channel.phone_number_e164,
+			isActive: Boolean(channel.is_active),
+		}));
+};
+
+/**
+ * BORD-847: Read the workspace's pinned default Insights channel id (or null).
+ */
+export const getWorkspaceDefaultInsightsChannelId = async (
+	// biome-ignore lint/suspicious/noExplicitAny: column may lag generated types.
+	admin: SupabaseClient<Database> | SupabaseClient<any, any, any>,
+	workspaceId: string,
+): Promise<string | null> => {
+	// biome-ignore lint/suspicious/noExplicitAny: default_insights_channel_id may lag generated types.
+	const result = await (admin as any)
+		.from("workspaces")
+		.select("default_insights_channel_id")
+		.eq("id", workspaceId)
+		.maybeSingle();
+
+	if (result.error) {
+		throw new Error(`read default insights channel: ${result.error.message}`);
+	}
+
+	const value = result.data?.default_insights_channel_id;
+	return typeof value === "string" ? value : null;
+};
+
+/**
+ * BORD-847: Set (or clear, when `channelId` is null) the workspace default
+ * Insights channel. Validates that the channel belongs to the workspace before
+ * writing — passing a channel from another workspace throws.
+ */
+export const setWorkspaceDefaultInsightsChannel = async (
+	// biome-ignore lint/suspicious/noExplicitAny: column may lag generated types.
+	admin: SupabaseClient<Database> | SupabaseClient<any, any, any>,
+	workspaceId: string,
+	channelId: string | null,
+): Promise<void> => {
+	if (channelId) {
+		// biome-ignore lint/suspicious/noExplicitAny: generated types may lag.
+		const owned = await (admin as any)
+			.from("channels")
+			.select("id")
+			.eq("id", channelId)
+			.eq("workspace_id", workspaceId)
+			.maybeSingle();
+		if (owned.error) {
+			throw new Error(`validate channel ownership: ${owned.error.message}`);
+		}
+		if (!owned.data) {
+			throw new Error(WORKSPACE_CHANNEL_NOT_FOUND_ERROR);
+		}
+	}
+
+	// biome-ignore lint/suspicious/noExplicitAny: default_insights_channel_id may lag generated types.
+	const update = await (admin as any)
+		.from("workspaces")
+		.update({ default_insights_channel_id: channelId })
+		.eq("id", workspaceId);
+
+	if (update.error) {
+		throw new Error(`set default insights channel: ${update.error.message}`);
+	}
+};

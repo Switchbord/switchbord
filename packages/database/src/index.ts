@@ -45,6 +45,13 @@ export {
 	rejectDraftInSupabase,
 	runCampaignResponderDraftInSupabase,
 } from "./adapters/campaign-responder-drafts";
+// BORD-847: Insights channel selector helpers + default-channel persistence.
+export type { InsightsChannelOption } from "./adapters/channels";
+export {
+	getWorkspaceDefaultInsightsChannelId,
+	listWorkspaceChannelsForInsights,
+	setWorkspaceDefaultInsightsChannel,
+} from "./adapters/channels";
 export type {
 	ConnectorDraftRunRecordInput,
 	ConnectorDraftRunRecordResult,
@@ -93,7 +100,21 @@ export {
 	type OperatorWithLoad,
 	unassignConversation,
 } from "./adapters/conversation-routing";
-export type { CtwaAttributionRow } from "./adapters/ctwa-attribution";
+// BORD-850: Conversation Sources (first-touch classification) helpers.
+export type {
+	ConversationSource,
+	ConversationSourceBreakdownRow,
+	ConversationSourcesDayRow,
+	ConversationSourcesQueryOptions,
+} from "./adapters/conversation-sources";
+export {
+	getConversationSourceBreakdown,
+	getConversationSourcesByDay,
+} from "./adapters/conversation-sources";
+export type {
+	CtwaAttributionQueryOptions,
+	CtwaAttributionRow,
+} from "./adapters/ctwa-attribution";
 export { getCtwaAttributionBySource } from "./adapters/ctwa-attribution";
 export {
 	enrichCtwaAttributionInSupabase,
@@ -136,7 +157,25 @@ export {
 	softDeleteMessageInSupabase,
 } from "./adapters/messages";
 export type {
+	MetaAdsCredentialInput,
+	MetaAdsCredentialResult,
+} from "./adapters/meta-ads-credentials";
+export { upsertMetaAdsCredentialInSupabase } from "./adapters/meta-ads-credentials";
+// BORD-851: Meta campaign comparison (ad-account campaigns ⋈ attributions).
+export type {
+	ListMetaCampaignsResult,
+	MetaAdAccountCampaign,
+	MetaCampaignComparisonQueryOptions,
+	MetaCampaignComparisonResult,
+	MetaCampaignComparisonRow,
+} from "./adapters/meta-campaign-comparison";
+export {
+	getMetaCampaignComparison,
+	listMetaCampaignsForWorkspace,
+} from "./adapters/meta-campaign-comparison";
+export type {
 	CampaignMmMetrics,
+	InsightsQueryOptions,
 	LlmSpendByModelRow,
 	LlmSpendBySourceRow,
 	MessagingFunnel,

@@ -1104,8 +1104,17 @@ export const getMetaUsageCampaigns = async (
 	},
 ) => getMetaUsageByCampaignRaw(createAdminClient(), workspaceId, options);
 
-export const getCtwaAttribution = async (workspaceId: string, sinceDays = 30) =>
-	getCtwaAttributionBySourceRaw(createAdminClient(), workspaceId, sinceDays);
+export const getCtwaAttribution = async (
+	workspaceId: string,
+	sinceDays = 30,
+	opts?: import("./adapters/ctwa-attribution").CtwaAttributionQueryOptions,
+) =>
+	getCtwaAttributionBySourceRaw(
+		createAdminClient(),
+		workspaceId,
+		sinceDays,
+		opts,
+	);
 
 export const getWorkspaceRole = async (
 	userId: string,
@@ -1556,6 +1565,18 @@ export const validateWorkspaceSecrets = async (
 	workspaceId: string,
 ): Promise<SettingsOverview> => {
 	return validateWorkspaceSecretsInSupabase(createAdminClient(), workspaceId);
+};
+
+// BORD-849: store + validate the Meta Marketing API credential (admin client wrapper).
+export const upsertMetaAdsCredential = async (
+	input: import("./adapters/meta-ads-credentials").MetaAdsCredentialInput,
+): Promise<
+	import("./adapters/meta-ads-credentials").MetaAdsCredentialResult
+> => {
+	const { upsertMetaAdsCredentialInSupabase } = await import(
+		"./adapters/meta-ads-credentials"
+	);
+	return upsertMetaAdsCredentialInSupabase(createAdminClient(), input);
 };
 
 export const resolveWorkspaceSecret = async (
