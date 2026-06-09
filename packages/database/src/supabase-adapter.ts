@@ -217,6 +217,37 @@ export {
 	upsertInboundMessage,
 	writeAuditLogInSupabase,
 } from "./adapters/messages";
+export {
+	type MetaCapiBinding,
+	resolveMetaCapiBindingForChannel,
+	upsertMetaCapiBindingInSupabase,
+} from "./adapters/meta-capi-bindings";
+export {
+	dispatchMetaCapiEventInSupabase,
+	type MetaCapiDispatchResult,
+} from "./adapters/meta-capi-dispatch";
+export {
+	buildMetaCapiEventId,
+	hashMetaCapiPayload,
+	type MetaCapiEventName,
+	type QueueMetaCapiEventInput,
+	queueMetaCapiEventInSupabase,
+} from "./adapters/meta-capi-events";
+export { queueLeadCapiEventForAttribution } from "./adapters/meta-capi-lead-events";
+export { buildBusinessMessagingCapiPayload } from "./adapters/meta-capi-payload";
+export {
+	getMetaCapiHealthSummary,
+	type MetaCapiHealthSummary,
+} from "./adapters/meta-capi-reporting";
+export {
+	findBestCtwaAttributionForContact,
+	queuePurchaseCapiEvent,
+	queueQuoteRequestedCapiEvent,
+} from "./adapters/meta-capi-reservation-events";
+export {
+	queueTravelContextCapiEventsForConversation,
+	type TravelContextCapiQueueResult,
+} from "./adapters/meta-capi-travel-context-events";
 export type {
 	WorkspaceMetaPhoneNumberImportResult,
 	WorkspaceMetaPhoneNumberListItem,

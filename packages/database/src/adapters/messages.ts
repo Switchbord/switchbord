@@ -1301,6 +1301,7 @@ export const upsertInboundMessage = async (
 					provider: "meta_whatsapp_cloud",
 					sourceType: input.referral.sourceType,
 					sourceId: input.referral.sourceId,
+					ctwaClid: input.referral.ctwaClid,
 					sourceUrl: input.referral.sourceUrl,
 					headline: input.referral.headline,
 					body: input.referral.body,
@@ -1368,11 +1369,28 @@ export const upsertInboundMessage = async (
 		}
 		if (input.referral) {
 			const existingPayload = extractPayloadRecord(existing.payload) ?? {};
-			if (!("ctwaReferral" in existingPayload)) {
+			const existingCtwaReferral = extractPayloadRecord(
+				existingPayload.ctwaReferral as Json,
+			);
+			const shouldBackfillReferral =
+				!existingCtwaReferral ||
+				(Boolean(input.referral.ctwaClid) &&
+					typeof existingCtwaReferral.ctwaClid !== "string");
+			if (shouldBackfillReferral) {
 				// biome-ignore lint/suspicious/noExplicitAny: payload JSONB update on generated type.
 				await (admin as any)
 					.from("messages")
-					.update({ payload: { ...existingPayload, ...referralPayload } })
+					.update({
+						payload: {
+							...existingPayload,
+							ctwaReferral: {
+								...(existingCtwaReferral ?? {}),
+								...(
+									referralPayload as { ctwaReferral: Record<string, unknown> }
+								).ctwaReferral,
+							},
+						},
+					})
 					.eq("id", existing.id)
 					.eq("workspace_id", input.workspaceId);
 			}

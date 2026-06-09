@@ -388,6 +388,8 @@ export interface NormalizedWebhookMessageMedia {
 export interface NormalizedWebhookReferral {
 	readonly sourceType?: string;
 	readonly sourceId?: string;
+	/** Meta Click-to-WhatsApp click id from messages[].referral.ctwa_clid. */
+	readonly ctwaClid?: string;
 	readonly sourceUrl?: string;
 	readonly headline?: string;
 	readonly body?: string;
@@ -997,6 +999,7 @@ export const normalizeWebhookReferral = (
 	return {
 		sourceType: asString(referral.source_type),
 		sourceId: asString(referral.source_id),
+		ctwaClid: asString(referral.ctwa_clid),
 		sourceUrl,
 		headline: asString(referral.headline),
 		body: asString(referral.body),

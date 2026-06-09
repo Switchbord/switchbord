@@ -13,6 +13,8 @@
  * Input: JSONL or JSON array. Each row:
  *   - workspaceId (uuid, required)
  *   - contactId (uuid, required)
+ *   - conversationId (uuid, optional; queues CAPI quote/purchase events on apply)
+ *   - attributionId (uuid, optional; narrows CAPI attribution matching)
  *   - clientMasterDataId (optional internal id; never shown to the customer)
  *   - sourceHash (optional provenance/dedupe hash)
  *   - dataFreshness (optional freshness label/date)
@@ -34,6 +36,8 @@ const UUID_RE =
 const TOP_LEVEL_FIELDS = new Set([
 	"workspaceId",
 	"contactId",
+	"conversationId",
+	"attributionId",
 	"clientMasterDataId",
 	"sourceHash",
 	"dataFreshness",
@@ -153,6 +157,11 @@ const validateUuid = (value, field, errors) => {
 	return value.trim();
 };
 
+const validateOptionalUuid = (value, field, errors) => {
+	if (value === undefined || value === null || value === "") return null;
+	return validateUuid(value, field, errors);
+};
+
 // Recursively scan for any forbidden key anywhere in the row (case/separator
 // insensitive). Returns the list of offending keys found.
 const findForbiddenKeys = (value, found = new Set()) => {
@@ -225,6 +234,7 @@ const normalizeTrip = (value) => {
 		priceGross: cleanNum(raw.priceGross, { min: 0, max: 1_000_000 }),
 		priceNet: cleanNum(raw.priceNet, { min: 0, max: 1_000_000 }),
 		pricePerPax: cleanNum(raw.pricePerPax, { min: 0, max: 1_000_000 }),
+		status: cleanNum(raw.status, { min: 0, max: 99, integer: true }),
 		statusName: cleanStr(raw.statusName, 80),
 		services: cleanStrArr(raw.services, { max: MAX_SERVICES }),
 	});
@@ -391,6 +401,16 @@ const validateRow = (row, index) => {
 
 	const workspaceId = validateUuid(row.workspaceId, "workspaceId", errors);
 	const contactId = validateUuid(row.contactId, "contactId", errors);
+	const conversationId = validateOptionalUuid(
+		row.conversationId,
+		"conversationId",
+		errors,
+	);
+	const attributionId = validateOptionalUuid(
+		row.attributionId,
+		"attributionId",
+		errors,
+	);
 
 	const context = normalizeContext(row.context);
 	// A snapshot must carry at least one bounded signal beyond the version.
@@ -411,6 +431,8 @@ const validateRow = (row, index) => {
 		errors,
 		workspaceId,
 		contactId,
+		conversationId,
+		attributionId,
 		clientMasterDataId,
 		sourceHash,
 		dataFreshness,
@@ -429,6 +451,18 @@ const assertContactOwnership = async (supabase, row) => {
 		.maybeSingle();
 	if (error) throw new Error(`contact_lookup_failed:${error.message}`);
 	return Boolean(data?.id);
+};
+
+const maybeQueueCapiEvents = async (db, supabase, row) => {
+	if (!row.conversationId) return null;
+	return db.queueTravelContextCapiEventsForConversation(supabase, {
+		workspaceId: row.workspaceId,
+		contactId: row.contactId,
+		conversationId: row.conversationId,
+		attributionId: row.attributionId,
+		travel: row.context,
+		snapshotAt: new Date().toISOString(),
+	});
 };
 
 const upsertSnapshot = async (supabase, row) => {
@@ -454,9 +488,10 @@ const main = async () => {
 	const args = parseArgs(process.argv.slice(2));
 	const inputRows = parseInput(args.input);
 	const validated = inputRows.map((row, index) => validateRow(row, index + 1));
+	let db = null;
 	let supabase = null;
 	if (!args.skipDbValidation) {
-		const db = await import("@repo/database");
+		db = await import("@repo/database");
 		supabase = db.createAdminClient();
 	}
 
@@ -496,6 +531,7 @@ const main = async () => {
 		report.validRows += 1;
 		if (args.apply) {
 			await upsertSnapshot(supabase, row);
+			await maybeQueueCapiEvents(db, supabase, row);
 			report.upsertedRows += 1;
 		}
 	}

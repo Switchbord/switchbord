@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.9 — 2026-06-09
+
+- **feat(whatsapp/capi):** add ledger-first Meta Business Messaging CAPI instrumentation for Click-to-WhatsApp: captures `ctwa_clid` on inbound messages and conversation attributions, adds channel-scoped CAPI dataset bindings and health reporting, queues deterministic `Lead`, `QuoteRequested`, and status-3 `Purchase` events, and dispatches them through the existing `meta.capi.dispatch` outbox worker with dry-run previews, verified-live guards, Authorization-header token handling, and retry persistence.
+- **feat(scripts):** wire bounded Travio/UDB travel-context imports into the CAPI quote/purchase bridge when a conversation is supplied, carrying only safe reservation ids/status/value/destination fields and preserving contact/workspace scoping.
+- **fix(security):** enforce workspace-scoped CAPI event lookup from outbox jobs, tenant-consistent composite FKs on the new ledger, contact opt-out/deleted/blocked suppression, and a worker build marker bump so Railway deploys the new dispatcher.
+
 ## v0.18.8 — 2026-06-09
 
 - **feat(insights):** flesh out `/insights` with a WhatsApp channel selector, date-range presets, and a settable per-workspace default channel (`workspaces.default_insights_channel_id`); all messaging/spend/CTWA rollups are now channel- and window-scoped via SSR search params (BORD-847).

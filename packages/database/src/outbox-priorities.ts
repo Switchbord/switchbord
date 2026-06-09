@@ -36,6 +36,12 @@ export const OUTBOX_PRIORITY = {
 	OPERATOR_DISPATCH: 10,
 
 	/**
+	 * Near-real-time attribution side effects. These should run after inbound
+	 * webhook/message dispatch work has settled, but before bulk campaign sends.
+	 */
+	META_CAPI_DISPATCH: 25,
+
+	/**
 	 * Template / campaign send. Bulk traffic that should not preempt
 	 * individual operator replies. Stays well behind real-time tiers.
 	 */

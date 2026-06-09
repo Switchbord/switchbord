@@ -137,10 +137,12 @@ describe("build-contact-travel-context-from-udb", () => {
 			"Villaggio Aquilia",
 		);
 		expect(ctx?.history?.lastConfirmedTrip).toMatchObject({
+			reservationId: "614892",
 			destination: "Villaggio Aquilia",
 			departureDate: "2024-08-25",
 			returnDate: "2024-09-01",
 			paxCount: 3,
+			status: 3,
 			statusName: "Confirmed",
 		});
 		expect(ctx?.operatorHighlights).toContain(

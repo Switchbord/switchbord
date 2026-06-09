@@ -311,7 +311,7 @@ describe("getResponderReviewMetricsInSupabase", () => {
 		const metrics = await getResponderReviewMetricsInSupabase(
 			createFakeAdmin(db) as never,
 			"ws-1",
-			{ sinceDays: 30, lowConfidenceThreshold: 0.6 },
+			{ sinceDays: 365, lowConfidenceThreshold: 0.6 },
 		);
 
 		expect(metrics.summary).toMatchObject({

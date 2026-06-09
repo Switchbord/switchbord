@@ -33,6 +33,12 @@ type WebhookProcessingStore = {
 	consent_events: FakeRow[];
 	audit_logs: FakeRow[];
 	outbox_jobs: FakeRow[];
+	conversation_attributions: FakeRow[];
+	channel_meta_capi_bindings: FakeRow[];
+	meta_capi_events: FakeRow[];
+	whatsapp_provider_accounts: FakeRow[];
+	conversation_labels: FakeRow[];
+	conversation_label_links: FakeRow[];
 	account_alerts: FakeRow[];
 	journey_run_waits: FakeRow[];
 	campaigns: FakeRow[];
@@ -226,6 +232,12 @@ const buildScopedBroadcastFakeAdmin = () => {
 				updated_at: "2026-04-16T00:00:00.000Z",
 			},
 		],
+		conversation_attributions: [],
+		channel_meta_capi_bindings: [],
+		meta_capi_events: [],
+		whatsapp_provider_accounts: [],
+		conversation_labels: [],
+		conversation_label_links: [],
 		account_alerts: [],
 		journey_run_waits: [],
 		campaigns: [],
@@ -877,6 +889,71 @@ describe("executeOutboxJobInSupabase scoped webhook broadcasts", () => {
 			"hello",
 			"ws-1",
 		);
+	});
+
+	it("persists CTWA click ids and queues a dry-run Lead CAPI event", async () => {
+		const { admin, store } = buildScopedBroadcastFakeAdmin();
+		const payload = store.webhook_events[0]?.payload as {
+			entry?: Array<{
+				changes?: Array<{
+					value?: { messages?: Array<Record<string, unknown>> };
+				}>;
+			}>;
+		};
+		const inboundMessage =
+			payload.entry?.[0]?.changes?.[0]?.value?.messages?.[0];
+		expect(inboundMessage).toBeDefined();
+		if (inboundMessage) {
+			inboundMessage.referral = {
+				source_type: "ad",
+				source_id: "ad-1",
+				ctwa_clid: "ARAk-test-click-id",
+				headline: "Test ad",
+				body: "Ad body",
+			};
+		}
+		store.channel_meta_capi_bindings.push({
+			id: "binding-1",
+			workspace_id: "ws-1",
+			channel_id: "ch-1",
+			dataset_id: "dataset-1",
+			page_id: "page-1",
+			enabled: true,
+			dry_run: true,
+			allowed_event_names: ["Lead"],
+		});
+
+		await executeOutboxJobInSupabase(admin as never, "job-1");
+
+		const insertedMessage = store.messages.find(
+			(row) => row.provider_message_id === "wamid.msg.1",
+		);
+		expect(
+			(insertedMessage?.payload as { ctwaReferral?: Record<string, unknown> })
+				.ctwaReferral,
+		).toMatchObject({ ctwaClid: "ARAk-test-click-id" });
+		expect(store.conversation_attributions[0]).toMatchObject({
+			workspace_id: "ws-1",
+			channel_id: "ch-1",
+			ctwa_clid: "ARAk-test-click-id",
+			wa_id: "+155****0001",
+		});
+		expect(store.meta_capi_events[0]).toMatchObject({
+			event_name: "Lead",
+			event_id: "meta-capi:lead:ws-1:conv-1:conversation_attributions-1",
+			user_data: expect.objectContaining({
+				ctwa_clid: "ARAk-test-click-id",
+				page_id: "page-1",
+			}),
+		});
+		expect(
+			store.outbox_jobs.some(
+				(row) =>
+					row.job_type === "meta.capi.dispatch" &&
+					row.dedupe_key ===
+						"meta.capi.dispatch:meta-capi:lead:ws-1:conv-1:conversation_attributions-1",
+			),
+		).toBe(true);
 	});
 });
 
