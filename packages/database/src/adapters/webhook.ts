@@ -571,13 +571,14 @@ const recordCtwaAttributionInSupabase = async (
 					fbclid:
 						"fbclid" in input.referral ? (input.referral.fbclid ?? null) : null,
 					raw_referral: referralRaw as Json,
-					enrichment_status: isStatusOnlyReferral ? "unavailable" : undefined,
-					enrichment_attempted_at: isStatusOnlyReferral
-						? new Date().toISOString()
-						: undefined,
-					enrichment_error: isStatusOnlyReferral
-						? "status_only_referral_conversion_no_message_referral"
-						: undefined,
+					...(isStatusOnlyReferral
+						? {
+								enrichment_status: "unavailable",
+								enrichment_attempted_at: new Date().toISOString(),
+								enrichment_error:
+									"status_only_referral_conversion_no_message_referral",
+							}
+						: {}),
 					first_seen_at: input.firstSeenAt,
 					last_seen_at: input.firstSeenAt,
 					updated_at: new Date().toISOString(),
