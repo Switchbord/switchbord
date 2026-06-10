@@ -51,6 +51,7 @@ import { formatDate } from "@/lib/format-date";
 import { ClickToChatGenerator } from "./click-to-chat-generator";
 import { ConfigField } from "./config-field";
 import { ConfigToggle } from "./config-toggle";
+import { MetaAdsCredentialsPanel } from "./meta-ads-credentials-panel";
 import { MetaIdField } from "./meta-id-field";
 import { QrCodeCard } from "./qr-code-card";
 import { useSettingsOverview } from "./settings-context";
@@ -715,6 +716,9 @@ export const SettingsChannelSection = () => {
 				</div>
 
 				<div className="space-y-8">
+					{/* BORD-849/BORD-852: expose Meta Marketing API credentials on the active WhatsApp settings page. */}
+					<MetaAdsCredentialsPanel />
+
 					{SECRET_DEFINITIONS.map((secret) => {
 						const existing = getCredential(secret.id);
 						const isConfigured = existing?.configured === true;

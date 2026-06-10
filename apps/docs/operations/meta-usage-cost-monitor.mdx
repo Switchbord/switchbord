@@ -5,13 +5,23 @@ description: Estimate WhatsApp delivered-template usage and Meta spend from Swit
 
 # Meta Usage & Cost Monitor
 
-Switchbord exposes a Meta usage monitor at **Settings → Usage** (`/settings/usage`). It helps admins understand WhatsApp template delivery volume, estimated Meta spend, read rate, free service-window traffic, and campaign-level cost attribution.
+Switchbord now exposes two related Meta usage surfaces:
+
+- **Insights → Billing** (`/insights`, Billing tab) — reads Meta WABA `pricing_analytics` and `analytics` into local daily rollup tables, then shows messages sent/delivered, delivered-by-category, free vs paid splits, and approximate total charges in the WABA currency.
+- **Settings → Usage** (`/settings/usage`) — an operational estimate view based on Switchbord messaging data and campaign attribution.
 
 <Info>
 Meta usage totals are operational estimates. Meta invoices, billing exports, and account-level Meta billing tools remain the source of truth for settlement.
 </Info>
 
-## What the dashboard shows
+## What Insights → Billing shows
+
+- **Messages sent / delivered** — from the WABA `analytics` field.
+- **Delivered by category** — from `pricing_analytics` category rows such as `MARKETING`, `UTILITY`, `AUTHENTICATION`, and `SERVICE`.
+- **Free vs paid** — splits `FREE_CUSTOMER_SERVICE`, `FREE_ENTRY_POINT`, and paid `REGULAR` rows.
+- **Approximate total charges** — summed from `pricing_analytics.cost` in the WABA currency.
+
+## What Settings → Usage shows
 
 - **Estimated Meta cost** — calculated from delivered template messages and the configured rate table.
 - **Delivered templates** — chargeable template deliveries for marketing, utility, and authentication categories.
