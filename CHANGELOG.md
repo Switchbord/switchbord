@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.11 — 2026-06-09
+
+- **fix(settings):** expose the Meta Ads / Marketing API credential card directly on the active WhatsApp channel settings page so operators can configure `meta-ads-token` or reuse the existing WhatsApp token without hunting through legacy provider panels.
+- **docs(insights):** document where to configure Meta Marketing API credentials, the required scopes for Insights/Billing, the `act_...` ad-account id format, and the GB Viaggi reuse-token setup.
+
 ## v0.18.10 — 2026-06-09
 
 - **feat(insights):** add WhatsApp billing/charges ingestion from Meta WABA analytics (BORD-852). The daily sync reads each workspace WABA's native currency, `pricing_analytics` category/type/volume/cost rows, and legacy `analytics` sent/delivered counts through Vault-backed Meta tokens, then stores local rollups so `/insights` never calls Meta on page load.
