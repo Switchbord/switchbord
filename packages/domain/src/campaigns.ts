@@ -183,6 +183,14 @@ export const campaignMetadataV1Schema = z.object({
 	materialization: campaignMaterializationMetadataSchema.optional(),
 	responderAutomation: campaignResponderAutomationSchema.optional(),
 	buttonReplyAutomation: campaignButtonReplyAutomationSchema.optional(),
+	// BORD-856: conversation-label names applied to every conversation touched
+	// by campaign dispatch (existing or created mid-dispatch). Labels are
+	// created on demand (workspace-scoped, default color) and linked
+	// idempotently. Empty/absent = no labels.
+	launchConversationLabels: z
+		.array(z.string().trim().min(1).max(80))
+		.max(10)
+		.optional(),
 });
 
 export type CampaignAudienceDefinition = z.infer<
