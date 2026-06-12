@@ -14,7 +14,9 @@ type FakeDb = {
 	llm_usage_events: Row[];
 };
 
-const now = "2026-05-10T10:00:00.000Z";
+// Dynamic so the sinceDays window in getResponderReviewMetricsInSupabase
+// (which filters from the real clock) never rots this fixture out of range.
+const now = new Date().toISOString();
 
 const createFakeAdmin = (db: FakeDb) => {
 	class Query {

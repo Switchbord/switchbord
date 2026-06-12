@@ -23,16 +23,16 @@ import { executeCampaignResponseRouteInSupabase } from "./campaigns";
 import { recordConsentEventInSupabase } from "./consent";
 import { upsertInboundContact } from "./contacts";
 import {
-	getGbAgentWorkspaceSettingsFromSupabase,
-	queueProactiveDraftInSupabase,
-	replaceProactiveDraftInSupabase,
-} from "./gb-agent-settings";
-import {
 	addLabelToConversation,
 	getOrCreateConversationLabel,
 } from "./conversation-labels";
 import { readConversationActionColumns } from "./conversations";
 import { redactFlowResponseForStorage } from "./flow-response-redaction";
+import {
+	getGbAgentWorkspaceSettingsFromSupabase,
+	queueProactiveDraftInSupabase,
+	replaceProactiveDraftInSupabase,
+} from "./gb-agent-settings";
 import type { JourneyRunWaitSnapshot } from "./journey-engine";
 // BORD-311: journey engine — imported lazily via inline require to avoid circular deps at module load
 // The functions are invoked below after inbound message processing.
@@ -1786,6 +1786,11 @@ export const processStoredWebhookEventInSupabase = async (
 				if (gbAgentSettings.enabled && gbAgentSettings.proactiveDraftEnabled) {
 					// Check whether a pending proactive draft already exists for a
 					// prior message in this conversation and replace it atomically.
+					// NOTE: a parallel-webhook race (rapid double-sends) can leave more
+					// than one pending proactive job for the same conversation, so we
+					// must NOT assume a single row here. Take the newest pending job
+					// deterministically; replaceProactiveDraftInSupabase cancels ALL
+					// pending jobs for the conversation, which heals any stray rows.
 					// biome-ignore lint/suspicious/noExplicitAny: outbox_jobs generated types lag migration
 					const existingJob = await (admin as any)
 						.from("outbox_jobs")
@@ -1793,10 +1798,9 @@ export const processStoredWebhookEventInSupabase = async (
 						.eq("workspace_id", context.workspaceId)
 						.eq("job_type", "connector.proactive_draft")
 						.eq("status", "pending")
-						.like(
-							"dedupe_key",
-							`gb-agent-proactive:${conversation.id}:%`,
-						)
+						.like("dedupe_key", `gb-agent-proactive:${conversation.id}:%`)
+						.order("created_at", { ascending: false })
+						.limit(1)
 						.maybeSingle();
 
 					const supersededMessageId =

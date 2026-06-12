@@ -509,15 +509,22 @@ export const replaceProactiveDraftInSupabase = async (
 	readonly jobId: string;
 	readonly supersededCount: number;
 } | null> => {
-	const prevDedupeKey = `gb-agent-proactive:${input.conversationId}:${input.supersededMessageId}`;
+	const newDedupeKey = `gb-agent-proactive:${input.conversationId}:${input.inboundMessageId}`;
 
-	// Cancel any pending job for the superseded message (idempotent)
+	// Cancel ALL pending proactive jobs for this conversation (idempotent).
+	// Under rapid parallel webhooks more than one pending job can exist for
+	// the same conversation (different message IDs); cancelling by the
+	// conversation prefix instead of a single superseded key heals any stray
+	// rows the race left behind. The new job's own dedupe key is excluded so
+	// a replayed webhook can't cancel the job it is about to (re-)queue.
 	// biome-ignore lint/suspicious/noExplicitAny: outbox_jobs generated types lag migration
 	const cancelResult = await (admin as any)
 		.from("outbox_jobs")
 		.update({ status: "cancelled" })
 		.eq("workspace_id", input.workspaceId)
-		.eq("dedupe_key", prevDedupeKey)
+		.eq("job_type", "connector.proactive_draft")
+		.like("dedupe_key", `gb-agent-proactive:${input.conversationId}:%`)
+		.neq("dedupe_key", newDedupeKey)
 		.eq("status", "pending");
 
 	const supersededCount: number = cancelResult.count ?? 0;

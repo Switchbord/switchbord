@@ -104,6 +104,23 @@ const redactPhone = (phone: string | undefined | null): string | undefined => {
 	return `+${digits.slice(0, 2)}******${digits.slice(-3)}`.slice(0, 32);
 };
 
+// ── Helper: redact message bodies (parity with app-layer redactMessageText) ──
+// The manual trigger path redacts arbitrary emails / phone numbers / secrets
+// from message bodies before they leave Switchbord. The proactive path must
+// hold the same line.
+
+const redactProactiveText = (value: string): string =>
+	value.replace(
+		/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|\+?\d[\d\s().-]{7,}\d|\b(?:access[_-]?token|api[_-]?key|client[_-]?secret|flow[_-]?token|secret|password|passwd)\s*[=:]\s*[^\s&]+/gi,
+		"[redacted]",
+	);
+
+// Connector contract bounds (connectorDraftRunRequestV1Schema):
+// messages: .min(1).max(50), body: .max(4096). Exceeding either makes
+// buildRequest's zod .parse() throw and burns all retry attempts.
+const PROACTIVE_MAX_MESSAGES = 30; // parity with app-layer MAX_CONTEXT_MESSAGES
+const PROACTIVE_MAX_BODY_LENGTH = 4096;
+
 // ── Helper: build the minimal ConnectorDraftRunJobPayload ─────────────────────
 
 type RawMessage = {
@@ -120,7 +137,7 @@ type RawContact = {
 	locale?: string | null;
 } | null;
 
-const buildProactivePayload = (input: {
+export const buildProactivePayload = (input: {
 	readonly workspaceId: string;
 	readonly conversationId: string;
 	readonly inboundMessageId: string;
@@ -128,8 +145,41 @@ const buildProactivePayload = (input: {
 	readonly messages: ReadonlyArray<RawMessage>;
 	readonly contact: RawContact;
 	readonly channelId?: string | null;
-}): ConnectorDraftRunJobPayload => {
-	const url = new URL(input.endpointUrl);
+}): ConnectorDraftRunJobPayload | null => {
+	// endpointUrl comes from the workspaces.metadata JSON blob — it was
+	// validated at settings-save time but nothing guarantees the stored value
+	// still parses. A throw here would burn all retry attempts; return null
+	// so the caller can skip gracefully instead.
+	let url: URL;
+	try {
+		url = new URL(input.endpointUrl);
+	} catch {
+		return null;
+	}
+
+	const maskedPhone = redactPhone(input.contact?.phone_e164);
+
+	// Bound + order + filter + redact the thread (parity with the manual
+	// path's buildBoundedThreadContext): visible messages only, chronological,
+	// newest PROACTIVE_MAX_MESSAGES, redacted + truncated bodies. The nested
+	// Supabase select carries no ordering guarantee and no row cap, and the
+	// connector request schema rejects >50 messages outright.
+	const orderedVisible = [...input.messages]
+		.filter((m) => m.direction === "inbound" || m.direction === "outbound")
+		.sort(
+			(a, b) =>
+				new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
+		);
+	const inTail = orderedVisible
+		.slice(-PROACTIVE_MAX_MESSAGES)
+		.some((m) => m.id === input.inboundMessageId);
+	const target = input.messages.find((m) => m.id === input.inboundMessageId);
+	const bounded = inTail
+		? orderedVisible.slice(-PROACTIVE_MAX_MESSAGES)
+		: [
+				...orderedVisible.slice(-(PROACTIVE_MAX_MESSAGES - 1)),
+				...(target ? [target] : []),
+			];
 
 	return {
 		enabled: true,
@@ -148,15 +198,16 @@ const buildProactivePayload = (input: {
 					...(input.contact.display_name
 						? { displayName: input.contact.display_name }
 						: {}),
-					...(redactPhone(input.contact.phone_e164)
-						? { phoneE164Redacted: redactPhone(input.contact.phone_e164) }
-						: {}),
+					...(maskedPhone ? { phoneE164Redacted: maskedPhone } : {}),
 				}
 			: undefined,
-		messages: input.messages.map((m) => ({
+		messages: bounded.map((m) => ({
 			id: m.id,
 			direction: m.direction as "inbound" | "outbound" | "internal",
-			body: typeof m.body === "string" ? m.body : "",
+			body:
+				typeof m.body === "string"
+					? redactProactiveText(m.body).slice(0, PROACTIVE_MAX_BODY_LENGTH)
+					: "",
 			createdAt: new Date(m.created_at).toISOString(),
 		})),
 		context: {
@@ -238,6 +289,13 @@ export const runProactiveDraftJob = async (input: {
 		contact: conv.contacts as RawContact,
 		channelId: conv.channel_id ?? null,
 	});
+
+	if (!draftRunJobPayload) {
+		return {
+			jobType: job.jobType,
+			summary: `connector.proactive_draft skipped: invalid GB-Agent endpoint URL for workspace ${job.workspaceId}`,
+		};
+	}
 
 	// Synthesize an OutboxJob for the connector.draft_run runtime
 	const syntheticJob: OutboxJob = {
