@@ -1276,6 +1276,9 @@
 			"operatorFallback": "Operatore",
 			"newMessage": "Nuovo messaggio",
 			"conversationRegionLabel": "Conversazione",
+			"copyChatJson": "Copia chat",
+			"copyChatJsonCopied": "JSON della chat copiato",
+			"copyChatJsonError": "Impossibile copiare il JSON della chat",
 			"archive": {
 				"tab": "Archivio",
 				"openDrawer": "Apri archivio",
