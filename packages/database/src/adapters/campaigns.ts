@@ -3596,8 +3596,10 @@ const resolveLaunchConversationLabelIds = async (
 	metadata: unknown,
 ): Promise<readonly string[]> => {
 	const names = (() => {
-		if (!isJsonRecord(metadata)) return [];
-		const raw = metadata.launchConversationLabels;
+		if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
+			return [];
+		}
+		const raw = (metadata as Record<string, unknown>).launchConversationLabels;
 		if (!Array.isArray(raw)) return [];
 		return raw
 			.filter((value): value is string => typeof value === "string")
