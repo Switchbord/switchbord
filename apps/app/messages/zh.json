@@ -1542,6 +1542,10 @@
 				"deleteForMe": "Delete for me"
 			},
 			"reactedToMessage": "Reacted to a message",
+			"unsupportedMessage": {
+				"generic": "不支持的消息类型",
+				"withDetails": "不支持的消息：{details}"
+			},
 			"replyingToAMessage": "Replying to a message",
 			"interactive": {
 				"buttonReply": "按钮回复",

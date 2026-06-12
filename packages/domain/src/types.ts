@@ -132,6 +132,12 @@ export interface Message {
 		// target outbound). Resolved to a quoted preview at render time.
 		readonly quotedProviderMessageId?: string;
 		readonly ctwaReferral?: MessageCtwaReferral;
+		// BORD-414: error info for WhatsApp `unsupported` message types
+		// (Cloud API code 131051) — rendered as a descriptive placeholder.
+		readonly unsupported?: {
+			readonly code?: number;
+			readonly details?: string;
+		};
 	};
 	// BORD-342: inbound media (image/video/audio/document/sticker).
 	readonly media?: {

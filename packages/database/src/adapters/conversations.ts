@@ -786,6 +786,27 @@ export const mapMessageRow = (
 				}
 			: undefined;
 
+	// BORD-414: unsupported-message error info persisted by the webhook
+	// adapter (`payload.unsupported = { code, details }`). Surfaced on
+	// `meta.unsupported` so the inbox renders a descriptive placeholder.
+	const unsupportedRecord =
+		payload?.unsupported && typeof payload.unsupported === "object"
+			? (payload.unsupported as Record<string, unknown>)
+			: null;
+	const unsupportedInfo =
+		unsupportedRecord || payload?.messageType === "unsupported"
+			? {
+					code:
+						typeof unsupportedRecord?.code === "number"
+							? unsupportedRecord.code
+							: undefined,
+					details:
+						typeof unsupportedRecord?.details === "string"
+							? unsupportedRecord.details
+							: undefined,
+				}
+			: undefined;
+
 	return {
 		id: row.id,
 		direction: mapMessageDirection(row.direction),
@@ -817,6 +838,7 @@ export const mapMessageRow = (
 			reactionEmoji,
 			quotedProviderMessageId,
 			ctwaReferral,
+			unsupported: unsupportedInfo,
 		},
 		media,
 	};

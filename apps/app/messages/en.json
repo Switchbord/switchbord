@@ -1534,6 +1534,10 @@
 			},
 			"deleted": "Message deleted",
 			"reactedToMessage": "Reacted to a message",
+			"unsupportedMessage": {
+				"generic": "Unsupported message type",
+				"withDetails": "Unsupported message: {details}"
+			},
 			"replyingToAMessage": "Replying to a message",
 			"interactive": {
 				"buttonReply": "Button reply",
