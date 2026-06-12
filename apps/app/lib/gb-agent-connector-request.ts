@@ -9,6 +9,7 @@ import {
 	type Conversation,
 	type CustomerTravelContext,
 	connectorDraftRunRequestV1Schema,
+	GB_AGENT_CONNECTOR_ID,
 	type Message,
 } from "@repo/domain";
 import { getFlowResponseEntries } from "@/lib/inbox-flow-response";
@@ -28,7 +29,11 @@ import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access"
 // `/api/agent/draft-run`.
 // ─────────────────────────────────────────────────────────────────────────────
 
-export const GB_AGENT_CONNECTOR_ID = "gb-customer-agent" as const;
+// GB_AGENT_CONNECTOR_ID is canonical in @repo/domain (BORD-854); re-exported
+// here because several app routes import it from this module.
+export { GB_AGENT_CONNECTOR_ID };
+// NB: this is the app-layer action id ("draft.run") — intentionally distinct
+// from the worker job-payload action id GB_AGENT_DRAFT_RUN_ACTION_ID ("draft_run").
 export const CONNECTOR_DRAFT_RUN_ACTION_ID = "draft.run" as const;
 export const DRAFT_RUN_ENDPOINT_PATH = "/api/agent/draft-run" as const;
 export const DRAFT_STREAM_ENDPOINT_PATH = "/api/agent/draft-stream" as const;

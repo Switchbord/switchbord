@@ -29,7 +29,7 @@ import { Sentry } from "./sentry";
 // packages (packages/database, packages/whatsapp, etc.) change code the
 // worker depends on. Railway watches packages/**, but keeping this marker
 // visible in startup logs makes it easy to prove which worker build is live.
-const WORKER_BUILD_MARKER = "bord-414-unsupported-msg-v01687" as const;
+const WORKER_BUILD_MARKER = "bord-854-shared-constants-v01688" as const;
 
 type SafeOutboxJobMetrics = {
 	readonly jobId: string;

@@ -1,3 +1,14 @@
+// ── Canonical GB-Agent connector identifiers (BORD-854) ──────────────────────
+// Single source of truth for the string identifiers shared across the app
+// routes, the worker runtimes, and the database adapters. Numeric tuning
+// constants (priority, max attempts) intentionally stay local per surface.
+
+export const GB_AGENT_CONNECTOR_ID = "gb-customer-agent" as const;
+export const GB_AGENT_DRAFT_RUN_ACTION_ID = "draft_run" as const;
+export const CONNECTOR_DRAFT_RUN_JOB_TYPE = "connector.draft_run" as const;
+export const PROACTIVE_DRAFT_JOB_TYPE = "connector.proactive_draft" as const;
+export const GB_AGENT_SECRET_KIND = "gb-agent-tool-surface-token" as const;
+
 export const GB_AGENT_MODES = [
 	"draft_reply",
 	"draft_with_me",
