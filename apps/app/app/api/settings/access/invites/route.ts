@@ -1,9 +1,14 @@
 import { createWorkspaceInvite } from "@repo/database";
-import { log } from "@repo/observability/log";
+import { createLogger } from "@repo/observability";
 import { validateEmailDryRun } from "@repo/security";
 import { NextResponse } from "next/server";
 import { requireAccessManagementAccess } from "@/lib/settings-auth";
 import { workspaceInviteCreateSchema } from "@/lib/settings-schemas";
+
+// BORD-756: this route's only log call is Arcjet security telemetry, which
+// was previously emitted under the (then hardcoded) "security" service tag.
+// Keep it tagged "security" explicitly so dashboards/filters keep working.
+const log = createLogger("security");
 
 export const POST = async (request: Request) => {
 	try {
