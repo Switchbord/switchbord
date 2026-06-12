@@ -23,6 +23,11 @@ import { executeCampaignResponseRouteInSupabase } from "./campaigns";
 import { recordConsentEventInSupabase } from "./consent";
 import { upsertInboundContact } from "./contacts";
 import {
+	getGbAgentWorkspaceSettingsFromSupabase,
+	queueProactiveDraftInSupabase,
+	replaceProactiveDraftInSupabase,
+} from "./gb-agent-settings";
+import {
 	addLabelToConversation,
 	getOrCreateConversationLabel,
 } from "./conversation-labels";
@@ -1763,6 +1768,71 @@ export const processStoredWebhookEventInSupabase = async (
 				console.warn(
 					`[processStoredWebhookEvent] auto-reply enqueue failed for conversation ${conversation.id}: ${
 						error instanceof Error ? error.message : String(error)
+					}`,
+				);
+			}
+		}
+
+		// BORD-818: Proactive GB-Agent draft — auto-generate a GBCA draft on
+		// arrival of every new inbound message (subject to workspace settings and
+		// label filters).  Non-critical — must not break inbound processing.
+		if (isNew) {
+			try {
+				const gbAgentSettings = await getGbAgentWorkspaceSettingsFromSupabase(
+					admin,
+					context.workspaceId,
+				);
+
+				if (gbAgentSettings.enabled && gbAgentSettings.proactiveDraftEnabled) {
+					// Check whether a pending proactive draft already exists for a
+					// prior message in this conversation and replace it atomically.
+					// biome-ignore lint/suspicious/noExplicitAny: outbox_jobs generated types lag migration
+					const existingJob = await (admin as any)
+						.from("outbox_jobs")
+						.select("dedupe_key, payload")
+						.eq("workspace_id", context.workspaceId)
+						.eq("job_type", "connector.proactive_draft")
+						.eq("status", "pending")
+						.like(
+							"dedupe_key",
+							`gb-agent-proactive:${conversation.id}:%`,
+						)
+						.maybeSingle();
+
+					const supersededMessageId =
+						existingJob.data?.payload &&
+						typeof existingJob.data.payload === "object" &&
+						"inboundMessageId" in existingJob.data.payload &&
+						typeof existingJob.data.payload.inboundMessageId === "string"
+							? (existingJob.data.payload.inboundMessageId as string)
+							: null;
+
+					if (supersededMessageId) {
+						// Follow-up: cancel the stale job and re-queue
+						await replaceProactiveDraftInSupabase(admin, {
+							workspaceId: context.workspaceId,
+							conversationId: conversation.id,
+							inboundMessageId: persistedMessage.id,
+							supersededMessageId,
+							settings: gbAgentSettings,
+						});
+					} else {
+						// Fresh proactive draft
+						await queueProactiveDraftInSupabase(admin, {
+							workspaceId: context.workspaceId,
+							conversationId: conversation.id,
+							inboundMessageId: persistedMessage.id,
+							settings: gbAgentSettings,
+						});
+					}
+				}
+			} catch (proactiveDraftError) {
+				// Non-critical — must not break inbound processing
+				console.warn(
+					`[processStoredWebhookEvent] proactive draft enqueue failed for conversation ${conversation.id}: ${
+						proactiveDraftError instanceof Error
+							? proactiveDraftError.message
+							: String(proactiveDraftError)
 					}`,
 				);
 			}

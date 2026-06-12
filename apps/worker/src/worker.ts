@@ -18,6 +18,7 @@ import {
 	parseConnectorDraftRunJobPayload,
 	runConnectorDraftRunJob,
 } from "./connector-draft-run-runtime";
+import { runProactiveDraftJob } from "./proactive-draft-runtime";
 import {
 	parseResponseAiAgentJobPayload,
 	runResponseAiAgentJob,
@@ -28,8 +29,7 @@ import { Sentry } from "./sentry";
 // packages (packages/database, packages/whatsapp, etc.) change code the
 // worker depends on. Railway watches packages/**, but keeping this marker
 // visible in startup logs makes it easy to prove which worker build is live.
-const WORKER_BUILD_MARKER =
-	"ctwa-meta-label-url-only-referrals-v01684" as const;
+const WORKER_BUILD_MARKER = "bord-818-proactive-draft-v01685" as const;
 
 type SafeOutboxJobMetrics = {
 	readonly jobId: string;
@@ -173,6 +173,11 @@ export const runWorkerCycle = async (
 				admin: createAdminClient(),
 				job,
 				payload: parseConnectorDraftRunJobPayload(job.payload),
+			});
+		} else if (job.jobType === "connector.proactive_draft") {
+			result = await runProactiveDraftJob({
+				admin: createAdminClient(),
+				job,
 			});
 		} else {
 			result = await executeOutboxJob(job.id);

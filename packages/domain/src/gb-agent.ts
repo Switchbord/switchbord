@@ -18,6 +18,18 @@ export interface GbAgentWorkspaceSettings {
 	readonly humanReviewPreviewEnabled: boolean;
 	readonly accessMode: GbAgentAccessMode;
 	readonly allowedUserIds: readonly string[];
+	/** Master toggle: auto-generate a draft on every new inbound message. */
+	readonly proactiveDraftEnabled: boolean;
+	/**
+	 * Seconds to wait after the inbound message arrives before firing the
+	 * proactive draft job. Default 10. Range 0–300.
+	 */
+	readonly proactiveDraftDelaySeconds: number;
+	/**
+	 * When non-empty, proactive drafts only fire for conversations that carry
+	 * at least one of these conversation-label names. Empty = all conversations.
+	 */
+	readonly proactiveDraftLabelFilters: readonly string[];
 }
 
 export interface GbAgentWorkspaceSettingsUpdate {
@@ -29,6 +41,9 @@ export interface GbAgentWorkspaceSettingsUpdate {
 	readonly accessMode?: GbAgentAccessMode;
 	readonly allowedUserIds?: readonly string[];
 	readonly updatedBy?: string | null;
+	readonly proactiveDraftEnabled?: boolean;
+	readonly proactiveDraftDelaySeconds?: number;
+	readonly proactiveDraftLabelFilters?: readonly string[];
 }
 
 export type GbAgentAccessDeniedReason =
@@ -54,4 +69,7 @@ export const DEFAULT_GB_AGENT_WORKSPACE_SETTINGS = {
 	humanReviewPreviewEnabled: false,
 	accessMode: "all_members" as const,
 	allowedUserIds: [] as const,
+	proactiveDraftEnabled: false,
+	proactiveDraftDelaySeconds: 10,
+	proactiveDraftLabelFilters: [] as const,
 };

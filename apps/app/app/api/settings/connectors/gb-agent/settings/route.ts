@@ -11,9 +11,19 @@ import { requireDeveloperConfigAccess } from "@/lib/settings-auth";
 export const runtime = "nodejs";
 
 const MAX_ALLOWED_USER_IDS = 200;
+const MAX_LABEL_FILTER_COUNT = 20;
+const MAX_LABEL_FILTER_LENGTH = 100;
+const MIN_PROACTIVE_DELAY_SECONDS = 0;
+const MAX_PROACTIVE_DELAY_SECONDS = 300;
 const ACCESS_MODES = ["all_members", "allowlist"] as const;
 
 const userIdSchema = z.string().trim().min(1).max(128);
+const labelFilterSchema = z
+	.string()
+	.trim()
+	.min(1)
+	.max(MAX_LABEL_FILTER_LENGTH)
+	.transform((s) => s.toLowerCase());
 
 const settingsPatchSchema = z
 	.object({
@@ -23,6 +33,19 @@ const settingsPatchSchema = z
 		humanReviewPreviewEnabled: z.boolean(),
 		accessMode: z.enum(ACCESS_MODES),
 		allowedUserIds: z.array(userIdSchema).max(MAX_ALLOWED_USER_IDS),
+		proactiveDraftEnabled: z.boolean().optional().default(false),
+		proactiveDraftDelaySeconds: z
+			.number()
+			.int()
+			.min(MIN_PROACTIVE_DELAY_SECONDS)
+			.max(MAX_PROACTIVE_DELAY_SECONDS)
+			.optional()
+			.default(10),
+		proactiveDraftLabelFilters: z
+			.array(labelFilterSchema)
+			.max(MAX_LABEL_FILTER_COUNT)
+			.optional()
+			.default([]),
 	})
 	.strict();
 
@@ -33,6 +56,9 @@ type SafeGbAgentSettings = {
 	readonly humanReviewPreviewEnabled: boolean;
 	readonly accessMode: (typeof ACCESS_MODES)[number];
 	readonly allowedUserIds: readonly string[];
+	readonly proactiveDraftEnabled: boolean;
+	readonly proactiveDraftDelaySeconds: number;
+	readonly proactiveDraftLabelFilters: readonly string[];
 };
 
 type EligibleGbAgentMember = {
@@ -57,6 +83,9 @@ const toSafeSettings = (
 	humanReviewPreviewEnabled: settings.humanReviewPreviewEnabled,
 	accessMode: settings.accessMode,
 	allowedUserIds: settings.allowedUserIds,
+	proactiveDraftEnabled: settings.proactiveDraftEnabled,
+	proactiveDraftDelaySeconds: settings.proactiveDraftDelaySeconds,
+	proactiveDraftLabelFilters: settings.proactiveDraftLabelFilters,
 });
 
 const toEligibleMembers = (
@@ -153,6 +182,9 @@ export const PATCH = async (request: Request) => {
 			humanReviewPreviewEnabled: payload.humanReviewPreviewEnabled,
 			accessMode: payload.accessMode,
 			allowedUserIds,
+			proactiveDraftEnabled: payload.proactiveDraftEnabled,
+			proactiveDraftDelaySeconds: payload.proactiveDraftDelaySeconds,
+			proactiveDraftLabelFilters: payload.proactiveDraftLabelFilters,
 		});
 
 		return NextResponse.json({ settings: toSafeSettings(settings), members });

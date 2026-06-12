@@ -61,6 +61,9 @@ type GbAgentSettings = {
 	readonly humanReviewPreviewEnabled: boolean;
 	readonly accessMode: GbAgentAccessMode;
 	readonly allowedUserIds: readonly string[];
+	readonly proactiveDraftEnabled: boolean;
+	readonly proactiveDraftDelaySeconds: number;
+	readonly proactiveDraftLabelFilters: readonly string[];
 };
 
 type EligibleMember = {
@@ -94,6 +97,9 @@ const emptySettings: GbAgentSettings = {
 	humanReviewPreviewEnabled: false,
 	accessMode: "all_members",
 	allowedUserIds: [],
+	proactiveDraftEnabled: false,
+	proactiveDraftDelaySeconds: 10,
+	proactiveDraftLabelFilters: [],
 };
 
 const emptyConnector: ConnectorStatus = {
@@ -246,6 +252,9 @@ export const GbAgentSettingsPanel = () => {
 					accessMode: settings.accessMode,
 					allowedUserIds:
 						settings.accessMode === "allowlist" ? settings.allowedUserIds : [],
+					proactiveDraftEnabled: settings.proactiveDraftEnabled,
+					proactiveDraftDelaySeconds: settings.proactiveDraftDelaySeconds,
+					proactiveDraftLabelFilters: settings.proactiveDraftLabelFilters,
 				}),
 			})
 				.then((response) => parseResponse<SettingsResponse>(response))
@@ -570,7 +579,89 @@ export const GbAgentSettingsPanel = () => {
 					{settingsMessage ? (
 						<p className="text-muted-foreground text-sm">{settingsMessage}</p>
 					) : null}
+
+					<section className="space-y-3">
+						<div>
+							<h3 className="font-medium text-sm">
+								{t("proactiveDraft.title")}
+							</h3>
+							<p className="text-muted-foreground text-sm">
+								{t("proactiveDraft.description")}
+							</p>
+						</div>
+
+						<div className="flex items-center justify-between gap-4 rounded-lg border border-border/70 px-3 py-3">
+							<div className="space-y-1">
+								<FieldLabel htmlFor="gb-agent-proactive-draft-enabled">
+									{t("proactiveDraft.enabledLabel")}
+								</FieldLabel>
+								<FieldDescription>
+									{t("proactiveDraft.enabledDescription")}
+								</FieldDescription>
+							</div>
+							<Switch
+								checked={settings.proactiveDraftEnabled}
+								disabled={loading || settingsPending}
+								id="gb-agent-proactive-draft-enabled"
+								onCheckedChange={(proactiveDraftEnabled) =>
+									updateSettings({ proactiveDraftEnabled })
+								}
+							/>
+						</div>
+
+						{settings.proactiveDraftEnabled ? (
+							<>
+								<div className="space-y-2">
+									<FieldLabel htmlFor="gb-agent-proactive-delay">
+										{t("proactiveDraft.delayLabel")}
+									</FieldLabel>
+									<FieldDescription>
+										{t("proactiveDraft.delayDescription")}
+									</FieldDescription>
+									<Input
+										className="max-w-[120px]"
+										disabled={loading || settingsPending}
+										id="gb-agent-proactive-delay"
+										max={300}
+										min={0}
+										onChange={(e) => {
+											const v = Number.parseInt(e.target.value, 10);
+											if (!Number.isNaN(v) && v >= 0 && v <= 300) {
+												updateSettings({ proactiveDraftDelaySeconds: v });
+											}
+										}}
+										type="number"
+										value={settings.proactiveDraftDelaySeconds}
+									/>
+								</div>
+
+								<div className="space-y-2">
+									<FieldLabel htmlFor="gb-agent-proactive-label-filters">
+										{t("proactiveDraft.labelFiltersLabel")}
+									</FieldLabel>
+									<FieldDescription>
+										{t("proactiveDraft.labelFiltersDescription")}
+									</FieldDescription>
+									<Input
+										disabled={loading || settingsPending}
+										id="gb-agent-proactive-label-filters"
+										onChange={(e) => {
+											const raw = e.target.value;
+											const parsed = raw
+												.split(",")
+												.map((s) => s.trim().toLowerCase())
+												.filter(Boolean);
+											updateSettings({ proactiveDraftLabelFilters: parsed });
+										}}
+										placeholder={t("proactiveDraft.labelFiltersPlaceholder")}
+										value={settings.proactiveDraftLabelFilters.join(", ")}
+									/>
+								</div>
+							</>
+						) : null}
+				</section>
 				</CardContent>
+
 				<CardFooter>
 					<Button disabled={loading || settingsPending} onClick={saveSettings}>
 						{settingsPending ? (

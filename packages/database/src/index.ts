@@ -105,6 +105,8 @@ export {
 	getGbAgentAccessDecisionFromSupabase,
 	getGbAgentWorkspaceSettingsFromSupabase,
 	normalizeGbAgentMode,
+	queueProactiveDraftInSupabase,
+	replaceProactiveDraftInSupabase,
 	updateGbAgentWorkspaceSettingsInSupabase,
 } from "./adapters/gb-agent-settings";
 export type {
