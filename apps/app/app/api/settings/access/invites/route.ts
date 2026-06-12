@@ -1,5 +1,5 @@
 import { createWorkspaceInvite } from "@repo/database";
-import { createLogger } from "@repo/observability";
+import { createLogger } from "@repo/observability/log";
 import { validateEmailDryRun } from "@repo/security";
 import { NextResponse } from "next/server";
 import { requireAccessManagementAccess } from "@/lib/settings-auth";
