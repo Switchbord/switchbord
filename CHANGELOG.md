@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.12 — 2026-06-12
+
+- **feat(inbox/gb-agent):** proactive draft (BORD-818) — auto-generate a GB-Agent draft on every new inbound WhatsApp message and stage it in the inbox composer before the operator arrives. Two-hop late-bind: the webhook adapter enqueues a lean `connector.proactive_draft` outbox job (delayed via `scheduled_at`, deduped per conversation/message); a new worker runtime late-binds the conversation/contact/endpoint and delegates to the existing `connector.draft_run` runtime, inheriting every no-auto-send safety gate (safeToAutoSend=false, requiresHumanApproval=true, human_review 409 block, SSRF endpoint validation before Vault token read). Configurable per workspace: `proactive_draft_enabled` toggle (default off), `proactive_draft_delay_seconds` (0–300, default 10), and `proactive_draft_label_filters` (empty = all conversations). Follow-up messages cancel the in-flight pending job and restart for the newest message.
+- **fix(inbox/gb-agent):** adversarial-review hardening for the proactive path — the supersede lookup orders by `created_at desc` + `limit(1)` so a parallel-webhook race cannot make `.maybeSingle()` throw and silently drop the cancellation; `replaceProactiveDraftInSupabase` cancels ALL pending proactive jobs for the conversation by dedupe-key prefix (healing stray rows left by the race); the worker bounds the outbound thread to the 30 newest visible messages in chronological order (the connector contract caps at 50), filters internal operator notes, redacts emails/phones/secrets from message bodies, and truncates to 4096 chars (redaction parity with the manual trigger path); invalid stored endpoint URLs now skip gracefully instead of burning retries. Worker build marker bumped to `bord-818-proactive-draft-v01686`.
+
 ## v0.18.11 — 2026-06-09
 
 - **fix(settings):** expose the Meta Ads / Marketing API credential card directly on the active WhatsApp channel settings page so operators can configure `meta-ads-token` or reuse the existing WhatsApp token without hunting through legacy provider panels.

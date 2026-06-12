@@ -181,6 +181,9 @@ describe("/api/settings/connectors/gb-agent/settings", () => {
 			humanReviewPreviewEnabled: false,
 			accessMode: "allowlist",
 			allowedUserIds: ["user-a"],
+			proactiveDraftEnabled: false,
+			proactiveDraftDelaySeconds: 10,
+			proactiveDraftLabelFilters: [],
 		});
 	});
 

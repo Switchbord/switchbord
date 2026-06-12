@@ -935,6 +935,17 @@
 				"allowMember": "Allow {name}",
 				"noMembers": "No workspace members are available."
 			},
+			"proactiveDraft": {
+				"title": "Proactive draft",
+				"description": "When enabled, GB-Agent automatically pre-generates a draft reply as soon as a new inbound message arrives. The draft is staged in the inbox composer so operators see a ready reply when they open the conversation.",
+				"enabledLabel": "Enable proactive draft",
+				"enabledDescription": "Automatically generate a GB-Agent draft on every new inbound message (subject to label filters below).",
+				"delayLabel": "Generation delay (seconds)",
+				"delayDescription": "Wait this many seconds after the inbound message arrives before starting generation. Allows follow-up messages to cancel and restart. Range 0–300.",
+				"labelFiltersLabel": "Label filters (comma-separated)",
+				"labelFiltersDescription": "Only trigger proactive drafts for conversations that carry at least one of these conversation labels. Leave blank to apply to all conversations. Example: meta, campaign",
+				"labelFiltersPlaceholder": "e.g. meta, campaign"
+			},
 			"roles": {
 				"owner": "Owner",
 				"admin": "Admin",

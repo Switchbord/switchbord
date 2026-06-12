@@ -18,6 +18,7 @@ import {
 	parseConnectorDraftRunJobPayload,
 	runConnectorDraftRunJob,
 } from "./connector-draft-run-runtime";
+import { runProactiveDraftJob } from "./proactive-draft-runtime";
 import {
 	parseResponseAiAgentJobPayload,
 	runResponseAiAgentJob,
@@ -172,6 +173,11 @@ export const runWorkerCycle = async (
 				admin: createAdminClient(),
 				job,
 				payload: parseConnectorDraftRunJobPayload(job.payload),
+			});
+		} else if (job.jobType === "connector.proactive_draft") {
+			result = await runProactiveDraftJob({
+				admin: createAdminClient(),
+				job,
 			});
 		} else {
 			result = await executeOutboxJob(job.id);
