@@ -202,6 +202,49 @@ describe("areMessageBubblePropsEqual", () => {
 });
 
 describe("MessageBubble", () => {
+	it("renders a descriptive faded placeholder for unsupported messages (BORD-414)", () => {
+		const { container } = renderWithIntl(
+			<MessageBubble
+				message={baseMessage({
+					body: "",
+					meta: {
+						mediaType: "unsupported",
+						unsupported: {
+							code: 131051,
+							details: "Message type is currently not supported.",
+						},
+					},
+				})}
+				isRunStart
+				isRunEnd
+			/>,
+		);
+
+		const placeholder = container.querySelector("[data-message-unsupported]");
+		expect(placeholder).toBeTruthy();
+		expect(placeholder?.textContent).toBe(
+			"Unsupported message: Message type is currently not supported.",
+		);
+		expect(placeholder?.className).toContain("italic");
+		expect(placeholder?.className).toContain("text-muted-foreground");
+	});
+
+	it("falls back to the generic unsupported placeholder when details are absent (BORD-414)", () => {
+		const { container } = renderWithIntl(
+			<MessageBubble
+				message={baseMessage({
+					body: "",
+					meta: { mediaType: "unsupported" },
+				})}
+				isRunStart
+				isRunEnd
+			/>,
+		);
+
+		const placeholder = container.querySelector("[data-message-unsupported]");
+		expect(placeholder?.textContent).toBe("Unsupported message type");
+	});
+
 	it("renders long text in a dynamically growing, wrapping text bubble", () => {
 		const longText = Array.from(
 			{ length: 6 },

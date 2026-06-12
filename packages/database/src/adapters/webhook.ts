@@ -801,6 +801,43 @@ const resolveInboundMedia = async (
 	}
 };
 
+/**
+ * BORD-414: WhatsApp "unsupported" messages (Cloud API error 131051) arrive
+ * with an empty body and an `errors` array describing why the content cannot
+ * be delivered. Extract the first error's code + details so the inbox can
+ * render a descriptive placeholder instead of a blank bubble.
+ *
+ * @internal Exported for unit tests.
+ */
+export const extractUnsupportedMessageInfo = (
+	messageType: string,
+	raw: Record<string, unknown>,
+): { readonly code?: number; readonly details?: string } | undefined => {
+	if (messageType !== "unsupported") return undefined;
+	const errors = Array.isArray(raw.errors) ? raw.errors : [];
+	const first = errors[0];
+	const record =
+		first && typeof first === "object" && !Array.isArray(first)
+			? (first as Record<string, unknown>)
+			: null;
+	const code = typeof record?.code === "number" ? record.code : undefined;
+	const errorData =
+		record?.error_data &&
+		typeof record.error_data === "object" &&
+		!Array.isArray(record.error_data)
+			? (record.error_data as Record<string, unknown>)
+			: null;
+	// Cloud API v16+ nests the human-readable reason under `error_data.details`;
+	// older payloads carried a top-level `details`. Support both.
+	const details =
+		typeof errorData?.details === "string"
+			? errorData.details
+			: typeof record?.details === "string"
+				? record.details
+				: undefined;
+	return { code, details };
+};
+
 // ─── WEBHOOK domain ───
 
 export const buildAccountAlertDedupeKey = (
@@ -1322,6 +1359,9 @@ export const processStoredWebhookEventInSupabase = async (
 				: {}),
 			media: resolvedMedia,
 			referral: message.referral,
+			// BORD-414: persist unsupported-message error info (code 131051
+			// details) so the inbox can render a descriptive placeholder.
+			unsupported: extractUnsupportedMessageInfo(message.type, message.raw),
 		});
 		await insertMessageEvent(admin, {
 			workspaceId: context.workspaceId,

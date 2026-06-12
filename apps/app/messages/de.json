@@ -1531,6 +1531,10 @@
 				"deleteForMe": "Delete for me"
 			},
 			"reactedToMessage": "Reacted to a message",
+			"unsupportedMessage": {
+				"generic": "Nicht unterstützter Nachrichtentyp",
+				"withDetails": "Nicht unterstützte Nachricht: {details}"
+			},
 			"replyingToAMessage": "Replying to a message",
 			"interactive": {
 				"buttonReply": "Button-Antwort",
