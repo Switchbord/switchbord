@@ -3,6 +3,7 @@ import {
 	getGbAgentAccessDecision,
 	readWorkspaceSecret,
 } from "@repo/database";
+import { GB_AGENT_SECRET_KIND } from "@repo/domain";
 import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -26,7 +27,6 @@ export const runtime = "nodejs";
 export const maxDuration = 240;
 
 const GB_AGENT_DRAFT_MODE = "draft_with_me" as const;
-const GB_AGENT_SECRET_KIND = "gb-agent-tool-surface-token" as const;
 export const UPSTREAM_TIMEOUT_MS = 240_000;
 
 const triggerBodySchema = z

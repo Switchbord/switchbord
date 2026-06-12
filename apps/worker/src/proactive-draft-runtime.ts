@@ -24,7 +24,12 @@ import {
 	type createAdminClient,
 	getGbAgentWorkspaceSettingsFromSupabase,
 } from "@repo/database";
-import type { OutboxJob } from "@repo/domain";
+import {
+	CONNECTOR_DRAFT_RUN_JOB_TYPE,
+	GB_AGENT_CONNECTOR_ID,
+	GB_AGENT_DRAFT_RUN_ACTION_ID,
+	type OutboxJob,
+} from "@repo/domain";
 import {
 	type ConnectorDraftRunJobPayload,
 	parseConnectorDraftRunJobPayload,
@@ -58,10 +63,10 @@ export const parseProactiveDraftJobPayload = (
 };
 
 // ── Constants shared with the app-layer buildPayload ─────────────────────────
+// GB_AGENT_CONNECTOR_ID / GB_AGENT_DRAFT_RUN_ACTION_ID / CONNECTOR_DRAFT_RUN_JOB_TYPE
+// now come from @repo/domain (BORD-854). Priority + max attempts stay local —
+// they are tuning knobs for this surface, not shared identifiers.
 
-const GB_AGENT_CONNECTOR_ID = "gb-customer-agent" as const;
-const CONNECTOR_DRAFT_RUN_ACTION_ID = "draft_run" as const;
-const CONNECTOR_DRAFT_RUN_JOB_TYPE = "connector.draft_run" as const;
 const CONNECTOR_DRAFT_RUN_PRIORITY = 50;
 const CONNECTOR_DRAFT_RUN_MAX_ATTEMPTS = 3;
 
@@ -185,7 +190,7 @@ export const buildProactivePayload = (input: {
 		enabled: true,
 		connectorId: GB_AGENT_CONNECTOR_ID,
 		connectorRunId: randomUUID(),
-		actionId: CONNECTOR_DRAFT_RUN_ACTION_ID,
+		actionId: GB_AGENT_DRAFT_RUN_ACTION_ID,
 		endpointUrl: input.endpointUrl,
 		expectedEndpointHost: url.host,
 		conversationId: input.conversationId,
