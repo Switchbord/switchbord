@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.13 — 2026-06-12
+
+- **feat(inbox):** add a top-right chat-pane "Copy chat" button that writes a structured JSON export to the clipboard. The export includes the canonical `/inbox?conversation=...` link, conversation UUID, client name/phone/email, channel/status/assignment/tags, conversation-level and inline CTWA ad context, hydrated GB/Travio client context, every loaded chat message with media/interactive/Flow-response summaries, pending AI draft cards, staged reply, selected template, pending attachment metadata, and the exact current composer text.
+- **fix(privacy):** omit capability-bearing WhatsApp group invite links and raw Flow tokens from the copied payload while preserving operator-visible redacted Flow answers.
+- **test(inbox):** cover the JSON builder so link/client/ad/message/Flow/composer fields are copied and hidden secrets are excluded.
+
 ## v0.18.12 — 2026-06-12
 
 - **feat(inbox/gb-agent):** proactive draft (BORD-818) — auto-generate a GB-Agent draft on every new inbound WhatsApp message and stage it in the inbox composer before the operator arrives. Two-hop late-bind: the webhook adapter enqueues a lean `connector.proactive_draft` outbox job (delayed via `scheduled_at`, deduped per conversation/message); a new worker runtime late-binds the conversation/contact/endpoint and delegates to the existing `connector.draft_run` runtime, inheriting every no-auto-send safety gate (safeToAutoSend=false, requiresHumanApproval=true, human_review 409 block, SSRF endpoint validation before Vault token read). Configurable per workspace: `proactive_draft_enabled` toggle (default off), `proactive_draft_delay_seconds` (0–300, default 10), and `proactive_draft_label_filters` (empty = all conversations). Follow-up messages cancel the in-flight pending job and restart for the newest message.

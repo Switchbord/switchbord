@@ -1277,6 +1277,9 @@
 			"newMessage": "New message",
 			"resizeConversationList": "Resize conversation list",
 			"conversationRegionLabel": "Conversation",
+			"copyChatJson": "Copy chat",
+			"copyChatJsonCopied": "Chat JSON copied",
+			"copyChatJsonError": "Unable to copy chat JSON",
 			"archive": {
 				"tab": "Archive",
 				"openDrawer": "Open archive",

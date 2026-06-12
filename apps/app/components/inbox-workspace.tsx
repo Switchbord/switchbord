@@ -63,6 +63,7 @@ import {
 import {
 	ArchiveIcon,
 	CheckIcon,
+	ClipboardIcon,
 	Clock3Icon,
 	ContactRoundIcon,
 	CornerUpLeftIcon,
@@ -121,6 +122,7 @@ import {
 	type RealtimeCacheBridge,
 	useLiveConversationMessages,
 } from "@/lib/inbox-cache";
+import { buildInboxChatClipboardJson } from "@/lib/inbox-copy-chat-export";
 import { useInboxShortcuts } from "@/lib/inbox-keyboard-shortcuts";
 import {
 	bucketInboxPerformanceCount,
@@ -1339,6 +1341,9 @@ export const InboxWorkspace = ({
 	const [pendingDrafts, setPendingDrafts] = useState<readonly PendingDraft[]>(
 		[],
 	);
+	const [copyChatStatus, setCopyChatStatus] = useState<
+		"copied" | "failed" | null
+	>(null);
 	const [workspaceLabels, setWorkspaceLabels] = useState<
 		readonly ConversationLabel[]
 	>([]);
@@ -1887,6 +1892,55 @@ export const InboxWorkspace = ({
 					.join(" · ")
 			: `${selectedConversation.subject} · ${selectedConversation.contact.phoneNumber}`
 		: "";
+	const handleCopyChatJson = useCallback(async () => {
+		if (!selectedConversation || !navigator.clipboard?.writeText) {
+			setCopyChatStatus("failed");
+			return;
+		}
+
+		setCopyChatStatus(null);
+		try {
+			const payload = buildInboxChatClipboardJson({
+				conversation: selectedConversation,
+				messages: threadMessages.map(withLocalMessageMetadata),
+				origin: window.location.origin,
+				workspaceId,
+				pendingDrafts,
+				composer: {
+					text: draft,
+					sendMode,
+					selectedTemplateId:
+						selectedTemplateId === NO_TEMPLATE_VALUE
+							? null
+							: selectedTemplateId,
+					selectedTemplate:
+						selectedTemplateId === NO_TEMPLATE_VALUE
+							? null
+							: (inboxTemplates.find(
+									(template) => template.id === selectedTemplateId,
+								) ?? null),
+					attachedFile,
+					stagedReply,
+				},
+			});
+			await navigator.clipboard.writeText(payload);
+			setCopyChatStatus("copied");
+		} catch {
+			setCopyChatStatus("failed");
+		}
+	}, [
+		attachedFile,
+		draft,
+		inboxTemplates,
+		pendingDrafts,
+		selectedConversation,
+		selectedTemplateId,
+		sendMode,
+		stagedReply,
+		threadMessages,
+		withLocalMessageMetadata,
+		workspaceId,
+	]);
 	const savedReplyContext = useMemo<SavedReplyContext>(
 		() => ({
 			contact:
@@ -1929,6 +1983,10 @@ export const InboxWorkspace = ({
 				: Math.min(current, filteredSlashShortcuts.length - 1),
 		);
 	}, [filteredSlashShortcuts.length]);
+
+	useEffect(() => {
+		setCopyChatStatus(null);
+	}, [selectedConversation?.id]);
 
 	const handleMarkUnread = useCallback(() => {
 		// 1. Optimistically update the selected conversation's unreadCount to 1
@@ -4517,6 +4575,33 @@ export const InboxWorkspace = ({
 												</div>
 											</div>
 											<div className="flex flex-wrap items-center gap-2">
+												<Button
+													className="gap-1.5"
+													onClick={() => void handleCopyChatJson()}
+													size="sm"
+													type="button"
+													variant="outline"
+												>
+													<ClipboardIcon className="size-3.5" />
+													{t("copyChatJson")}
+												</Button>
+												{copyChatStatus ? (
+													<span
+														aria-live="polite"
+														className={cn(
+															"text-xs",
+															copyChatStatus === "copied"
+																? "text-emerald-700 dark:text-emerald-300"
+																: "text-destructive",
+														)}
+													>
+														{t(
+															copyChatStatus === "copied"
+																? "copyChatJsonCopied"
+																: "copyChatJsonError",
+														)}
+													</span>
+												) : null}
 												<ConversationAssign
 													conversationId={selectedConversation.id}
 													workspaceId={workspaceId}
