@@ -356,11 +356,29 @@ const buildScopedBroadcastFakeAdmin = () => {
 							)
 						: null;
 					if (duplicate) continue;
+					let rowToInsert = entry;
+					if (table === "conversation_attributions") {
+						const hasEnrichmentStatus = Object.hasOwn(
+							rowToInsert,
+							"enrichment_status",
+						);
+						if (
+							hasEnrichmentStatus &&
+							rowToInsert.enrichment_status === undefined
+						) {
+							throw new Error(
+								"conversation_attributions.enrichment_status must be omitted or non-null",
+							);
+						}
+						if (!hasEnrichmentStatus) {
+							rowToInsert = { ...rowToInsert, enrichment_status: "pending" };
+						}
+					}
 					rows.push({
 						id: `${table}-${rows.length + 1}`,
 						created_at: "2026-04-16T00:00:00.000Z",
 						updated_at: "2026-04-16T00:00:00.000Z",
-						...entry,
+						...rowToInsert,
 					});
 				}
 				return api;
@@ -935,6 +953,8 @@ describe("executeOutboxJobInSupabase scoped webhook broadcasts", () => {
 		expect(store.conversation_attributions[0]).toMatchObject({
 			workspace_id: "ws-1",
 			channel_id: "ch-1",
+			source_type: "ad",
+			enrichment_status: "pending",
 			ctwa_clid: "ARAk-test-click-id",
 			wa_id: "+155****0001",
 		});
