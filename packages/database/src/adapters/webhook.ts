@@ -508,6 +508,8 @@ const recordCtwaAttributionInSupabase = async (
 		readonly conversationId: string;
 		readonly contactId: string;
 		readonly messageId: string;
+		readonly channelId?: string | null;
+		readonly waId?: string | null;
 		readonly firstSeenAt: string;
 		readonly referral:
 			| MetaConversationAttributionReferral
@@ -537,9 +539,15 @@ const recordCtwaAttributionInSupabase = async (
 					conversation_id: input.conversationId,
 					contact_id: input.contactId,
 					first_message_id: input.messageId,
+					channel_id: input.channelId ?? null,
+					wa_id: input.waId ?? null,
 					provider: "meta_whatsapp_cloud",
 					source_type: input.referral.sourceType ?? null,
 					source_id: input.referral.sourceId ?? null,
+					ctwa_clid:
+						"ctwaClid" in input.referral
+							? (input.referral.ctwaClid ?? null)
+							: null,
 					source_url:
 						"sourceUrl" in input.referral
 							? (input.referral.sourceUrl ?? null)
@@ -568,13 +576,14 @@ const recordCtwaAttributionInSupabase = async (
 					fbclid:
 						"fbclid" in input.referral ? (input.referral.fbclid ?? null) : null,
 					raw_referral: referralRaw as Json,
-					enrichment_status: isStatusOnlyReferral ? "unavailable" : undefined,
-					enrichment_attempted_at: isStatusOnlyReferral
-						? new Date().toISOString()
-						: undefined,
-					enrichment_error: isStatusOnlyReferral
-						? "status_only_referral_conversion_no_message_referral"
-						: undefined,
+					...(isStatusOnlyReferral
+						? {
+								enrichment_status: "unavailable",
+								enrichment_attempted_at: new Date().toISOString(),
+								enrichment_error:
+									"status_only_referral_conversion_no_message_referral",
+							}
+						: {}),
 					first_seen_at: input.firstSeenAt,
 					last_seen_at: input.firstSeenAt,
 					updated_at: new Date().toISOString(),
@@ -1360,6 +1369,8 @@ export const processStoredWebhookEventInSupabase = async (
 						conversationId: conversation.id,
 						contactId: contact.id,
 						messageId: persistedMessage.id,
+						channelId,
+						waId: message.from,
 						firstSeenAt: message.timestamp,
 						referral: message.referral,
 					});
@@ -1397,6 +1408,25 @@ export const processStoredWebhookEventInSupabase = async (
 				);
 			}
 			if (attributionId && message.referral?.sourceType === "ad") {
+				try {
+					const { queueLeadCapiEventForAttribution } = await import(
+						"./meta-capi-lead-events"
+					);
+					await queueLeadCapiEventForAttribution(admin, {
+						workspaceId: context.workspaceId,
+						channelId,
+						contactId: contact.id,
+						conversationId: conversation.id,
+						attributionId,
+						ctwaClid: message.referral.ctwaClid ?? null,
+						waId: message.from,
+						eventTime: message.timestamp,
+					});
+				} catch (queueError) {
+					console.warn(
+						`[processStoredWebhookEvent] CTWA CAPI Lead queue failed for attribution ${attributionId}: ${queueError instanceof Error ? queueError.message : String(queueError)}`,
+					);
+				}
 				try {
 					const { queueCtwaAttributionEnrichmentJob } = await import(
 						"./ctwa-attribution-enrichment"

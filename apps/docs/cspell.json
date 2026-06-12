@@ -204,7 +204,10 @@
     "allegata",
     "GBCA",
     "autosend",
-    "healthcheck"
+    "healthcheck",
+    "CTWA",
+    "ctwa",
+    "clid"
   ],
   "ignorePaths": [
     "node_modules",

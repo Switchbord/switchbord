@@ -89,6 +89,7 @@ import {
 	createCampaignInSupabase,
 	createContactInSupabase,
 	createDraftOutboundMessageInSupabase,
+	createDraftWorkflowDefinitionInSupabase,
 	createInboundWebhookConfigInSupabase,
 	createTemplateInSupabase,
 	createWebsiteWidgetChannel,
@@ -144,6 +145,7 @@ import {
 	listWebhookRejectionsFromSupabase,
 	listWebsiteWidgetChannels,
 	listWhatsappProviderAccounts,
+	listWorkflowDefinitionsFromSupabase,
 	listWorkspaceChannels,
 	listWorkspaceMembersInSupabase,
 	markConversationReadInSupabase,
@@ -1102,8 +1104,17 @@ export const getMetaUsageCampaigns = async (
 	},
 ) => getMetaUsageByCampaignRaw(createAdminClient(), workspaceId, options);
 
-export const getCtwaAttribution = async (workspaceId: string, sinceDays = 30) =>
-	getCtwaAttributionBySourceRaw(createAdminClient(), workspaceId, sinceDays);
+export const getCtwaAttribution = async (
+	workspaceId: string,
+	sinceDays = 30,
+	opts?: import("./adapters/ctwa-attribution").CtwaAttributionQueryOptions,
+) =>
+	getCtwaAttributionBySourceRaw(
+		createAdminClient(),
+		workspaceId,
+		sinceDays,
+		opts,
+	);
 
 export const getWorkspaceRole = async (
 	userId: string,
@@ -1554,6 +1565,18 @@ export const validateWorkspaceSecrets = async (
 	workspaceId: string,
 ): Promise<SettingsOverview> => {
 	return validateWorkspaceSecretsInSupabase(createAdminClient(), workspaceId);
+};
+
+// BORD-849: store + validate the Meta Marketing API credential (admin client wrapper).
+export const upsertMetaAdsCredential = async (
+	input: import("./adapters/meta-ads-credentials").MetaAdsCredentialInput,
+): Promise<
+	import("./adapters/meta-ads-credentials").MetaAdsCredentialResult
+> => {
+	const { upsertMetaAdsCredentialInSupabase } = await import(
+		"./adapters/meta-ads-credentials"
+	);
+	return upsertMetaAdsCredentialInSupabase(createAdminClient(), input);
 };
 
 export const resolveWorkspaceSecret = async (
@@ -2166,6 +2189,10 @@ import type {
 	InboundWebhookMapping,
 	InboundWebhookRun,
 } from "./adapters/inbound-webhooks";
+import type {
+	WorkflowDefinition,
+	WorkflowDefinitionCreateInput,
+} from "./adapters/workflows";
 
 export const createApiKey = async (input: {
 	readonly workspaceId: string;
@@ -2202,6 +2229,24 @@ export const validateApiKey = async (
 };
 
 // ---------------------------------------------------------------------------
+// Workflows (BORD-829)
+// ---------------------------------------------------------------------------
+
+export const listWorkflowDefinitions = async (input: {
+	readonly workspaceId: string;
+	readonly limit?: number;
+	readonly offset?: number;
+}): Promise<WorkflowDefinition[]> => {
+	return listWorkflowDefinitionsFromSupabase(createAdminClient(), input);
+};
+
+export const createDraftWorkflowDefinition = async (
+	input: WorkflowDefinitionCreateInput,
+): Promise<WorkflowDefinition> => {
+	return createDraftWorkflowDefinitionInSupabase(createAdminClient(), input);
+};
+
+// ---------------------------------------------------------------------------
 // Inbound webhook trigger management (BORD-535 Wave 3)
 // ---------------------------------------------------------------------------
 
@@ -2217,6 +2262,7 @@ export const createInboundWebhookConfig = async (input: {
 	readonly allowedTemplateNames?: readonly string[];
 	readonly dryRun?: boolean;
 	readonly isEnabled?: boolean;
+	readonly workflowId?: string | null;
 }): Promise<InboundWebhookConfigCreateResult> => {
 	return createInboundWebhookConfigInSupabase(createAdminClient(), input);
 };
@@ -2242,6 +2288,7 @@ export const updateInboundWebhookConfig = async (
 		readonly mapping?: InboundWebhookMapping;
 		readonly allowedTemplateNames?: readonly string[];
 		readonly dryRun?: boolean;
+		readonly workflowId?: string | null;
 	},
 ): Promise<InboundWebhookConfig> => {
 	return updateInboundWebhookConfigInSupabase(

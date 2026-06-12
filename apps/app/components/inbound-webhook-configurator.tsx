@@ -1,6 +1,10 @@
 "use client";
 
-import type { InboundWebhookConfig, InboundWebhookRun } from "@repo/database";
+import type {
+	InboundWebhookConfig,
+	InboundWebhookRun,
+	WorkflowDefinition,
+} from "@repo/database";
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
@@ -10,7 +14,6 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
-import { Checkbox } from "@repo/design-system/components/ui/checkbox";
 import {
 	Dialog,
 	DialogContent,
@@ -37,13 +40,18 @@ import { Switch } from "@repo/design-system/components/ui/switch";
 import { Textarea } from "@repo/design-system/components/ui/textarea";
 import type { Template } from "@repo/domain";
 import {
+	ArrowRightIcon,
 	CheckIcon,
 	CopyIcon,
 	PlusIcon,
 	RefreshCwIcon,
 	Trash2Icon,
 	WebhookIcon,
+	WorkflowIcon,
 } from "lucide-react";
+import type { Route } from "next";
+import Link from "next/link";
+import { useTranslations } from "next-intl";
 import {
 	useCallback,
 	useEffect,
@@ -71,6 +79,7 @@ type ListResponse = {
 	configs?: InboundWebhookConfig[];
 	runs?: InboundWebhookRun[];
 	templates?: Template[];
+	workflows?: WorkflowDefinition[];
 	error?: string;
 };
 
@@ -162,9 +171,11 @@ const mappingDisplayValue = (config: InboundWebhookConfig) =>
 		: "{}";
 
 export const InboundWebhookConfigurator = () => {
+	const workflowsBridgeT = useTranslations("inboundWebhooks.workflowsBridge");
 	const [configs, setConfigs] = useState<InboundWebhookConfig[]>([]);
 	const [runs, setRuns] = useState<InboundWebhookRun[]>([]);
 	const [templates, setTemplates] = useState<Template[]>([]);
+	const [workflows, setWorkflows] = useState<WorkflowDefinition[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
 	const [showCreateDialog, setShowCreateDialog] = useState(false);
@@ -186,8 +197,7 @@ export const InboundWebhookConfigurator = () => {
 	);
 	const [mappingText, setMappingText] = useState("{}");
 	const [showAdvancedJson, setShowAdvancedJson] = useState(false);
-	const [dryRun, setDryRun] = useState(true);
-	const [isEnabled, setIsEnabled] = useState(false);
+	const [selectedWorkflowId, setSelectedWorkflowId] = useState("legacy");
 	const [testState, setTestState] = useState<TestState>({ status: "idle" });
 	const [, startTransition] = useTransition();
 
@@ -257,6 +267,7 @@ export const InboundWebhookConfigurator = () => {
 				setConfigs(body.configs);
 				setRuns(body.runs ?? []);
 				setTemplates(body.templates ?? []);
+				setWorkflows(body.workflows ?? []);
 				setError(null);
 			})
 			.catch((fetchError) => {
@@ -314,8 +325,7 @@ export const InboundWebhookConfigurator = () => {
 		setSamplePayloadText(DEFAULT_WEBHOOK_SAMPLE_PAYLOAD);
 		setMappingText("{}");
 		setShowAdvancedJson(false);
-		setDryRun(true);
-		setIsEnabled(false);
+		setSelectedWorkflowId("legacy");
 		setTestState({ status: "idle" });
 	};
 
@@ -393,8 +403,6 @@ export const InboundWebhookConfigurator = () => {
 		return preview.ok;
 	};
 
-	const liveReady = testState.status === "valid";
-
 	const handleCreate = () => {
 		if (!selectedTemplate) {
 			setError(
@@ -418,8 +426,10 @@ export const InboundWebhookConfigurator = () => {
 					templateLocale: selectedTemplate.locale,
 					allowedTemplateNames: [selectedTemplate.name],
 					mapping: compiledMapping,
-					dryRun,
-					isEnabled: liveReady ? isEnabled : false,
+					workflowId:
+						selectedWorkflowId === "legacy" ? null : selectedWorkflowId,
+					dryRun: true,
+					isEnabled: false,
 				}),
 			})
 				.then(async (response) => {
@@ -474,6 +484,32 @@ export const InboundWebhookConfigurator = () => {
 
 	return (
 		<div className="grid gap-4">
+			<Card className="border-border/70 bg-muted/20">
+				<CardHeader>
+					<div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+						<div className="flex gap-3">
+							<div className="mt-1 rounded-lg border border-border/70 bg-background p-2">
+								<WorkflowIcon className="size-4 text-foreground" />
+							</div>
+							<div className="space-y-1">
+								<CardTitle className="text-base">
+									{workflowsBridgeT("title")}
+								</CardTitle>
+								<CardDescription>
+									{workflowsBridgeT("description")}
+								</CardDescription>
+							</div>
+						</div>
+						<Button asChild variant="outline">
+							<Link href={"/workflows" as Route}>
+								{workflowsBridgeT("cta")}
+								<ArrowRightIcon data-icon="inline-end" />
+							</Link>
+						</Button>
+					</div>
+				</CardHeader>
+			</Card>
+
 			<Card className="border-border/70">
 				<CardHeader>
 					<div className="flex items-center justify-between gap-3">
@@ -548,6 +584,11 @@ export const InboundWebhookConfigurator = () => {
 													{config.templateName ?? "mapped from payload"} ·
 													Created {formatDate(config.createdAt)}
 												</p>
+												{config.workflowId ? (
+													<p className="text-xs text-muted-foreground">
+														Workflow trigger linked: {config.workflowId}
+													</p>
+												) : null}
 											</div>
 											<div className="flex shrink-0 flex-wrap gap-2">
 												<Button
@@ -675,8 +716,8 @@ export const InboundWebhookConfigurator = () => {
 								<DialogDescription>
 									Generate a timestamped HMAC-only endpoint, then use the guided
 									builder to map your payload into a transactional template
-									request. Live mode stays locked until the dry-run preview
-									validates.
+									request. This slice creates endpoints disabled and dry-run
+									only; live promotion lands in the run-history flow.
 								</DialogDescription>
 							</DialogHeader>
 
@@ -729,6 +770,34 @@ export const InboundWebhookConfigurator = () => {
 											) : null}
 										</Field>
 									</div>
+									<Field>
+										<FieldLabel htmlFor="workflow-select">
+											Workflow bridge
+										</FieldLabel>
+										<Select
+											onValueChange={setSelectedWorkflowId}
+											value={selectedWorkflowId}
+										>
+											<SelectTrigger id="workflow-select">
+												<SelectValue placeholder="Choose workflow bridge" />
+											</SelectTrigger>
+											<SelectContent>
+												<SelectItem value="legacy">
+													Legacy webhook template send
+												</SelectItem>
+												{workflows.map((workflow) => (
+													<SelectItem key={workflow.id} value={workflow.id}>
+														{workflow.name} · {workflow.status}
+													</SelectItem>
+												))}
+											</SelectContent>
+										</Select>
+										<FieldDescription>
+											Linking a workflow keeps HMAC/idempotency on the webhook
+											but records a dry-run workflow run instead of using the
+											legacy direct template-send path.
+										</FieldDescription>
+									</Field>
 								</div>
 
 								<div className="grid gap-4 rounded-xl border border-border/70 p-4">
@@ -840,8 +909,9 @@ export const InboundWebhookConfigurator = () => {
 											) : null}
 											{testState.status === "valid" ? (
 												<div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 text-sm text-emerald-700 dark:text-emerald-300">
-													Dry-run preview passed. Live enablement is now
-													available.
+													Dry-run preview passed. The endpoint will still be
+													created disabled and dry-run only; live promotion
+													lands in a future run-log flow.
 												</div>
 											) : null}
 											<pre className="max-h-80 overflow-auto rounded-lg bg-muted/60 p-3 text-xs">
@@ -891,34 +961,15 @@ export const InboundWebhookConfigurator = () => {
 									) : null}
 								</div>
 
-								<div className="grid gap-3 rounded-xl border border-border/70 p-4">
-									<div className="flex items-center gap-2 text-sm">
-										<Checkbox
-											checked={dryRun}
-											id="webhook-dry-run"
-											onCheckedChange={(value) => setDryRun(Boolean(value))}
-										/>
-										<FieldLabel htmlFor="webhook-dry-run">
-											Dry-run only
-										</FieldLabel>
-									</div>
-									<div className="flex items-center gap-2 text-sm">
-										<Checkbox
-											checked={isEnabled && liveReady}
-											disabled={!liveReady}
-											id="webhook-enabled"
-											onCheckedChange={(value) => setIsEnabled(Boolean(value))}
-										/>
-										<FieldLabel htmlFor="webhook-enabled">
-											Enable endpoint immediately
-										</FieldLabel>
-									</div>
-									{!liveReady ? (
-										<FieldDescription>
-											Run a passing dry-run preview before live enablement is
-											allowed.
-										</FieldDescription>
-									) : null}
+								<div className="grid gap-2 rounded-xl border border-border/70 bg-muted/30 p-4 text-xs text-muted-foreground">
+									<p className="font-medium text-foreground">
+										Live controls locked
+									</p>
+									<p>
+										New webhooks are always created disabled and dry-run only in
+										this slice. The upcoming run-history and promotion flow will
+										unlock verified live activation.
+									</p>
 								</div>
 							</FieldGroup>
 							<div className="mt-4 flex justify-end gap-2">
@@ -926,7 +977,11 @@ export const InboundWebhookConfigurator = () => {
 									Cancel
 								</Button>
 								<Button
-									disabled={!name.trim() || !selectedTemplate || !liveReady}
+									disabled={
+										!name.trim() ||
+										!selectedTemplate ||
+										testState.status !== "valid"
+									}
 									onClick={handleCreate}
 								>
 									Create webhook

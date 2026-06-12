@@ -196,6 +196,32 @@ describe("useGbAgentDraftStream", () => {
 		expect(setDraftMock).not.toHaveBeenCalled();
 	});
 
+	it("does not report ready when the stream closes without a final draft", async () => {
+		stubFetchOnce(
+			sseStream([
+				frame({
+					type: "trace",
+					label: "Reading the conversation",
+					detailType: "event",
+				}),
+				frame({ type: "draft_delta", text: "partial draft" }),
+				frame({ type: "done" }),
+			]),
+		);
+
+		const { result } = renderHook(() =>
+			useGbAgentDraftStream({ conversationId: "conv-1" }),
+		);
+
+		await act(async () => {
+			await result.current.start({ inboundMessageId: "msg-1" });
+		});
+
+		await waitFor(() => expect(result.current.status).toBe("error"));
+		expect(result.current.finalDraftText).toBe("partial draft");
+		expect(setDraftMock).not.toHaveBeenCalled();
+	});
+
 	it("aborting yields a cancelled status and leaves the composer untouched", async () => {
 		const encoder = new TextEncoder();
 		const fetchMock = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {

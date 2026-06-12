@@ -108,6 +108,14 @@ export const resolveConversationRowMacroLabels = ({
 		);
 	}
 
+	const gbAgentReviewLabel = findLabelByName(
+		availableLabels,
+		"gb-agent-review",
+	);
+	if (gbAgentReviewLabel) {
+		macros.push(gbAgentReviewLabel);
+	}
+
 	const metaLabel = findLabelByName(availableLabels, "meta");
 	if (!hasMetaAttribution && metaLabel) {
 		macros.push(metaLabel);

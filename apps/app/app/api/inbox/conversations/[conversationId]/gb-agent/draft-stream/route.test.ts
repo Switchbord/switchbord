@@ -29,7 +29,7 @@ vi.mock("@repo/database", () => ({
 	queueOutboxJob: queueOutboxJobMock,
 }));
 
-import { maxDuration, POST } from "./route";
+import { maxDuration, POST, UPSTREAM_TIMEOUT_MS } from "./route";
 
 const configuredOverview = {
 	developer: {
@@ -164,8 +164,9 @@ const readResponseText = async (response: Response): Promise<string> => {
 };
 
 describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream", () => {
-	it("allows enough serverless duration to proxy the upstream GBCA stream", () => {
-		expect(maxDuration).toBeGreaterThanOrEqual(60);
+	it("allows enough serverless duration to proxy long GBCA price-sweep streams", () => {
+		expect(maxDuration).toBeGreaterThanOrEqual(240);
+		expect(UPSTREAM_TIMEOUT_MS).toBeGreaterThanOrEqual(240_000);
 	});
 
 	beforeEach(() => {

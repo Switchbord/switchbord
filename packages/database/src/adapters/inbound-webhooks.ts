@@ -8,6 +8,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "../../types";
 import { nowIso } from "./shared";
 import { compileTransactionalTemplateComponents } from "./transactional-template-sends";
+import {
+	runWebhookWorkflowDryRunInSupabase,
+	type WorkflowRunExecutionSummary,
+} from "./workflows";
 
 export type InboundWebhookActionType = "transactional_template_send";
 export type InboundWebhookRunStatus =
@@ -40,6 +44,7 @@ export interface InboundWebhookConfigRow {
 	created_at: string;
 	updated_at: string;
 	last_triggered_at: string | null;
+	workflow_id: string | null;
 }
 
 export interface InboundWebhookRunRow {
@@ -76,6 +81,7 @@ export interface InboundWebhookConfig {
 	readonly createdAt: string;
 	readonly updatedAt: string;
 	readonly lastTriggeredAt?: string;
+	readonly workflowId?: string;
 }
 
 export interface InboundWebhookConfigCreateResult {
@@ -103,6 +109,7 @@ export interface InboundWebhookExecutionResult {
 	readonly run: InboundWebhookRun;
 	readonly config: InboundWebhookConfig;
 	readonly status: InboundWebhookRunStatus;
+	readonly workflowRun?: WorkflowRunExecutionSummary;
 }
 
 export const INBOUND_WEBHOOK_SIGNATURE_TOLERANCE_SECONDS = 5 * 60;
@@ -312,6 +319,7 @@ export const mapInboundWebhookConfigRow = (
 	createdAt: row.created_at,
 	updatedAt: row.updated_at,
 	lastTriggeredAt: row.last_triggered_at ?? undefined,
+	workflowId: row.workflow_id ?? undefined,
 	dryRun: row.dry_run,
 });
 
@@ -357,6 +365,7 @@ export const createInboundWebhookConfigInSupabase = async (
 		readonly allowedTemplateNames?: readonly string[];
 		readonly dryRun?: boolean;
 		readonly isEnabled?: boolean;
+		readonly workflowId?: string | null;
 	},
 ): Promise<InboundWebhookConfigCreateResult> => {
 	validateMappingTargets(input.mapping ?? DEFAULT_MAPPING);
@@ -378,6 +387,7 @@ export const createInboundWebhookConfigInSupabase = async (
 			allowed_template_names: [...(input.allowedTemplateNames ?? [])],
 			dry_run: input.dryRun ?? true,
 			created_by: input.createdBy,
+			workflow_id: input.workflowId ?? null,
 		})
 		.select()
 		.single();
@@ -425,6 +435,7 @@ export const updateInboundWebhookConfigInSupabase = async (
 		readonly mapping?: InboundWebhookMapping;
 		readonly allowedTemplateNames?: readonly string[];
 		readonly dryRun?: boolean;
+		readonly workflowId?: string | null;
 	},
 ): Promise<InboundWebhookConfig> => {
 	const update: Record<string, unknown> = {};
@@ -444,6 +455,7 @@ export const updateInboundWebhookConfigInSupabase = async (
 		update.allowed_template_names = [...patch.allowedTemplateNames];
 	}
 	if (patch.dryRun !== undefined) update.dry_run = patch.dryRun;
+	if (patch.workflowId !== undefined) update.workflow_id = patch.workflowId;
 
 	const { data, error } = await inboundWebhookConfigsTable(admin)
 		.update(update)
@@ -557,6 +569,15 @@ const sanitizeMappedRequestForRunLog = (value: Record<string, unknown>): Json =>
 			!Array.isArray(value.mapped)
 				? Object.keys(value.mapped as Record<string, unknown>)
 				: [],
+		...(typeof value.workflowId === "string"
+			? { workflowId: value.workflowId }
+			: {}),
+		...(typeof value.workflowRunId === "string"
+			? { workflowRunId: value.workflowRunId }
+			: {}),
+		...(typeof value.stepCount === "number"
+			? { stepCount: value.stepCount }
+			: {}),
 		...(typeof value.messageId === "string"
 			? { messageId: value.messageId }
 			: {}),
@@ -946,6 +967,63 @@ export const processInboundWebhookInSupabase = async (
 
 	if (run.status === "skipped_duplicate") {
 		return { run, config, status: "skipped_duplicate" };
+	}
+
+	if (config.workflowId) {
+		let workflowRun: WorkflowRunExecutionSummary;
+		try {
+			workflowRun = await runWebhookWorkflowDryRunInSupabase(admin, {
+				workflowId: config.workflowId,
+				workspaceId: config.workspaceId,
+				webhookConfigId: config.id,
+				inboundRunId: run.id,
+				payload,
+				idempotencyKey: input.idempotencyKey,
+			});
+		} catch {
+			run = await updateRun(admin, run.id, config.workspaceId, {
+				status: "failed",
+				mappedRequest: {
+					actionType: "workflow_dry_run",
+					workflowId: config.workflowId,
+					dryRun: true,
+				},
+				errorCode: "workflow_dry_run_failed",
+				errorMessage: "Workflow dry-run failed.",
+				processed: true,
+			});
+			return { run, config, status: "failed" };
+		}
+
+		const mappedRequest = {
+			actionType: "workflow_dry_run",
+			workspaceId: config.workspaceId,
+			workflowId: config.workflowId,
+			workflowRunId: workflowRun.id,
+			stepCount: workflowRun.stepCount,
+			dryRun: true,
+		};
+		run = await updateRun(admin, run.id, config.workspaceId, {
+			status: workflowRun.status === "failed" ? "failed" : "dry_run",
+			mappedRequest,
+			errorCode:
+				workflowRun.status === "failed" ? "workflow_dry_run_failed" : undefined,
+			errorMessage:
+				workflowRun.status === "failed"
+					? "Workflow dry-run failed."
+					: undefined,
+			processed: true,
+		});
+		await inboundWebhookConfigsTable(admin)
+			.update({ last_triggered_at: nowIso() })
+			.eq("id", config.id)
+			.eq("workspace_id", config.workspaceId);
+		return {
+			run,
+			config,
+			status: run.status,
+			workflowRun,
+		};
 	}
 
 	const mappedRequest = buildMappedTransactionalRequest(

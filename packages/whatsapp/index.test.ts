@@ -763,6 +763,7 @@ describe("extractMetaWebhookSignals", () => {
 					body: "Ad body",
 					media_type: "image",
 					image_url: "https://example.com/ad.jpg",
+					ctwa_clid: "ARAk-test-click-id",
 					welcome_message: { text: "Ciao!" },
 				},
 			}),
@@ -771,6 +772,7 @@ describe("extractMetaWebhookSignals", () => {
 		expect(signals.messages[0].referral).toMatchObject({
 			sourceType: "ad",
 			sourceId: "120244827755120050",
+			ctwaClid: "ARAk-test-click-id",
 			headline: "api.whatsapp.com",
 			body: "Ad body",
 			mediaType: "image",

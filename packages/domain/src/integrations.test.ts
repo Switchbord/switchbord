@@ -364,4 +364,129 @@ describe("connector integration contracts", () => {
 			connectorDraftRunResponseV1Schema.parse({ ...response, evidence: [] }),
 		).toThrow();
 	});
+
+	it("accepts a bounded customerTravelContext on the draft-run request", () => {
+		const parsed = connectorDraftRunRequestV1Schema.parse({
+			...draftRunRequest,
+			context: {
+				...draftRunRequest.context,
+				customerTravelContext: {
+					version: "gb_travel_context_v1",
+					promptSummary:
+						"Family of 2 adults + 2 children (7, 11). Prior confirmed: Calabria.",
+					operatorHighlights: [
+						"Famiglia: 2 adulti + 2 bambini (7, 11)",
+						"Storico budget: ~€900-1.200/pax",
+					],
+					party: {
+						typicalPaxCount: 4,
+						adultsCount: 2,
+						childrenCount: 2,
+						childrenAges: [7, 11],
+					},
+					preferences: {
+						flowDestinations: ["Puglia", "Sicilia"],
+						flowNotes: "date flessibili, due bambini",
+						confirmedDestinations: ["Calabria"],
+						quotedDestinations: ["Sardegna"],
+						preferredMonths: [7, 8],
+						seasonality: ["estate"],
+					},
+					history: {
+						lastConfirmedTrip: {
+							destination: "Calabria",
+							departureDate: "2025-08-10",
+							returnDate: "2025-08-17",
+							paxCount: 4,
+							pricePerPax: 1050,
+							services: ["Villaggio Porto Rhoca"],
+						},
+						recentQuotes: [
+							{
+								destination: "Sardegna",
+								paxCount: 4,
+								statusName: "Preventivo",
+							},
+						],
+					},
+					commercial: {
+						avgConfirmedPerPax: 1000,
+						lastPerPax: 1050,
+						budgetSignals: ["historical_per_pax_900_1200"],
+					},
+				},
+			},
+		});
+		expect(parsed.context.customerTravelContext?.party?.childrenAges).toEqual([
+			7, 11,
+		]);
+	});
+
+	it("rejects customerTravelContext with an unknown key (no PII leak surface)", () => {
+		expect(() =>
+			connectorDraftRunRequestV1Schema.parse({
+				...draftRunRequest,
+				context: {
+					...draftRunRequest.context,
+					customerTravelContext: {
+						version: "gb_travel_context_v1",
+						// surname / document / address style fields must never be accepted
+						familyMembers: [{ firstName: "Mario", lastName: "Rossi" }],
+					},
+				},
+			}),
+		).toThrow();
+	});
+
+	it("rejects an overlong customerTravelContext promptSummary", () => {
+		expect(() =>
+			connectorDraftRunRequestV1Schema.parse({
+				...draftRunRequest,
+				context: {
+					...draftRunRequest.context,
+					customerTravelContext: {
+						version: "gb_travel_context_v1",
+						promptSummary: "x".repeat(1501),
+					},
+				},
+			}),
+		).toThrow();
+	});
+
+	it.each([
+		"token=leak",
+		"2025-13-99",
+	])("rejects invalid customerTravelContext trip date %s", (departureDate) => {
+		expect(() =>
+			connectorDraftRunRequestV1Schema.parse({
+				...draftRunRequest,
+				context: {
+					...draftRunRequest.context,
+					customerTravelContext: {
+						version: "gb_travel_context_v1",
+						history: {
+							lastConfirmedTrip: {
+								destination: "Calabria",
+								departureDate,
+							},
+						},
+					},
+				},
+			}),
+		).toThrow();
+	});
+
+	it("rejects a customerTravelContext with the wrong version literal", () => {
+		expect(() =>
+			connectorDraftRunRequestV1Schema.parse({
+				...draftRunRequest,
+				context: {
+					...draftRunRequest.context,
+					customerTravelContext: {
+						version: "gb_travel_context_v2",
+					},
+				},
+			}),
+		).toThrow();
+	});
 });

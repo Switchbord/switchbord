@@ -316,3 +316,124 @@ describe("GB-Agent connector request payload convergence", () => {
 		});
 	});
 });
+
+const conversationWithTravel = (
+	travel: unknown,
+	overrides: Partial<Conversation> = {},
+): Conversation =>
+	baseConversation({
+		messages: [message({ id: "m-1", body: "Cerco una vacanza al mare" })],
+		clientContext: {
+			provider: "travio",
+			contactId: "contact-1",
+			practices: [],
+			source: "udb_travel_context",
+			snapshotAt: "2026-06-01T09:00:00.000Z",
+			// biome-ignore lint/suspicious/noExplicitAny: test injects raw travel snapshot shapes.
+			travel: travel as any,
+		},
+		...overrides,
+	});
+
+describe("GB-Agent connector customerTravelContext injection", () => {
+	it("attaches a prompt-safe customerTravelContext and survives strict schema validation", () => {
+		const conversation = conversationWithTravel({
+			version: "gb_travel_context_v1",
+			clientMasterDataId: "MID-999",
+			party: {
+				typicalPaxCount: 4,
+				adultsCount: 2,
+				childrenCount: 2,
+				childrenAges: [7, 11],
+				familyMembers: [
+					{ firstName: "Mario", role: "adult", age: 41 },
+					{ firstName: "Luca", role: "child", age: 7 },
+				],
+				confidence: "high",
+			},
+			preferences: {
+				flowDestinations: ["Puglia", "Sicilia"],
+				flowNotes: "date flessibili, due bambini",
+				confirmedDestinations: ["Calabria"],
+			},
+			history: {
+				lastConfirmedTrip: {
+					destination: "Calabria",
+					departureDate: "2025-08-10",
+					returnDate: "2025-13-99",
+					paxCount: 4,
+					pricePerPax: 1050,
+					services: ["Villaggio Porto Rhoca"],
+				},
+				recentQuotes: [{ destination: "Sardegna", statusName: "Preventivo" }],
+			},
+			commercial: {
+				ltvNet: 5400,
+				avgConfirmedPerPax: 1000,
+				lastPerPax: 1050,
+				budgetSignals: ["historical_per_pax_900_1200"],
+			},
+			operatorHighlights: ["Famiglia: 2 adulti + 2 bambini (7, 11)"],
+			promptSummary: "Family of 2 adults + 2 children aged 7 and 11.",
+		});
+
+		const { payload, request } = build(
+			conversation,
+			conversation.messages[0] as Message,
+		);
+
+		const ctx = payload.context.customerTravelContext;
+		expect(ctx?.version).toBe("gb_travel_context_v1");
+		expect(ctx?.party?.childrenAges).toEqual([7, 11]);
+		expect(ctx?.preferences?.flowDestinations).toEqual(["Puglia", "Sicilia"]);
+		expect(ctx?.preferences?.flowNotes).toBe("date flessibili, due bambini");
+		expect(ctx?.history?.lastConfirmedTrip?.destination).toBe("Calabria");
+		expect(ctx?.history?.lastConfirmedTrip?.departureDate).toBe("2025-08-10");
+		expect(ctx?.history?.lastConfirmedTrip?.returnDate).toBeUndefined();
+		expect(ctx?.commercial?.budgetSignals).toEqual([
+			"historical_per_pax_900_1200",
+		]);
+
+		// Names/surnames, master-data id, and raw LTV must never reach the agent.
+		const serialized = JSON.stringify(ctx);
+		expect(serialized).not.toContain("familyMembers");
+		expect(serialized).not.toContain("Mario");
+		expect(serialized).not.toContain("Luca");
+		expect(serialized).not.toContain("MID-999");
+		expect(serialized).not.toContain("ltvNet");
+		expect(ctx as Record<string, unknown>).not.toHaveProperty(
+			"clientMasterDataId",
+		);
+
+		// The strict domain schema accepted the sanitized shape.
+		expect(request.context.customerTravelContext?.version).toBe(
+			"gb_travel_context_v1",
+		);
+	});
+
+	it("omits customerTravelContext when the conversation has no travel snapshot", () => {
+		const conversation = baseConversation({
+			messages: [message({ id: "m-1", body: "Ciao" })],
+		});
+		const { payload, request } = build(
+			conversation,
+			conversation.messages[0] as Message,
+		);
+		expect(payload.context.customerTravelContext).toBeUndefined();
+		expect(request.context.customerTravelContext).toBeUndefined();
+	});
+
+	it("omits customerTravelContext when travel carries nothing prompt-safe", () => {
+		const conversation = conversationWithTravel({
+			version: "gb_travel_context_v1",
+			clientMasterDataId: "MID-only",
+			// only names — nothing forwardable
+			party: { familyMembers: [{ firstName: "Mario", role: "adult" }] },
+		});
+		const { payload } = build(
+			conversation,
+			conversation.messages[0] as Message,
+		);
+		expect(payload.context.customerTravelContext).toBeUndefined();
+	});
+});

@@ -50,6 +50,7 @@ const protectedPrefixes = [
 	"/welcome",
 	"/settings",
 	"/agents",
+	"/workflows",
 	"/insights",
 	"/utilities",
 	"/user",

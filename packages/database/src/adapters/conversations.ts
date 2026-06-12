@@ -13,6 +13,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Row } from "../../types";
 import { fetchClientContextsForConversationRows } from "./campaign-client-context";
 import { resolveWorkspaceChannel } from "./channels";
+import { fetchTravelContextsByContactIds } from "./contact-travel-context";
 import { fetchContactsByIds } from "./contacts";
 import {
 	type ConversationReviewRequest,
@@ -227,6 +228,7 @@ const normalizeCtwaReferralForConversation = (
 			sourceType:
 				typeof raw.source_type === "string" ? raw.source_type : undefined,
 			sourceId: typeof raw.source_id === "string" ? raw.source_id : undefined,
+			ctwaClid: typeof raw.ctwa_clid === "string" ? raw.ctwa_clid : undefined,
 			sourceUrl:
 				typeof raw.source_url === "string" ? raw.source_url : undefined,
 			headline: typeof raw.headline === "string" ? raw.headline : undefined,
@@ -263,6 +265,8 @@ export const readCtwaAttributionFromMessages = (
 			typeof referral.sourceType === "string" ? referral.sourceType : undefined,
 		sourceId:
 			typeof referral.sourceId === "string" ? referral.sourceId : undefined,
+		ctwaClid:
+			typeof referral.ctwaClid === "string" ? referral.ctwaClid : undefined,
 		sourceUrl:
 			typeof referral.sourceUrl === "string" ? referral.sourceUrl : undefined,
 		headline:
@@ -283,12 +287,13 @@ export const readCtwaAttributionFromMessages = (
  * exactly what caused the orange card to disappear after mark-read in v0.15.62.
  */
 const ATTRIBUTION_ENRICHMENT_COLUMNS =
-	"conversation_id, source_type, source_id, source_url, headline, media_type, ad_body_preview, image_url, welcome_message_text, enrichment_status, enrichment_attempted_at, enrichment_error, meta_ad_id, meta_ad_name, meta_adset_id, meta_adset_name, meta_campaign_id, meta_campaign_name, creative_id, creative_name, utm_source, utm_medium, utm_campaign, utm_content, utm_term, fbclid, first_seen_at" as const;
+	"conversation_id, source_type, source_id, ctwa_clid, source_url, headline, media_type, ad_body_preview, image_url, welcome_message_text, enrichment_status, enrichment_attempted_at, enrichment_error, meta_ad_id, meta_ad_name, meta_adset_id, meta_adset_name, meta_campaign_id, meta_campaign_name, creative_id, creative_name, utm_source, utm_medium, utm_campaign, utm_content, utm_term, fbclid, first_seen_at" as const;
 
 interface AttributionEnrichmentRow {
 	readonly conversation_id: string;
 	readonly source_type: "ad" | "post" | "referral_conversion" | string | null;
 	readonly source_id: string | null;
+	readonly ctwa_clid: string | null;
 	readonly source_url: string | null;
 	readonly headline: string | null;
 	readonly media_type: string | null;
@@ -333,6 +338,7 @@ const mergeEnrichedAttribution = (
 		...baseSafe,
 		sourceType: baseSafe.sourceType ?? enriched.source_type ?? undefined,
 		sourceId: baseSafe.sourceId ?? enriched.source_id ?? undefined,
+		ctwaClid: baseSafe.ctwaClid ?? enriched.ctwa_clid,
 		sourceUrl: baseSafe.sourceUrl ?? enriched.source_url ?? undefined,
 		headline: baseSafe.headline ?? enriched.headline ?? undefined,
 		mediaType: baseSafe.mediaType ?? enriched.media_type ?? undefined,
@@ -1840,6 +1846,7 @@ const hydrateConversationRow = async (
 		labelsByConversation,
 		activeReviewsByConversation,
 		clientContextsByConversation,
+		travelContextsByContact,
 		channelsById,
 	] = await Promise.all([
 		fetchAssigneesForConversationRows(admin, conversation.workspace_id, [
@@ -1863,6 +1870,11 @@ const hydrateConversationRow = async (
 		),
 		fetchClientContextsForConversationRows(admin, conversation.workspace_id, [
 			conversation,
+		]),
+		// Selected-conversation hydration only — travel context (family, child
+		// ages, prices) must never reach the list/envelope path or the inbox cache.
+		fetchTravelContextsByContactIds(admin, conversation.workspace_id, [
+			conversation.contact_id,
 		]),
 		fetchConversationChannelsByIds(admin, conversation.workspace_id, [
 			conversation.channel_id,
@@ -1914,6 +1926,27 @@ const hydrateConversationRow = async (
 		conversation.channel_id,
 	);
 
+	// Merge UDB travel context into clientContext for the selected conversation.
+	// If a campaign client-context row exists, attach travel to it (preserving
+	// practice links). Otherwise synthesize a travio clientContext carrying only
+	// the travel snapshot so the bio card and draft injection still get it.
+	const campaignClientContext =
+		clientContextsByConversation.get(conversation.id) ?? null;
+	const travelSnapshot = travelContextsByContact.get(conversation.contact_id);
+	let clientContext = campaignClientContext;
+	if (travelSnapshot) {
+		clientContext = campaignClientContext
+			? { ...campaignClientContext, travel: travelSnapshot.travel }
+			: {
+					provider: "travio",
+					contactId: conversation.contact_id,
+					practices: [],
+					source: "udb_travel_context",
+					snapshotAt: travelSnapshot.snapshotAt,
+					travel: travelSnapshot.travel,
+				};
+	}
+
 	return {
 		id: conversation.id,
 		contact,
@@ -1932,7 +1965,7 @@ const hydrateConversationRow = async (
 		review: mapConversationReviewState(
 			activeReviewsByConversation.get(conversation.id),
 		),
-		clientContext: clientContextsByConversation.get(conversation.id) ?? null,
+		clientContext: clientContext ?? null,
 		isGroup: isGroupConversationRow(conversation),
 		group: mapGroupConversationSummary(conversation),
 		serviceWindowClosesAt: resolveServiceWindowClosesAt(conversation),

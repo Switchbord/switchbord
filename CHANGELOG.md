@@ -2,6 +2,85 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.12 — 2026-06-12
+
+- **feat(inbox/gb-agent):** proactive draft (BORD-818) — auto-generate a GB-Agent draft on every new inbound WhatsApp message and stage it in the inbox composer before the operator arrives. Two-hop late-bind: the webhook adapter enqueues a lean `connector.proactive_draft` outbox job (delayed via `scheduled_at`, deduped per conversation/message); a new worker runtime late-binds the conversation/contact/endpoint and delegates to the existing `connector.draft_run` runtime, inheriting every no-auto-send safety gate (safeToAutoSend=false, requiresHumanApproval=true, human_review 409 block, SSRF endpoint validation before Vault token read). Configurable per workspace: `proactive_draft_enabled` toggle (default off), `proactive_draft_delay_seconds` (0–300, default 10), and `proactive_draft_label_filters` (empty = all conversations). Follow-up messages cancel the in-flight pending job and restart for the newest message.
+- **fix(inbox/gb-agent):** adversarial-review hardening for the proactive path — the supersede lookup orders by `created_at desc` + `limit(1)` so a parallel-webhook race cannot make `.maybeSingle()` throw and silently drop the cancellation; `replaceProactiveDraftInSupabase` cancels ALL pending proactive jobs for the conversation by dedupe-key prefix (healing stray rows left by the race); the worker bounds the outbound thread to the 30 newest visible messages in chronological order (the connector contract caps at 50), filters internal operator notes, redacts emails/phones/secrets from message bodies, and truncates to 4096 chars (redaction parity with the manual trigger path); invalid stored endpoint URLs now skip gracefully instead of burning retries. Worker build marker bumped to `bord-818-proactive-draft-v01686`.
+
+## v0.18.11 — 2026-06-09
+
+- **fix(settings):** expose the Meta Ads / Marketing API credential card directly on the active WhatsApp channel settings page so operators can configure `meta-ads-token` or reuse the existing WhatsApp token without hunting through legacy provider panels.
+- **docs(insights):** document where to configure Meta Marketing API credentials, the required scopes for Insights/Billing, the `act_...` ad-account id format, and the GB Viaggi reuse-token setup.
+
+## v0.18.10 — 2026-06-09
+
+- **feat(insights):** add WhatsApp billing/charges ingestion from Meta WABA analytics (BORD-852). The daily sync reads each workspace WABA's native currency, `pricing_analytics` category/type/volume/cost rows, and legacy `analytics` sent/delivered counts through Vault-backed Meta tokens, then stores local rollups so `/insights` never calls Meta on page load.
+- **feat(insights):** add a Billing tab with messages sent/delivered, delivered-by-category, free vs paid splits, and approximate total charges in the WABA currency, including Meta's approximate-data disclaimer.
+- **chore(cron):** register a `CRON_SECRET`-guarded daily billing sync route for `apps/api`, with workspace-scoped RLS rollup tables and server-side manual refresh support.
+
+## v0.18.9 — 2026-06-09
+
+- **feat(whatsapp/capi):** add ledger-first Meta Business Messaging CAPI instrumentation for Click-to-WhatsApp: captures `ctwa_clid` on inbound messages and conversation attributions, adds channel-scoped CAPI dataset bindings and health reporting, queues deterministic `Lead`, `QuoteRequested`, and status-3 `Purchase` events, and dispatches them through the existing `meta.capi.dispatch` outbox worker with dry-run previews, verified-live guards, Authorization-header token handling, and retry persistence.
+- **feat(scripts):** wire bounded Travio/UDB travel-context imports into the CAPI quote/purchase bridge when a conversation is supplied, carrying only safe reservation ids/status/value/destination fields and preserving contact/workspace scoping.
+- **fix(security):** enforce workspace-scoped CAPI event lookup from outbox jobs, tenant-consistent composite FKs on the new ledger, contact opt-out/deleted/blocked suppression, and a worker build marker bump so Railway deploys the new dispatcher.
+
+## v0.18.8 — 2026-06-09
+
+- **feat(insights):** flesh out `/insights` with a WhatsApp channel selector, date-range presets, and a settable per-workspace default channel (`workspaces.default_insights_channel_id`); all messaging/spend/CTWA rollups are now channel- and window-scoped via SSR search params (BORD-847).
+- **feat(insights):** add a Conversation Sources view — a daily stacked bar classifying every started conversation as organic, campaign response, or Meta ad using first-touch precedence (never double-counted), with per-campaign and per-ad daily drill-downs (BORD-850).
+- **feat(insights):** add a Meta campaign comparison that lists campaigns directly from the workspace ad account and joins them against enriched click-to-WhatsApp attributions to compare conversations, leads, and replies per Meta campaign; degrades to a "link Marketing API" hint when no ads token is configured (BORD-851).
+- **feat(settings):** store a Meta Marketing API token in Supabase Vault (new `meta-ads-token` secret kind) plus a per-channel `meta_ad_account_id`, with a settings panel and server-side validation; an existing WhatsApp token with `ads_read` can be reused (BORD-849).
+- **feat(db):** add `messaging_events.channel_id` (backfilled from conversations/messages) so messaging funnels can be scoped per WhatsApp number (BORD-848).
+- **fix(insights):** classify conversation sources by a conversation-scoped attribution lookup rather than an independent `first_seen_at` window, so late-enriched or clock-skewed click-to-WhatsApp attributions are never silently misclassified; chunk high-cardinality `in()` lookups to avoid PostgREST URL-length failures.
+
+## v0.18.7 — 2026-06-07
+
+- **feat(scripts):** add a UDB-backed travel-context builder for GB-Agent Draft with me. Contacts with `sourceClientMasterDataId` can now be enriched from UDB `reservations` and `reservation_pax` into bounded `gb_travel_context_v1` snapshots: structured party counts, child ages derived from birth dates, confirmed/recent quote trip dates, preferred August seasonality, and safe rooming highlights such as dietary needs or room-position preferences. The builder strips names, surnames, documents, phones, emails, raw UDB payloads, and prices; UDB access uses `psql` environment variables so the database URL is not exposed in process arguments.
+
+## v0.18.6 — 2026-06-07
+
+- **fix(worker):** make the Realtime outbox-job listener self-healing (BORD-835). The worker's `postgres_changes` subscription on `outbox_jobs` previously only logged on `CHANNEL_ERROR`/`TIMED_OUT`; across repeated Railway reconnects the server-side `realtime.subscription` rows accumulated and eventually exhausted the Supabase connection pool, surfacing as Cloudflare 522s on every PostgREST path including webhook ingest. The listener now explicitly removes the wedged channel and resubscribes with bounded exponential backoff (resetting on a healthy `SUBSCRIBED`), and disposes cleanly on shutdown. Job-pickup correctness is unaffected — the 1 s polling loop remains the source of truth and this listener is purely a latency optimization.
+- **fix(db):** bound `service_role` so no single statement or abandoned transaction can pin a pooled connection (`statement_timeout=60s`, `idle_in_transaction_session_timeout=30s`, `lock_timeout=15s`). `anon`/`authenticated` already had ceilings; `service_role` (webhook ingest + worker) had none. Public-role ceilings are re-asserted idempotently as a fail-closed guard.
+- **test(worker):** cover the self-healing resubscribe path — teardown-before-reconnect, exponential backoff and reset, `TIMED_OUT`/`CLOSED` handling, and no-resubscribe-after-stop.
+
+## v0.18.5 — 2026-06-07
+
+- **fix(inbox):** harden GB-Agent Draft with me context, status handling, and operator feedback. The stream hook now treats a closed stream without an explicit `draft_created` final frame as an error instead of claiming "Draft ready in composer" while leaving the composer empty. Draft with me shows a visible animated thinking indicator while streaming, uses strict calendar-date validation for travel context, and drops unsafe policy-control composer guidance while redacting credential, booking-reference, phone, and email forms before sending operator guidance to GBCA.
+
+## v0.18.4 — 2026-06-07
+
+- **feat(workflows):** bridge signed inbound webhooks into workflow definitions. Webhook configs can now carry a workspace-scoped `workflow_id`, preserving HMAC verification, idempotency handling, redacted request logging, and legacy direct template-send behavior for unlinked configs.
+- **feat(workflows):** add the first constrained webhook workflow dry-run runner. Linked webhooks create summarized `workflow_runs` and `workflow_run_steps` records for `send_template` actions without sending WhatsApp messages, and invalid signatures never invoke the workflow runner.
+- **feat(webhooks):** expose webhook-trigger workflows in the inbound webhook settings payload and creation flow so new webhook endpoints can be tied to the Workflows registry while live promotion remains locked behind dry-run safety.
+
+## v0.18.3 — 2026-06-07
+
+- **fix(inbox):** keep the selected conversation's hydrated GB/Travio client context (and full message history) when a broad list refresh runs. `listConversationsKeyset` rows intentionally omit `clientContext` (PII stays out of the list path/cache); the broad-refresh apply path preserved only `messages`, so a realtime/idle/filter-triggered refresh wiped the bio-pane travel card a few seconds after it hydrated. Extracted `applyBroadRefreshPreservation`, which mirrors `mergeConversations` — an `undefined` incoming `clientContext` means "keep what we already had" — and added a regression test that fails against the prior messages-only logic.
+
+## v0.18.2 — 2026-06-06
+
+- **feat(workflows):** add the workspace-scoped workflow definition foundation: `workflow_definitions`, `workflow_runs`, and `workflow_run_steps` with RLS, status/trigger checks, safe JSONB summary fields, and run-step indexes.
+- **feat(workflows):** add database adapters and app API routes for listing/creating draft workflows with server-derived workspace/user scope.
+- **feat(workflows):** back the Workflows registry with real workflow definitions while preserving the PR1 empty-state shell when no definitions exist.
+
+## v0.18.1 — 2026-06-06
+
+- **feat(workflows):** add the first-class workspace Workflows navigation item and read-only landing surface for composable automations across webhooks, buttons, message events, schedules, and templates.
+- **feat(webhooks):** bridge existing inbound webhook settings into Workflows with a clear migration banner while preserving the current webhook configurator path.
+- **chore(release):** hop the release train to v0.18.1 for the BORD-828 Workflows PR1 slice.
+
+## v0.16.87 — 2026-06-06
+
+- **feat(scripts):** add `scripts/import-contact-travel-context.mjs` — the validated, idempotent loader that upserts bounded `gb_travel_context_v1` snapshots into the server-only `contact_travel_context_snapshots` table (the read/display/inject wiring shipped in v0.16.86). Mirrors `import-travio-practice-links.mjs`: `--dry-run`/`--apply`, JSONL or JSON-array input, contact-ownership validation against `contacts (workspace_id, id)`, upsert on `(workspace_id, contact_id)`, JSON report. Hardening: re-clamps every field to the bounded shape, enforces the 16KB context ceiling, and **skips** any row carrying disallowed PII keys anywhere (surname/lastName, phone, email, taxCode/fiscalCode, document/passport, address, dob/birthDate, IBAN, etc.). Verified end-to-end against production (dry-run + apply + read-back, then test row removed). The UDB→file extraction remains GB-side tooling outside this repo.
+
+## v0.16.86 — 2026-06-06
+
+- **feat(inbox/gb-agent):** wire UDB travel/customer context into the `/inbox` bio pane and the GB-Agent "draft-with-me" context. Adds a server-only `contact_travel_context_snapshots` table (RLS on, no anon/authenticated grants, composite workspace FK, JSONB size guard) as the source of truth for the bounded `gb_travel_context_v1` summary (family composition + child ages, destination history/preferences, recent quotes, last confirmed trip, budget proxies). Domain `ConversationClientContext` gains an additive `travel` field; a new tolerant DB adapter (`fetchTravelContextsByContactIds`) hydrates it **only** on selected-conversation direct hydration (`getConversationByIdFromSupabase` / `markConversationReadInSupabase`) — never on the list/envelope path or the inbox cache. The inbox `CampaignClientContextCard` is extended with family / preferences / history / budget sections (still re-validating Travio practice links at render time). The GB-Agent connector request schema gains a strict, bounded `customerTravelContext`, and `buildPayload` sanitizes the snapshot (strips names/surnames, master-data id, raw LTV) before injection. Behind the existing GB Travio workspace gate; no loader populates the table yet, so the surface is dormant until the UDB loader ships.
+
+## v0.16.85 — 2026-06-04
+
+- **chore(db):** migration hygiene — make `broadcast_outbox_status_check` idempotent (name-agnostic drop + re-add; audit M-1) and add a real `conversation_attributions_source_type_check` constraining source_type to `ad`/`post`/`referral_conversion` (the misnamed `_provider_source_check` only enforced `provider <> ''`; audit L-1). Constraint-only, additive, no data change. Both migrations are idempotent/re-run-safe.
+
 ## v0.16.84 — 2026-06-04
 
 - **feat(inbox):** apply the **meta** conversation label to URL-only Click-to-WhatsApp referrals. Meta sometimes delivers an inbound `referral` object carrying only a `source_url` (e.g. a `https://fb.me/...` click-through link) with no `source_type`/`source_id`. Previously these fell through the attribution gate entirely — no `conversation_attributions` row AND no label — so operators had no signal the thread originated from a Meta link. The webhook processor now treats any present referral object (attributable ad/post OR a URL-only/headline/body-only referral) as a Meta-arrival signal and ensures the **meta** label. Attribution-row creation stays gated on attributable sources (`ad`/`post`) only — we don't fabricate ad/post attribution we can't stand behind. Going forward this closes the gap for the URL-only referral cohort; existing such conversations can be recovered by reprocessing their stored webhooks with `scripts/backfill-webhook-reprocess.mjs --referral-only`. Adds `hasMetaReferralSignal` + regression tests. Worker build marker bumped for fresh Railway deployment.

@@ -1,0 +1,16 @@
+---
+title: "v0.18.10 — WhatsApp billing insights"
+date: "2026-06-09"
+version: "v0.18.10"
+---
+
+## Added
+
+- Added WhatsApp billing analytics ingestion from Meta WABA `pricing_analytics` and `analytics`, stored in workspace-scoped daily rollup tables.
+- Added a Billing tab to Insights with messages sent/delivered, delivered-by-category, free vs paid splits, and approximate total charges in the WABA currency.
+- Added a `CRON_SECRET`-guarded daily billing sync route for `apps/api`, plus a server-side manual refresh path for the current workspace.
+
+## Notes
+
+- Billing values are approximate and may differ from Meta invoices due to processing differences.
+- `/insights` reads local rollups only; it does not call Meta on page load.

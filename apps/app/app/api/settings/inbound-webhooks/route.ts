@@ -4,6 +4,7 @@ import {
 	listInboundWebhookConfigs,
 	listInboundWebhookRuns,
 	listTemplates,
+	listWorkflowDefinitions,
 } from "@repo/database";
 import type { Template } from "@repo/domain";
 import { captureException } from "@repo/observability/error";
@@ -64,10 +65,11 @@ const isApprovedUtilityTemplate = (template: Template): boolean =>
 export const GET = async () => {
 	try {
 		const { workspaceId } = await requireDeveloperConfigAccess();
-		const [configs, runs, templates] = await Promise.all([
+		const [configs, runs, templates, workflows] = await Promise.all([
 			listInboundWebhookConfigs(workspaceId),
 			listInboundWebhookRuns({ workspaceId, limit: 20 }),
 			listTemplates(200, 0, workspaceId),
+			listWorkflowDefinitions({ workspaceId, limit: 100 }),
 		]);
 		const approvedUtilityTemplates = templates.filter(
 			(template) =>
@@ -80,6 +82,9 @@ export const GET = async () => {
 			configs,
 			runs,
 			templates: approvedUtilityTemplates,
+			workflows: workflows.filter(
+				(workflow) => workflow.triggerType === "webhook",
+			),
 		});
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {
@@ -133,6 +138,25 @@ export const POST = async (request: Request) => {
 				{ status: 400 },
 			);
 		}
+		const workflowId =
+			typeof body.workflowId === "string" && body.workflowId.trim()
+				? body.workflowId.trim()
+				: null;
+		if (workflowId) {
+			const workflows = await listWorkflowDefinitions({
+				workspaceId,
+				limit: 100,
+			});
+			const workflow = workflows.find(
+				(candidate) => candidate.id === workflowId,
+			);
+			if (!workflow || workflow.triggerType !== "webhook") {
+				return NextResponse.json(
+					{ error: "workflow_not_found" },
+					{ status: 400 },
+				);
+			}
+		}
 
 		const result = await createInboundWebhookConfig({
 			workspaceId,
@@ -148,6 +172,7 @@ export const POST = async (request: Request) => {
 			allowedTemplateNames: [selectedTemplate.name],
 			dryRun: true,
 			isEnabled: false,
+			workflowId,
 		});
 
 		return NextResponse.json(result);

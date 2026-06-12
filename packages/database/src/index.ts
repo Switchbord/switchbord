@@ -4,6 +4,15 @@ export type {
 	TranscriptionResult,
 } from "./adapters/audio-transcription";
 export { transcribeAudioMessage } from "./adapters/audio-transcription";
+// BORD-852: WhatsApp billing/charges ingestion + read path.
+export type {
+	BillingMatrix,
+	BillingMatrixQueryOptions,
+	CategoryVolume,
+	PaidCategory,
+	TypeVolume,
+} from "./adapters/billing-insights";
+export { getBillingMatrix } from "./adapters/billing-insights";
 export type {
 	CampaignComparisonRow as CampaignComparisonRowV2,
 	CampaignComparisonSortKey,
@@ -45,6 +54,13 @@ export {
 	rejectDraftInSupabase,
 	runCampaignResponderDraftInSupabase,
 } from "./adapters/campaign-responder-drafts";
+// BORD-847: Insights channel selector helpers + default-channel persistence.
+export type { InsightsChannelOption } from "./adapters/channels";
+export {
+	getWorkspaceDefaultInsightsChannelId,
+	listWorkspaceChannelsForInsights,
+	setWorkspaceDefaultInsightsChannel,
+} from "./adapters/channels";
 export type {
 	ConnectorDraftRunRecordInput,
 	ConnectorDraftRunRecordResult,
@@ -93,7 +109,21 @@ export {
 	type OperatorWithLoad,
 	unassignConversation,
 } from "./adapters/conversation-routing";
-export type { CtwaAttributionRow } from "./adapters/ctwa-attribution";
+// BORD-850: Conversation Sources (first-touch classification) helpers.
+export type {
+	ConversationSource,
+	ConversationSourceBreakdownRow,
+	ConversationSourcesDayRow,
+	ConversationSourcesQueryOptions,
+} from "./adapters/conversation-sources";
+export {
+	getConversationSourceBreakdown,
+	getConversationSourcesByDay,
+} from "./adapters/conversation-sources";
+export type {
+	CtwaAttributionQueryOptions,
+	CtwaAttributionRow,
+} from "./adapters/ctwa-attribution";
 export { getCtwaAttributionBySource } from "./adapters/ctwa-attribution";
 export {
 	enrichCtwaAttributionInSupabase,
@@ -137,9 +167,60 @@ export {
 	appendOutboundMessageInSupabase,
 	softDeleteMessageInSupabase,
 } from "./adapters/messages";
-
+export type {
+	MetaAdsCredentialInput,
+	MetaAdsCredentialResult,
+} from "./adapters/meta-ads-credentials";
+export { upsertMetaAdsCredentialInSupabase } from "./adapters/meta-ads-credentials";
+// BORD-851: Meta campaign comparison (ad-account campaigns ⋈ attributions).
+export type {
+	ListMetaCampaignsResult,
+	MetaAdAccountCampaign,
+	MetaCampaignComparisonQueryOptions,
+	MetaCampaignComparisonResult,
+	MetaCampaignComparisonRow,
+} from "./adapters/meta-campaign-comparison";
+export {
+	getMetaCampaignComparison,
+	listMetaCampaignsForWorkspace,
+} from "./adapters/meta-campaign-comparison";
+export {
+	type MetaCapiBinding,
+	resolveMetaCapiBindingForChannel,
+	upsertMetaCapiBindingInSupabase,
+} from "./adapters/meta-capi-bindings";
+export {
+	dispatchMetaCapiEventInSupabase,
+	type MetaCapiDispatchResult,
+} from "./adapters/meta-capi-dispatch";
+export {
+	buildMetaCapiEventId,
+	hashMetaCapiPayload,
+	type MetaCapiEventName,
+	type QueueMetaCapiEventInput,
+	queueMetaCapiEventInSupabase,
+} from "./adapters/meta-capi-events";
+export { queueLeadCapiEventForAttribution } from "./adapters/meta-capi-lead-events";
+export {
+	buildBusinessMessagingCapiPayload,
+	compactRecord as compactMetaCapiPayloadRecord,
+} from "./adapters/meta-capi-payload";
+export {
+	getMetaCapiHealthSummary,
+	type MetaCapiHealthSummary,
+} from "./adapters/meta-capi-reporting";
+export {
+	findBestCtwaAttributionForContact,
+	queuePurchaseCapiEvent,
+	queueQuoteRequestedCapiEvent,
+} from "./adapters/meta-capi-reservation-events";
+export {
+	queueTravelContextCapiEventsForConversation,
+	type TravelContextCapiQueueResult,
+} from "./adapters/meta-capi-travel-context-events";
 export type {
 	CampaignMmMetrics,
+	InsightsQueryOptions,
 	LlmSpendByModelRow,
 	LlmSpendBySourceRow,
 	MessagingFunnel,
@@ -230,6 +311,14 @@ export {
 	type UserSettingsProfile,
 	updateUserSettingsProfileInSupabase,
 } from "./adapters/user-settings";
+export type {
+	SyncBillingOptions,
+	SyncBillingSummary,
+} from "./adapters/whatsapp-billing-ingest";
+export {
+	syncAllWorkspacesBillingMetrics,
+	syncWorkspaceBillingMetrics,
+} from "./adapters/whatsapp-billing-ingest";
 export {
 	getWhatsappFlowByIdInSupabase,
 	listWhatsappFlowsInSupabase,
@@ -250,6 +339,17 @@ export {
 	type WhatsappFlowSummary,
 	type WhatsappFlowValidationIssue,
 } from "./adapters/whatsapp-flows";
+export type {
+	WebhookWorkflowDryRunInput,
+	WorkflowDefinition,
+	WorkflowDefinitionActionSummary,
+	WorkflowDefinitionCreateInput,
+	WorkflowDefinitionStatus,
+	WorkflowRunExecutionSummary,
+	WorkflowRunStatus,
+	WorkflowRunStepStatus,
+	WorkflowTriggerType,
+} from "./adapters/workflows";
 export type { UserWorkspaceEntry } from "./adapters/workspaces";
 export { createAdminClient } from "./admin-client";
 export {

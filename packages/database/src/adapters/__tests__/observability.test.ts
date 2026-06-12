@@ -42,6 +42,31 @@ const mockAdmin = (result: CannedResult): unknown => {
 	};
 };
 
+// BORD-847: A recording mock that captures every chained call + args so we can
+// assert which filters (e.g. `.eq("channel_id", ...)`, `.lte("created_at", ...)`)
+// were applied by the helpers.
+type RecordedCall = { method: string; args: unknown[] };
+const recordingAdmin = (
+	result: CannedResult,
+): { admin: unknown; calls: RecordedCall[] } => {
+	const calls: RecordedCall[] = [];
+	const thenable: PromiseLike<CannedResult> & Record<string, unknown> = {
+		// biome-ignore lint/suspicious/noThenProperty: intentional thenable mock of Supabase query builder
+		then: (onfulfilled?: (value: CannedResult) => unknown) =>
+			Promise.resolve(onfulfilled ? onfulfilled(result) : result),
+	};
+	const proxy: Record<string, unknown> = new Proxy(thenable, {
+		get(target, prop) {
+			if (prop === "then") return target.then;
+			return (...args: unknown[]) => {
+				calls.push({ method: String(prop), args });
+				return proxy;
+			};
+		},
+	});
+	return { admin: { from: () => proxy }, calls };
+};
+
 describe("getLlmSpendByModel (BORD-215)", () => {
 	it("aggregates tokens + cost by model, sorted by cost desc", async () => {
 		const admin = mockAdmin({
@@ -110,6 +135,43 @@ describe("getLlmSpendByModel (BORD-215)", () => {
 		// biome-ignore lint/suspicious/noExplicitAny: test double
 		const rows = await getLlmSpendByModel(admin as any, "ws-1", 7);
 		expect(rows).toEqual([{ model: "unknown-model", tokens: 150, cost: 0 }]);
+	});
+
+	it("BORD-847: honours an explicit date window but ignores channelId for spend", async () => {
+		const { admin, calls } = recordingAdmin({ data: [], error: null });
+		await getLlmSpendByModel(
+			// biome-ignore lint/suspicious/noExplicitAny: test double
+			admin as any,
+			"ws-1",
+			7,
+			{
+				channelId: "chan-1",
+				fromIso: "2026-06-01T00:00:00.000Z",
+				toIso: "2026-06-08T00:00:00.000Z",
+			},
+		);
+		// Explicit fromIso REPLACES daysAgoIso as the lower bound.
+		expect(
+			calls.some(
+				(c) =>
+					c.method === "gte" &&
+					c.args[0] === "created_at" &&
+					c.args[1] === "2026-06-01T00:00:00.000Z",
+			),
+		).toBe(true);
+		// Upper bound applied.
+		expect(
+			calls.some(
+				(c) =>
+					c.method === "lte" &&
+					c.args[0] === "created_at" &&
+					c.args[1] === "2026-06-08T00:00:00.000Z",
+			),
+		).toBe(true);
+		// AI spend is workspace-scoped only → NO channel_id filter.
+		expect(
+			calls.some((c) => c.method === "eq" && c.args[0] === "channel_id"),
+		).toBe(false);
 	});
 });
 
@@ -202,6 +264,25 @@ describe("getMessagingFunnel (BORD-215)", () => {
 			received: 0,
 		});
 	});
+
+	it("BORD-847: applies a channel_id filter when channelId is provided", async () => {
+		const { admin, calls } = recordingAdmin({ data: [], error: null });
+		await getMessagingFunnel(
+			// biome-ignore lint/suspicious/noExplicitAny: test double
+			admin as any,
+			"ws-1",
+			7,
+			{ channelId: "chan-42" },
+		);
+		expect(
+			calls.some(
+				(c) =>
+					c.method === "eq" &&
+					c.args[0] === "channel_id" &&
+					c.args[1] === "chan-42",
+			),
+		).toBe(true);
+	});
 });
 
 describe("getMessagingTrend (BORD-215)", () => {
@@ -238,5 +319,24 @@ describe("getMessagingTrend (BORD-215)", () => {
 			{ date: "2026-05-01", sent: 2, delivered: 0, received: 0 },
 			{ date: "2026-05-02", sent: 0, delivered: 1, received: 1 },
 		]);
+	});
+
+	it("BORD-847: scopes the trend query to channel_id when provided", async () => {
+		const { admin, calls } = recordingAdmin({ data: [], error: null });
+		await getMessagingTrend(
+			// biome-ignore lint/suspicious/noExplicitAny: test double
+			admin as any,
+			"ws-1",
+			14,
+			{ channelId: "chan-7" },
+		);
+		expect(
+			calls.some(
+				(c) =>
+					c.method === "eq" &&
+					c.args[0] === "channel_id" &&
+					c.args[1] === "chan-7",
+			),
+		).toBe(true);
 	});
 });

@@ -11,7 +11,7 @@ const previewQuerySchema = z.object({
 export const POST = async (
 	request: Request,
 	{ params }: { params: Promise<{ campaignId: string }> },
-) => {
+): Promise<NextResponse> => {
 	try {
 		const { workspaceId } = await requireSettingsAccess();
 		const { campaignId } = await params;

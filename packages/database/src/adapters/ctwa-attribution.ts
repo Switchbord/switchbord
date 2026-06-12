@@ -25,6 +25,16 @@ export interface CtwaAttributionRow {
 const daysAgoIso = (days: number): string =>
 	new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
 
+/**
+ * BORD-847: Optional channel + explicit date-window filters for /insights.
+ * `messages` HAS a `channel_id` column, so channel scoping is exact here.
+ */
+export interface CtwaAttributionQueryOptions {
+	readonly channelId?: string;
+	readonly fromIso?: string;
+	readonly toIso?: string;
+}
+
 const asRecord = (value: unknown): Record<string, unknown> | null =>
 	value && typeof value === "object" && !Array.isArray(value)
 		? (value as Record<string, unknown>)
@@ -177,17 +187,21 @@ export async function getCtwaAttributionBySource(
 	admin: SupabaseClient<Database> | SupabaseClient<any, any, any>,
 	workspaceId: string,
 	sinceDays: number,
+	opts?: CtwaAttributionQueryOptions,
 ): Promise<CtwaAttributionRow[]> {
 	try {
 		// biome-ignore lint/suspicious/noExplicitAny: JSONB payload query and generated types lag.
-		const { data, error } = await (admin as any)
+		let query = (admin as any)
 			.from("messages")
 			.select(
 				"id, workspace_id, conversation_id, contact_id, direction, created_at, payload",
 			)
 			.eq("workspace_id", workspaceId)
-			.gte("created_at", daysAgoIso(sinceDays))
-			.limit(100000);
+			.gte("created_at", opts?.fromIso ?? daysAgoIso(sinceDays));
+		// BORD-847: messages HAS channel_id → scope CTWA attribution by channel.
+		if (opts?.channelId) query = query.eq("channel_id", opts.channelId);
+		if (opts?.toIso) query = query.lte("created_at", opts.toIso);
+		const { data, error } = await query.limit(100000);
 		if (error) {
 			console.warn(
 				`[ctwa-attribution] getCtwaAttributionBySource failed: ${error.message}`,

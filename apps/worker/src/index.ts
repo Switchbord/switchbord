@@ -11,6 +11,10 @@ import { createLogger } from "@repo/observability";
 import { runAutoArchiveSweep } from "./jobs/auto-archive-sweep";
 import { runStaleOutboxLeaseSweep } from "./jobs/stale-lease-sweep";
 import { processScheduledCampaigns } from "./processors/campaign-scheduler";
+import {
+	type RealtimeJobListenerHandle,
+	startRealtimeJobListener,
+} from "./realtime-job-listener";
 import { runWorkerCycle, startWorker } from "./worker";
 
 const logger = createLogger("worker-index");
@@ -48,60 +52,24 @@ const startCampaignScheduler = () => {
 };
 
 /**
- * Start a Supabase Realtime postgres_changes listener that fires an immediate
- * worker cycle whenever a new outbox_jobs row with status='pending' is
- * inserted.  This makes job pickup near-instant instead of waiting for the
- * next polling tick (now 1 s, down from 5 s).
- *
- * The polling loop in startWorker() is kept as a reliability fallback for
- * cases where the Realtime connection is temporarily unavailable or an event
- * is missed during a reconnect.
- *
- * Returns the Supabase client so the caller can clean up on shutdown.
+ * Build the self-healing Realtime outbox-job listener (see
+ * ./realtime-job-listener.ts). Pickup correctness always falls back to the 1 s
+ * polling loop in startWorker(); this listener only reduces pickup latency.
  */
-const startRealtimeJobListener = (env = workerHandle?.env) => {
-	const supabase = createAdminClient();
+const buildRealtimeJobListener = (env = workerHandle?.env) =>
+	startRealtimeJobListener({
+		logger,
+		onPendingJob: () => {
+			void runWorkerCycle(undefined, logger, env).catch((err) => {
+				logger.error("Realtime-triggered worker cycle failed", { err });
+			});
+		},
+		captureMessage: (message, extra) => {
+			Sentry.captureMessage(message, { level: "warning", extra });
+		},
+	});
 
-	supabase
-		.channel("outbox-job-watcher")
-		.on(
-			// biome-ignore lint/suspicious/noExplicitAny: postgres_changes payload type is not fully generic in older type stubs
-			"postgres_changes" as any,
-			{
-				event: "INSERT",
-				schema: "public",
-				table: "outbox_jobs",
-				filter: "status=eq.pending",
-			},
-			() => {
-				// New pending job inserted — trigger an immediate processing cycle
-				// instead of waiting for the next poll tick.
-				logger.debug(
-					"Realtime: new pending outbox_job detected, running immediate worker cycle",
-				);
-				void runWorkerCycle(undefined, logger, env).catch((err) => {
-					logger.error("Realtime-triggered worker cycle failed", { err });
-				});
-			},
-		)
-		.subscribe((status) => {
-			if (status === "SUBSCRIBED") {
-				logger.info(
-					"Realtime outbox job listener subscribed (postgres_changes on outbox_jobs)",
-				);
-			} else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-				logger.warn("Realtime outbox job listener error/timeout", { status });
-				Sentry.captureMessage(`Realtime outbox job listener ${status}`, {
-					level: "warning",
-					extra: { status },
-				});
-			}
-		});
-
-	return supabase;
-};
-
-let realtimeClient: ReturnType<typeof createAdminClient> | null = null;
+let realtimeListener: RealtimeJobListenerHandle | null = null;
 let shuttingDown = false;
 
 const gracefulShutdown = async (signal: string) => {
@@ -138,9 +106,9 @@ const gracefulShutdown = async (signal: string) => {
 		logger.info("Worker stopped");
 	}
 
-	if (realtimeClient !== null) {
-		void realtimeClient.removeAllChannels();
-		realtimeClient = null;
+	if (realtimeListener !== null) {
+		await realtimeListener.stop();
+		realtimeListener = null;
 		logger.info("Realtime job listener stopped");
 	}
 
@@ -155,7 +123,7 @@ const gracefulShutdown = async (signal: string) => {
 workerHandle = startWorker();
 
 // Start the event-driven Realtime listener for immediate job pickup
-realtimeClient = startRealtimeJobListener(workerHandle.env);
+realtimeListener = buildRealtimeJobListener(workerHandle.env);
 
 // Start the campaign scheduler
 startCampaignScheduler();

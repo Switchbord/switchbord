@@ -41,6 +41,7 @@
               "whatsapp/marketing-templates",
               "whatsapp/carousel-templates",
               "whatsapp/marketing-messages-api",
+              "whatsapp/business-messaging-capi",
               "whatsapp/groups"
             ]
           },

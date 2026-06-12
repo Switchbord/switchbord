@@ -407,6 +407,113 @@ const connectorActiveInquirySchema = z
 	})
 	.strict();
 
+const isConnectorTravelContextIsoDate = (value: string) => {
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+	const [year, month, day] = value.split("-").map(Number);
+	if (!year || !month || !day) return false;
+	const date = new Date(Date.UTC(year, month - 1, day));
+	return (
+		date.getUTCFullYear() === year &&
+		date.getUTCMonth() === month - 1 &&
+		date.getUTCDate() === day
+	);
+};
+
+const connectorTravelContextDateSchema = z
+	.string()
+	.trim()
+	.refine(isConnectorTravelContextIsoDate, "Expected YYYY-MM-DD calendar date");
+
+const connectorTravelContextTripSchema = z
+	.object({
+		destination: z.string().trim().min(1).max(120).optional(),
+		departureDate: connectorTravelContextDateSchema.optional(),
+		returnDate: connectorTravelContextDateSchema.optional(),
+		paxCount: z.number().int().min(0).max(64).optional(),
+		pricePerPax: z.number().min(0).max(1_000_000).optional(),
+		services: z.array(z.string().trim().min(1).max(120)).max(12).optional(),
+		statusName: z.string().trim().min(1).max(80).optional(),
+	})
+	.strict();
+
+// Bounded, prompt-safe travel/customer context forwarded to GB-Agent for
+// draft grounding. No names/surnames, document numbers, tax codes, addresses,
+// phone numbers, or raw UDB/Flow payloads are permitted — the app-side
+// sanitizer strips them and this schema enforces the ceiling.
+const connectorCustomerTravelContextSchema = z
+	.object({
+		version: z.literal("gb_travel_context_v1"),
+		promptSummary: z.string().trim().min(1).max(1500).optional(),
+		operatorHighlights: z
+			.array(z.string().trim().min(1).max(240))
+			.max(5)
+			.optional(),
+		party: z
+			.object({
+				typicalPaxCount: z.number().int().min(0).max(64).optional(),
+				adultsCount: z.number().int().min(0).max(64).optional(),
+				childrenCount: z.number().int().min(0).max(64).optional(),
+				childrenAges: z
+					.array(z.number().int().min(0).max(120))
+					.max(16)
+					.optional(),
+			})
+			.strict()
+			.optional(),
+		preferences: z
+			.object({
+				flowDestinations: z
+					.array(z.string().trim().min(1).max(120))
+					.max(12)
+					.optional(),
+				flowNotes: z.string().trim().min(1).max(1000).optional(),
+				confirmedDestinations: z
+					.array(z.string().trim().min(1).max(120))
+					.max(12)
+					.optional(),
+				quotedDestinations: z
+					.array(z.string().trim().min(1).max(120))
+					.max(12)
+					.optional(),
+				historicalDestinations: z
+					.array(z.string().trim().min(1).max(120))
+					.max(12)
+					.optional(),
+				preferredMonths: z
+					.array(z.number().int().min(1).max(12))
+					.max(12)
+					.optional(),
+				seasonality: z
+					.array(z.string().trim().min(1).max(40))
+					.max(8)
+					.optional(),
+			})
+			.strict()
+			.optional(),
+		history: z
+			.object({
+				lastConfirmedTrip: connectorTravelContextTripSchema.optional(),
+				recentQuotes: z
+					.array(connectorTravelContextTripSchema)
+					.max(5)
+					.optional(),
+			})
+			.strict()
+			.optional(),
+		commercial: z
+			.object({
+				avgConfirmedPerPax: z.number().min(0).max(1_000_000).optional(),
+				lastPerPax: z.number().min(0).max(1_000_000).optional(),
+				budgetSignals: z
+					.array(z.string().trim().min(1).max(80))
+					.max(8)
+					.optional(),
+			})
+			.strict()
+			.optional(),
+	})
+	.strict();
+
 export const connectorDraftRunRequestV1Schema = z
 	.object({
 		version: z.literal(CONNECTOR_DRAFT_RUN_REQUEST_V1_VERSION),
@@ -425,6 +532,7 @@ export const connectorDraftRunRequestV1Schema = z
 				activeInquiry: connectorActiveInquirySchema.optional(),
 				allowedActions: z.array(connectorAllowedActionSchema).min(1).max(20),
 				operatorInstructions: z.string().trim().min(1).max(2000).optional(),
+				customerTravelContext: connectorCustomerTravelContextSchema.optional(),
 			})
 			.strict(),
 	})

@@ -547,6 +547,46 @@ export const shouldRefreshSelectedConversation = ({
 	return now - lastHydratedAt >= freshnessMs;
 };
 
+/**
+ * Apply the broad-list-refresh result to the current in-memory conversations
+ * while preserving hydrated-only fields the list path drops.
+ *
+ * `listConversationsKeyset` returns list rows that intentionally omit
+ * `clientContext` (undefined, to keep GB/Travio PII out of the list path and
+ * inbox cache) and carry only the latest message preview. A naive replace would
+ * therefore wipe the selected thread's hydrated travel context and full message
+ * history a few seconds after they loaded, on any realtime/idle/filter-driven
+ * broad refresh. This mirrors `mergeConversations`: an `undefined` incoming
+ * `clientContext` means "keep what we already had"; richer cached message
+ * history is never regressed.
+ */
+export const applyBroadRefreshPreservation = (
+	current: Conversation[],
+	refreshed: Conversation[],
+): Conversation[] => {
+	if (current.length === 0) return refreshed;
+	const existingById = new Map(current.map((c) => [c.id, c]));
+	return refreshed.map((c) => {
+		const existing = existingById.get(c.id);
+		const cachedMessages = existing?.messages;
+		const preserveMessages = Boolean(
+			cachedMessages && cachedMessages.length > c.messages.length,
+		);
+		const preserveClientContext =
+			c.clientContext === undefined && existing?.clientContext != null;
+		if (!preserveMessages && !preserveClientContext) {
+			return c;
+		}
+		return {
+			...c,
+			...(preserveMessages ? { messages: cachedMessages as Message[] } : {}),
+			...(preserveClientContext
+				? { clientContext: existing?.clientContext }
+				: {}),
+		};
+	});
+};
+
 export const mergeConversations = (
 	current: Conversation[],
 	incoming: Conversation[],
@@ -2194,24 +2234,9 @@ export const InboxWorkspace = ({
 					// any open thread to only the server's latest-page slice whenever a
 					// realtime trigger or filter change fires — the "messages disappear
 					// after a few seconds" regression (BORD-564 era, introduced in #1039).
-					setLocalConversations((current) => {
-						if (current.length === 0) {
-							// Initial load — no history to preserve.
-							return refreshedConversations;
-						}
-						const historyById = new Map(current.map((c) => [c.id, c.messages]));
-						return refreshedConversations.map((c) => {
-							const cachedMessages = historyById.get(c.id);
-							if (
-								!cachedMessages ||
-								cachedMessages.length <= c.messages.length
-							) {
-								return c;
-							}
-							// Preserve the richer cached history — never regress.
-							return { ...c, messages: cachedMessages };
-						});
-					});
+					setLocalConversations((current) =>
+						applyBroadRefreshPreservation(current, refreshedConversations),
+					);
 				}
 			} catch {
 				// Ignore refresh failures; realtime follow-up events can recover state.
@@ -3702,11 +3727,20 @@ export const InboxWorkspace = ({
 						draft.conversation_id === conversationId,
 				);
 				setPendingDrafts(pending);
+				const firstPendingDraft = pending[0];
+				// Bulk/offline GB-Agent drafts are stored server-side in message_drafts,
+				// while the composer itself is browser-local Zustand state. Seed the
+				// composer only when it is empty, never overwriting operator text, and
+				// leave the DB draft pending until an explicit operator send/accept/reject.
+				if (firstPendingDraft && !getDraft(conversationId).trim()) {
+					storeDraft(conversationId, firstPendingDraft.content);
+					editSeededDraftIdRef.current = firstPendingDraft.id;
+				}
 			} catch {
 				// Ignore network errors; realtime will re-trigger.
 			}
 		},
-		[draftsEndpointMissing],
+		[draftsEndpointMissing, getDraft, storeDraft],
 	);
 
 	// Fetch drafts on conversation selection.
@@ -5250,6 +5284,11 @@ export const InboxWorkspace = ({
 													{/* Emoji picker — WhatsApp-style 8 categories + recents + search. */}
 													<EmojiPicker onSelect={insertEmoji} />
 												</div>
+												<GbAgentDraftWithMeAction
+													conversationId={selectedConversation.id}
+													currentDraftText={draft}
+													messages={threadMessages}
+												/>
 												<Textarea
 													id="inbox-message-composer"
 													name="inbox-message-composer"
@@ -5363,10 +5402,6 @@ export const InboxWorkspace = ({
 																	selectedConversation.id,
 																);
 															}}
-														/>
-														<GbAgentDraftWithMeAction
-															conversationId={selectedConversation.id}
-															messages={threadMessages}
 														/>
 													</div>
 													<div className="flex items-center justify-end gap-1">

@@ -42,6 +42,7 @@ import {
 	Settings2Icon,
 	ShieldEllipsisIcon,
 	Sparkles,
+	WorkflowIcon,
 } from "lucide-react";
 import type { Route } from "next";
 import Image from "next/image";
@@ -83,6 +84,7 @@ const mainNav: ReadonlyArray<MainNavItem> = [
 	{ href: "/inbox", icon: InboxIcon, labelKey: "sidebar.inbox" },
 	{ href: "/contacts", icon: ContactRoundIcon, labelKey: "sidebar.contacts" },
 	{ href: "/agents", icon: BotIcon, labelKey: "sidebar.agents" },
+	{ href: "/workflows", icon: WorkflowIcon, labelKey: "sidebar.workflows" },
 	{
 		href: "/journeys",
 		icon: RouteIcon,
