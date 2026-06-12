@@ -507,7 +507,9 @@ const areMessageMetaFieldsEqual = (
 	prev?.flowResponseParseError === next?.flowResponseParseError &&
 	prev?.reactionTargetProviderMessageId ===
 		next?.reactionTargetProviderMessageId &&
-	prev?.reactionEmoji === next?.reactionEmoji;
+	prev?.reactionEmoji === next?.reactionEmoji &&
+	stringifyComparableValue(prev?.unsupported) ===
+		stringifyComparableValue(next?.unsupported);
 
 const areMessageMediaFieldsEqual = (
 	prev?: MessageMediaValue,
@@ -622,7 +624,9 @@ const MessageBubbleComponent = ({
 	const isDraft = message.deliveryStatus === "draft";
 	const isSticker = message.media?.type === "sticker";
 	const messageType = message.meta?.mediaType;
-	const isUnsupported = messageType === "unsupported";
+	const unsupportedInfo = message.meta?.unsupported;
+	const isUnsupported =
+		messageType === "unsupported" || unsupportedInfo !== undefined;
 	const isSystem = messageType === "system";
 	const isDeleted = typeof message.meta?.deletedAt === "string";
 	const interactiveReply = getInteractiveReply(message);
@@ -719,7 +723,16 @@ const MessageBubbleComponent = ({
 						isOutbound ? "rounded-tr-md" : "rounded-tl-md",
 					)}
 				>
-					<span className="text-sm italic">{message.body}</span>
+					<span
+						data-message-unsupported
+						className="text-sm italic text-muted-foreground/80"
+					>
+						{unsupportedInfo?.details
+							? t("unsupportedMessage.withDetails", {
+									details: unsupportedInfo.details,
+								})
+							: message.body || t("unsupportedMessage.generic")}
+					</span>
 					{isRunEnd ? (
 						<div className="mt-1 flex items-center gap-1 text-[10px] text-muted-foreground/70">
 							<Timestamp iso={message.createdAt} />
