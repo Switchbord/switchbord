@@ -3586,6 +3586,99 @@ export const materializeCampaignRecipientsInSupabase = async (
 	return result;
 };
 
+// BORD-856: read launchConversationLabels from campaign metadata and resolve
+// them to conversation_labels ids (creating workspace-scoped rows on demand).
+// Returns [] when the metadata carries no labels; failures here must not
+// break dispatch (caller treats labels as best-effort, errors logged).
+const resolveLaunchConversationLabelIds = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	metadata: unknown,
+): Promise<readonly string[]> => {
+	const names = (() => {
+		if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
+			return [];
+		}
+		const raw = (metadata as Record<string, unknown>).launchConversationLabels;
+		if (!Array.isArray(raw)) return [];
+		return raw
+			.filter((value): value is string => typeof value === "string")
+			.map((value) => value.trim())
+			.filter((value) => value.length > 0)
+			.slice(0, 10);
+	})();
+	if (names.length === 0) return [];
+
+	const ids: string[] = [];
+	for (const name of names) {
+		try {
+			// biome-ignore lint/suspicious/noExplicitAny: conversation_labels generated types may lag in deployments.
+			const upsertResult = await (admin as any)
+				.from("conversation_labels")
+				.upsert([{ workspace_id: workspaceId, name, color: "#6366f1" }], {
+					onConflict: "workspace_id,name",
+					ignoreDuplicates: true,
+				});
+			if (upsertResult.error) {
+				console.warn(
+					`[dispatchCampaign] launch label ensure failed for "${name}": ${upsertResult.error.message}`,
+				);
+				continue;
+			}
+			// biome-ignore lint/suspicious/noExplicitAny: conversation_labels generated types may lag in deployments.
+			const labelResult = await (admin as any)
+				.from("conversation_labels")
+				.select("id")
+				.eq("workspace_id", workspaceId)
+				.eq("name", name)
+				.maybeSingle();
+			const labelId =
+				typeof labelResult.data?.id === "string" ? labelResult.data.id : null;
+			if (labelId) ids.push(labelId);
+		} catch (labelError) {
+			console.warn(
+				`[dispatchCampaign] launch label resolve failed for "${name}": ${
+					labelError instanceof Error ? labelError.message : String(labelError)
+				}`,
+			);
+		}
+	}
+	return ids;
+};
+
+// BORD-856: link resolved launch labels to a conversation (idempotent;
+// best-effort — label failures never break dispatch).
+const linkLaunchLabelsToConversation = async (
+	admin: SupabaseClient<Database>,
+	conversationId: string,
+	labelIds: readonly string[],
+): Promise<void> => {
+	if (labelIds.length === 0) return;
+	try {
+		// biome-ignore lint/suspicious/noExplicitAny: conversation_label_links generated types may lag in deployments.
+		const linkResult = await (admin as any)
+			.from("conversation_label_links")
+			.upsert(
+				labelIds.map((labelId) => ({
+					conversation_id: conversationId,
+					label_id: labelId,
+				})),
+				{ onConflict: "conversation_id,label_id", ignoreDuplicates: true },
+			);
+		if (linkResult.error) {
+			console.warn(
+				`[dispatchCampaign] launch label link failed for conversation ${conversationId}: ${linkResult.error.message}`,
+			);
+		}
+	} catch (linkError) {
+		console.warn(
+			`[dispatchCampaign] launch label link failed for conversation ${conversationId}: ${
+				linkError instanceof Error ? linkError.message : String(linkError)
+			}`,
+		);
+	}
+};
+
 export const dispatchCampaignInSupabase = async (
 	admin: SupabaseClient<Database>,
 	campaignId: string,
@@ -3649,6 +3742,15 @@ export const dispatchCampaignInSupabase = async (
 			})
 		: null;
 	const templateVersionId = templateVersion?.id ?? null;
+
+	// BORD-856: resolve launch conversation labels once per dispatch batch.
+	// Label names come from campaign metadata; rows are created on demand and
+	// linked idempotently to every conversation the dispatch touches below.
+	const launchLabelIds = await resolveLaunchConversationLabelIds(
+		admin,
+		campaign.workspace_id,
+		campaign.metadata,
+	);
 
 	// 3. Atomically claim a bounded batch of queued recipients before side
 	// effects. The claim helper intentionally uses a guarded queued->accepted
@@ -3810,6 +3912,14 @@ export const dispatchCampaignInSupabase = async (
 				}
 				conversationId = newConv.id;
 			}
+
+			// BORD-856: apply launch conversation labels to every conversation the
+			// dispatch touches (existing or just created). Idempotent, best-effort.
+			await linkLaunchLabelsToConversation(
+				admin,
+				conversationId,
+				launchLabelIds,
+			);
 
 			// Insert message record
 			const clientMessageId = CAMPAIGN_RECIPIENT_MESSAGE_CLIENT_ID(
