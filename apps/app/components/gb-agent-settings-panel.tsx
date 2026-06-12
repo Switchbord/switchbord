@@ -659,7 +659,7 @@ export const GbAgentSettingsPanel = () => {
 								</div>
 							</>
 						) : null}
-				</section>
+					</section>
 				</CardContent>
 
 				<CardFooter>
