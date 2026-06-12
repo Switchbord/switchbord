@@ -22,6 +22,9 @@ type GbAgentWorkspaceSettingsRow = {
 	readonly mode_draft_with_me_enabled: boolean;
 	readonly mode_human_review_preview_enabled: boolean;
 	readonly access_mode: string;
+	readonly proactive_draft_enabled?: boolean | null;
+	readonly proactive_draft_delay_seconds?: number | null;
+	readonly proactive_draft_label_filters?: string[] | null;
 };
 
 type UserIdRow = { readonly user_id: string };
@@ -30,7 +33,7 @@ const GB_AGENT_MODE_SET = new Set<string>(GB_AGENT_MODES);
 const GB_AGENT_ACCESS_MODE_SET = new Set<string>(["all_members", "allowlist"]);
 
 const SETTINGS_SELECT =
-	"workspace_id, enabled, mode_draft_reply_enabled, mode_draft_with_me_enabled, mode_human_review_preview_enabled, access_mode";
+	"workspace_id, enabled, mode_draft_reply_enabled, mode_draft_with_me_enabled, mode_human_review_preview_enabled, access_mode, proactive_draft_enabled, proactive_draft_delay_seconds, proactive_draft_label_filters";
 
 const safeExpectData = <T>(
 	data: T | null,
@@ -59,6 +62,18 @@ export const getDefaultGbAgentWorkspaceSettings = (
 	allowedUserIds: [],
 });
 
+const normalizeProactiveLabelFilters = (value: unknown): readonly string[] => {
+	if (!Array.isArray(value)) return [];
+	return value
+		.filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+		.map((v) => v.trim().toLowerCase());
+};
+
+const normalizeProactiveDraftDelaySeconds = (value: unknown): number => {
+	const n = typeof value === "number" ? value : 10;
+	return Math.max(0, Math.min(300, Math.round(n)));
+};
+
 const rowToSettings = (
 	workspaceId: string,
 	row: GbAgentWorkspaceSettingsRow | null,
@@ -73,6 +88,13 @@ const rowToSettings = (
 		humanReviewPreviewEnabled: row.mode_human_review_preview_enabled === true,
 		accessMode: normalizeAccessMode(row.access_mode),
 		allowedUserIds: uniqueSortedIds(allowedUserIds),
+		proactiveDraftEnabled: row.proactive_draft_enabled === true,
+		proactiveDraftDelaySeconds: normalizeProactiveDraftDelaySeconds(
+			row.proactive_draft_delay_seconds,
+		),
+		proactiveDraftLabelFilters: normalizeProactiveLabelFilters(
+			row.proactive_draft_label_filters,
+		),
 	};
 };
 
@@ -206,6 +228,14 @@ export const updateGbAgentWorkspaceSettingsInSupabase = async (
 			input.humanReviewPreviewEnabled ?? current.humanReviewPreviewEnabled,
 		access_mode: accessMode,
 		updated_by: input.updatedBy ?? null,
+		proactive_draft_enabled:
+			input.proactiveDraftEnabled ?? current.proactiveDraftEnabled,
+		proactive_draft_delay_seconds: normalizeProactiveDraftDelaySeconds(
+			input.proactiveDraftDelaySeconds ?? current.proactiveDraftDelaySeconds,
+		),
+		proactive_draft_label_filters: normalizeProactiveLabelFilters(
+			input.proactiveDraftLabelFilters ?? current.proactiveDraftLabelFilters,
+		),
 	};
 
 	// biome-ignore lint/suspicious/noExplicitAny: generated Database types may lag this additive migration.
@@ -345,4 +375,167 @@ export const getGbAgentAccessDecisionFromSupabase = async (
 		reason: null,
 		settings,
 	};
+};
+
+// ─── Proactive draft trigger ────────────────────────────────────────────────
+//
+// Called from the webhook adapter after a new inbound message is persisted.
+// Returns the outbox job id when a job was queued, null when the workspace has
+// proactive draft disabled or the label filter does not match.
+//
+// Design: enqueues a LEAN "connector.proactive_draft" job carrying only the
+// workspace/conversation/message IDs.  The worker's proactive-draft runtime
+// then loads the full conversation, resolves the endpoint from workspace
+// metadata, builds the GBCA payload, and dispatches the connector.draft_run.
+// This keeps packages/database free of app-layer concerns (buildPayload,
+// GB_AGENT_CONNECTOR_ID, getConfiguredGbAgentIntegration).
+//
+// Label-filter logic:
+//   • If settings.proactiveDraftLabelFilters is empty → match all convs.
+//   • Otherwise: load conversation_label_links for the conv, resolve names,
+//     and require at least one overlap with the configured filter list.
+//
+// Deduplication:
+//   • dedupeKey = `gb-agent-proactive:${conversationId}:${inboundMessageId}`
+//     so replaying the same inbound message cannot double-queue.
+//   • When a follow-up arrives while a job is still pending, the caller
+//     cancels the old job and queues a new one via replaceProactiveDraftInSupabase.
+
+export const PROACTIVE_DRAFT_JOB_TYPE = "connector.proactive_draft" as const;
+const PROACTIVE_DRAFT_PRIORITY = 55; // slightly lower than manual (50) — background
+const PROACTIVE_DRAFT_MAX_ATTEMPTS = 3;
+
+export const queueProactiveDraftInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly conversationId: string;
+		readonly inboundMessageId: string;
+		readonly settings: GbAgentWorkspaceSettings;
+	},
+): Promise<{ readonly jobId: string } | null> => {
+	if (!input.settings.proactiveDraftEnabled) return null;
+
+	// Label-filter check
+	const filters = input.settings.proactiveDraftLabelFilters;
+	if (filters.length > 0) {
+		// biome-ignore lint/suspicious/noExplicitAny: conversation_label_links not in generated types
+		const linksResult = await (admin as any)
+			.from("conversation_label_links")
+			.select("conversation_labels(name)")
+			.eq("conversation_id", input.conversationId);
+		if (linksResult.error) {
+			throw new Error(
+				`proactive draft label check failed: ${linksResult.error.message}`,
+			);
+		}
+		const attached: string[] = (
+			(linksResult.data ?? []) as Array<{
+				conversation_labels: { name: string } | null;
+			}>
+		)
+			.map((r) => r.conversation_labels?.name ?? "")
+			.filter((n) => n.length > 0)
+			.map((n) => n.toLowerCase());
+
+		const hasMatch = filters.some((f) => attached.includes(f));
+		if (!hasMatch) return null;
+	}
+
+	const delayMs = input.settings.proactiveDraftDelaySeconds * 1000;
+	const scheduledAt = new Date(Date.now() + delayMs).toISOString();
+	const dedupeKey = `gb-agent-proactive:${input.conversationId}:${input.inboundMessageId}`;
+
+	// biome-ignore lint/suspicious/noExplicitAny: outbox_jobs generated types lag migration
+	const insertResult = await (admin as any)
+		.from("outbox_jobs")
+		.upsert(
+			{
+				workspace_id: input.workspaceId,
+				job_type: PROACTIVE_DRAFT_JOB_TYPE,
+				status: "pending",
+				priority: PROACTIVE_DRAFT_PRIORITY,
+				scheduled_at: scheduledAt,
+				attempt_count: 0,
+				max_attempts: PROACTIVE_DRAFT_MAX_ATTEMPTS,
+				dedupe_key: dedupeKey,
+				payload: {
+					conversationId: input.conversationId,
+					inboundMessageId: input.inboundMessageId,
+				},
+			},
+			{ onConflict: "workspace_id,dedupe_key", ignoreDuplicates: true },
+		)
+		.select("id")
+		.single();
+
+	if (insertResult.error) {
+		// ignoreDuplicates means no data on conflict — treat as "already queued"
+		if (
+			insertResult.error.message?.includes("duplicate") ||
+			insertResult.error.message?.includes("No rows") ||
+			insertResult.error.message?.includes("multiple")
+		) {
+			return null;
+		}
+		throw new Error(
+			`queue proactive draft failed: ${insertResult.error.message}`,
+		);
+	}
+
+	return { jobId: insertResult.data?.id ?? "" };
+};
+
+/**
+ * When a follow-up inbound message arrives while a prior proactive draft is
+ * still pending, cancel the stale job and queue a new one for the latest message.
+ *
+ * The cancellation step marks the prior pending job as 'cancelled' (idempotent;
+ * noop if it already started running or completed).  Then we call
+ * queueProactiveDraftInSupabase for the new message.
+ */
+export const replaceProactiveDraftInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly conversationId: string;
+		/** The NEW inbound message we are pre-generating for. */
+		readonly inboundMessageId: string;
+		/** The PREVIOUS inbound message whose pending job we want to supersede. */
+		readonly supersededMessageId: string;
+		readonly settings: GbAgentWorkspaceSettings;
+	},
+): Promise<{
+	readonly jobId: string;
+	readonly supersededCount: number;
+} | null> => {
+	const newDedupeKey = `gb-agent-proactive:${input.conversationId}:${input.inboundMessageId}`;
+
+	// Cancel ALL pending proactive jobs for this conversation (idempotent).
+	// Under rapid parallel webhooks more than one pending job can exist for
+	// the same conversation (different message IDs); cancelling by the
+	// conversation prefix instead of a single superseded key heals any stray
+	// rows the race left behind. The new job's own dedupe key is excluded so
+	// a replayed webhook can't cancel the job it is about to (re-)queue.
+	// biome-ignore lint/suspicious/noExplicitAny: outbox_jobs generated types lag migration
+	const cancelResult = await (admin as any)
+		.from("outbox_jobs")
+		.update({ status: "cancelled" })
+		.eq("workspace_id", input.workspaceId)
+		.eq("job_type", "connector.proactive_draft")
+		.like("dedupe_key", `gb-agent-proactive:${input.conversationId}:%`)
+		.neq("dedupe_key", newDedupeKey)
+		.eq("status", "pending");
+
+	const supersededCount: number = cancelResult.count ?? 0;
+
+	const queued = await queueProactiveDraftInSupabase(admin, {
+		workspaceId: input.workspaceId,
+		conversationId: input.conversationId,
+		inboundMessageId: input.inboundMessageId,
+		settings: input.settings,
+	});
+
+	if (!queued) return null;
+	return { jobId: queued.jobId, supersededCount };
 };

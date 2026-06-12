@@ -935,6 +935,17 @@
 				"allowMember": "Allow {name}",
 				"noMembers": "No workspace members are available."
 			},
+			"proactiveDraft": {
+				"title": "Proactive draft",
+				"description": "When enabled, GB-Agent automatically pre-generates a draft reply as soon as a new inbound message arrives.",
+				"enabledLabel": "Enable proactive draft",
+				"enabledDescription": "Automatically generate a GB-Agent draft on every new inbound message.",
+				"delayLabel": "Generation delay (seconds)",
+				"delayDescription": "Wait this many seconds before starting generation. Range 0-300.",
+				"labelFiltersLabel": "Label filters (comma-separated)",
+				"labelFiltersDescription": "Only trigger for conversations with these labels. Leave blank for all.",
+				"labelFiltersPlaceholder": "e.g. meta, campaign"
+			},
 			"roles": {
 				"owner": "Owner",
 				"admin": "Admin",
