@@ -1,4 +1,4 @@
-const GB_AGENT_CONNECTOR_ID = "gb-customer-agent" as const;
+import { GB_AGENT_CONNECTOR_ID } from "@repo/domain";
 
 export type GbAgentDraftGateMode = "draft_reply" | "human_review_preview";
 

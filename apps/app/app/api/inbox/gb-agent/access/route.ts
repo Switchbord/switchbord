@@ -1,12 +1,12 @@
 import { auth } from "@repo/auth/server";
 import { getGbAgentAccessDecision, getSettingsOverview } from "@repo/database";
+import { GB_AGENT_CONNECTOR_ID } from "@repo/domain";
 import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 export const runtime = "nodejs";
 
-const GB_AGENT_CONNECTOR_ID = "gb-customer-agent" as const;
 const MODES = ["draft_reply", "draft_with_me", "human_review_preview"] as const;
 
 type OverviewIntegration = {

@@ -1,4 +1,8 @@
-import type { OutboxJob, WebhookDelivery } from "@repo/domain";
+import {
+	type OutboxJob,
+	PROACTIVE_DRAFT_JOB_TYPE,
+	type WebhookDelivery,
+} from "@repo/domain";
 import {
 	detectConsentKeyword,
 	downloadMetaMedia,
@@ -1826,7 +1830,7 @@ export const processStoredWebhookEventInSupabase = async (
 						.from("outbox_jobs")
 						.select("dedupe_key, payload")
 						.eq("workspace_id", context.workspaceId)
-						.eq("job_type", "connector.proactive_draft")
+						.eq("job_type", PROACTIVE_DRAFT_JOB_TYPE)
 						.eq("status", "pending")
 						.like("dedupe_key", `gb-agent-proactive:${conversation.id}:%`)
 						.order("created_at", { ascending: false })

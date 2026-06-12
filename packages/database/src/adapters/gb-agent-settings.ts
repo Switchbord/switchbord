@@ -8,6 +8,7 @@ import type {
 import {
 	DEFAULT_GB_AGENT_WORKSPACE_SETTINGS,
 	GB_AGENT_MODES,
+	PROACTIVE_DRAFT_JOB_TYPE,
 } from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types";
@@ -400,8 +401,9 @@ export const getGbAgentAccessDecisionFromSupabase = async (
 //     so replaying the same inbound message cannot double-queue.
 //   • When a follow-up arrives while a job is still pending, the caller
 //     cancels the old job and queues a new one via replaceProactiveDraftInSupabase.
+//
+// PROACTIVE_DRAFT_JOB_TYPE lives in @repo/domain (BORD-854).
 
-export const PROACTIVE_DRAFT_JOB_TYPE = "connector.proactive_draft" as const;
 const PROACTIVE_DRAFT_PRIORITY = 55; // slightly lower than manual (50) — background
 const PROACTIVE_DRAFT_MAX_ATTEMPTS = 3;
 
@@ -522,7 +524,7 @@ export const replaceProactiveDraftInSupabase = async (
 		.from("outbox_jobs")
 		.update({ status: "cancelled" })
 		.eq("workspace_id", input.workspaceId)
-		.eq("job_type", "connector.proactive_draft")
+		.eq("job_type", PROACTIVE_DRAFT_JOB_TYPE)
 		.like("dedupe_key", `gb-agent-proactive:${input.conversationId}:%`)
 		.neq("dedupe_key", newDedupeKey)
 		.eq("status", "pending");

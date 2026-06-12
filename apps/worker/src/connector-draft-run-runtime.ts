@@ -11,11 +11,11 @@ import {
 	type ConnectorDraftRunRequestV1,
 	connectorDraftRunRequestV1Schema,
 	connectorDraftRunResponseV1Schema,
+	GB_AGENT_SECRET_KIND,
 	type OutboxJob,
 } from "@repo/domain";
 
 const DEFAULT_CONNECTOR_DRAFT_RUN_VERSION = "connector:draft-run:v1" as const;
-const GB_AGENT_SECRET_KIND = "gb-agent-tool-surface-token" as const;
 
 type AdminClient = ReturnType<typeof createAdminClient>;
 
