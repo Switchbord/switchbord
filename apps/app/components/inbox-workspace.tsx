@@ -160,6 +160,11 @@ import { scheduleIdleAudioWarmup } from "./inbox/audio-warmup-scheduler";
 import { runBatchSend } from "./inbox/batch-send";
 import { CampaignClientContextCard } from "./inbox/campaign-client-context-card";
 import { ConversationActionsMenu } from "./inbox/conversation-actions-menu";
+import {
+	ConversationTabs,
+	type InboxConversationTab,
+	upsertInboxConversationTab,
+} from "./inbox/conversation-tabs";
 import { CtwaAttributionCard } from "./inbox/ctwa-attribution-card";
 import { CtwaInlineAttributionCard } from "./inbox/ctwa-inline-attribution";
 import { DropZoneOverlay } from "./inbox/drop-zone-overlay";
@@ -381,6 +386,53 @@ export const resolveInboxSelectedConversation = <
 		null
 	);
 };
+
+type InboxConversationTabCopy = {
+	readonly conversationFallbackName: string;
+	readonly groupFallbackName: string;
+	readonly participantCount: (count: number) => string;
+};
+
+export const getInboxConversationTabTitle = (
+	conversation: Conversation,
+	copy: Pick<
+		InboxConversationTabCopy,
+		"conversationFallbackName" | "groupFallbackName"
+	>,
+) => {
+	if (conversation.isGroup) {
+		return (
+			conversation.group?.name ?? conversation.subject ?? copy.groupFallbackName
+		);
+	}
+	return (
+		conversation.contact.name ||
+		conversation.subject ||
+		copy.conversationFallbackName
+	);
+};
+
+export const getInboxConversationTabSubtitle = (
+	conversation: Conversation,
+	copy: Pick<InboxConversationTabCopy, "participantCount">,
+) => {
+	if (conversation.isGroup) {
+		const participantCount = conversation.group?.participantCount;
+		return typeof participantCount === "number"
+			? copy.participantCount(participantCount)
+			: (conversation.group?.id ?? null);
+	}
+	return conversation.contact.phoneNumber || conversation.subject || null;
+};
+
+export const buildInboxConversationTab = (
+	conversation: Conversation,
+	copy: InboxConversationTabCopy,
+): InboxConversationTab => ({
+	id: conversation.id,
+	title: getInboxConversationTabTitle(conversation, copy),
+	subtitle: getInboxConversationTabSubtitle(conversation, copy),
+});
 
 const mergeMessagesPreservingLocal = (
 	current: readonly Message[],
@@ -1100,6 +1152,15 @@ export const InboxWorkspace = ({
 	const isMobile = mounted && isMobileRaw;
 	const [inboxSidebarWidth, setInboxSidebarWidth] = useState(340);
 	const t = useTranslations("inbox.workspace");
+	const buildConversationTab = useCallback(
+		(conversation: Conversation) =>
+			buildInboxConversationTab(conversation, {
+				conversationFallbackName: t("conversationTabs.fallbackName"),
+				groupFallbackName: t("groups.fallbackName"),
+				participantCount: (count) => t("groups.participantCount", { count }),
+			}),
+		[t],
+	);
 	const handoffPreviewFeatureFlagEnabled = useFeatureFlag(
 		"inbox.gbAgentHandoffPreview",
 	);
@@ -1115,6 +1176,16 @@ export const InboxWorkspace = ({
 			? initialConversationId
 			: (initialConversations[0]?.id ?? ""),
 	);
+	const [conversationTabs, setConversationTabs] = useState<
+		readonly InboxConversationTab[]
+	>(() => {
+		const initialSelected = initialConversationId
+			? initialConversations.find(
+					(conversation) => conversation.id === initialConversationId,
+				)
+			: initialConversations[0];
+		return initialSelected ? [buildConversationTab(initialSelected)] : [];
+	});
 
 	useEffect(() => {
 		let cancelled = false;
@@ -1769,6 +1840,14 @@ export const InboxWorkspace = ({
 		[groupsOnly, localConversations, visibleConversations, selectedId],
 	);
 
+	useEffect(() => {
+		if (!selectedConversation) return;
+		const nextTab = buildConversationTab(selectedConversation);
+		setConversationTabs((current) =>
+			upsertInboxConversationTab(current, nextTab),
+		);
+	}, [buildConversationTab, selectedConversation]);
+
 	// BORD-780 P2-A: thread pane subscribes directly to the Dexie cache
 	// via liveQuery (or memory-store notifier in tests). Behind the
 	// `liveQuery` kill switch — when OFF, falls back to
@@ -2309,6 +2388,40 @@ export const InboxWorkspace = ({
 			}
 		},
 		[appendConversationFilterParams],
+	);
+
+	const selectConversationTab = useCallback(
+		(conversationId: string) => {
+			searchSelectedConversationIdRef.current = conversationId;
+			selectedConversationIdRef.current = conversationId;
+			setSelectedId(conversationId);
+			void refreshConversations([conversationId]);
+		},
+		[refreshConversations],
+	);
+
+	const closeConversationTab = useCallback(
+		(conversationId: string) => {
+			const tabIndex = conversationTabs.findIndex(
+				(tab) => tab.id === conversationId,
+			);
+			if (tabIndex < 0) return;
+			const nextTabs = conversationTabs.filter(
+				(tab) => tab.id !== conversationId,
+			);
+			setConversationTabs(nextTabs);
+			if (selectedConversationIdRef.current === conversationId) {
+				const fallbackTab = nextTabs[Math.max(0, tabIndex - 1)] ?? nextTabs[0];
+				const fallbackId = fallbackTab?.id ?? "";
+				searchSelectedConversationIdRef.current = fallbackId || null;
+				selectedConversationIdRef.current = fallbackId;
+				setSelectedId(fallbackId);
+				if (fallbackId) {
+					void refreshConversations([fallbackId]);
+				}
+			}
+		},
+		[conversationTabs, refreshConversations],
 	);
 
 	const handleRequestReview = useCallback(async () => {
@@ -4529,6 +4642,17 @@ export const InboxWorkspace = ({
 									}}
 								>
 									<DropZoneOverlay active={isDragOver} />
+									<ConversationTabs
+										tabs={conversationTabs}
+										activeId={selectedConversation.id}
+										labels={{
+											ariaLabel: t("conversationTabs.ariaLabel"),
+											open: (title) => t("conversationTabs.open", { title }),
+											close: (title) => t("conversationTabs.close", { title }),
+										}}
+										onSelect={selectConversationTab}
+										onClose={closeConversationTab}
+									/>
 									<div className="flex-none border-b border-border/70 bg-card/60 px-5 py-4 backdrop-blur supports-[backdrop-filter]:bg-card/50">
 										<div className="flex flex-row items-start justify-between gap-4">
 											<div className="flex items-start gap-3">
@@ -5787,16 +5911,29 @@ export const InboxWorkspace = ({
 								</div>
 							</div>
 						) : (
-							<EmptyState
-								icon={InboxIcon}
-								title={t("empty.title")}
-								description={t("empty.description")}
-								action={{
-									label: t("newMessage"),
-									onClick: () => setNewConversationOpen(true),
-								}}
-								className="flex-1"
-							/>
+							<div className={INBOX_THREAD_COLUMN_CLASS}>
+								<ConversationTabs
+									tabs={conversationTabs}
+									activeId={selectedId || null}
+									labels={{
+										ariaLabel: t("conversationTabs.ariaLabel"),
+										open: (title) => t("conversationTabs.open", { title }),
+										close: (title) => t("conversationTabs.close", { title }),
+									}}
+									onSelect={selectConversationTab}
+									onClose={closeConversationTab}
+								/>
+								<EmptyState
+									icon={InboxIcon}
+									title={t("empty.title")}
+									description={t("empty.description")}
+									action={{
+										label: t("newMessage"),
+										onClick: () => setNewConversationOpen(true),
+									}}
+									className="flex-1"
+								/>
+							</div>
 						)}
 					</div>
 				</InboxSidebar>

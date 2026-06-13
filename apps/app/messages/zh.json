@@ -1422,6 +1422,12 @@
 				"noId": "No group ID",
 				"participantCount": "{count, plural, one {# participant} other {# participants}}",
 				"profile": "Group profile"
+			},
+			"conversationTabs": {
+				"ariaLabel": "已打开的对话标签页",
+				"open": "打开 {title}",
+				"close": "关闭 {title}",
+				"fallbackName": "对话"
 			}
 		},
 		"assign": {

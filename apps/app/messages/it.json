@@ -1422,6 +1422,12 @@
 				"noId": "No group ID",
 				"participantCount": "{count, plural, one {# participant} other {# participants}}",
 				"profile": "Group profile"
+			},
+			"conversationTabs": {
+				"ariaLabel": "Schede conversazioni aperte",
+				"open": "Apri {title}",
+				"close": "Chiudi {title}",
+				"fallbackName": "Conversazione"
 			}
 		},
 		"assign": {
