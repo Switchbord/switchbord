@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.14 — 2026-06-13
+
+- **feat(inbox):** add Chrome-style conversation tabs above the desktop chat pane so operators can keep the latest open conversations in view without returning to the sidebar.
+- **fix(inbox):** cap remembered tabs to the latest eight, refresh tab-selected conversations when they are no longer in the loaded list, and keep the tab strip recoverable when a remembered thread is being rehydrated.
+- **test/i18n:** cover the tab sizing/state helpers and conversation tab metadata, and localize tab accessibility labels across supported app locales.
+
 ## v0.18.13 — 2026-06-12
 
 - **feat(inbox):** add a top-right chat-pane "Copy chat" button that writes a structured JSON export to the clipboard. The export includes the canonical `/inbox?conversation=...` link, conversation UUID, client name/phone/email, channel/status/assignment/tags, conversation-level and inline CTWA ad context, hydrated GB/Travio client context, every loaded chat message with media/interactive/Flow-response summaries, pending AI draft cards, staged reply, selected template, pending attachment metadata, and the exact current composer text.

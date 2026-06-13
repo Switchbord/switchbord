@@ -1422,6 +1422,12 @@
 				"noId": "No group ID",
 				"participantCount": "{count, plural, one {# participant} other {# participants}}",
 				"profile": "Group profile"
+			},
+			"conversationTabs": {
+				"ariaLabel": "Open conversation tabs",
+				"open": "Open {title}",
+				"close": "Close {title}",
+				"fallbackName": "Conversation"
 			}
 		},
 		"assign": {

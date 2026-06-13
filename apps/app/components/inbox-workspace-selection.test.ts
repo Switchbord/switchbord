@@ -2,6 +2,7 @@ import type { Conversation } from "@repo/domain";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+	buildInboxConversationTab,
 	getInboxVisibleConversations,
 	notifyForInboundMessageRecord,
 	resolveInboxSelectedConversation,
@@ -49,6 +50,43 @@ const inboundRecord = (
 	body: "Hello from WhatsApp",
 	created_at: "2026-04-30T12:01:00.000Z",
 	...overrides,
+});
+
+const tabCopy = {
+	conversationFallbackName: "Conversation",
+	groupFallbackName: "Group conversation",
+	participantCount: (count: number) => `${count} participants`,
+};
+
+describe("buildInboxConversationTab", () => {
+	it("uses the contact display name and phone number for direct conversation tabs", () => {
+		expect(buildInboxConversationTab(buildConversation(), tabCopy)).toEqual({
+			id: "conversation-1",
+			title: "Ada Lovelace",
+			subtitle: "+15550100",
+		});
+	});
+
+	it("uses group display metadata for group conversation tabs", () => {
+		expect(
+			buildInboxConversationTab(
+				buildConversation({
+					id: "group-1",
+					isGroup: true,
+					group: {
+						id: "120363-group",
+						name: "Sales team",
+						participantCount: 5,
+					},
+				}),
+				tabCopy,
+			),
+		).toEqual({
+			id: "group-1",
+			title: "Sales team",
+			subtitle: "5 participants",
+		});
+	});
 });
 
 describe("resolveInboxSelectedConversation", () => {
