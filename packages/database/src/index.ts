@@ -54,6 +54,25 @@ export {
 	rejectDraftInSupabase,
 	runCampaignResponderDraftInSupabase,
 } from "./adapters/campaign-responder-drafts";
+// BORD-701: persisted campaign safety preflight audit evidence + launch-guard verdict.
+export {
+	type CampaignSafetyAuditMode,
+	type CampaignSafetyAuditSummary,
+	type CampaignSafetyFindingInput,
+	type CampaignSafetySeverity,
+	completeCampaignSafetyAuditInSupabase,
+	computeRecipientSetHash,
+	evaluateCampaignLaunchGuard,
+	failCampaignSafetyAuditInSupabase,
+	getLatestCampaignSafetyAuditFromSupabase,
+	recordCampaignSafetyFindingsInSupabase,
+	startCampaignSafetyAuditInSupabase,
+} from "./adapters/campaign-safety-audits";
+// BORD-701 (epic BORD-699): runnable deterministic campaign safety preflight.
+export {
+	type RunCampaignSafetyPreflightInput,
+	runCampaignSafetyPreflightInSupabase,
+} from "./adapters/campaign-safety-preflight";
 // BORD-847: Insights channel selector helpers + default-channel persistence.
 export type { InsightsChannelOption } from "./adapters/channels";
 export {
