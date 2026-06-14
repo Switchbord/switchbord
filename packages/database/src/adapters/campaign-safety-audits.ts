@@ -308,6 +308,17 @@ export const evaluateCampaignLaunchGuard = (
 			reason: `safety preflight audit ${audit.id} has ${audit.hardBlockCount} hard-block finding(s)`,
 		};
 	}
+	// An audit of an empty recipient set hashes to the fixed empty-set digest and
+	// would vacuously match a campaign that currently has zero queued recipients.
+	// Refuse — a "preflight of nothing" is not evidence anything was checked.
+	// (launchCampaign separately rejects zero queued recipients, but the guard
+	// must be sound on its own for any future caller — adversarial review #4.)
+	if (liveQueuedRecipientIds.length === 0 || audit.recipientCount === 0) {
+		return {
+			ok: false,
+			reason: `safety preflight audit ${audit.id} or live recipient set is empty; rerun preflight on a non-empty set`,
+		};
+	}
 	const liveHash = computeRecipientSetHash(liveQueuedRecipientIds);
 	if (audit.recipientSetHash !== liveHash) {
 		return {

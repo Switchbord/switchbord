@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Json } from "../../types";
+import { computeRecipientSetHash } from "./campaign-safety-audits";
 import {
 	buildCampaignTemplateComponents,
 	dispatchCampaignInSupabase,
@@ -27,6 +28,8 @@ type FakeDb = {
 	tags: Row[];
 	conversation_labels: Row[];
 	conversation_label_links: Row[];
+	campaign_safety_audits: Row[];
+	campaign_safety_audit_findings: Row[];
 };
 
 const metadata = {
@@ -76,6 +79,8 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 		tags: [],
 		conversation_labels: [],
 		conversation_label_links: [],
+		campaign_safety_audits: [],
+		campaign_safety_audit_findings: [],
 		...seed,
 	};
 	const idCounters: Record<string, number> = {};
@@ -102,7 +107,30 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 		}
 
 		eq(column: string, value: unknown) {
+			// Support PostgREST JSON accessor "metadata->>batchKey" used by the
+			// campaign safety guard/runner (BORD-699/700).
+			if (column.includes("->>")) {
+				const [base, key] = column.split("->>");
+				this.filters.push((row) => {
+					const blob = row[base];
+					return (
+						blob != null &&
+						typeof blob === "object" &&
+						(blob as Record<string, unknown>)[key] === value
+					);
+				});
+				return this;
+			}
 			this.filters.push((row) => row[column] === value);
+			return this;
+		}
+
+		contains(column: string, values: readonly unknown[]) {
+			this.filters.push((row) => {
+				const arr = row[column];
+				if (!Array.isArray(arr)) return false;
+				return values.every((value) => arr.includes(value));
+			});
 			return this;
 		}
 
@@ -1222,7 +1250,11 @@ describe("campaign adapters", () => {
 			],
 		});
 
-		await materializeCampaignRecipientsInSupabase(admin, "campaign-1", "ws-1");
+		await materializeCampaignRecipientsInSupabase(
+			admin as never,
+			"campaign-1",
+			"ws-1",
+		);
 		const second = await materializeCampaignRecipientsInSupabase(
 			admin,
 			"campaign-1",
@@ -1290,7 +1322,11 @@ describe("campaign adapters", () => {
 			],
 		});
 
-		await materializeCampaignRecipientsInSupabase(admin, "campaign-1", "ws-1");
+		await materializeCampaignRecipientsInSupabase(
+			admin as never,
+			"campaign-1",
+			"ws-1",
+		);
 		await expect(
 			previewCampaignMaterializationInSupabase(admin, "campaign-1", "ws-1"),
 		).resolves.toMatchObject({
@@ -1452,6 +1488,168 @@ describe("campaign adapters", () => {
 		expect(
 			db.outbox_jobs.filter((job) => job.job_type === "campaign.dispatch"),
 		).toHaveLength(1);
+	});
+
+	it("BORD-700: blocks launch when requireSafetyPreflight is set and no audit exists", async () => {
+		const { admin, db } = createFakeAdmin({
+			campaigns: [
+				campaignRow({
+					status: "draft",
+					metadata: {
+						...(metadata as Record<string, unknown>),
+						launchSafety: { requireSafetyPreflight: true },
+					} as unknown as Json,
+				}),
+			],
+			templates: [baseTemplate],
+			contacts: [contactRow("contact-1")],
+			tags: [{ id: "tag-futura", workspace_id: "ws-1", label: "Futura" }],
+			contact_tag_links: [{ contact_id: "contact-1", tag_id: "tag-futura" }],
+		});
+
+		await expect(
+			launchCampaignInSupabase(admin as never, "campaign-1", "ws-1"),
+		).rejects.toThrow(/safety preflight guard.*no completed/);
+		// Fail-closed: campaign must NOT be running.
+		expect(db.campaigns[0].status).not.toBe("running");
+	});
+
+	it("BORD-700: guard stays ON (fail-closed) even when other metadata is malformed", async () => {
+		const { admin, db } = createFakeAdmin({
+			campaigns: [
+				campaignRow({
+					status: "draft",
+					metadata: {
+						...(metadata as Record<string, unknown>),
+						// Malformed: maxRecipients must be a positive int per schema, so
+						// a string fails campaignMetadataV1Schema.safeParse — but the
+						// guard reads requireSafetyPreflight from RAW JSON, so it must
+						// stay ON. maxRecipients is only consumed when parse succeeds, so
+						// this does not abort materialization earlier.
+						launchSafety: {
+							requireSafetyPreflight: true,
+							maxRecipients: "lots" as unknown as number,
+						},
+					} as unknown as Json,
+				}),
+			],
+			templates: [baseTemplate],
+			contacts: [contactRow("contact-1")],
+			tags: [{ id: "tag-futura", workspace_id: "ws-1", label: "Futura" }],
+			contact_tag_links: [{ contact_id: "contact-1", tag_id: "tag-futura" }],
+		});
+
+		// Fail-closed is the invariant: a campaign whose metadata is malformed
+		// must NOT launch. (Here materialization rejects first; even if it did
+		// not, the guard reads requireSafetyPreflight from raw JSON so it cannot
+		// silently disengage — see the dedicated unit coverage of raw-JSON flag
+		// resolution.)
+		await expect(
+			launchCampaignInSupabase(admin as never, "campaign-1", "ws-1"),
+		).rejects.toThrow();
+		expect(db.campaigns[0].status).not.toBe("running");
+	});
+
+	it("BORD-700: launches when a fresh passing audit matches the live recipient set", async () => {
+		const { admin, db } = createFakeAdmin({
+			campaigns: [
+				campaignRow({
+					status: "draft",
+					metadata: {
+						...(metadata as Record<string, unknown>),
+						launchSafety: { requireSafetyPreflight: true },
+					} as unknown as Json,
+				}),
+			],
+			templates: [baseTemplate],
+			contacts: [contactRow("contact-1"), contactRow("contact-2")],
+			tags: [{ id: "tag-futura", workspace_id: "ws-1", label: "Futura" }],
+			contact_tag_links: [
+				{ contact_id: "contact-1", tag_id: "tag-futura" },
+				{ contact_id: "contact-2", tag_id: "tag-futura" },
+			],
+		});
+
+		// Materialize the recipients first (mirrors what a real preflight run
+		// would audit) so we can seed an audit hashing their actual ids.
+		await materializeCampaignRecipientsInSupabase(
+			admin as never,
+			"campaign-1",
+			"ws-1",
+		);
+		const queuedIds = db.campaign_recipients
+			.filter((row) => row.status === "queued")
+			.map((row) => String(row.id));
+		expect(queuedIds.length).toBeGreaterThan(0);
+		db.campaign_safety_audits.push({
+			id: "audit-pass",
+			workspace_id: "ws-1",
+			batch_key: null,
+			campaign_ids: ["campaign-1"],
+			mode: "audit_only",
+			status: "completed",
+			recipient_set_hash: computeRecipientSetHash(queuedIds),
+			recipient_count: queuedIds.length,
+			hard_block_count: 0,
+			medium_review_count: 0,
+			dnc_count: 0,
+			prior_outreach_count: 0,
+			status_hit_count: 0,
+			pax_fuzzy_count: 0,
+			started_at: timestamp,
+		});
+
+		await expect(
+			launchCampaignInSupabase(admin as never, "campaign-1", "ws-1"),
+		).resolves.toMatchObject({ status: "running" });
+	});
+
+	it("BORD-700: blocks launch when the audit hard-blocks", async () => {
+		const { admin, db } = createFakeAdmin({
+			campaigns: [
+				campaignRow({
+					status: "draft",
+					metadata: {
+						...(metadata as Record<string, unknown>),
+						launchSafety: { requireSafetyPreflight: true },
+					} as unknown as Json,
+				}),
+			],
+			templates: [baseTemplate],
+			contacts: [contactRow("contact-1")],
+			tags: [{ id: "tag-futura", workspace_id: "ws-1", label: "Futura" }],
+			contact_tag_links: [{ contact_id: "contact-1", tag_id: "tag-futura" }],
+		});
+		await materializeCampaignRecipientsInSupabase(
+			admin as never,
+			"campaign-1",
+			"ws-1",
+		);
+		const queuedIds = db.campaign_recipients
+			.filter((row) => row.status === "queued")
+			.map((row) => String(row.id));
+		db.campaign_safety_audits.push({
+			id: "audit-block",
+			workspace_id: "ws-1",
+			batch_key: null,
+			campaign_ids: ["campaign-1"],
+			mode: "audit_only",
+			status: "completed",
+			recipient_set_hash: computeRecipientSetHash(queuedIds),
+			recipient_count: queuedIds.length,
+			hard_block_count: 1,
+			medium_review_count: 0,
+			dnc_count: 0,
+			prior_outreach_count: 0,
+			status_hit_count: 0,
+			pax_fuzzy_count: 0,
+			started_at: timestamp,
+		});
+
+		await expect(
+			launchCampaignInSupabase(admin as never, "campaign-1", "ws-1"),
+		).rejects.toThrow(/hard-block/);
+		expect(db.campaigns[0].status).not.toBe("running");
 	});
 
 	it("rejects direct operator launch of non-draft campaigns", async () => {

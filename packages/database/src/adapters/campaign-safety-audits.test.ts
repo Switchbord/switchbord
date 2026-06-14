@@ -69,6 +69,7 @@ describe("evaluateCampaignLaunchGuard", () => {
 	it("blocks when the recipient set changed since the audit", () => {
 		const audit = {
 			...baseAudit,
+			recipientCount: 2,
 			recipientSetHash: computeRecipientSetHash(["r1", "r2"]),
 		};
 		const result = evaluateCampaignLaunchGuard(audit, ["r1", "r2", "r3"]);
@@ -76,10 +77,22 @@ describe("evaluateCampaignLaunchGuard", () => {
 		if (!result.ok) expect(result.reason).toMatch(/recipient set changed/);
 	});
 
+	it("blocks when the audit or live set is empty (no vacuous pass)", () => {
+		const emptyAudit = {
+			...baseAudit,
+			recipientCount: 0,
+			recipientSetHash: computeRecipientSetHash([]),
+		};
+		const result = evaluateCampaignLaunchGuard(emptyAudit, []);
+		expect(result.ok).toBe(false);
+		if (!result.ok) expect(result.reason).toMatch(/empty/);
+	});
+
 	it("passes when zero hard blocks and the set matches", () => {
 		const recipients = ["r2", "r1"];
 		const audit = {
 			...baseAudit,
+			recipientCount: recipients.length,
 			recipientSetHash: computeRecipientSetHash(recipients),
 		};
 		// Live set in a different order must still pass (hash is order-independent).
@@ -92,6 +105,7 @@ describe("evaluateCampaignLaunchGuard", () => {
 		const recipients = ["r1"];
 		const audit = {
 			...baseAudit,
+			recipientCount: recipients.length,
 			mediumReviewCount: 5,
 			dncCount: 2,
 			paxFuzzyCount: 1,
