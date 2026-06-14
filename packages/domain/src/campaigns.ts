@@ -139,6 +139,10 @@ export const campaignLaunchSafetySchema = z.object({
 	requireDryRun: z.boolean().optional(),
 	maxRecipients: z.number().int().positive().optional(),
 	requireOptOutFooter: z.boolean().optional(),
+	// BORD-700: when true, launch is blocked unless the latest completed
+	// campaign safety preflight audit (BORD-701) for this campaign has zero hard
+	// blocks and a recipient_set_hash matching the live queued recipient set.
+	requireSafetyPreflight: z.boolean().optional(),
 	/**
 	 * Blocks staged/launchable campaign rows unless a rendered-body preview has
 	 * been checked for leftover WhatsApp variable syntax / brace artifacts.

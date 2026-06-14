@@ -21,6 +21,10 @@ import type {
 import { OUTBOX_PRIORITY } from "../outbox-priorities";
 import type { MessageStatus } from "../status-reconciliation";
 import { shouldProgressStatus } from "../status-reconciliation";
+import {
+	evaluateCampaignLaunchGuard,
+	getLatestCampaignSafetyAuditFromSupabase,
+} from "./campaign-safety-audits";
 import { recordConsentEventInSupabase } from "./consent";
 import {
 	appendOutboundMessageInSupabase,
@@ -89,6 +93,12 @@ type CampaignLaunchPreflightResult = {
 export type CampaignLaunchOptions = {
 	readonly expectedQueuedRecipientCount?: number;
 	readonly source?: "operator" | "system";
+	// BORD-700: when true, refuse launch unless the latest completed campaign
+	// safety preflight audit (BORD-701) for this campaign passes — zero hard
+	// blocks AND a recipient_set_hash matching the live queued set. Opt-in so
+	// existing non-GB flows are unaffected; GB campaigns set this (or it is
+	// derived from campaign metadata launchSafety.requireSafetyPreflight).
+	readonly requireSafetyPreflight?: boolean;
 };
 
 export type CampaignMaterializationPreviewSample = {
@@ -2732,6 +2742,48 @@ const preflightCampaignLaunch = async (
 			throw new Error(
 				`launchCampaign: queued recipient count ${queuedCount} does not match acknowledgedRecipientCount ${options.expectedQueuedRecipientCount}`,
 			);
+		}
+
+		// BORD-700: campaign safety launch guard. Enabled per-call
+		// (options.requireSafetyPreflight) or per-campaign via metadata
+		// launchSafety.requireSafetyPreflight. When on, refuse launch unless the
+		// latest completed safety preflight audit (BORD-701) has zero hard blocks
+		// AND its recipient_set_hash matches the live queued recipient set (i.e.
+		// recipients have not changed since the audit ran). Resolves the audit by
+		// batchKey when present, else by campaign id.
+		const requireSafetyPreflight =
+			options.requireSafetyPreflight === true ||
+			(parsedMetadata.success &&
+				parsedMetadata.data.launchSafety?.requireSafetyPreflight === true);
+		if (requireSafetyPreflight) {
+			const { data: queuedRows, error: queuedRowsError } = await admin
+				.from("campaign_recipients")
+				.select("id")
+				.eq("campaign_id", campaignId)
+				.eq("workspace_id", workspaceId)
+				.eq("status", "queued");
+			if (queuedRowsError) {
+				throw new Error(
+					`launchCampaign: load queued recipient ids for safety guard: ${queuedRowsError.message}`,
+				);
+			}
+			const liveQueuedIds = (queuedRows ?? []).map((row) => String(row.id));
+			const batchKey =
+				isJsonRecord(campaign.metadata) &&
+				typeof campaign.metadata.batchKey === "string"
+					? campaign.metadata.batchKey
+					: null;
+			const audit = await getLatestCampaignSafetyAuditFromSupabase(admin, {
+				workspaceId,
+				batchKey,
+				campaignId,
+			});
+			const verdict = evaluateCampaignLaunchGuard(audit, liveQueuedIds);
+			if (!verdict.ok) {
+				throw new Error(
+					`launchCampaign: blocked by safety preflight guard: ${verdict.reason}`,
+				);
+			}
 		}
 
 		return {
