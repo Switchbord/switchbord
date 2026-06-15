@@ -1353,6 +1353,7 @@
 				"gbAgentDraftTimeout": "O rascunho do GB-Agent expirou — tente novamente.",
 				"gbAgentDraftNoInbound": "No inbound message",
 				"gbAgentDraftPending": "Draft pending",
+				"gbAgentDraftComposerNotEmpty": "Composer has text — clear it to draft a fresh reply.",
 				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft",
 				"gbAgentDraftWithMeAction": "Redigir comigo",
 				"gbAgentDraftWithMeStreaming": "Redigindo com você…",
