@@ -50,6 +50,7 @@ export {
 // Types
 export type {
 	BroadcastEventType,
+	ConnectorDraftRunOutcomeEnvelope,
 	InboxRealtimeConversationEnvelope,
 	InboxRealtimeMessageEnvelope,
 	RealtimeEvent,
@@ -57,6 +58,8 @@ export type {
 } from "./types";
 export {
 	CAMPAIGN_UPDATED,
+	CONNECTOR_DRAFT_RUN_COMPLETED,
+	CONNECTOR_DRAFT_RUN_FAILED,
 	CONTACT_UPDATED,
 	CONVERSATION_CREATED,
 	CONVERSATION_UPDATED,

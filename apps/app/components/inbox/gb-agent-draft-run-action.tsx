@@ -21,23 +21,47 @@ export const getLatestInboundMessageId = (
 	return latest?.id ?? null;
 };
 
-// Client-side ceiling for how long we show the in-flight "thinking" state before
-// surfacing a timeout. The draft itself lands via the pending-draft realtime
-// banner; this is only the trigger button's local affordance.
-const DRAFT_RUN_TIMEOUT_MS = 90_000;
+// BORD-738: client-side ceiling for how long we show the in-flight "thinking"
+// state before surfacing a timeout. A terminal completion/failure broadcast
+// (CONNECTOR_DRAFT_RUN_COMPLETED / _FAILED) normally retires the in-flight
+// state well before this fires; the timer is the no-broadcast safety net so
+// the operator NEVER sees an indefinite queued spinner.
+export const DRAFT_RUN_TIMEOUT_MS = 60_000;
 
-type RequestStatus = "idle" | "queueing" | "thinking" | "timeout" | "error";
+type RequestStatus =
+	| "idle"
+	| "queueing"
+	| "thinking"
+	| "timeout"
+	| "failed"
+	| "error";
+
+/**
+ * BORD-738: terminal-state outcome signal pushed down from the inbox-workspace
+ * broadcast subscription. The parent owns a single workspace subscription and
+ * forwards the latest connector draft run outcome here; `seq` is a monotonic
+ * counter so we react to repeat outcomes (e.g. retry then complete).
+ */
+export type ConnectorDraftRunOutcomeSignal = {
+	readonly seq: number;
+	readonly conversationId: string;
+	readonly status: "completed" | "failed";
+	readonly runId?: string;
+	readonly reason?: string;
+};
 
 export const GbAgentDraftRunAction = ({
 	conversationId,
 	messages,
 	pendingDraftCount = 0,
 	onQueued,
+	outcomeSignal,
 }: {
 	readonly conversationId: string;
 	readonly messages: readonly Message[];
 	readonly pendingDraftCount?: number;
 	readonly onQueued?: (jobId: string | null) => void;
+	readonly outcomeSignal?: ConnectorDraftRunOutcomeSignal | null;
 }) => {
 	const t = useTranslations("inbox.workspace.drafts");
 	const [status, setStatus] = useState<RequestStatus>("idle");
@@ -47,6 +71,9 @@ export const GbAgentDraftRunAction = ({
 	// context drift without dropping the in-flight signal.
 	const inFlightInboundIdRef = useRef<string | null>(null);
 	const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	// Track the last outcome seq we already handled so a stable signal (same
+	// seq across re-renders) does not repeatedly stomp the local state.
+	const handledOutcomeSeqRef = useRef<number>(-1);
 	const latestInboundMessageId = useMemo(
 		() => getLatestInboundMessageId(messages),
 		[messages],
@@ -88,6 +115,7 @@ export const GbAgentDraftRunAction = ({
 		setStatus("idle");
 		setStaleContext(false);
 		inFlightInboundIdRef.current = null;
+		handledOutcomeSeqRef.current = -1;
 		clearTimer();
 	}, [conversationId]);
 
@@ -101,6 +129,21 @@ export const GbAgentDraftRunAction = ({
 			clearTimer();
 		}
 	}, [pendingDraftCount]);
+
+	// BORD-738: a terminal completion/failure broadcast for THIS conversation
+	// retires the in-flight state immediately — no waiting on the 60s timer.
+	// Completion falls back to "idle" (the pending-draft banner takes over for
+	// a created draft); failure surfaces an explicit, retryable failed state.
+	useEffect(() => {
+		if (!outcomeSignal) return;
+		if (outcomeSignal.seq === handledOutcomeSeqRef.current) return;
+		if (outcomeSignal.conversationId !== conversationId) return;
+		handledOutcomeSeqRef.current = outcomeSignal.seq;
+		clearTimer();
+		inFlightInboundIdRef.current = null;
+		setStaleContext(false);
+		setStatus(outcomeSignal.status === "completed" ? "idle" : "failed");
+	}, [outcomeSignal, conversationId]);
 
 	// While a run is in flight, a newer inbound message means the draft may answer
 	// stale context. Warn, but keep the run — the operator decides whether to re-run.
@@ -170,8 +213,10 @@ export const GbAgentDraftRunAction = ({
 				response.status === 409 &&
 				body.error === "connector_draft_run_already_queued"
 			) {
-				// A run is already in flight for this conversation; reflect it as
-				// thinking so the operator sees the same in-flight affordance.
+				// A run is already in flight for this conversation; the dedupe key
+				// rejected our enqueue as a SOFT already-queued. This is exactly the
+				// non-duplicate retry path: reflect it as thinking so the operator
+				// sees the same in-flight affordance without a second job.
 				enterThinking();
 				onQueued?.(null);
 				return;
@@ -181,6 +226,13 @@ export const GbAgentDraftRunAction = ({
 			setStatus("error");
 		}
 	};
+
+	// BORD-738: retry re-enqueues through the same endpoint, which is guarded by
+	// the connector dedupe key — a still-queued run returns a soft 409 that we
+	// fold back into the in-flight "thinking" affordance, so retry can never
+	// create a duplicate enqueue.
+	const showRetry =
+		status === "timeout" || status === "failed" || status === "error";
 
 	return (
 		<div className="flex items-center gap-2">
@@ -195,6 +247,11 @@ export const GbAgentDraftRunAction = ({
 				<SparklesIcon className="size-3.5" />
 				{label}
 			</Button>
+			{status === "queueing" ? (
+				<span className="text-xs text-muted-foreground">
+					{t("gbAgentDraftAcknowledged")}
+				</span>
+			) : null}
 			{status === "thinking" ? (
 				<span className="text-xs text-muted-foreground">
 					{t("gbAgentDraftThinking")}
@@ -210,10 +267,28 @@ export const GbAgentDraftRunAction = ({
 					{t("gbAgentDraftTimeout")}
 				</span>
 			) : null}
+			{status === "failed" ? (
+				<span className="text-xs text-destructive">
+					{t("gbAgentDraftFailed")}
+				</span>
+			) : null}
 			{status === "error" ? (
 				<span className="text-xs text-destructive">
 					{t("gbAgentDraftQueueFailed")}
 				</span>
+			) : null}
+			{showRetry ? (
+				<Button
+					aria-label={t("gbAgentDraftRetry")}
+					className="h-auto px-2 py-1 text-xs"
+					disabled={!latestInboundMessageId || pendingDraftCount > 0}
+					onClick={() => void requestDraft()}
+					size="sm"
+					type="button"
+					variant="outline"
+				>
+					{t("gbAgentDraftRetry")}
+				</Button>
 			) : null}
 		</div>
 	);

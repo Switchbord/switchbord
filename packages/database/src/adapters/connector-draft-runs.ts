@@ -419,3 +419,139 @@ export const recordConnectorDraftRunInSupabase = async (
 		...(blockedBy.length ? { blockedBy } : {}),
 	};
 };
+
+/**
+ * BORD-738: Record a connector draft run that reached a NON-success terminal
+ * state (worker failure, connector error, or client-observed timeout) for
+ * telemetry. The inbox learns the outcome from the realtime broadcast; this
+ * row is the durable audit/telemetry counterpart so failure & timeout rates
+ * are queryable alongside successful runs.
+ *
+ * No migration required — we reuse the existing `responder_runs` columns:
+ *   - `run_status = 'failed'`            (already an allowed check value)
+ *   - `finalizer_action = 'skipped_no_draft'` (the only non-success value the
+ *     existing check constraint allows; the real outcome is carried below)
+ *   - `blocked_reasons = ['connector_run_failed' | 'connector_run_timeout']`
+ *   - `metadata.outcome = 'failed' | 'timeout'` plus the redacted reason
+ *
+ * Idempotent on the connector idempotency key: a duplicate failure record
+ * (e.g. retry then permanent fail, or a client timeout that races a worker
+ * failure) is a soft no-op.
+ */
+export type ConnectorDraftRunFailureOutcome = "failed" | "timeout";
+
+export type ConnectorDraftRunFailureInput = {
+	readonly workspaceId: string;
+	readonly conversationId: string;
+	readonly inboundMessageId: string;
+	readonly connectorId: string;
+	readonly connectorRunId: string;
+	readonly connectorVersion?: string;
+	readonly outcome: ConnectorDraftRunFailureOutcome;
+	readonly reason?: string | null;
+	readonly latencyMs?: number | null;
+};
+
+export type ConnectorDraftRunFailureResult = {
+	readonly action: "recorded" | "duplicate_skipped";
+	readonly runId: string | null;
+	readonly idempotencyKey: string;
+	readonly outcome: ConnectorDraftRunFailureOutcome;
+};
+
+const FAILURE_BLOCKED_REASON: Record<ConnectorDraftRunFailureOutcome, string> =
+	{
+		failed: "connector_run_failed",
+		timeout: "connector_run_timeout",
+	};
+
+export const recordConnectorDraftRunFailureInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: ConnectorDraftRunFailureInput,
+): Promise<ConnectorDraftRunFailureResult> => {
+	const connectorVersion =
+		input.connectorVersion ?? DEFAULT_CONNECTOR_DRAFT_RUN_VERSION;
+	const idempotencyKey = createIdempotencyKey(input);
+
+	const existingRun = await findExistingResponderRunByIdempotencyKey(admin, {
+		workspaceId: input.workspaceId,
+		idempotencyKey,
+	});
+	if (existingRun) {
+		return {
+			action: "duplicate_skipped",
+			runId: existingRun.id,
+			idempotencyKey,
+			outcome: input.outcome,
+		};
+	}
+
+	const blockedReason = FAILURE_BLOCKED_REASON[input.outcome];
+	// biome-ignore lint/suspicious/noExplicitAny: responder_runs connector idempotency columns pending generated types refresh.
+	const insertResult = await (admin as any)
+		.from("responder_runs")
+		.insert({
+			workspace_id: input.workspaceId,
+			conversation_id: input.conversationId,
+			inbound_message_id: input.inboundMessageId,
+			idempotency_key: idempotencyKey,
+			responder_type: "response_ai",
+			trigger_source: `connector:${input.connectorId}`,
+			finalizer_version: CONNECTOR_DRAFT_RUN_FINALIZER_VERSION,
+			responder_output_version: CONNECTOR_DRAFT_RUN_RESPONSE_V1_VERSION,
+			agent_version: connectorVersion,
+			provider: "connector",
+			model: input.connectorId,
+			config_fingerprint: input.connectorId,
+			run_status: "failed",
+			// `skipped_no_draft` is the only non-success value the existing
+			// finalizer_action check constraint allows. The authoritative
+			// outcome lives in run_status/blocked_reasons/metadata.
+			finalizer_action: "skipped_no_draft",
+			route: "no_reply",
+			intent: `connector.${input.connectorId}.${input.outcome}`,
+			blocked_reasons: [blockedReason],
+			handoff_required: false,
+			latency_ms: input.latencyMs ?? null,
+			attribution: {
+				kind: "connector",
+				connectorId: input.connectorId,
+				connectorRunId: input.connectorRunId,
+				inboundMessageId: input.inboundMessageId,
+			} as Json,
+			metadata: {
+				connectorId: input.connectorId,
+				connectorRunId: input.connectorRunId,
+				outcome: input.outcome,
+				reason: input.reason ?? null,
+			} as Json,
+			completed_at: new Date().toISOString(),
+		})
+		.select("id")
+		.single();
+
+	if (insertResult.error) {
+		if (isUniqueConstraintViolation(insertResult.error)) {
+			const raceExisting = await findExistingResponderRunByIdempotencyKey(
+				admin,
+				{ workspaceId: input.workspaceId, idempotencyKey },
+			);
+			return {
+				action: "duplicate_skipped",
+				runId: raceExisting?.id ?? null,
+				idempotencyKey,
+				outcome: input.outcome,
+			};
+		}
+		throw new Error(
+			`connector draft: record failure outcome: ${insertResult.error.message}`,
+		);
+	}
+
+	return {
+		action: "recorded",
+		runId: (insertResult.data?.id as string | undefined) ?? null,
+		idempotencyKey,
+		outcome: input.outcome,
+	};
+};
