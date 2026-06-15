@@ -20,8 +20,10 @@ describe("compact inbox chat pane source contracts", () => {
 		);
 	});
 
-	it("removes the manual GB-Agent draft reply button from the composer", () => {
-		expect(source()).not.toContain("<GbAgentDraftRunAction");
+	it("mounts the manual GB-Agent draft trigger in the composer (BORD-737 Mode A)", () => {
+		// BORD-737 reverses the earlier removal: the manual draft trigger now
+		// lives on the composer's right edge as the BotMessageSquare button.
+		expect(source()).toContain("<GbAgentDraftRunAction");
 	});
 
 	it("uses icon-only composer send-mode buttons for freeform, draft-with-me, and template", () => {
