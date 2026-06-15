@@ -93,7 +93,10 @@ describe("buildProactivePayload", () => {
 		expect(messages.map((m) => m.id)).toEqual(["inbound-1"]);
 		expect(messages[0]?.body).not.toContain("maria@example.com");
 		expect(messages[0]?.body).not.toContain("4567");
-		expect(messages[0]?.body).toContain("[redacted]");
+		// BORD-853: shared @repo/domain redactor uses type-specific tokens
+		// (richer than the prior single "[redacted]"); assert both kinds caught.
+		expect(messages[0]?.body).toContain("[redacted-email]");
+		expect(messages[0]?.body).toContain("[redacted-phone]");
 	});
 
 	it("bounds the thread to 30 newest visible messages in chronological order", () => {
