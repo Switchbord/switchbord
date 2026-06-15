@@ -44,18 +44,27 @@ const body = {
 };
 
 const makeRequest = (payload: unknown = body) =>
-	new Request(`https://app.test/api/inbox/conversations/${CONV}/gb-agent/draft-with-me/artifacts`, {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify(payload),
-	});
+	new Request(
+		`https://app.test/api/inbox/conversations/${CONV}/gb-agent/draft-with-me/artifacts`,
+		{
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(payload),
+		},
+	);
 
 describe("POST draft-with-me artifacts (BORD-740)", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
-		resolveInboxAccessMock.mockResolvedValue({ userId: "user-1", workspaceId: "ws-1" });
+		resolveInboxAccessMock.mockResolvedValue({
+			userId: "user-1",
+			workspaceId: "ws-1",
+		});
 		getGbAgentAccessDecisionMock.mockResolvedValue({ allowed: true });
-		getConversationByIdMock.mockResolvedValue({ id: CONV, messages: [inboundMessage] });
+		getConversationByIdMock.mockResolvedValue({
+			id: CONV,
+			messages: [inboundMessage],
+		});
 		recordArtifactsMock.mockResolvedValue({
 			action: "created",
 			runId: "run-1",
