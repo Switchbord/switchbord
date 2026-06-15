@@ -91,7 +91,7 @@ describe("GbAgentDraftRunAction", () => {
 		vi.useRealTimers();
 	});
 
-	it("posts the latest inbound message id and reports a thinking run", async () => {
+	it("acknowledges the click immediately and shows animated thinking dots", async () => {
 		const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
 			if (!init && input.toString() === "/api/inbox/gb-agent/access") {
 				return Promise.resolve(accessResponse());
@@ -134,11 +134,49 @@ describe("GbAgentDraftRunAction", () => {
 				}),
 			}),
 		);
-		// After a successful queue the run is in-flight ("thinking"), not just queued.
+		// Immediate ack -> in-flight "thinking" state with animated dots.
+		expect(screen.getByTestId("gb-agent-draft-thinking")).toBeTruthy();
 		expect(screen.getByText("GB-Agent is drafting…")).toBeTruthy();
+		expect(screen.getByTestId("gb-agent-draft-thinking-dot-0")).toBeTruthy();
+		expect(screen.getByTestId("gb-agent-draft-thinking-dot-1")).toBeTruthy();
+		expect(screen.getByTestId("gb-agent-draft-thinking-dot-2")).toBeTruthy();
 		const actionButton = screen.getByRole("button", { name: ACTION_LABEL });
 		expect(actionButton.className).toContain("bg-violet-600");
 		expect(actionButton.hasAttribute("disabled")).toBe(true);
+	});
+
+	it("does NOT overwrite operator text — blocks and surfaces a non-destructive note", async () => {
+		const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+			if (!init && input.toString() === "/api/inbox/gb-agent/access") {
+				return Promise.resolve(accessResponse());
+			}
+			return Promise.resolve({
+				ok: true,
+				status: 201,
+				json: async () => ({ ok: true, jobId: "job-1" }),
+			});
+		});
+		vi.stubGlobal("fetch", fetchMock);
+		const onQueued = vi.fn();
+
+		renderWithIntl(
+			<GbAgentDraftRunAction
+				composerHasText
+				conversationId="conv-1"
+				messages={[message({ id: "inbound-1" })]}
+				onQueued={onQueued}
+			/>,
+		);
+
+		fireEvent.click(await screen.findByRole("button", { name: ACTION_LABEL }));
+
+		// Non-destructive affordance shown; no enqueue POST fired.
+		await screen.findByTestId("gb-agent-draft-blocked-by-text");
+		expect(onQueued).not.toHaveBeenCalled();
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(fetchMock).toHaveBeenCalledWith("/api/inbox/gb-agent/access");
+		// The composer text is never touched and no thinking state begins.
+		expect(screen.queryByTestId("gb-agent-draft-thinking")).toBeNull();
 	});
 
 	it("treats duplicate queue responses as a soft thinking state", async () => {
@@ -271,8 +309,12 @@ describe("GbAgentDraftRunAction", () => {
 			</NextIntlClientProvider>,
 		);
 
-		// Stale-context warning shows; the in-flight signal is NOT silently wiped.
-		await screen.findByText("A newer message arrived — draft may be stale.");
+		// Stale-context banner shows near the composer; the in-flight signal is
+		// NOT silently wiped.
+		await screen.findByTestId("gb-agent-draft-stale-context");
+		expect(
+			screen.getByText("A newer message arrived — draft may be stale."),
+		).toBeTruthy();
 		expect(screen.getByText("GB-Agent is drafting…")).toBeTruthy();
 	});
 
