@@ -153,6 +153,11 @@ export {
 	findCtwaAttributionForConversation,
 	queueCtwaAttributionEnrichmentJob,
 } from "./adapters/ctwa-attribution-enrichment";
+export type {
+	GbAgentInsightsMetrics,
+	GbAgentOutcome,
+} from "./adapters/gb-agent-insights";
+export { getGbAgentInsightsFromSupabase } from "./adapters/gb-agent-insights";
 export {
 	getDefaultGbAgentWorkspaceSettings,
 	getGbAgentAccessDecisionFromSupabase,

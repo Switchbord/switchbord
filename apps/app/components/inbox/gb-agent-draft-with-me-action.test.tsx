@@ -134,6 +134,27 @@ describe("GbAgentDraftWithMeAction", () => {
 		);
 	});
 
+	it("renders compact mode as an icon-only button without status or reasoning copy", async () => {
+		hookStateMock.status = "final";
+		hookStateMock.traceEvents = [
+			{ label: "Selected latest inbound", detailType: "event" },
+		];
+		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(accessResponse(true)));
+
+		renderWithIntl(
+			<GbAgentDraftWithMeAction
+				compact
+				conversationId="conv-1"
+				messages={[message({ id: "inbound-1" })]}
+			/>,
+		);
+
+		const button = await screen.findByRole("button", { name: ACTION_LABEL });
+		expect(button.textContent?.trim()).toBe("");
+		expect(screen.queryByText("Draft ready in composer")).toBeNull();
+		expect(screen.queryByText("Show reasoning")).toBeNull();
+	});
+
 	it("redacts secrets, auth codes, booking references, phones, and emails from typed composer guidance", () => {
 		const sanitized = sanitizeDraftWithMeOperatorGuidance(
 			'Chiama 1234567890 o scrivi test@example.com. bearer TOKEN-SENTINEL api key: APIKEYSENTINEL password is PWDSENTINEL refresh_token=REFRESHSENTINEL id_token: IDSENTINEL auth_token AUTHSENTINEL csrf_token=CSRFSENTINEL session_token=SESSIONSENTINEL authorization=AUTHSENTINEL2 auth: AUTHSENTINEL3 auth: Bearer HEADERSENTINEL Authorization: Basic BASICSENTINEL header bearer HEADERSENTINEL2 codice 123456 auth code A1B2C3 url https://example.com/cb#code=URLSENTINEL pnr X7Y9Z2 booking ref ABC12345 codice prenotazione ITAREF123 codice pratica PRATICA456 PNR #PNR12345 booking ref #BOOK12345 pratica n. PRATICA789 PNR: (PNR99999) Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ== password: "correct horse battery" api secret: "alpha beta gamma"',
