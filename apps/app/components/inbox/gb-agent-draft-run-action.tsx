@@ -1,6 +1,6 @@
 import { Button } from "@repo/design-system/components/ui/button";
 import type { Message } from "@repo/domain";
-import { SparklesIcon } from "lucide-react";
+import { BotMessageSquareIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -50,22 +50,37 @@ export type ConnectorDraftRunOutcomeSignal = {
 	readonly reason?: string;
 };
 
+// BORD-737 (Mode A): the manual GB-Agent draft-reply trigger lives on the
+// composer's right edge as a BotMessageSquare icon button (desktop only). It
+// keeps the previous enqueue + in-flight lifecycle, but now also coordinates the
+// composer's amber draft-insertion state through the parent:
+//   - onQueued        : the run was accepted; parent can poll pending drafts.
+//   - composerHasText : the parent tells us whether the composer already holds
+//                       operator text, so we never silently clobber it.
+//   - onBlockedByText : the operator clicked while the composer is non-empty;
+//                       we surface a non-destructive note rather than overwrite.
 export const GbAgentDraftRunAction = ({
 	conversationId,
 	messages,
 	pendingDraftCount = 0,
+	composerHasText = false,
 	onQueued,
 	outcomeSignal,
 }: {
 	readonly conversationId: string;
 	readonly messages: readonly Message[];
 	readonly pendingDraftCount?: number;
+	readonly composerHasText?: boolean;
 	readonly onQueued?: (jobId: string | null) => void;
 	readonly outcomeSignal?: ConnectorDraftRunOutcomeSignal | null;
 }) => {
 	const t = useTranslations("inbox.workspace.drafts");
 	const [status, setStatus] = useState<RequestStatus>("idle");
 	const [staleContext, setStaleContext] = useState(false);
+	// Set when the operator clicks while the composer already holds their own
+	// text. We block the run and surface a non-destructive inline note instead
+	// of overwriting — preserving the never-overwrite invariant.
+	const [blockedByText, setBlockedByText] = useState(false);
 	const [accessAllowed, setAccessAllowed] = useState<boolean | null>(null);
 	// Inbound message id captured at queue time, used to detect mid-flight
 	// context drift without dropping the in-flight signal.
@@ -114,13 +129,15 @@ export const GbAgentDraftRunAction = ({
 	useEffect(() => {
 		setStatus("idle");
 		setStaleContext(false);
+		setBlockedByText(false);
 		inFlightInboundIdRef.current = null;
 		handledOutcomeSeqRef.current = -1;
 		clearTimer();
 	}, [conversationId]);
 
 	// A pending draft landing is the authoritative "ready" signal (rendered by the
-	// pending-draft banner). When it appears, retire the in-flight state.
+	// pending-draft banner / composer amber seed). When it appears, retire the
+	// in-flight state.
 	useEffect(() => {
 		if (pendingDraftCount > 0) {
 			setStatus("idle");
@@ -173,8 +190,27 @@ export const GbAgentDraftRunAction = ({
 					: t("gbAgentDraftAction")
 				: t("gbAgentDraftNoInbound");
 
+	const enterThinking = () => {
+		inFlightInboundIdRef.current = latestInboundMessageId;
+		setStatus("thinking");
+		clearTimer();
+		timeoutRef.current = setTimeout(() => {
+			setStatus("timeout");
+			inFlightInboundIdRef.current = null;
+			timeoutRef.current = null;
+		}, DRAFT_RUN_TIMEOUT_MS);
+	};
+
 	const requestDraft = async () => {
 		if (!latestInboundMessageId || disabled) return;
+		// Never overwrite operator text. If the composer already holds text, block
+		// the run and surface a non-destructive note; the operator must clear the
+		// composer first (or keep their own text).
+		if (composerHasText) {
+			setBlockedByText(true);
+			return;
+		}
+		setBlockedByText(false);
 		setStatus("queueing");
 		setStaleContext(false);
 		clearTimer();
@@ -193,16 +229,6 @@ export const GbAgentDraftRunAction = ({
 			const body = (await response.json().catch(() => ({}))) as {
 				readonly error?: string;
 				readonly jobId?: string;
-			};
-			const enterThinking = () => {
-				inFlightInboundIdRef.current = latestInboundMessageId;
-				setStatus("thinking");
-				clearTimer();
-				timeoutRef.current = setTimeout(() => {
-					setStatus("timeout");
-					inFlightInboundIdRef.current = null;
-					timeoutRef.current = null;
-				}, DRAFT_RUN_TIMEOUT_MS);
 			};
 			if (response.ok) {
 				enterThinking();
@@ -235,35 +261,67 @@ export const GbAgentDraftRunAction = ({
 		status === "timeout" || status === "failed" || status === "error";
 
 	return (
-		<div className="flex items-center gap-2">
-			<Button
-				aria-label={label}
-				className="gap-1.5 border-violet-500/30 bg-violet-600 text-white hover:bg-violet-700 disabled:bg-violet-600 disabled:text-white dark:border-violet-400/40"
-				disabled={disabled}
-				onClick={() => void requestDraft()}
-				size="sm"
-				type="button"
-			>
-				<SparklesIcon className="size-3.5" />
-				{label}
-			</Button>
-			{status === "queueing" ? (
-				<span className="text-xs text-muted-foreground">
-					{t("gbAgentDraftAcknowledged")}
-				</span>
-			) : null}
-			{status === "thinking" ? (
-				<span className="text-xs text-muted-foreground">
-					{t("gbAgentDraftThinking")}
+		// BORD-737 Mode A: desktop-only composer-edge trigger (hidden below md to
+		// keep the mobile composer chrome minimal). BORD-738 lifecycle UX (enqueue
+		// ack, animated thinking, broadcast outcome, 60s timeout, dedupe-safe retry)
+		// is folded into the same surface.
+		<div className="hidden flex-col items-end gap-1 md:flex">
+			<div className="flex items-center gap-2">
+				{status === "queueing" ? (
+					<span className="text-muted-foreground text-xs">
+						{t("gbAgentDraftAcknowledged")}
+					</span>
+				) : null}
+				{status === "thinking" ? (
+					<span
+						className="inline-flex animate-pulse items-center gap-1 text-muted-foreground text-xs"
+						data-testid="gb-agent-draft-thinking"
+					>
+						<span>{t("gbAgentDraftThinking")}</span>
+						<span
+							aria-hidden="true"
+							className="inline-flex items-center gap-0.5"
+						>
+							{[0, 1, 2].map((dot) => (
+								<span
+									className="h-1 w-1 animate-bounce rounded-full bg-current"
+									data-testid={`gb-agent-draft-thinking-dot-${dot}`}
+									key={dot}
+									style={{ animationDelay: `${dot * 120}ms` }}
+								/>
+							))}
+						</span>
+					</span>
+				) : null}
+				<Button
+					aria-label={label}
+					className="size-8 shrink-0 border-violet-500/30 bg-violet-600 text-white hover:bg-violet-700 disabled:bg-violet-600 disabled:text-white dark:border-violet-400/40"
+					disabled={disabled}
+					onClick={() => void requestDraft()}
+					size="icon"
+					type="button"
+				>
+					<BotMessageSquareIcon className="size-4" />
+				</Button>
+			</div>
+			{blockedByText ? (
+				<span
+					className="text-amber-600 text-xs dark:text-amber-400"
+					data-testid="gb-agent-draft-blocked-by-text"
+				>
+					{t("gbAgentDraftComposerNotEmpty")}
 				</span>
 			) : null}
 			{staleContext ? (
-				<span className="text-xs text-amber-600 dark:text-amber-400">
+				<span
+					className="text-amber-600 text-xs dark:text-amber-400"
+					data-testid="gb-agent-draft-stale-context"
+				>
 					{t("gbAgentDraftStaleContext")}
 				</span>
 			) : null}
 			{status === "timeout" ? (
-				<span className="text-xs text-amber-600 dark:text-amber-400">
+				<span className="text-amber-600 text-xs dark:text-amber-400">
 					{t("gbAgentDraftTimeout")}
 				</span>
 			) : null}
@@ -273,7 +331,7 @@ export const GbAgentDraftRunAction = ({
 				</span>
 			) : null}
 			{status === "error" ? (
-				<span className="text-xs text-destructive">
+				<span className="text-destructive text-xs">
 					{t("gbAgentDraftQueueFailed")}
 				</span>
 			) : null}

@@ -1353,6 +1353,7 @@
 				"gbAgentDraftTimeout": "Bozza GB-Agent scaduta — riprova.",
 				"gbAgentDraftNoInbound": "No inbound message",
 				"gbAgentDraftPending": "Draft pending",
+				"gbAgentDraftComposerNotEmpty": "Composer has text — clear it to draft a fresh reply.",
 				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft",
 				"gbAgentDraftWithMeAction": "Bozza con me",
 				"gbAgentDraftWithMeStreaming": "Sto scrivendo con te…",
