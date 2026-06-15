@@ -465,6 +465,148 @@ const FAILURE_BLOCKED_REASON: Record<ConnectorDraftRunFailureOutcome, string> =
 		timeout: "connector_run_timeout",
 	};
 
+// ── BORD-740: Draft-with-me (Mode B) artifact persistence ──────────────────
+// The interactive "Draft with me" streaming panel produces reasoning/trace
+// artifacts + a streamed final draft that the operator can choose to drop into
+// the composer. These are NOT message_drafts (Mode B never auto-inserts), so we
+// persist them as a workspace-scoped, audit-safe `responder_runs` row for the
+// INITIATING operator. No migration is required — every column already exists:
+//   - responder_type   = 'response_ai'
+//   - trigger_source   = 'draft_with_me'
+//   - finalizer_action = 'skipped_no_draft' (Mode B produces no draft row)
+//   - route            = 'no_reply'         (no customer-visible draft created)
+//   - reviewed_by      = the initiating operator's auth user id (operator-private)
+//   - metadata.draftWithMe = { trace, finalDraft, handoffReason, status }
+// Idempotent on a per-session key so a double-submit (e.g. unmount + final)
+// is a soft no-op.
+export const DRAFT_WITH_ME_FINALIZER_VERSION =
+	"draft_with_me_panel_v1" as const;
+export const DRAFT_WITH_ME_TRIGGER_SOURCE = "draft_with_me" as const;
+
+export type DraftWithMeTraceArtifact = {
+	readonly label: string;
+	readonly detailType: "event" | "decision";
+	readonly status?: "ok" | "warn";
+};
+
+export type DraftWithMeArtifactInput = {
+	readonly workspaceId: string;
+	readonly conversationId: string;
+	readonly inboundMessageId: string;
+	/** Initiating operator's auth user id — keeps the artifacts operator-private. */
+	readonly operatorUserId: string;
+	/** Stable per-session id so re-posting the same session is idempotent. */
+	readonly sessionId: string;
+	readonly status: "final" | "error" | "cancelled";
+	readonly trace: readonly DraftWithMeTraceArtifact[];
+	readonly finalDraft?: string | null;
+	readonly handoffReason?: string | null;
+	readonly latencyMs?: number | null;
+};
+
+export type DraftWithMeArtifactResult = {
+	readonly action: "created" | "duplicate_skipped";
+	readonly runId: string | null;
+	readonly idempotencyKey: string;
+};
+
+const createDraftWithMeIdempotencyKey = (input: {
+	readonly workspaceId: string;
+	readonly conversationId: string;
+	readonly inboundMessageId: string;
+	readonly operatorUserId: string;
+	readonly sessionId: string;
+}) => {
+	const payload = JSON.stringify([
+		DRAFT_WITH_ME_FINALIZER_VERSION,
+		input.workspaceId,
+		input.conversationId,
+		input.inboundMessageId,
+		input.operatorUserId,
+		input.sessionId,
+	]);
+	return `${DRAFT_WITH_ME_FINALIZER_VERSION}:${createHash("sha256")
+		.update(payload)
+		.digest("hex")}`;
+};
+
+export const recordDraftWithMeArtifactsInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: DraftWithMeArtifactInput,
+): Promise<DraftWithMeArtifactResult> => {
+	const idempotencyKey = createDraftWithMeIdempotencyKey(input);
+	const trimmedFinal =
+		typeof input.finalDraft === "string" && input.finalDraft.trim()
+			? input.finalDraft
+			: null;
+	const handoffReason =
+		typeof input.handoffReason === "string" && input.handoffReason.trim()
+			? input.handoffReason
+			: null;
+
+	// biome-ignore lint/suspicious/noExplicitAny: responder_runs columns pending generated types refresh.
+	const insertResult = await (admin as any)
+		.from("responder_runs")
+		.insert({
+			workspace_id: input.workspaceId,
+			conversation_id: input.conversationId,
+			inbound_message_id: input.inboundMessageId,
+			idempotency_key: idempotencyKey,
+			responder_type: "response_ai",
+			trigger_source: DRAFT_WITH_ME_TRIGGER_SOURCE,
+			finalizer_version: DRAFT_WITH_ME_FINALIZER_VERSION,
+			provider: "connector",
+			run_status: input.status === "error" ? "failed" : "completed",
+			// Mode B never manufactures a customer-visible draft row.
+			finalizer_action: "skipped_no_draft",
+			route: "no_reply",
+			intent: `draft_with_me.${input.status}`,
+			// Operator-private: only the initiating operator is recorded as the
+			// reviewer/owner of these reasoning artifacts.
+			reviewed_by: input.operatorUserId,
+			handoff_required: Boolean(handoffReason),
+			handoff_reason: handoffReason,
+			latency_ms: input.latencyMs ?? null,
+			metadata: {
+				draftWithMe: {
+					mode: "draft_with_me",
+					status: input.status,
+					operatorUserId: input.operatorUserId,
+					sessionId: input.sessionId,
+					trace: input.trace,
+					finalDraft: trimmedFinal,
+					handoffReason,
+				},
+			} as unknown as Json,
+			completed_at: new Date().toISOString(),
+		})
+		.select("id")
+		.single();
+
+	if (insertResult.error) {
+		if (isUniqueConstraintViolation(insertResult.error)) {
+			const existing = await findExistingResponderRunByIdempotencyKey(admin, {
+				workspaceId: input.workspaceId,
+				idempotencyKey,
+			});
+			return {
+				action: "duplicate_skipped",
+				runId: existing?.id ?? null,
+				idempotencyKey,
+			};
+		}
+		throw new Error(
+			`draft-with-me: persist artifacts: ${insertResult.error.message}`,
+		);
+	}
+
+	return {
+		action: "created",
+		runId: (insertResult.data?.id as string | undefined) ?? null,
+		idempotencyKey,
+	};
+};
+
 export const recordConnectorDraftRunFailureInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: ConnectorDraftRunFailureInput,

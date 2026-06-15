@@ -276,4 +276,47 @@ describe("useGbAgentDraftStream", () => {
 		await waitFor(() => expect(result.current.status).toBe("cancelled"));
 		expect(setDraftMock).not.toHaveBeenCalled();
 	});
+
+	// BORD-740 (Mode B): with autoInsert=false, a draft_created final keeps the
+	// body in finalDraftText and does NOT touch the composer until the caller
+	// explicitly calls dropIntoComposer().
+	it("leaves the composer empty until dropIntoComposer is called when autoInsert is false", async () => {
+		stubFetchOnce(
+			sseStream([
+				frame({ type: "draft_delta", text: "Ciao " }),
+				frame({ type: "draft_delta", text: "Marco" }),
+				draftCreatedFinal("Ciao Marco"),
+				frame({ type: "done" }),
+			]),
+		);
+
+		const { result } = renderHook(() =>
+			useGbAgentDraftStream({ conversationId: "conv-1", autoInsert: false }),
+		);
+
+		await act(async () => {
+			await result.current.start({ inboundMessageId: "msg-1" });
+		});
+
+		await waitFor(() => expect(result.current.status).toBe("final"));
+		// The streamed answer is available in the panel state…
+		expect(result.current.finalDraftText).toBe("Ciao Marco");
+		// …but the composer was NOT auto-written (Mode B).
+		expect(setDraftMock).not.toHaveBeenCalled();
+
+		// Explicit drop moves it into the composer exactly once.
+		let dropped = false;
+		act(() => {
+			dropped = result.current.dropIntoComposer();
+		});
+		expect(dropped).toBe(true);
+		expect(setDraftMock).toHaveBeenCalledTimes(1);
+		expect(setDraftMock).toHaveBeenCalledWith("conv-1", "Ciao Marco");
+
+		// A second drop is a no-op (idempotent — never double-inserts).
+		act(() => {
+			result.current.dropIntoComposer();
+		});
+		expect(setDraftMock).toHaveBeenCalledTimes(1);
+	});
 });

@@ -19,6 +19,11 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const TYPING_EVENT = "typing";
+// BORD-740: while the Draft-with-me panel is active we broadcast an
+// "agent-thinking" presence signal on the SAME conversation channel so other
+// operators see the conversation is being actively worked. We NEVER broadcast
+// the private reasoning/trace content — only the ephemeral presence signal.
+const AGENT_THINKING_EVENT = "agent-thinking";
 const TYPING_IDLE_MS = 3_000;
 const TYPING_DEBOUNCE_MS = 1_500;
 
@@ -139,5 +144,34 @@ export const useOperatorTyping = ({
 		});
 	}, [self?.id, self?.name]);
 
-	return { typers, notifyTyping };
+	// BORD-740: broadcast an ephemeral "agent-thinking" presence signal while the
+	// Draft-with-me panel is active. Reuses the conversation broadcast channel
+	// and the SAME debounce as typing. The payload carries ONLY operator identity
+	// + an `active` flag + timestamp — never the private reasoning/trace text.
+	const lastAgentThinkingRef = useRef<number | null>(null);
+	const notifyAgentThinking = useCallback(
+		(active: boolean) => {
+			if (!self || !channelRef.current) return;
+			const now = Date.now();
+			// `active:false` (panel closed) always fires so others clear the signal
+			// promptly; active pings are debounced to avoid flooding.
+			if (active && !shouldBroadcastTyping(now, lastAgentThinkingRef.current)) {
+				return;
+			}
+			lastAgentThinkingRef.current = active ? now : null;
+			void channelRef.current.send({
+				type: "broadcast",
+				event: AGENT_THINKING_EVENT,
+				payload: {
+					operatorId: self.id,
+					operatorName: self.name,
+					active,
+					startedAt: now,
+				},
+			});
+		},
+		[self?.id, self?.name],
+	);
+
+	return { typers, notifyTyping, notifyAgentThinking };
 };

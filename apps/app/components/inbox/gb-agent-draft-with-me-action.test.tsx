@@ -12,6 +12,7 @@ import messages from "../../messages/en.json";
 
 const startMock = vi.hoisted(() => vi.fn());
 const cancelMock = vi.hoisted(() => vi.fn());
+const dropIntoComposerMock = vi.hoisted(() => vi.fn(() => true));
 const hookStateMock = vi.hoisted(() => ({
 	status: "idle" as "idle" | "streaming" | "final" | "error" | "cancelled",
 	traceEvents: [] as Array<{
@@ -21,6 +22,8 @@ const hookStateMock = vi.hoisted(() => ({
 	}>,
 	finalDraftText: "",
 	handoffReason: null as string | null,
+	inboundMessageId: null as string | null,
+	sessionId: null as string | null,
 }));
 
 vi.mock("@/hooks/use-gb-agent-draft-stream", () => ({
@@ -28,6 +31,7 @@ vi.mock("@/hooks/use-gb-agent-draft-stream", () => ({
 		...hookStateMock,
 		start: startMock,
 		cancel: cancelMock,
+		dropIntoComposer: dropIntoComposerMock,
 	}),
 }));
 
@@ -80,10 +84,14 @@ describe("GbAgentDraftWithMeAction", () => {
 		vi.unstubAllGlobals();
 		startMock.mockReset();
 		cancelMock.mockReset();
+		dropIntoComposerMock.mockReset();
+		dropIntoComposerMock.mockReturnValue(true);
 		hookStateMock.status = "idle";
 		hookStateMock.traceEvents = [];
 		hookStateMock.finalDraftText = "";
 		hookStateMock.handoffReason = null;
+		hookStateMock.inboundMessageId = null;
+		hookStateMock.sessionId = null;
 	});
 
 	afterEach(() => {
@@ -368,5 +376,95 @@ describe("GbAgentDraftWithMeAction", () => {
 		expect(
 			screen.getByText(/handed to a human|human review|handoff/i),
 		).toBeTruthy();
+	});
+
+	// BORD-740 #1: the panel renders the live streaming answer text.
+	it("renders the streaming answer text live in the panel while streaming", async () => {
+		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(accessResponse(true)));
+		hookStateMock.status = "streaming";
+		hookStateMock.inboundMessageId = "inbound-1";
+		hookStateMock.finalDraftText = "Ciao Marco, ecco il preventivo";
+
+		renderWithIntl(
+			<GbAgentDraftWithMeAction
+				conversationId="conv-1"
+				messages={[message({ id: "inbound-1" })]}
+			/>,
+		);
+
+		await screen.findByTestId("gb-agent-draft-with-me-panel");
+		const answer = screen.getByTestId("gb-agent-draft-with-me-answer");
+		expect(answer.textContent).toBe("Ciao Marco, ecco il preventivo");
+	});
+
+	// BORD-740 #2: the final answer stays in the panel; an explicit
+	// "Drop into composer" click moves it (calls dropIntoComposer()).
+	it("shows a Drop into composer button on a ready draft and drops on click", async () => {
+		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(accessResponse(true)));
+		hookStateMock.status = "final";
+		hookStateMock.inboundMessageId = "inbound-1";
+		hookStateMock.sessionId = "session-1";
+		hookStateMock.finalDraftText = "Ciao Marco";
+
+		renderWithIntl(
+			<GbAgentDraftWithMeAction
+				conversationId="conv-1"
+				messages={[message({ id: "inbound-1" })]}
+			/>,
+		);
+
+		const drop = await screen.findByTestId("gb-agent-draft-with-me-drop");
+		// Not dropped automatically.
+		expect(dropIntoComposerMock).not.toHaveBeenCalled();
+		fireEvent.click(drop);
+		expect(dropIntoComposerMock).toHaveBeenCalledTimes(1);
+		// Confirmation copy appears after the drop.
+		await screen.findByText(/added to composer/i);
+	});
+
+	// BORD-740 #3: a new inbound arriving mid-stream shows the stale banner and
+	// does NOT cancel the stream.
+	it("shows a stale-context banner when a newer inbound arrives mid-stream", async () => {
+		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(accessResponse(true)));
+		hookStateMock.status = "streaming";
+		// The run started on inbound-1…
+		hookStateMock.inboundMessageId = "inbound-1";
+
+		renderWithIntl(
+			<GbAgentDraftWithMeAction
+				conversationId="conv-1"
+				messages={[
+					message({ id: "inbound-1" }),
+					// …but a newer inbound has since arrived.
+					message({
+						id: "inbound-2",
+						createdAt: "2026-05-19T10:10:00.000Z",
+					}),
+				]}
+			/>,
+		);
+
+		await screen.findByTestId("gb-agent-draft-with-me-stale-banner");
+		// The stream was NOT cancelled by the stale arrival.
+		expect(cancelMock).not.toHaveBeenCalled();
+	});
+
+	// BORD-740 #5: presence is broadcast (active) while streaming.
+	it("broadcasts agent-thinking presence while the panel is active", async () => {
+		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(accessResponse(true)));
+		hookStateMock.status = "streaming";
+		hookStateMock.inboundMessageId = "inbound-1";
+		const onPresence = vi.fn();
+
+		renderWithIntl(
+			<GbAgentDraftWithMeAction
+				conversationId="conv-1"
+				messages={[message({ id: "inbound-1" })]}
+				onPresence={onPresence}
+			/>,
+		);
+
+		await screen.findByTestId("gb-agent-draft-with-me-panel");
+		await waitFor(() => expect(onPresence).toHaveBeenCalledWith(true));
 	});
 });
