@@ -25,9 +25,12 @@ import {
 	getGbAgentWorkspaceSettingsFromSupabase,
 } from "@repo/database";
 import {
+	buildSharedConnectorContext,
 	CONNECTOR_DRAFT_RUN_JOB_TYPE,
+	type Conversation,
 	GB_AGENT_CONNECTOR_ID,
 	GB_AGENT_DRAFT_RUN_ACTION_ID,
+	type Message,
 	type OutboxJob,
 } from "@repo/domain";
 import {
@@ -100,47 +103,133 @@ const resolveGbAgentEndpointUrl = async (
 	return url || null;
 };
 
-// ── Helper: redact phone numbers to match existing pattern ────────────────────
-
-const redactPhone = (phone: string | undefined | null): string | undefined => {
-	if (!phone) return undefined;
-	const digits = phone.replace(/\D/g, "");
-	if (digits.length < 7) return undefined;
-	return `+${digits.slice(0, 2)}******${digits.slice(-3)}`.slice(0, 32);
-};
-
-// ── Helper: redact message bodies (parity with app-layer redactMessageText) ──
-// The manual trigger path redacts arbitrary emails / phone numbers / secrets
-// from message bodies before they leave Switchbord. The proactive path must
-// hold the same line.
-
-const redactProactiveText = (value: string): string =>
-	value.replace(
-		/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|\+?\d[\d\s().-]{7,}\d|\b(?:access[_-]?token|api[_-]?key|client[_-]?secret|flow[_-]?token|secret|password|passwd)\s*[=:]\s*[^\s&]+/gi,
-		"[redacted]",
-	);
-
-// Connector contract bounds (connectorDraftRunRequestV1Schema):
-// messages: .min(1).max(50), body: .max(4096). Exceeding either makes
-// buildRequest's zod .parse() throw and burns all retry attempts.
-const PROACTIVE_MAX_MESSAGES = 30; // parity with app-layer MAX_CONTEXT_MESSAGES
-const PROACTIVE_MAX_BODY_LENGTH = 4096;
-
-// ── Helper: build the minimal ConnectorDraftRunJobPayload ─────────────────────
+// ── Raw Supabase row shapes (lean joins; snake_case from the DB) ──────────────
+// The proactive worker loads conversation/contact/message rows directly. To get
+// EXACT parity with the manual app path we map these raw rows into the domain
+// Conversation/Message shape and hand them to the SAME shared builder
+// (@repo/domain buildSharedConnectorContext) the app's buildPayload uses. The
+// redaction/bounding/email-opt-out contract therefore lives in one place.
 
 type RawMessage = {
 	id: string;
 	direction: string;
 	body?: string | null;
 	created_at: string;
+	author_label?: string | null;
+	template_name?: string | null;
+	// The messages.payload JSONB IS the persisted meta blob (ctwaReferral,
+	// replyKind, flowResponseRedacted, …). It maps 1:1 onto Message.meta.
+	payload?: Record<string, unknown> | null;
 };
 
 type RawContact = {
 	id: string;
 	phone_e164?: string | null;
 	display_name?: string | null;
+	name?: string | null;
 	locale?: string | null;
+	email?: string | null;
+	subscriber_status?: string | null;
+	subscriberStatus?: string | null;
+	consent_state?: string | null;
+	email_opt_out?: boolean | null;
 } | null;
+
+type RawAttribution = Record<string, unknown> | null;
+type RawCampaign = { id?: string | null; name?: string | null } | null;
+type RawClientContext = Record<string, unknown> | null;
+
+// ── Raw → domain mappers ──────────────────────────────────────────────────────
+// Only the fields the shared connector builders read are mapped; everything else
+// is left undefined. The shared builders re-clamp + redact every value, so a
+// missing field can only ever NARROW the payload (never widen it).
+
+const VISIBLE_DIRECTIONS = new Set(["inbound", "outbound", "internal"]);
+
+const toDomainMessage = (raw: RawMessage): Message =>
+	({
+		id: raw.id,
+		direction: VISIBLE_DIRECTIONS.has(raw.direction)
+			? (raw.direction as Message["direction"])
+			: "inbound",
+		deliveryStatus: "delivered",
+		authorLabel: typeof raw.author_label === "string" ? raw.author_label : "",
+		body: typeof raw.body === "string" ? raw.body : "",
+		createdAt: raw.created_at,
+		...(typeof raw.template_name === "string"
+			? { templateName: raw.template_name }
+			: {}),
+		...(raw.payload && typeof raw.payload === "object"
+			? { meta: raw.payload as Message["meta"] }
+			: {}),
+	}) as Message;
+
+const toDomainContact = (raw: RawContact): Conversation["contact"] =>
+	({
+		id: raw?.id ?? "",
+		name: raw?.name ?? raw?.display_name ?? "",
+		phoneNumber: raw?.phone_e164 ?? "",
+		// Surface BOTH casings so the shared phone picker and opt-out predicate
+		// (which probe phone_e164 / subscriberStatus / consent_state / email_opt_out)
+		// see the raw DB columns unchanged.
+		phone_e164: raw?.phone_e164 ?? undefined,
+		displayName: raw?.display_name ?? undefined,
+		locale: raw?.locale ?? "",
+		email: raw?.email ?? undefined,
+		subscriberStatus:
+			raw?.subscriberStatus ?? raw?.subscriber_status ?? undefined,
+		consent_state: raw?.consent_state ?? undefined,
+		email_opt_out: raw?.email_opt_out ?? undefined,
+	}) as unknown as Conversation["contact"];
+
+const toDomainConversation = (input: {
+	conversationId: string;
+	channelId?: string | null;
+	contact: RawContact;
+	messages: ReadonlyArray<RawMessage>;
+	attribution?: RawAttribution;
+	campaign?: RawCampaign;
+	clientContext?: RawClientContext;
+}): Conversation => {
+	const orderedMessages = [...input.messages]
+		.filter((m) => VISIBLE_DIRECTIONS.has(m.direction))
+		.sort(
+			(a, b) =>
+				new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
+		)
+		.map(toDomainMessage);
+	return {
+		id: input.conversationId,
+		contact: toDomainContact(input.contact),
+		channel: {
+			...(input.channelId ? { id: input.channelId } : {}),
+			provider: "meta_whatsapp_cloud",
+		},
+		messages: orderedMessages,
+		...(input.attribution && typeof input.attribution === "object"
+			? {
+					attribution:
+						input.attribution as unknown as Conversation["attribution"],
+				}
+			: {}),
+		...(input.campaign?.id
+			? {
+					campaign: {
+						id: input.campaign.id,
+						...(input.campaign.name ? { name: input.campaign.name } : {}),
+					} as Conversation["campaign"],
+				}
+			: {}),
+		...(input.clientContext && typeof input.clientContext === "object"
+			? {
+					clientContext:
+						input.clientContext as unknown as Conversation["clientContext"],
+				}
+			: {}),
+	} as unknown as Conversation;
+};
+
+// ── Build the canonical ConnectorDraftRunJobPayload (parity with buildPayload) ─
 
 export const buildProactivePayload = (input: {
 	readonly workspaceId: string;
@@ -150,6 +239,9 @@ export const buildProactivePayload = (input: {
 	readonly messages: ReadonlyArray<RawMessage>;
 	readonly contact: RawContact;
 	readonly channelId?: string | null;
+	readonly attribution?: RawAttribution;
+	readonly campaign?: RawCampaign;
+	readonly clientContext?: RawClientContext;
 }): ConnectorDraftRunJobPayload | null => {
 	// endpointUrl comes from the workspaces.metadata JSON blob — it was
 	// validated at settings-save time but nothing guarantees the stored value
@@ -162,29 +254,40 @@ export const buildProactivePayload = (input: {
 		return null;
 	}
 
-	const maskedPhone = redactPhone(input.contact?.phone_e164);
+	// Map the lean raw rows into the domain shape and run the SAME shared builder
+	// the manual path uses. This gives the proactive payload identical
+	// campaignSummary / activeInquiry / contact.email(+source/opt-out) /
+	// redaction (redactMessageText) / bounding (<=30 messages, body <=4096,
+	// masked phone) — the whole point of BORD-853.
+	const conversation = toDomainConversation({
+		conversationId: input.conversationId,
+		channelId: input.channelId,
+		contact: input.contact,
+		messages: input.messages,
+		attribution: input.attribution,
+		campaign: input.campaign,
+		clientContext: input.clientContext,
+	});
+	const inboundMessage = conversation.messages.find(
+		(m) => m.id === input.inboundMessageId,
+	);
+	if (!inboundMessage) return null;
 
-	// Bound + order + filter + redact the thread (parity with the manual
-	// path's buildBoundedThreadContext): visible messages only, chronological,
-	// newest PROACTIVE_MAX_MESSAGES, redacted + truncated bodies. The nested
-	// Supabase select carries no ordering guarantee and no row cap, and the
-	// connector request schema rejects >50 messages outright.
-	const orderedVisible = [...input.messages]
-		.filter((m) => m.direction === "inbound" || m.direction === "outbound")
-		.sort(
-			(a, b) =>
-				new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
-		);
-	const inTail = orderedVisible
-		.slice(-PROACTIVE_MAX_MESSAGES)
-		.some((m) => m.id === input.inboundMessageId);
-	const target = input.messages.find((m) => m.id === input.inboundMessageId);
-	const bounded = inTail
-		? orderedVisible.slice(-PROACTIVE_MAX_MESSAGES)
-		: [
-				...orderedVisible.slice(-(PROACTIVE_MAX_MESSAGES - 1)),
-				...(target ? [target] : []),
-			];
+	const shared = buildSharedConnectorContext({ conversation, inboundMessage });
+
+	const clientContext =
+		input.clientContext && typeof input.clientContext === "object"
+			? (input.clientContext as Record<string, unknown>)
+			: undefined;
+	const campaignId =
+		(typeof clientContext?.campaignId === "string"
+			? clientContext.campaignId.trim()
+			: "") ||
+		(typeof input.campaign?.id === "string" ? input.campaign.id.trim() : "");
+	const campaignRecipientId =
+		typeof clientContext?.campaignRecipientId === "string"
+			? clientContext.campaignRecipientId.trim()
+			: "";
 
 	return {
 		enabled: true,
@@ -196,26 +299,16 @@ export const buildProactivePayload = (input: {
 		conversationId: input.conversationId,
 		inboundMessageId: input.inboundMessageId,
 		...(input.channelId ? { channelId: input.channelId } : {}),
-		...(input.contact?.locale ? { locale: input.contact.locale } : {}),
-		contact: input.contact
-			? {
-					id: input.contact.id,
-					...(input.contact.display_name
-						? { displayName: input.contact.display_name }
-						: {}),
-					...(maskedPhone ? { phoneE164Redacted: maskedPhone } : {}),
-				}
-			: undefined,
-		messages: bounded.map((m) => ({
-			id: m.id,
-			direction: m.direction as "inbound" | "outbound" | "internal",
-			body:
-				typeof m.body === "string"
-					? redactProactiveText(m.body).slice(0, PROACTIVE_MAX_BODY_LENGTH)
-					: "",
-			createdAt: new Date(m.created_at).toISOString(),
-		})),
+		...(shared.locale ? { locale: shared.locale } : {}),
+		contact: shared.contact,
+		messages: shared.messages,
 		context: {
+			...(campaignId ? { campaignId } : {}),
+			...(campaignRecipientId ? { campaignRecipientId } : {}),
+			...(shared.campaignSummary
+				? { campaignSummary: shared.campaignSummary }
+				: {}),
+			activeInquiry: shared.activeInquiry,
 			allowedActions: ["draft_reply"],
 		},
 	} as unknown as ConnectorDraftRunJobPayload;
@@ -253,11 +346,17 @@ export const runProactiveDraftJob = async (input: {
 	}
 
 	// 3. Load conversation + messages + contact
+	// Pull the richer columns the shared connector builder reads so the
+	// proactive payload reaches PARITY with the manual path: contact
+	// email/consent/subscriber_status (for contact.email + opt-out gating),
+	// and per-message author_label / template_name / payload (the payload JSONB
+	// is the persisted meta blob carrying ctwaReferral + replyKind +
+	// flowResponseRedacted that drive campaignSummary / activeInquiry).
 	// biome-ignore lint/suspicious/noExplicitAny: joined query shape not in generated types
 	const convResult = await (admin as any)
 		.from("conversations")
 		.select(
-			"id, workspace_id, channel_id, contacts(id, phone_e164, display_name, locale), messages(id, direction, body, created_at)",
+			"id, workspace_id, channel_id, contacts(id, phone_e164, display_name, name, locale, email, subscriber_status, consent_state), messages(id, direction, body, created_at, author_label, template_name, payload)",
 		)
 		.eq("id", conversationId)
 		.eq("workspace_id", job.workspaceId)
