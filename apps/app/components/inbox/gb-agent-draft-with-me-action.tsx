@@ -89,10 +89,12 @@ export const sanitizeDraftWithMeOperatorGuidance = (value?: string) => {
 // shows a collapsed-by-default reasoning/trace surface, and the FINAL draft is
 // inserted into the composer by the hook (never here, never auto-sent).
 export const GbAgentDraftWithMeAction = ({
+	compact = false,
 	conversationId,
 	currentDraftText,
 	messages,
 }: {
+	readonly compact?: boolean;
 	readonly conversationId: string;
 	readonly currentDraftText?: string;
 	readonly messages: readonly Message[];
@@ -171,16 +173,21 @@ export const GbAgentDraftWithMeAction = ({
 			<div className="flex items-center gap-2">
 				<Button
 					aria-label={label}
-					className="gap-1.5 border-violet-500/30 bg-violet-600 text-white hover:bg-violet-700 disabled:bg-violet-600 disabled:text-white dark:border-violet-400/40"
+					className={
+						compact
+							? "size-9 border-violet-500/30 bg-violet-600 text-white hover:bg-violet-700 disabled:bg-violet-600 disabled:text-white dark:border-violet-400/40"
+							: "gap-1.5 border-violet-500/30 bg-violet-600 text-white hover:bg-violet-700 disabled:bg-violet-600 disabled:text-white dark:border-violet-400/40"
+					}
 					disabled={disabled}
 					onClick={handleClick}
-					size="sm"
+					size={compact ? "icon" : "sm"}
+					title={label}
 					type="button"
 				>
 					<SparklesIcon className="size-3.5" />
-					{label}
+					{compact ? null : label}
 				</Button>
-				{streaming ? (
+				{!compact && streaming ? (
 					<span
 						className="inline-flex items-center gap-1 text-xs text-muted-foreground animate-pulse"
 						data-testid="gb-agent-draft-with-me-thinking"
@@ -201,23 +208,23 @@ export const GbAgentDraftWithMeAction = ({
 						</span>
 					</span>
 				) : null}
-				{ready ? (
+				{!compact && ready ? (
 					<span className="text-xs text-emerald-600 dark:text-emerald-400">
 						{t("gbAgentDraftWithMeReady")}
 					</span>
 				) : null}
-				{handedOff ? (
+				{!compact && handedOff ? (
 					<span className="text-xs text-amber-600 dark:text-amber-400">
 						{t("gbAgentDraftWithMeHandoff")}
 					</span>
 				) : null}
-				{failed ? (
+				{!compact && failed ? (
 					<span className="text-xs text-destructive">
 						{t("gbAgentDraftWithMeFailed")}
 					</span>
 				) : null}
 			</div>
-			{traceEvents.length > 0 ? (
+			{!compact && traceEvents.length > 0 ? (
 				<div className="text-xs">
 					<button
 						aria-expanded={traceExpanded}

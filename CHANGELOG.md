@@ -2,6 +2,13 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.15 — 2026-06-15
+
+- **feat(inbox):** compact the desktop chat pane controls so Freeform, Draft with me, and Template are icon-only actions in the right-side composer rail, preserving accessible labels while returning vertical space to the chat.
+- **fix(inbox):** remove the manual GB-Agent draft-reply button and the workspace-level Stop AI controls from the inbox chrome.
+- **fix(inbox):** tighten selected conversation metadata by showing the phone number without the subject separator dot and placing customer presence inline beside it.
+- **test(inbox):** cover the compact composer/header source contract plus compact Draft-with-me rendering so status/reasoning copy does not spill into the narrow action rail.
+
 ## v0.18.14 — 2026-06-13
 
 - **feat(inbox):** add Chrome-style conversation tabs above the desktop chat pane so operators can keep the latest open conversations in view without returning to the sidebar.
