@@ -81,12 +81,16 @@ export {
 	setWorkspaceDefaultInsightsChannel,
 } from "./adapters/channels";
 export type {
+	ConnectorDraftRunFailureInput,
+	ConnectorDraftRunFailureOutcome,
+	ConnectorDraftRunFailureResult,
 	ConnectorDraftRunRecordInput,
 	ConnectorDraftRunRecordResult,
 } from "./adapters/connector-draft-runs";
 export {
 	CONNECTOR_DRAFT_RUN_FINALIZER_VERSION,
 	DEFAULT_CONNECTOR_DRAFT_RUN_VERSION,
+	recordConnectorDraftRunFailureInSupabase,
 	recordConnectorDraftRunInSupabase,
 } from "./adapters/connector-draft-runs";
 // BORD-353: Contact CSV import processor (used by outbox dispatcher + route handlers).
@@ -386,6 +390,8 @@ export {
 export {
 	type BroadcastEventType,
 	CAMPAIGN_UPDATED,
+	CONNECTOR_DRAFT_RUN_COMPLETED,
+	CONNECTOR_DRAFT_RUN_FAILED,
 	CONTACT_UPDATED,
 	CONVERSATION_UPDATED,
 	MESSAGE_CLASSIFIED,

@@ -1408,6 +1408,18 @@ export const InboxWorkspace = ({
 	const [pendingDrafts, setPendingDrafts] = useState<readonly PendingDraft[]>(
 		[],
 	);
+	// BORD-738: latest GB-Agent connector draft run terminal-state outcome,
+	// pushed from the workspace broadcast subscription down to the trigger so it
+	// retires its in-flight affordance the instant a run resolves. `seq` is a
+	// monotonic counter so repeat outcomes (retry → complete) re-trigger.
+	const [connectorDraftOutcome, setConnectorDraftOutcome] = useState<{
+		readonly seq: number;
+		readonly conversationId: string;
+		readonly status: "completed" | "failed";
+		readonly runId?: string;
+		readonly reason?: string;
+	} | null>(null);
+	const connectorDraftOutcomeSeqRef = useRef(0);
 	const [copyChatStatus, setCopyChatStatus] = useState<
 		"copied" | "failed" | null
 	>(null);
@@ -3120,6 +3132,37 @@ export const InboxWorkspace = ({
 								: null,
 					);
 				},
+				onConnectorDraftRunOutcome: (payload) => {
+					// BORD-738: a GB-Agent connector draft run reached a terminal
+					// state. Forward it to the trigger so it stops spinning, and on
+					// completion refresh pending drafts so a freshly-created draft
+					// surfaces without waiting on the next poll.
+					const cid =
+						typeof payload.conversationId === "string"
+							? payload.conversationId
+							: null;
+					const status =
+						payload.status === "completed" || payload.status === "failed"
+							? payload.status
+							: null;
+					if (!cid || !status) return;
+					connectorDraftOutcomeSeqRef.current += 1;
+					setConnectorDraftOutcome({
+						seq: connectorDraftOutcomeSeqRef.current,
+						conversationId: cid,
+						status,
+						...(typeof payload.runId === "string"
+							? { runId: payload.runId }
+							: {}),
+						...(typeof payload.reason === "string"
+							? { reason: payload.reason }
+							: {}),
+					});
+					if (status === "completed") {
+						void fetchPendingDraftsRef.current(cid);
+					}
+					queueConversationRefresh(cid);
+				},
 				onTypingStart: () => {
 					// Typing indicators — not yet displayed in inbox UI.
 				},
@@ -3880,6 +3923,14 @@ export const InboxWorkspace = ({
 		},
 		[draftsEndpointMissing, getDraft, storeDraft, markComposerAmber],
 	);
+
+	// BORD-738: mirror fetchPendingDrafts into a ref so the workspace broadcast
+	// effect (keyed on workspaceId, callbacks read via refs) can refresh pending
+	// drafts on a connector-draft-run completion without re-subscribing.
+	const fetchPendingDraftsRef = useRef(fetchPendingDrafts);
+	useEffect(() => {
+		fetchPendingDraftsRef.current = fetchPendingDrafts;
+	}, [fetchPendingDrafts]);
 
 	// Fetch drafts on conversation selection.
 	useEffect(() => {
@@ -5487,12 +5538,17 @@ export const InboxWorkspace = ({
 														data-amber={composerAmber ? "true" : undefined}
 													/>
 													{/* BORD-737 (Mode A): manual GB-Agent draft trigger lives on
-														the composer's right edge (desktop only, no autosend). */}
+															the composer's right edge (desktop only, no autosend).
+															BORD-738 layers lifecycle UX (enqueue ack, Supabase
+															Broadcast completion/failure via outcomeSignal, a 60s
+															client timeout, and a dedupe-safe retry) onto the same
+															trigger. */}
 													<div className="absolute top-2 right-2">
 														<GbAgentDraftRunAction
 															conversationId={selectedConversation.id}
 															messages={threadMessages}
 															pendingDraftCount={pendingDrafts.length}
+															outcomeSignal={connectorDraftOutcome}
 															composerHasText={draft.trim().length > 0}
 															onQueued={() => {
 																void fetchPendingDrafts(

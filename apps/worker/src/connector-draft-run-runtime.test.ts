@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const readWorkspaceSecretMock = vi.hoisted(() => vi.fn());
 const recordConnectorDraftRunInSupabaseMock = vi.hoisted(() => vi.fn());
+const recordConnectorDraftRunFailureInSupabaseMock = vi.hoisted(() => vi.fn());
+const broadcastEventMock = vi.hoisted(() => vi.fn());
 const dnsLookupMock = vi.hoisted(() => vi.fn());
 
 vi.mock("node:dns/promises", () => ({
@@ -12,6 +14,11 @@ vi.mock("node:dns/promises", () => ({
 vi.mock("@repo/database", () => ({
 	readWorkspaceSecret: readWorkspaceSecretMock,
 	recordConnectorDraftRunInSupabase: recordConnectorDraftRunInSupabaseMock,
+	recordConnectorDraftRunFailureInSupabase:
+		recordConnectorDraftRunFailureInSupabaseMock,
+	broadcastEvent: broadcastEventMock,
+	CONNECTOR_DRAFT_RUN_COMPLETED: "connector_draft_run_completed",
+	CONNECTOR_DRAFT_RUN_FAILED: "connector_draft_run_failed",
 }));
 
 import {
@@ -102,6 +109,15 @@ describe("connector draft-run runtime", () => {
 	beforeEach(() => {
 		readWorkspaceSecretMock.mockReset();
 		recordConnectorDraftRunInSupabaseMock.mockReset();
+		recordConnectorDraftRunFailureInSupabaseMock.mockReset();
+		recordConnectorDraftRunFailureInSupabaseMock.mockResolvedValue({
+			action: "recorded",
+			runId: "responder-run-failed-1",
+			idempotencyKey: "idem-failed-1",
+			outcome: "failed",
+		});
+		broadcastEventMock.mockReset();
+		broadcastEventMock.mockResolvedValue(undefined);
 		dnsLookupMock.mockReset();
 		dnsLookupMock.mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
 		vi.unstubAllGlobals();
@@ -465,5 +481,108 @@ describe("connector draft-run runtime", () => {
 			).rejects.toThrow(/mismatch/);
 			expect(recordConnectorDraftRunInSupabaseMock).not.toHaveBeenCalled();
 		}
+	});
+
+	it("broadcasts a completed terminal event on success [BORD-738]", async () => {
+		readWorkspaceSecretMock.mockResolvedValue("connector-token");
+		const connectorResponse = {
+			version: "connector_draft_run_response_v1",
+			connectorId: "gb-customer-agent",
+			runId: "gb-run-1",
+			status: "draft_created",
+			draft: {
+				body: "Ciao Maria!",
+				language: "it",
+				safeToAutoSend: false,
+				requiresHumanApproval: true,
+			},
+			evidence: [{ type: "message", id: "inbound-1" }],
+		};
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue({
+				ok: true,
+				status: 200,
+				json: async () => connectorResponse,
+			}),
+		);
+		recordConnectorDraftRunInSupabaseMock.mockResolvedValue({
+			action: "created_draft",
+			draftId: "draft-1",
+			idempotencyKey: "idem-1",
+			route: "draft_reply",
+		});
+
+		await runConnectorDraftRunJob({ admin, job, payload });
+
+		expect(broadcastEventMock).toHaveBeenCalledTimes(1);
+		expect(broadcastEventMock).toHaveBeenCalledWith(
+			"workspace-1",
+			"connector_draft_run_completed",
+			{
+				runId: "gb-run-1",
+				conversationId: "conversation-1",
+				status: "completed",
+			},
+		);
+		// Success path must NOT record a failure outcome row.
+		expect(recordConnectorDraftRunFailureInSupabaseMock).not.toHaveBeenCalled();
+	});
+
+	it("records a failure outcome and broadcasts a failed terminal event when the connector errors [BORD-738]", async () => {
+		readWorkspaceSecretMock.mockResolvedValue("connector-token");
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue({
+				ok: false,
+				status: 502,
+				json: async () => ({}),
+			}),
+		);
+
+		await expect(
+			runConnectorDraftRunJob({ admin, job, payload }),
+		).rejects.toThrow(/connector responded 502/);
+
+		// Telemetry: failure outcome recorded on the draft run row.
+		expect(recordConnectorDraftRunFailureInSupabaseMock).toHaveBeenCalledTimes(
+			1,
+		);
+		expect(recordConnectorDraftRunFailureInSupabaseMock).toHaveBeenCalledWith(
+			admin,
+			expect.objectContaining({
+				workspaceId: "workspace-1",
+				conversationId: "conversation-1",
+				connectorId: "gb-customer-agent",
+				connectorRunId: "gb-run-1",
+				outcome: "failed",
+				reason: expect.stringContaining("502"),
+			}),
+		);
+
+		// Broadcast: failed terminal event so the inbox stops spinning.
+		expect(broadcastEventMock).toHaveBeenCalledTimes(1);
+		expect(broadcastEventMock).toHaveBeenCalledWith(
+			"workspace-1",
+			"connector_draft_run_failed",
+			expect.objectContaining({
+				runId: "gb-run-1",
+				conversationId: "conversation-1",
+				status: "failed",
+			}),
+		);
+		// The persistence finalizer must never run on a failed connector call.
+		expect(recordConnectorDraftRunInSupabaseMock).not.toHaveBeenCalled();
+	});
+
+	it("does not record a failure outcome for disabled jobs [BORD-738]", async () => {
+		const result = await runConnectorDraftRunJob({
+			admin,
+			job,
+			payload: { ...payload, enabled: false },
+		});
+		expect(result.summary).toContain("disabled");
+		expect(recordConnectorDraftRunFailureInSupabaseMock).not.toHaveBeenCalled();
+		expect(broadcastEventMock).not.toHaveBeenCalled();
 	});
 });

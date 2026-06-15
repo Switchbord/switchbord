@@ -30,6 +30,8 @@
  */
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import {
+	CONNECTOR_DRAFT_RUN_COMPLETED,
+	CONNECTOR_DRAFT_RUN_FAILED,
 	CONVERSATION_CREATED,
 	CONVERSATION_UPDATED,
 	CONVERSATION_UPDATED_DB,
@@ -59,6 +61,12 @@ export interface WorkspaceEventCallbacks {
 	onTypingStart?: (payload: Record<string, unknown>) => void;
 	/** Called when a user stops typing. */
 	onTypingStop?: (payload: Record<string, unknown>) => void;
+	/**
+	 * BORD-738: Called when a GB-Agent connector draft run reaches a terminal
+	 * state (completed or failed). Lets the inbox retire its in-flight
+	 * affordance immediately instead of waiting on the 60s client timeout.
+	 */
+	onConnectorDraftRunOutcome?: (payload: Record<string, unknown>) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -201,6 +209,14 @@ export function subscribeToWorkspace(
 						callbacks.onConversationCreated
 					) {
 						callbacks.onConversationCreated(payload as Record<string, unknown>);
+					} else if (
+						(event === CONNECTOR_DRAFT_RUN_COMPLETED ||
+							event === CONNECTOR_DRAFT_RUN_FAILED) &&
+						callbacks.onConnectorDraftRunOutcome
+					) {
+						callbacks.onConnectorDraftRunOutcome(
+							payload as Record<string, unknown>,
+						);
 					}
 				},
 			),

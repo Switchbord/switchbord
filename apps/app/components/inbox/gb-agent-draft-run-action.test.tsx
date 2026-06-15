@@ -346,7 +346,7 @@ describe("GbAgentDraftRunAction", () => {
 		await vi.waitFor(() => screen.getByText("GB-Agent is drafting…"));
 
 		await act(async () => {
-			vi.advanceTimersByTime(90_000);
+			vi.advanceTimersByTime(60_000);
 		});
 
 		await vi.waitFor(() =>
@@ -404,5 +404,175 @@ describe("GbAgentDraftRunAction", () => {
 				.getByRole("button", { name: "Draft pending" })
 				.hasAttribute("disabled"),
 		).toBe(true);
+	});
+
+	it("surfaces a failed state from a terminal failure broadcast and offers retry without duplicate enqueue [BORD-738]", async () => {
+		const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+			if (!init && input.toString() === "/api/inbox/gb-agent/access") {
+				return Promise.resolve(accessResponse());
+			}
+			return Promise.resolve({
+				ok: true,
+				status: 201,
+				json: async () => ({ ok: true, jobId: "job-1" }),
+			});
+		});
+		vi.stubGlobal("fetch", fetchMock);
+
+		const { rerender } = renderWithIntl(
+			<GbAgentDraftRunAction
+				conversationId="conv-1"
+				messages={[message({ id: "inbound-1" })]}
+				outcomeSignal={null}
+			/>,
+		);
+
+		fireEvent.click(await screen.findByRole("button", { name: ACTION_LABEL }));
+		await screen.findByText("GB-Agent is drafting…");
+
+		// Worker broadcasts a terminal FAILED outcome for this conversation.
+		rerender(
+			<NextIntlClientProvider locale="en" messages={messages}>
+				<GbAgentDraftRunAction
+					conversationId="conv-1"
+					messages={[message({ id: "inbound-1" })]}
+					outcomeSignal={{
+						seq: 1,
+						conversationId: "conv-1",
+						status: "failed",
+						runId: "gb-run-1",
+						reason: "connector responded 502",
+					}}
+				/>
+			</NextIntlClientProvider>,
+		);
+
+		// The in-flight spinner is retired and a failed + retry affordance shows.
+		await screen.findByText("GB-Agent draft failed — try again.");
+		expect(screen.queryByText("GB-Agent is drafting…")).toBeNull();
+
+		const enqueueCallsBeforeRetry = fetchMock.mock.calls.filter(
+			([url]) =>
+				url === "/api/inbox/conversations/conv-1/connector-drafts/gb-agent",
+		).length;
+		expect(enqueueCallsBeforeRetry).toBe(1);
+
+		// Retry re-enqueues through the SAME dedupe-guarded endpoint. A still
+		// in-flight run returns a soft 409 already-queued; the second enqueue can
+		// never create a duplicate job.
+		fetchMock.mockImplementation(
+			(input: RequestInfo | URL, init?: RequestInit) => {
+				if (!init && input.toString() === "/api/inbox/gb-agent/access") {
+					return Promise.resolve(accessResponse());
+				}
+				return Promise.resolve({
+					ok: false,
+					status: 409,
+					json: async () => ({ error: "connector_draft_run_already_queued" }),
+				} as unknown as Awaited<ReturnType<typeof accessResponse>>);
+			},
+		);
+
+		fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+		// Soft 409 folds back into the in-flight affordance (no error, no dup).
+		await screen.findByText("GB-Agent is drafting…");
+		const enqueueCallsAfterRetry = fetchMock.mock.calls.filter(
+			([url]) =>
+				url === "/api/inbox/conversations/conv-1/connector-drafts/gb-agent",
+		).length;
+		expect(enqueueCallsAfterRetry).toBe(2);
+		expect(screen.queryByText("Unable to queue GB agent draft")).toBeNull();
+	});
+
+	it("retires the in-flight state immediately on a completed broadcast [BORD-738]", async () => {
+		const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+			if (!init && input.toString() === "/api/inbox/gb-agent/access") {
+				return Promise.resolve(accessResponse());
+			}
+			return Promise.resolve({
+				ok: true,
+				status: 201,
+				json: async () => ({ ok: true, jobId: "job-1" }),
+			});
+		});
+		vi.stubGlobal("fetch", fetchMock);
+
+		const { rerender } = renderWithIntl(
+			<GbAgentDraftRunAction
+				conversationId="conv-1"
+				messages={[message({ id: "inbound-1" })]}
+				outcomeSignal={null}
+			/>,
+		);
+
+		fireEvent.click(await screen.findByRole("button", { name: ACTION_LABEL }));
+		await screen.findByText("GB-Agent is drafting…");
+
+		rerender(
+			<NextIntlClientProvider locale="en" messages={messages}>
+				<GbAgentDraftRunAction
+					conversationId="conv-1"
+					messages={[message({ id: "inbound-1" })]}
+					outcomeSignal={{
+						seq: 1,
+						conversationId: "conv-1",
+						status: "completed",
+						runId: "gb-run-1",
+					}}
+				/>
+			</NextIntlClientProvider>,
+		);
+
+		// Thinking is retired; no failed/timeout surface — the pending-draft
+		// banner (driven by the parent) takes over for the created draft.
+		await waitFor(() =>
+			expect(screen.queryByText("GB-Agent is drafting…")).toBeNull(),
+		);
+		expect(screen.queryByText("GB-Agent draft failed — try again.")).toBeNull();
+		expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+	});
+
+	it("ignores terminal broadcasts for other conversations [BORD-738]", async () => {
+		const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+			if (!init && input.toString() === "/api/inbox/gb-agent/access") {
+				return Promise.resolve(accessResponse());
+			}
+			return Promise.resolve({
+				ok: true,
+				status: 201,
+				json: async () => ({ ok: true, jobId: "job-1" }),
+			});
+		});
+		vi.stubGlobal("fetch", fetchMock);
+
+		const { rerender } = renderWithIntl(
+			<GbAgentDraftRunAction
+				conversationId="conv-1"
+				messages={[message({ id: "inbound-1" })]}
+				outcomeSignal={null}
+			/>,
+		);
+
+		fireEvent.click(await screen.findByRole("button", { name: ACTION_LABEL }));
+		await screen.findByText("GB-Agent is drafting…");
+
+		rerender(
+			<NextIntlClientProvider locale="en" messages={messages}>
+				<GbAgentDraftRunAction
+					conversationId="conv-1"
+					messages={[message({ id: "inbound-1" })]}
+					outcomeSignal={{
+						seq: 1,
+						conversationId: "conv-OTHER",
+						status: "failed",
+					}}
+				/>
+			</NextIntlClientProvider>,
+		);
+
+		// Outcome was for a different conversation — our run stays in flight.
+		expect(screen.getByText("GB-Agent is drafting…")).toBeTruthy();
+		expect(screen.queryByText("GB-Agent draft failed — try again.")).toBeNull();
 	});
 });

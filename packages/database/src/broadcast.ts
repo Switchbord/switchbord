@@ -24,6 +24,8 @@ import { createAdminClient } from "./admin-client";
 import type { BroadcastEventType } from "./broadcast-events";
 import {
 	CAMPAIGN_UPDATED,
+	CONNECTOR_DRAFT_RUN_COMPLETED,
+	CONNECTOR_DRAFT_RUN_FAILED,
 	CONTACT_UPDATED,
 	CONVERSATION_UPDATED,
 	MESSAGE_CLASSIFIED,
@@ -175,6 +177,8 @@ export const subscribeToWorkspace = (
 // a single location without pulling in broadcast-events.ts separately.
 export {
 	CAMPAIGN_UPDATED,
+	CONNECTOR_DRAFT_RUN_COMPLETED,
+	CONNECTOR_DRAFT_RUN_FAILED,
 	CONTACT_UPDATED,
 	CONVERSATION_UPDATED,
 	MESSAGE_CLASSIFIED,
