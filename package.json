@@ -58,15 +58,15 @@
 		"github:pr-fallback:test": "node --test scripts/github-pr-fallback.test.mjs"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "2.4.13",
+		"@biomejs/biome": "2.5.0",
 		"@repo/typescript-config": "workspace:*",
-		"@turbo/gen": "^2.9.6",
-		"@types/node": "^25.6.0",
-		"tsx": "^4.21.0",
-		"turbo": "^2.9.6",
+		"@turbo/gen": "^2.9.18",
+		"@types/node": "^25.9.3",
+		"tsx": "^4.22.4",
+		"turbo": "^2.9.18",
 		"typescript": "^6.0.3",
-		"vitest": "^4.1.5",
-		"yaml": "^2.8.3"
+		"vitest": "^4.1.8",
+		"yaml": "^2.9.0"
 	},
 	"pnpm": {
 		"onlyBuiltDependencies": [

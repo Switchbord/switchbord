@@ -14,9 +14,9 @@
     "docs:hygiene": "pnpm lint && pnpm lint:links:strict && pnpm lint:seo && pnpm lint:spelling && pnpm lint:markdown"
   },
   "devDependencies": {
-    "cspell": "^10.0.0",
+    "cspell": "^10.0.1",
     "markdownlint-cli": "^0.48.0",
-    "mintlify": "^4.2.538",
+    "mintlify": "^4.2.616",
     "typescript": "^6.0.3"
   }
 }
