@@ -9,17 +9,6 @@
 import { createBrowserSupabaseClient } from "@repo/auth/client";
 import type { ConversationLabel } from "@repo/database";
 import { EmptyState } from "@repo/design-system/components/empty-state";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-	AlertDialogTrigger,
-} from "@repo/design-system/components/ui/alert-dialog";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
 	Dialog,
@@ -73,7 +62,6 @@ import {
 	KeyboardIcon,
 	MessageSquareIcon,
 	MessageSquarePlusIcon,
-	OctagonAlertIcon,
 	PaperclipIcon,
 	PencilIcon,
 	SendIcon,
@@ -138,7 +126,6 @@ import {
 } from "@/lib/msn-popup-notifications";
 import { syncNotificationPrefsFromUserSettings } from "@/lib/notification-prefs";
 import type { SavedViewFilters } from "@/lib/saved-views";
-import { formatStopAiResult } from "@/lib/stop-ai";
 import {
 	getTemplateDisplayName,
 	groupTemplatesByCategory,
@@ -1403,10 +1390,6 @@ export const InboxWorkspace = ({
 		null,
 	);
 	const [sendError, setSendError] = useState<string | null>(null);
-	const [stopAiStatus, setStopAiStatus] = useState<{
-		kind: "idle" | "stopping" | "stopped" | "error";
-		message?: string;
-	}>({ kind: "idle" });
 	const [isRefreshingConversation, setIsRefreshingConversation] =
 		useState(false);
 	const [unreadOnly, setUnreadOnly] = useState(false);
@@ -1972,7 +1955,7 @@ export const InboxWorkspace = ({
 				t("groups.fallbackName"))
 			: selectedConversation.contact.name
 		: "";
-	const selectedConversationSubtitle = selectedConversation
+	const selectedConversationSubtitlePrefix = selectedConversation
 		? isGroupConversation
 			? [
 					selectedConversation.group?.id ?? t("groups.noId"),
@@ -1982,7 +1965,7 @@ export const InboxWorkspace = ({
 				]
 					.filter(Boolean)
 					.join(" · ")
-			: `${selectedConversation.subject} · ${selectedConversation.contact.phoneNumber}`
+			: selectedConversation.contact.phoneNumber || selectedConversation.subject
 		: "";
 	const handleCopyChatJson = useCallback(async () => {
 		if (!selectedConversation || !navigator.clipboard?.writeText) {
@@ -2577,39 +2560,6 @@ export const InboxWorkspace = ({
 
 	// When the Archive section is activated, load archived conversations into
 	// localConversations so filterConversations can split them client-side.
-	const stopAiResponses = useCallback(async () => {
-		if (stopAiStatus.kind === "stopping") return;
-		setStopAiStatus({ kind: "stopping" });
-		try {
-			const response = await fetch("/api/ai/stop", {
-				method: "POST",
-				cache: "no-store",
-			});
-			const payload = (await response.json().catch(() => null)) as
-				| Parameters<typeof formatStopAiResult>[0]
-				| { error?: string }
-				| null;
-			if (!response.ok || !payload || !("ok" in payload)) {
-				setStopAiStatus({
-					kind: "error",
-					message: "Unable to stop AI responses.",
-				});
-				return;
-			}
-			const message = formatStopAiResult(payload);
-			setStopAiStatus({ kind: "stopped", message });
-			void refreshConversations();
-		} catch (error) {
-			setStopAiStatus({
-				kind: "error",
-				message:
-					error instanceof Error
-						? error.message
-						: "Unable to stop AI responses.",
-			});
-		}
-	}, [refreshConversations, stopAiStatus.kind]);
-
 	const [archivedLoaded, setArchivedLoaded] = useState(false);
 	const handleShowArchivedChange = useCallback(
 		async (showArchived: boolean) => {
@@ -4245,53 +4195,6 @@ export const InboxWorkspace = ({
 				</span>
 			</div>
 			<div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-				{stopAiStatus.message ? (
-					<span
-						className={cn(
-							"max-w-sm rounded-full border px-3 py-1.5 text-xs font-medium",
-							stopAiStatus.kind === "error"
-								? "border-destructive/30 bg-destructive/10 text-destructive"
-								: "border-amber-500/30 bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300",
-						)}
-					>
-						{stopAiStatus.message}
-					</span>
-				) : null}
-				<AlertDialog>
-					<AlertDialogTrigger asChild>
-						<Button
-							size="sm"
-							variant="destructive"
-							className="h-9 px-5 font-bold tracking-wide"
-							disabled={stopAiStatus.kind === "stopping"}
-						>
-							<OctagonAlertIcon data-icon="inline-start" />
-							{stopAiStatus.kind === "stopping" ? "STOPPING AI" : "STOP AI"}
-						</Button>
-					</AlertDialogTrigger>
-					<AlertDialogContent>
-						<AlertDialogHeader>
-							<AlertDialogTitle>
-								Disabilita tutta l'automazione AI
-							</AlertDialogTitle>
-							<AlertDialogDescription>
-								Questa azione disattiva immediatamente l'auto-reply AI per tutti
-								i canali del workspace. È un'operazione distruttiva e a livello
-								di workspace: per riattivare l'AI dovrai abilitare manualmente
-								l'auto-reply su ciascun canale.
-							</AlertDialogDescription>
-						</AlertDialogHeader>
-						<AlertDialogFooter>
-							<AlertDialogCancel>Annulla</AlertDialogCancel>
-							<AlertDialogAction
-								onClick={() => void stopAiResponses()}
-								className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-							>
-								Sì, ferma l'AI
-							</AlertDialogAction>
-						</AlertDialogFooter>
-					</AlertDialogContent>
-				</AlertDialog>
 				{notificationPermissionPrompt}
 				<Button size="sm" onClick={() => setNewConversationOpen(true)}>
 					<MessageSquarePlusIcon data-icon="inline-start" />
@@ -4395,53 +4298,6 @@ export const InboxWorkspace = ({
 				/>
 				<div className="flex h-full w-full flex-col pb-14">
 					<div className="flex flex-wrap items-center justify-end gap-2 border-b border-border/70 bg-background px-4 py-2">
-						{stopAiStatus.message ? (
-							<span
-								className={cn(
-									"rounded-full border px-3 py-1.5 text-xs font-medium",
-									stopAiStatus.kind === "error"
-										? "border-destructive/30 bg-destructive/10 text-destructive"
-										: "border-amber-500/30 bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300",
-								)}
-							>
-								{stopAiStatus.message}
-							</span>
-						) : null}
-						<AlertDialog>
-							<AlertDialogTrigger asChild>
-								<Button
-									size="sm"
-									variant="destructive"
-									className="font-bold tracking-wide"
-									disabled={stopAiStatus.kind === "stopping"}
-								>
-									<OctagonAlertIcon data-icon="inline-start" />
-									{stopAiStatus.kind === "stopping" ? "STOPPING AI" : "STOP AI"}
-								</Button>
-							</AlertDialogTrigger>
-							<AlertDialogContent>
-								<AlertDialogHeader>
-									<AlertDialogTitle>
-										Disabilita tutta l'automazione AI
-									</AlertDialogTitle>
-									<AlertDialogDescription>
-										Questa azione disattiva immediatamente l'auto-reply AI per
-										tutti i canali del workspace. È un'operazione distruttiva e
-										a livello di workspace: per riattivare l'AI dovrai abilitare
-										manualmente l'auto-reply su ciascun canale.
-									</AlertDialogDescription>
-								</AlertDialogHeader>
-								<AlertDialogFooter>
-									<AlertDialogCancel>Annulla</AlertDialogCancel>
-									<AlertDialogAction
-										onClick={() => void stopAiResponses()}
-										className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-									>
-										Sì, ferma l'AI
-									</AlertDialogAction>
-								</AlertDialogFooter>
-							</AlertDialogContent>
-						</AlertDialog>
 						<Button size="sm" onClick={() => setNewConversationOpen(true)}>
 							<MessageSquarePlusIcon data-icon="inline-start" />
 							{t("newMessage")}
@@ -4702,17 +4558,22 @@ export const InboxWorkspace = ({
 															size="md"
 														/>
 													</div>
-													<p className="text-sm text-muted-foreground">
-														{selectedConversationSubtitle}
-													</p>
-													{/* BORD-347: presence indicator */}
-													{!isGroupConversation ? (
-														<PresenceIndicator
-															lastSeenAt={
-																selectedConversation.contact.lastSeenAt
-															}
-														/>
-													) : null}
+													<div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+														{selectedConversationSubtitlePrefix ? (
+															<span>{selectedConversationSubtitlePrefix}</span>
+														) : null}
+														{/* BORD-347: presence indicator */}
+														{!isGroupConversation ? (
+															<PresenceIndicator
+																className="text-sm"
+																lastSeenAt={
+																	selectedConversation.contact.lastSeenAt
+																}
+																showDot={false}
+																variant="text-only"
+															/>
+														) : null}
+													</div>
 												</div>
 											</div>
 											<div className="flex flex-wrap items-center gap-2">
@@ -5480,7 +5341,7 @@ export const InboxWorkspace = ({
 												</Button>
 											</div>
 										) : null}
-										<div className="grid gap-3 md:grid-cols-[1fr_220px]">
+										<div className="grid gap-2 md:grid-cols-[1fr_auto]">
 											<div className="space-y-1.5">
 												<div className="relative flex items-center gap-1">
 													{workspaceId && (
@@ -5626,7 +5487,7 @@ export const InboxWorkspace = ({
 														data-amber={composerAmber ? "true" : undefined}
 													/>
 													{/* BORD-737 (Mode A): manual GB-Agent draft trigger lives on
-													    the composer's right edge (desktop only, no autosend). */}
+														the composer's right edge (desktop only, no autosend). */}
 													<div className="absolute top-2 right-2">
 														<GbAgentDraftRunAction
 															conversationId={selectedConversation.id}
@@ -5666,7 +5527,7 @@ export const InboxWorkspace = ({
 													</div>
 												</div>
 											</div>
-											<div className="space-y-3">
+											<div className="w-full space-y-2 md:w-44">
 												{!isWebsiteWidgetConversation ? (
 													<Select
 														onValueChange={setSelectedTemplateId}
@@ -5712,10 +5573,11 @@ export const InboxWorkspace = ({
 														</SelectContent>
 													</Select>
 												) : null}
-												<div className="grid grid-cols-2 gap-2">
+
+												<div className="flex justify-end gap-1">
 													{attachedFile ? (
 														<Button
-															className="col-span-2 gap-2"
+															className="gap-2"
 															disabled={isUploading}
 															onClick={() => void sendAttachment()}
 															type="button"
@@ -5728,25 +5590,35 @@ export const InboxWorkspace = ({
 													) : (
 														<>
 															<Button
-																className="gap-2"
+																aria-label={t("composer.freeform")}
+																className="size-9"
 																onClick={() => void sendDraft("freeform")}
+																size="icon"
+																title={t("composer.freeform")}
 																type="button"
 																variant="outline"
 															>
 																<SendIcon className="size-4" />
-																{t("composer.freeform")}
 															</Button>
+															<GbAgentDraftWithMeAction
+																compact
+																conversationId={selectedConversation.id}
+																currentDraftText={draft}
+																messages={threadMessages}
+															/>
 															{!isWebsiteWidgetConversation ? (
 																<Button
-																	className="gap-2"
+																	aria-label={t("composer.template")}
+																	className="size-9"
 																	disabled={
 																		selectedTemplateId === NO_TEMPLATE_VALUE
 																	}
 																	onClick={() => setTemplateDialogOpen(true)}
+																	size="icon"
+																	title={t("composer.template")}
 																	type="button"
 																>
 																	<ShieldCheckIcon className="size-4" />
-																	{t("composer.template")}
 																</Button>
 															) : null}
 														</>
