@@ -109,18 +109,31 @@ export type StartArgs = {
 
 export const useGbAgentDraftStream = ({
 	conversationId,
+	autoInsert = true,
 }: {
 	readonly conversationId: string;
+	// BORD-740 (Mode B): when false, a draft_created final does NOT auto-write
+	// the composer. The body stays in `finalDraftText` and the caller drops it
+	// into the composer explicitly via `dropIntoComposer()`. Defaults to true so
+	// any existing auto-insert caller keeps its current behaviour.
+	readonly autoInsert?: boolean;
 }) => {
 	const [status, setStatus] = useState<GbAgentDraftStreamStatus>("idle");
 	const [traceEvents, setTraceEvents] = useState<GbAgentTraceEvent[]>([]);
 	const [finalDraftText, setFinalDraftText] = useState("");
 	const [handoffReason, setHandoffReason] = useState<string | null>(null);
+	// BORD-740: the inbound message id + a per-run session id, surfaced so the
+	// panel can persist artifacts against the right inbound + dedupe re-posts.
+	const [inboundMessageId, setInboundMessageId] = useState<string | null>(null);
+	const [sessionId, setSessionId] = useState<string | null>(null);
 	const abortRef = useRef<AbortController | null>(null);
 	// Accumulate deltas in a ref so the final handler reads a coherent value
 	// regardless of React state batching.
 	const draftTextRef = useRef("");
 	const cancelledRef = useRef(false);
+	// Whether the final body has already landed in the composer (auto-insert or
+	// an explicit drop) — guards against double-insert.
+	const droppedRef = useRef(false);
 
 	const reset = useCallback(() => {
 		setTraceEvents([]);
@@ -128,6 +141,7 @@ export const useGbAgentDraftStream = ({
 		setHandoffReason(null);
 		draftTextRef.current = "";
 		cancelledRef.current = false;
+		droppedRef.current = false;
 	}, []);
 
 	const cancel = useCallback(() => {
@@ -135,16 +149,36 @@ export const useGbAgentDraftStream = ({
 		abortRef.current?.abort();
 	}, []);
 
+	// BORD-740 (Mode B): explicit "Drop into composer". Idempotent — once the
+	// body is in the composer we never write it again. Preserves the BORD-737
+	// composer write path (setDraft) so the amber/never-overwrite invariants the
+	// store enforces still apply.
+	const dropIntoComposer = useCallback(() => {
+		if (droppedRef.current) return false;
+		const body = asString(draftTextRef.current) ?? asString(finalDraftText);
+		if (!body) return false;
+		droppedRef.current = true;
+		useInboxStore.getState().setDraft(conversationId, body);
+		return true;
+	}, [conversationId, finalDraftText]);
+
 	const commitFinal = useCallback(
 		(frame: FinalFrame) => {
 			const draftBody = asString(frame.response?.draft?.body);
 			const usableBody = draftBody ?? asString(draftTextRef.current);
 			if (frame.status === "draft_created" && usableBody) {
-				// COMPOSER ONLY. The authoritative final draft body wins over
-				// any partial/stale deltas and never includes trace text.
-				useInboxStore.getState().setDraft(conversationId, usableBody);
+				// The authoritative final draft body wins over any partial/stale
+				// deltas and never includes trace text.
 				setFinalDraftText(usableBody);
 				draftTextRef.current = usableBody;
+				// COMPOSER write is gated by autoInsert. Mode A (autoInsert=true)
+				// keeps the historical behaviour; Mode B (autoInsert=false) leaves
+				// the body in the panel until the operator clicks "Drop into
+				// composer", which calls dropIntoComposer().
+				if (autoInsert) {
+					droppedRef.current = true;
+					useInboxStore.getState().setDraft(conversationId, usableBody);
+				}
 				setStatus("final");
 				return;
 			}
@@ -155,7 +189,7 @@ export const useGbAgentDraftStream = ({
 			setHandoffReason(reason);
 			setStatus("final");
 		},
-		[conversationId],
+		[autoInsert, conversationId],
 	);
 
 	const handleFrame = useCallback(
@@ -195,6 +229,13 @@ export const useGbAgentDraftStream = ({
 	const start = useCallback(
 		async ({ inboundMessageId, operatorInstructions }: StartArgs) => {
 			reset();
+			setInboundMessageId(inboundMessageId);
+			// A fresh per-run session id used to dedupe artifact persistence.
+			setSessionId(
+				typeof crypto !== "undefined" && "randomUUID" in crypto
+					? crypto.randomUUID()
+					: `dwm-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+			);
 			setStatus("streaming");
 			const controller = new AbortController();
 			abortRef.current = controller;
@@ -279,7 +320,10 @@ export const useGbAgentDraftStream = ({
 		traceEvents,
 		finalDraftText,
 		handoffReason,
+		inboundMessageId,
+		sessionId,
 		start,
 		cancel,
+		dropIntoComposer,
 	};
 };

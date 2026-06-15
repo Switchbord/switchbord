@@ -1368,7 +1368,15 @@
 				"gbAgentDraftWithMeReady": "Draft ready in composer",
 				"gbAgentDraftWithMeHandoff": "Handed to a human for review",
 				"gbAgentDraftWithMeFailed": "Draft with me failed — try again",
-				"gbAgentDraftWithMeReasoning": "Show reasoning"
+				"gbAgentDraftWithMeReasoning": "Show reasoning",
+				"gbAgentDraftWithMePanelTitle": "Draft with me",
+				"gbAgentDraftWithMeAck": "Reading the conversation…",
+				"gbAgentDraftWithMeAnswerLabel": "Suggested reply",
+				"gbAgentDraftWithMeDropIntoComposer": "Drop into composer",
+				"gbAgentDraftWithMeDropped": "Added to composer — review before sending",
+				"gbAgentDraftWithMeStaleContext": "A new message arrived while drafting — this reply may be out of date.",
+				"gbAgentDraftWithMeStop": "Stop",
+				"gbAgentDraftWithMeDismiss": "Dismiss"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "A dropped file was too large.",

@@ -86,12 +86,18 @@ export type {
 	ConnectorDraftRunFailureResult,
 	ConnectorDraftRunRecordInput,
 	ConnectorDraftRunRecordResult,
+	DraftWithMeArtifactInput,
+	DraftWithMeArtifactResult,
+	DraftWithMeTraceArtifact,
 } from "./adapters/connector-draft-runs";
 export {
 	CONNECTOR_DRAFT_RUN_FINALIZER_VERSION,
 	DEFAULT_CONNECTOR_DRAFT_RUN_VERSION,
+	DRAFT_WITH_ME_FINALIZER_VERSION,
+	DRAFT_WITH_ME_TRIGGER_SOURCE,
 	recordConnectorDraftRunFailureInSupabase,
 	recordConnectorDraftRunInSupabase,
+	recordDraftWithMeArtifactsInSupabase,
 } from "./adapters/connector-draft-runs";
 // BORD-353: Contact CSV import processor (used by outbox dispatcher + route handlers).
 export {

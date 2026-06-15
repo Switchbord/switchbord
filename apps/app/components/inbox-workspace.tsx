@@ -1578,7 +1578,7 @@ export const InboxWorkspace = ({
 	// placeholder only if the page somehow renders outside of an auth'd
 	// session (shouldn't happen in production but keeps the component
 	// self-contained for storybook / tests).
-	const { typers, notifyTyping } = useOperatorTyping({
+	const { typers, notifyTyping, notifyAgentThinking } = useOperatorTyping({
 		conversationId: selectedId || null,
 		self: currentOperator
 			? currentOperator
@@ -5426,6 +5426,7 @@ export const InboxWorkspace = ({
 													conversationId={selectedConversation.id}
 													currentDraftText={draft}
 													messages={threadMessages}
+													onPresence={notifyAgentThinking}
 												/>
 												<div className="relative">
 													<Textarea
