@@ -392,6 +392,35 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 		expect(JSON.stringify(upstreamBody)).not.toContain("margine");
 	});
 
+	it("synthesizes a human_review handoff when the upstream closes WITHOUT a terminal final (timeout/abort)", async () => {
+		// Simulate a long price-sweep that streamed trace/delta then the upstream connection
+		// dropped (e.g. the 240s UPSTREAM_TIMEOUT_MS abort) before any `final` frame — the Omar
+		// Campoli failure shape. The proxy must emit a synthesized human_review handoff (not leave
+		// the operator with a bare "failed") followed by `done`.
+		upstreamFetchMock.mockResolvedValueOnce(
+			sseUpstream([
+				frame({ type: "trace", label: "Reading thread", detailType: "event" }),
+				frame({ type: "draft_delta", text: "Sto verificando" }),
+				// NOTE: no `final` frame, no `done` — the upstream just ends here.
+			]),
+		);
+
+		const response = await POST(
+			request({ inboundMessageId: "msg-inbound-1" }),
+			routeContext(),
+		);
+
+		expect(response.status).toBe(200);
+		const text = await readResponseText(response);
+		// A terminal `final` handoff is synthesized so the operator gets a clean routed outcome.
+		expect(text).toContain('"type":"final"');
+		expect(text).toContain('"status":"human_review"');
+		expect(text).toContain('"handoffReason":"draft_stream_incomplete"');
+		expect(text).toContain('"type":"done"');
+		// It must NOT be reported as a hard error.
+		expect(text).not.toContain('"type":"error"');
+	});
+
 	it("omits known contact email from streamed connector context when the contact opted out", async () => {
 		getConversationByIdMock.mockResolvedValueOnce({
 			...conversation,

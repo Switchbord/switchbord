@@ -196,7 +196,7 @@ describe("useGbAgentDraftStream", () => {
 		expect(setDraftMock).not.toHaveBeenCalled();
 	});
 
-	it("does not report ready when the stream closes without a final draft", async () => {
+	it("degrades to a handoff (not a hard error) when the stream closes mid-flight after activity", async () => {
 		stubFetchOnce(
 			sseStream([
 				frame({
@@ -217,8 +217,26 @@ describe("useGbAgentDraftStream", () => {
 			await result.current.start({ inboundMessageId: "msg-1" });
 		});
 
+		// Saw trace + delta activity but no `final` → recoverable handoff ("routed to you"),
+		// NOT a bare "failed". The composer is still untouched (no draft_created committed).
+		await waitFor(() => expect(result.current.status).toBe("final"));
+		expect(result.current.handoffReason).toBe("draft_stream_incomplete");
+		expect(setDraftMock).not.toHaveBeenCalled();
+	});
+
+	it("reports a hard error when the stream closes with NO frames at all (truly empty)", async () => {
+		stubFetchOnce(sseStream([frame({ type: "done" })]));
+
+		const { result } = renderHook(() =>
+			useGbAgentDraftStream({ conversationId: "conv-1" }),
+		);
+
+		await act(async () => {
+			await result.current.start({ inboundMessageId: "msg-1" });
+		});
+
+		// No trace, no delta, no final — nothing to route. This stays a hard error.
 		await waitFor(() => expect(result.current.status).toBe("error"));
-		expect(result.current.finalDraftText).toBe("partial draft");
 		expect(setDraftMock).not.toHaveBeenCalled();
 	});
 

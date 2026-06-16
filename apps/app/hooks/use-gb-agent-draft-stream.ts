@@ -121,6 +121,9 @@ export const useGbAgentDraftStream = ({
 	// regardless of React state batching.
 	const draftTextRef = useRef("");
 	const cancelledRef = useRef(false);
+	// Tracks whether any trace frame arrived — used to distinguish a mid-flight close
+	// (recoverable → handoff) from a truly empty stream (hard error) on close-without-final.
+	const traceSeenRef = useRef(false);
 
 	const reset = useCallback(() => {
 		setTraceEvents([]);
@@ -128,6 +131,7 @@ export const useGbAgentDraftStream = ({
 		setHandoffReason(null);
 		draftTextRef.current = "";
 		cancelledRef.current = false;
+		traceSeenRef.current = false;
 	}, []);
 
 	const cancel = useCallback(() => {
@@ -163,7 +167,10 @@ export const useGbAgentDraftStream = ({
 			switch (frame.type) {
 				case "trace": {
 					const trace = normalizeTrace(frame);
-					if (trace) setTraceEvents((prev) => [...prev, trace]);
+					if (trace) {
+						traceSeenRef.current = true;
+						setTraceEvents((prev) => [...prev, trace]);
+					}
 					return false;
 				}
 				case "draft_delta": {
@@ -247,10 +254,22 @@ export const useGbAgentDraftStream = ({
 				// final/draft_created frame has committed a body. A closed stream with
 				// only trace/delta/done frames is an upstream/proxy failure, not a ready
 				// draft — otherwise operators see "Draft ready in composer" while the
-				// composer stays empty.
-				setStatus((prev) =>
-					prev === "streaming" || prev === "idle" ? "error" : prev,
-				);
+				// composer stays empty. Defense-in-depth: the proxy now synthesizes a
+				// human_review handoff on close-without-final, so this branch should rarely
+				// fire — but if a stream still closes mid-flight after we saw trace/delta
+				// activity, surface it as a HANDOFF ("routed to you"), not a hard error,
+				// rather than leaving the operator with a bare "failed" on a recoverable
+				// timeout. A truly empty stream (no frames at all) stays an error.
+				setStatus((prev) => {
+					if (prev !== "streaming" && prev !== "idle") return prev;
+					const sawActivity =
+						traceSeenRef.current || draftTextRef.current.length > 0;
+					if (sawActivity) {
+						setHandoffReason((r) => r ?? "draft_stream_incomplete");
+						return "final";
+					}
+					return "error";
+				});
 			} catch (error) {
 				if (
 					cancelledRef.current ||
