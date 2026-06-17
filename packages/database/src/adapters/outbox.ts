@@ -100,6 +100,7 @@ export const getOutboxBacklogSnapshotFromSupabase = async (
 export const claimNextOutboxJobFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	workspaceId?: string,
+	excludeJobTypes?: readonly string[],
 ): Promise<OutboxJob | null> => {
 	// When workspaceId is provided, validate it exists; otherwise the worker
 	// claims jobs across all workspaces (DB function supports NULL param).
@@ -110,8 +111,16 @@ export const claimNextOutboxJobFromSupabase = async (
 	// Use the atomic claim_next_outbox_job DB function which uses
 	// SELECT FOR UPDATE SKIP LOCKED to prevent double-processing under
 	// concurrent workers - no retry loop required.
+	//
+	// excludeJobTypes lets a reserved subset of worker loops claim ONLY fast jobs
+	// (skipping slow 30-60s LLM draft jobs) so the inbound-persistence / outbound-
+	// dispatch fast path can never be fully starved by a proactive-draft flood.
+	// Omitting it preserves the prior "claim anything" behaviour.
 	const result = await admin.rpc("claim_next_outbox_job", {
 		p_workspace_id: workspaceId ?? undefined,
+		...(excludeJobTypes && excludeJobTypes.length > 0
+			? { p_exclude_job_types: excludeJobTypes as string[] }
+			: {}),
 	});
 
 	if (result.error) {
