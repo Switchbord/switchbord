@@ -156,9 +156,9 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-run", ()
 
 		// The Vault bearer is sent ONLY on the outbound upstream request.
 		const init = upstreamFetchMock.mock.calls[0][1] as RequestInit;
-		expect(
-			(init.headers as Record<string, string>).Authorization,
-		).toBe("Bearer super-secret-bearer");
+		expect((init.headers as Record<string, string>).Authorization).toBe(
+			"Bearer super-secret-bearer",
+		);
 		// The endpoint hit is the deterministic draft-run, not the stream.
 		expect(String(upstreamFetchMock.mock.calls[0][0])).toContain(
 			"/api/agent/draft-run",
