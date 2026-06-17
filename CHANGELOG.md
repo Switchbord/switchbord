@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.17 — 2026-06-17
+
+- **fix(inbox/gb-agent):** minimize the "Draft with me" panel to a status bar above the composer (BORD-740 follow-up). The panel previously expanded to cover the entire chat area and could not be closed — once a run reached a terminal state it stayed open with no dismiss and lingered across conversation switches. It is now a thin bar: a status dot (pulsing violet = drafting, **green = ready**, amber = handed off, red = failed) plus a click-to-expand disclosure for the full draft + reasoning trace + "Drop into composer" (height-capped + scrolls so it can never take over the screen), and an always-visible ✕ that dismisses the bar (cancelling a still-streaming run). `panelDismissed`/`panelExpanded` reset on conversation change and on a new run so a stale bar never bleeds across chats. New `gbAgentDraftWithMeClose` localized across all app locales.
+- **chore(lint):** clear the last two repo biome errors in `website-widget-public.ts` (`noExplicitAny`/`suppressions/unused`). The ignore comments sat above a multi-line `expectData()` wrapper, so biome flagged them unused while the cast stayed flagged and the formatter kept relocating the comment; each boundary cast now sits on its own line directly under its ignore (formatter-stable). `biome check .` exits 0.
+
 ## v0.18.16 — 2026-06-15
 
 - **feat(campaigns):** campaign safety preflight foundation (BORD-699/700/701). New `campaign_safety_audits` + `campaign_safety_audit_findings` tables (workspace-scoped, RLS via `app.has_workspace_access`, severity ladder hard_block→info, rolled-up severity counts, `recipient_set_hash`). A runnable preflight (`runCampaignSafetyPreflightInSupabase`) resolves campaigns by batchKey/ids, loads queued recipients (chunked), runs deterministic Switchbord-only gates (DNC/opt-out today) with a documented extension point for the identity-expanded travel gates, and records findings + a completed audit. An **opt-in** launch guard (`launchSafety.requireSafetyPreflight`) refuses launch unless the latest completed audit has zero hard blocks AND its `recipient_set_hash` matches the live queued recipient set — so changing recipients after an audit forces a re-run.

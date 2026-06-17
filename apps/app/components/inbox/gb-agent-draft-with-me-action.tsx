@@ -126,6 +126,14 @@ export const GbAgentDraftWithMeAction = ({
 	const [traceExpanded, setTraceExpanded] = useState(false);
 	const [dropped, setDropped] = useState(false);
 	const [staleDismissed, setStaleDismissed] = useState(false);
+	// Manual dismiss for the panel. Once a run is terminal (or even mid-run) the
+	// operator can close the bar with the ✕. Reset on a new run and whenever the
+	// conversation changes so a stale panel never bleeds across chats.
+	const [panelDismissed, setPanelDismissed] = useState(false);
+	// The panel stays MINIMIZED to a thin status bar above the composer by
+	// default (it must never cover the chat area). Operators click the bar to
+	// expand the full draft/trace; it turns green when the draft is ready.
+	const [panelExpanded, setPanelExpanded] = useState(false);
 	const {
 		status,
 		traceEvents,
@@ -172,6 +180,8 @@ export const GbAgentDraftWithMeAction = ({
 		setTraceExpanded(false);
 		setDropped(false);
 		setStaleDismissed(false);
+		setPanelDismissed(false);
+		setPanelExpanded(false);
 	}, [conversationId]);
 
 	const streaming = status === "streaming";
@@ -266,6 +276,8 @@ export const GbAgentDraftWithMeAction = ({
 		setTraceExpanded(false);
 		setDropped(false);
 		setStaleDismissed(false);
+		setPanelDismissed(false);
+		setPanelExpanded(false);
 		const operatorInstructions =
 			sanitizeDraftWithMeOperatorGuidance(currentDraftText);
 		void start({
@@ -316,153 +328,209 @@ export const GbAgentDraftWithMeAction = ({
 	// does NOT render the growing panel — desktop-only per the spec.
 	if (compact) return triggerButton;
 
-	// Show the panel whenever a run is active or has produced something.
-	const showPanel = active;
+	// Show the bar whenever a run is active or has produced something, unless the
+	// operator dismissed it. The bar is MINIMIZED by default and only expands
+	// (showing the full draft + trace) on click — it must never cover the chat.
+	const showPanel = active && !panelDismissed;
+
+	// Status dot + label for the minimized bar. Green = draft ready.
+	const dotClass = ready
+		? "bg-emerald-500"
+		: failed
+			? "bg-destructive"
+			: handedOff
+				? "bg-amber-500"
+				: "bg-violet-500 animate-pulse";
+	const barLabel = ready
+		? t("gbAgentDraftWithMeReady")
+		: failed
+			? t("gbAgentDraftWithMeFailed")
+			: handedOff
+				? t("gbAgentDraftWithMeHandoff")
+				: t("gbAgentDraftWithMeStreaming");
 
 	return (
 		<div className="flex flex-col gap-1.5">
 			{showPanel ? (
 				<section
 					aria-label={t("gbAgentDraftWithMePanelTitle")}
-					className="flex flex-col gap-2 rounded-md border border-violet-500/30 bg-violet-50/60 p-3 text-sm dark:bg-violet-950/30"
+					className="overflow-hidden rounded-md border border-violet-500/30 bg-violet-50/60 text-sm dark:bg-violet-950/30"
 					data-testid="gb-agent-draft-with-me-panel"
 				>
-					<header className="flex items-center justify-between gap-2">
-						<span className="inline-flex items-center gap-1.5 font-medium text-violet-700 dark:text-violet-300">
-							<SparklesIcon className="size-3.5" />
-							{t("gbAgentDraftWithMePanelTitle")}
-						</span>
+					{/* Minimized status bar — always visible, click to expand. */}
+					<div className="flex items-center gap-2 px-3 py-2">
+						<button
+							aria-expanded={panelExpanded}
+							className="flex min-w-0 flex-1 items-center gap-2 text-left"
+							data-testid="gb-agent-draft-with-me-bar"
+							onClick={() => setPanelExpanded((prev) => !prev)}
+							type="button"
+						>
+							<span
+								aria-hidden="true"
+								className={`size-2 shrink-0 rounded-full ${dotClass}`}
+								data-testid="gb-agent-draft-with-me-status-dot"
+							/>
+							<span className="truncate font-medium text-violet-700 dark:text-violet-300">
+								{barLabel}
+							</span>
+							{panelExpanded ? (
+								<ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
+							) : (
+								<ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
+							)}
+						</button>
 						{streaming ? (
 							<button
-								className="text-muted-foreground text-xs hover:text-foreground"
+								className="shrink-0 text-muted-foreground text-xs hover:text-foreground"
 								onClick={cancel}
 								type="button"
 							>
 								{t("gbAgentDraftWithMeStop")}
 							</button>
 						) : null}
-					</header>
-
-					{staleContext ? (
-						<div
-							className="flex items-start justify-between gap-2 rounded border border-amber-500/40 bg-amber-50 px-2 py-1.5 text-amber-700 text-xs dark:bg-amber-950/40 dark:text-amber-300"
-							data-testid="gb-agent-draft-with-me-stale-banner"
-							role="status"
+						{/* Dismiss the bar entirely. Cancels a still-streaming run so
+						    nothing keeps running invisibly. */}
+						<button
+							aria-label={t("gbAgentDraftWithMeClose")}
+							className="shrink-0 text-violet-400 hover:text-violet-700 dark:hover:text-violet-200"
+							data-testid="gb-agent-draft-with-me-close"
+							onClick={() => {
+								if (streaming) cancel();
+								setPanelDismissed(true);
+							}}
+							title={t("gbAgentDraftWithMeClose")}
+							type="button"
 						>
-							<span>{t("gbAgentDraftWithMeStaleContext")}</span>
-							<button
-								aria-label={t("gbAgentDraftWithMeDismiss")}
-								className="shrink-0 text-amber-600 hover:text-amber-800 dark:text-amber-400"
-								onClick={() => setStaleDismissed(true)}
-								type="button"
-							>
-								<XIcon className="size-3.5" />
-							</button>
-						</div>
-					) : null}
+							<XIcon className="size-3.5" />
+						</button>
+					</div>
 
-					{/* Acknowledgement → thinking dots (no answer text yet). */}
-					{streaming && !finalDraftText ? (
-						<span
-							className="inline-flex animate-pulse items-center gap-1 text-muted-foreground text-xs"
-							data-testid="gb-agent-draft-with-me-thinking"
-						>
-							<span>{t("gbAgentDraftWithMeAck")}</span>
-							<span
-								aria-hidden="true"
-								className="inline-flex items-center gap-0.5"
-							>
-								{[0, 1, 2].map((dot) => (
-									<span
-										className="h-1 w-1 animate-bounce rounded-full bg-current"
-										data-testid={`gb-agent-draft-with-me-thinking-dot-${dot}`}
-										key={dot}
-										style={{ animationDelay: `${dot * 120}ms` }}
-									/>
-								))}
-							</span>
-						</span>
-					) : null}
-
-					{/* Live streaming answer text (BORD-740 #1). Grows as deltas land. */}
-					{finalDraftText ? (
-						<div className="flex flex-col gap-1">
-							<span className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
-								{t("gbAgentDraftWithMeAnswerLabel")}
-							</span>
-							<p
-								className="whitespace-pre-wrap break-words text-foreground"
-								data-testid="gb-agent-draft-with-me-answer"
-							>
-								{finalDraftText}
-							</p>
-						</div>
-					) : null}
-
-					{handedOff ? (
-						<span className="text-amber-600 text-xs dark:text-amber-400">
-							{t("gbAgentDraftWithMeHandoff")}
-						</span>
-					) : null}
-					{failed ? (
-						<span className="text-destructive text-xs">
-							{t("gbAgentDraftWithMeFailed")}
-						</span>
-					) : null}
-
-					{/* Collapsible reasoning / tool trace. Collapsed by default. */}
-					{traceEvents.length > 0 ? (
-						<div className="text-xs">
-							<button
-								aria-expanded={traceExpanded}
-								className="flex items-center gap-1 text-muted-foreground hover:text-foreground"
-								onClick={() => setTraceExpanded((prev) => !prev)}
-								type="button"
-							>
-								{traceExpanded ? (
-									<ChevronDownIcon className="size-3" />
-								) : (
-									<ChevronRightIcon className="size-3" />
-								)}
-								{t("gbAgentDraftWithMeReasoning")}
-							</button>
-							{traceExpanded ? (
-								<ul className="mt-1 space-y-0.5 pl-4 text-muted-foreground">
-									{traceEvents.map((event, index) => (
-										<li
-											className={
-												event.status === "warn"
-													? "text-amber-600 dark:text-amber-400"
-													: undefined
-											}
-											// biome-ignore lint/suspicious/noArrayIndexKey: trace events are append-only and never reordered, so the index is a stable key.
-											key={`${event.label}-${index}`}
-										>
-											{event.label}
-										</li>
-									))}
-								</ul>
+					{/* Expanded content — only when the operator opens the bar. */}
+					{panelExpanded ? (
+						<div className="flex flex-col gap-2 border-violet-500/20 border-t px-3 pt-2 pb-3">
+							{staleContext ? (
+								<div
+									className="flex items-start justify-between gap-2 rounded border border-amber-500/40 bg-amber-50 px-2 py-1.5 text-amber-700 text-xs dark:bg-amber-950/40 dark:text-amber-300"
+									data-testid="gb-agent-draft-with-me-stale-banner"
+									role="status"
+								>
+									<span>{t("gbAgentDraftWithMeStaleContext")}</span>
+									<button
+										aria-label={t("gbAgentDraftWithMeDismiss")}
+										className="shrink-0 text-amber-600 hover:text-amber-800 dark:text-amber-400"
+										onClick={() => setStaleDismissed(true)}
+										type="button"
+									>
+										<XIcon className="size-3.5" />
+									</button>
+								</div>
 							) : null}
-						</div>
-					) : null}
 
-					{/* Explicit "Drop into composer" (BORD-740 #2). */}
-					{ready ? (
-						<div className="flex items-center gap-2">
-							<Button
-								className="gap-1.5 border-violet-500/30 bg-violet-600 text-white hover:bg-violet-700"
-								data-testid="gb-agent-draft-with-me-drop"
-								disabled={dropped}
-								onClick={handleDrop}
-								size="sm"
-								type="button"
-							>
-								{t("gbAgentDraftWithMeDropIntoComposer")}
-							</Button>
-							{dropped ? (
-								<span className="text-emerald-600 text-xs dark:text-emerald-400">
-									{t("gbAgentDraftWithMeDropped")}
+							{/* Acknowledgement → thinking dots (no answer text yet). */}
+							{streaming && !finalDraftText ? (
+								<span
+									className="inline-flex animate-pulse items-center gap-1 text-muted-foreground text-xs"
+									data-testid="gb-agent-draft-with-me-thinking"
+								>
+									<span>{t("gbAgentDraftWithMeAck")}</span>
+									<span
+										aria-hidden="true"
+										className="inline-flex items-center gap-0.5"
+									>
+										{[0, 1, 2].map((dot) => (
+											<span
+												className="h-1 w-1 animate-bounce rounded-full bg-current"
+												data-testid={`gb-agent-draft-with-me-thinking-dot-${dot}`}
+												key={dot}
+												style={{ animationDelay: `${dot * 120}ms` }}
+											/>
+										))}
+									</span>
 								</span>
+							) : null}
+
+							{/* Live streaming answer text. Grows as deltas land. */}
+							{finalDraftText ? (
+								<div className="flex flex-col gap-1">
+									<span className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
+										{t("gbAgentDraftWithMeAnswerLabel")}
+									</span>
+									<p
+										className="max-h-48 overflow-y-auto whitespace-pre-wrap break-words text-foreground"
+										data-testid="gb-agent-draft-with-me-answer"
+									>
+										{finalDraftText}
+									</p>
+								</div>
+							) : null}
+
+							{handedOff ? (
+								<span className="text-amber-600 text-xs dark:text-amber-400">
+									{t("gbAgentDraftWithMeHandoff")}
+								</span>
+							) : null}
+							{failed ? (
+								<span className="text-destructive text-xs">
+									{t("gbAgentDraftWithMeFailed")}
+								</span>
+							) : null}
+
+							{/* Collapsible reasoning / tool trace. Collapsed by default. */}
+							{traceEvents.length > 0 ? (
+								<div className="text-xs">
+									<button
+										aria-expanded={traceExpanded}
+										className="flex items-center gap-1 text-muted-foreground hover:text-foreground"
+										onClick={() => setTraceExpanded((prev) => !prev)}
+										type="button"
+									>
+										{traceExpanded ? (
+											<ChevronDownIcon className="size-3" />
+										) : (
+											<ChevronRightIcon className="size-3" />
+										)}
+										{t("gbAgentDraftWithMeReasoning")}
+									</button>
+									{traceExpanded ? (
+										<ul className="mt-1 space-y-0.5 pl-4 text-muted-foreground">
+											{traceEvents.map((event, index) => (
+												<li
+													className={
+														event.status === "warn"
+															? "text-amber-600 dark:text-amber-400"
+															: undefined
+													}
+													// biome-ignore lint/suspicious/noArrayIndexKey: trace events are append-only and never reordered, so the index is a stable key.
+													key={`${event.label}-${index}`}
+												>
+													{event.label}
+												</li>
+											))}
+										</ul>
+									) : null}
+								</div>
+							) : null}
+
+							{/* Explicit "Drop into composer". */}
+							{ready ? (
+								<div className="flex items-center gap-2">
+									<Button
+										className="gap-1.5 border-violet-500/30 bg-violet-600 text-white hover:bg-violet-700"
+										data-testid="gb-agent-draft-with-me-drop"
+										disabled={dropped}
+										onClick={handleDrop}
+										size="sm"
+										type="button"
+									>
+										{t("gbAgentDraftWithMeDropIntoComposer")}
+									</Button>
+									{dropped ? (
+										<span className="text-emerald-600 text-xs dark:text-emerald-400">
+											{t("gbAgentDraftWithMeDropped")}
+										</span>
+									) : null}
+								</div>
 							) : null}
 						</div>
 					) : null}

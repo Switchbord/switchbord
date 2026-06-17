@@ -1360,7 +1360,8 @@
 				"gbAgentDraftWithMeReady": "Entwurf im Editor bereit",
 				"gbAgentDraftWithMeHandoff": "Zur Prüfung an einen Menschen übergeben",
 				"gbAgentDraftWithMeFailed": "Entwurf mit mir fehlgeschlagen — erneut versuchen",
-				"gbAgentDraftWithMeReasoning": "Begründung anzeigen"
+				"gbAgentDraftWithMeReasoning": "Begründung anzeigen",
+				"gbAgentDraftWithMeClose": "Schließen"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "Eine abgelegte Datei war zu groß.",

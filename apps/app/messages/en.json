@@ -1376,7 +1376,8 @@
 				"gbAgentDraftWithMeDropped": "Added to composer — review before sending",
 				"gbAgentDraftWithMeStaleContext": "A new message arrived while drafting — this reply may be out of date.",
 				"gbAgentDraftWithMeStop": "Stop",
-				"gbAgentDraftWithMeDismiss": "Dismiss"
+				"gbAgentDraftWithMeDismiss": "Dismiss",
+				"gbAgentDraftWithMeClose": "Close"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "A dropped file was too large.",
