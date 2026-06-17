@@ -98,7 +98,7 @@ describe("browser-message-notifications", () => {
 			expect(result.updatedAt).toBeDefined();
 			expect(result.lastPromptedAt).toBeDefined();
 
-			const stored = JSON.parse(localStorage.getItem(STORAGE_KEY)!);
+			const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
 			expect(stored.permission).toBe("granted");
 		});
 
@@ -227,7 +227,7 @@ describe("browser-message-notifications", () => {
 			expect(window.Notification.requestPermission).toHaveBeenCalled();
 
 			// Should have saved to localStorage
-			const stored = JSON.parse(localStorage.getItem(STORAGE_KEY)!);
+			const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
 			expect(stored.permission).toBe("granted");
 		});
 
@@ -238,7 +238,7 @@ describe("browser-message-notifications", () => {
 			expect(window.Notification.requestPermission).not.toHaveBeenCalled();
 
 			// Should still save the record
-			const stored = JSON.parse(localStorage.getItem(STORAGE_KEY)!);
+			const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
 			expect(stored.permission).toBe("granted");
 		});
 
