@@ -351,7 +351,9 @@ describe("runProactiveDraftJob", () => {
 		expect(call.job.payloadSummary).toBe("proactive:conversation-1:inbound-1");
 		expect(call.payload).toMatchObject({
 			connectorId: "gb-customer-agent",
-			actionId: "draft_run",
+			// proactive drafts run GBCA's playground-style generation (parity with the
+			// streaming "Draft with me" path), selected by actionId "draft.generate".
+			actionId: "draft.generate",
 			conversationId: "conversation-1",
 			inboundMessageId: "inbound-1",
 			endpointUrl: "https://gb-agent.example.com/api/agent/draft-run",

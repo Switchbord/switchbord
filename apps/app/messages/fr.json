@@ -1361,7 +1361,11 @@
 				"gbAgentDraftWithMeHandoff": "Transmis à un humain pour révision",
 				"gbAgentDraftWithMeFailed": "Échec de la rédaction — réessayez",
 				"gbAgentDraftWithMeReasoning": "Afficher le raisonnement",
-				"gbAgentDraftWithMeClose": "Fermer"
+				"gbAgentDraftWithMeClose": "Fermer",
+				"gbAgentDraftWithMeDismiss": "Ignorer",
+				"gbAgentDraftWithMeRetrying": "Premier essai vide — nouvelle tentative…",
+				"gbAgentDraftWithMeFallingBack": "Toujours vide — essai du brouillon déterministe…",
+				"gbAgentDraftWithMeFellBack": "Récupéré via le repli déterministe"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "Un fichier déposé était trop volumineux.",

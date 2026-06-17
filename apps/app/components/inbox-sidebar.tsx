@@ -607,6 +607,10 @@ interface InnerSidebarProps {
 	toggleSidebar: () => void;
 	onLoadMore?: () => void;
 	isLoadingMore?: boolean;
+	// BORD-740: ids of conversations that currently hold a staged GB-Agent draft
+	// (belt-and-suspenders "draft with me" / connector draft-run outcome). Rows
+	// in this set are tinted ORANGE. Defaults to an empty set (no tint).
+	pendingDraftConversationIds?: ReadonlySet<string>;
 }
 
 const InnerSidebar = ({
@@ -639,6 +643,7 @@ const InnerSidebar = ({
 	toggleSidebar,
 	onLoadMore = undefined,
 	isLoadingMore = false,
+	pendingDraftConversationIds,
 }: InnerSidebarProps) => {
 	const t = useTranslations("inbox.sidebar");
 	const locale = useLocale();
@@ -942,6 +947,9 @@ const InnerSidebar = ({
 									<ConversationListRow
 										conversation={conversation}
 										isSelected={conversation.id === selectedId}
+										hasPendingDraft={
+											pendingDraftConversationIds?.has(conversation.id) ?? false
+										}
 										labels={conversationLabelsMap?.[conversation.id]}
 										locale={locale}
 										mutedLabel={mutedLabel}
@@ -999,6 +1007,9 @@ export interface InboxSidebarProps {
 	isLoadingMore?: boolean;
 	/** Called when the active section changes to/from "archived" */
 	onShowArchivedChange?: (showArchived: boolean) => void;
+	// BORD-740: ids of conversations with a staged GB-Agent draft awaiting
+	// review; their rows are tinted ORANGE. Optional — omit for no tint.
+	pendingDraftConversationIds?: ReadonlySet<string>;
 	children: React.ReactNode;
 }
 
@@ -1029,6 +1040,7 @@ export const InboxSidebar = ({
 	onLoadMore = undefined,
 	isLoadingMore = false,
 	onShowArchivedChange = () => undefined,
+	pendingDraftConversationIds,
 	children,
 }: InboxSidebarProps) => {
 	const [activeSection, setActiveSection] = useState("all");
@@ -1071,6 +1083,7 @@ export const InboxSidebar = ({
 				toggleSidebar={toggleSidebar}
 				onLoadMore={onLoadMore}
 				isLoadingMore={isLoadingMore}
+				pendingDraftConversationIds={pendingDraftConversationIds}
 			/>
 			<div className="flex flex-1 flex-col min-w-0 overflow-hidden bg-background">
 				{children}

@@ -700,6 +700,7 @@ const fetchConnectorDraftRun = async (input: {
 	readonly token: string;
 	readonly request: ConnectorDraftRunRequestV1;
 	readonly signal: AbortSignal;
+	readonly timeoutMs: number;
 }): Promise<SafeConnectorFetchResult> => {
 	const url = new URL(input.endpointUrl);
 	const useNativeFetch = process.env.NODE_ENV === "test";
@@ -737,7 +738,7 @@ const fetchConnectorDraftRun = async (input: {
 					Host: url.host,
 				},
 				servername: url.hostname,
-				timeout: 30_000,
+				timeout: input.timeoutMs,
 			},
 			(response) => {
 				let responseBody = "";
@@ -914,8 +915,15 @@ const executeConnectorDraftRunJob = async (input: {
 
 	const request = buildRequest(job, payload);
 	const started = Date.now();
+	// Playground-style generation (actionId "draft.generate") runs a multi-step
+	// Travio price-sweep that legitimately takes 30-60s; the deterministic path
+	// (default actionId) stays on the tight 30s bound. A 30s cap on the generate
+	// path would abort mid-sweep -> throw -> retry -> abort again (cost + reliability
+	// blow-up on a 25k campaign). 240s matches the app draft-run proxy UPSTREAM_TIMEOUT_MS.
+	const connectorTimeoutMs =
+		payload.actionId === "draft.generate" ? 240_000 : 30_000;
 	const controller = new AbortController();
-	const timeout = setTimeout(() => controller.abort(), 30_000);
+	const timeout = setTimeout(() => controller.abort(), connectorTimeoutMs);
 	input.signal?.addEventListener("abort", () => controller.abort(), {
 		once: true,
 	});
@@ -929,6 +937,7 @@ const executeConnectorDraftRunJob = async (input: {
 			token,
 			request,
 			signal: controller.signal,
+			timeoutMs: connectorTimeoutMs,
 		});
 		if (!response.ok) {
 			throw new Error(

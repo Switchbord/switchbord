@@ -1361,7 +1361,11 @@
 				"gbAgentDraftWithMeHandoff": "Transferido a un humano para revisión",
 				"gbAgentDraftWithMeFailed": "Falló redactar conmigo — inténtalo de nuevo",
 				"gbAgentDraftWithMeReasoning": "Mostrar razonamiento",
-				"gbAgentDraftWithMeClose": "Cerrar"
+				"gbAgentDraftWithMeClose": "Cerrar",
+				"gbAgentDraftWithMeDismiss": "Descartar",
+				"gbAgentDraftWithMeRetrying": "El primer intento salió vacío — reintentando…",
+				"gbAgentDraftWithMeFallingBack": "Sigue vacío — probando el borrador determinista…",
+				"gbAgentDraftWithMeFellBack": "Recuperado mediante el respaldo determinista"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "Un archivo soltado era demasiado grande.",

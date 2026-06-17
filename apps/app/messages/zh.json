@@ -1361,7 +1361,11 @@
 				"gbAgentDraftWithMeHandoff": "已转交人工审核",
 				"gbAgentDraftWithMeFailed": "与我一起起草失败 — 请重试",
 				"gbAgentDraftWithMeReasoning": "显示推理过程",
-				"gbAgentDraftWithMeClose": "关闭"
+				"gbAgentDraftWithMeClose": "关闭",
+				"gbAgentDraftWithMeDismiss": "忽略",
+				"gbAgentDraftWithMeRetrying": "首次尝试为空 — 正在重试…",
+				"gbAgentDraftWithMeFallingBack": "仍为空 — 正在尝试确定性草稿…",
+				"gbAgentDraftWithMeFellBack": "已通过确定性回退恢复"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "拖放的文件过大。",

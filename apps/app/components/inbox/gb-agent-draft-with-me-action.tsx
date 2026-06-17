@@ -136,6 +136,8 @@ export const GbAgentDraftWithMeAction = ({
 	const [panelExpanded, setPanelExpanded] = useState(false);
 	const {
 		status,
+		phase,
+		usedFallback,
 		traceEvents,
 		finalDraftText,
 		handoffReason,
@@ -190,6 +192,11 @@ export const GbAgentDraftWithMeAction = ({
 	const ready = status === "final" && !handoffReason && Boolean(finalDraftText);
 	const failed = status === "error";
 	const disabled = streaming || !latestInboundMessageId;
+	// BORD-740 belt-and-suspenders: surface which leg of the fallback chain we're
+	// on. `phase` is "retrying" while the second stream attempt runs and
+	// "falling_back" while the deterministic non-stream draft-run runs.
+	const retrying = streaming && phase === "retrying";
+	const fallingBack = streaming && phase === "falling_back";
 
 	// ── Stale-context banner (BORD-740 #3) ────────────────────────────────────
 	// If a NEW inbound message arrives while the stream is active, the in-flight
@@ -450,6 +457,21 @@ export const GbAgentDraftWithMeAction = ({
 								</span>
 							) : null}
 
+							{/* Belt-and-suspenders chain hint: tell the operator we're
+							    retrying or falling back to the deterministic path rather
+							    than failing. */}
+							{retrying || fallingBack ? (
+								<span
+									className="text-amber-600 text-xs dark:text-amber-400"
+									data-testid="gb-agent-draft-with-me-fallback-hint"
+									role="status"
+								>
+									{retrying
+										? t("gbAgentDraftWithMeRetrying")
+										: t("gbAgentDraftWithMeFallingBack")}
+								</span>
+							) : null}
+
 							{/* Live streaming answer text. Grows as deltas land. */}
 							{finalDraftText ? (
 								<div className="flex flex-col gap-1">
@@ -528,6 +550,14 @@ export const GbAgentDraftWithMeAction = ({
 									{dropped ? (
 										<span className="text-emerald-600 text-xs dark:text-emerald-400">
 											{t("gbAgentDraftWithMeDropped")}
+										</span>
+									) : null}
+									{usedFallback ? (
+										<span
+											className="text-amber-600 text-xs dark:text-amber-400"
+											data-testid="gb-agent-draft-with-me-fellback-note"
+										>
+											{t("gbAgentDraftWithMeFellBack")}
 										</span>
 									) : null}
 								</div>
