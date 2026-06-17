@@ -83,7 +83,7 @@ const sanitizeResponse = (value: unknown) => {
 	const body = draft ? asString(draft.body) : undefined;
 	return {
 		...(status ? { status } : {}),
-		...(body && body.trim()
+		...(body?.trim()
 			? {
 					draft: {
 						body,
