@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.22 — 2026-06-17
+
+- **feat(inbox):** persist open conversation tabs across refreshes/remounts. The inbox tab strip previously reset to just the open conversation on every refresh (manual F5, server-component refresh, or realtime-driven remount), which was disruptive for operators juggling several threads. Tabs are now persisted per-workspace, per-browser in `localStorage` (`switchbord.inbox.tabs.<workspaceId>`) and rehydrated on mount, merged under the just-opened conversation and capped at the existing 8-tab limit. Read/write are SSR-safe and tolerant of corrupt/empty values; storage is namespaced by workspace so tabs never bleed between workspaces.
+
 ## v0.18.21 — 2026-06-17
 
 - **fix(worker/perf):** add hot-path indexes for inbound status-webhook processing under campaign load. Each Meta delivery-status webhook (sent/delivered/read) looked up the outbound message by `(workspace_id, provider_message_id)` and the campaign recipient by `(workspace_id, message_id)` — neither indexed for that access pattern, so on a ~170k-message / ~69k-recipient workspace each lookup was a sequential scan (~3.6s and ~1.6s). During a 25k-send campaign this made webhook jobs take 17–60s, jamming the shared outbox queue (observed `queueLatencyMs` ~650,000 ≈ 11 min) and starving `message.dispatch` and the rest of the app → site-wide sluggishness. New partial indexes `idx_messages_workspace_provider_message_id` and `idx_campaign_recipients_workspace_message_id` turn both into sub-ms index scans (EXPLAIN: 3633ms→2.6ms, 1568ms→0.05ms); the queue drained from ~11 min latency to sub-second. Indexes were applied to prod with `CREATE INDEX CONCURRENTLY` (no write lock); the migration uses `CREATE INDEX IF NOT EXISTS` so it is a no-op where present and applies cleanly elsewhere.
