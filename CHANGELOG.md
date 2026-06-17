@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.19 — 2026-06-17
+
+- **feat(worker):** fast-lane reservation so slow LLM jobs can't starve the inbound/dispatch fast path. All worker dispatch loops claim from one outbox queue ordered by `(priority, scheduled_at)`, but priority does not preempt an already-running job — so slow 30–60s generation jobs (`connector.draft_run`, `connector.proactive_draft`, `agent.run`, `campaign.responder.draft`, `audio.transcribe`) can occupy every loop at once and starve `process_webhook_event` (inbound persistence) and `message.dispatch` (outbound sends) during a campaign. `claim_next_outbox_job` gains an optional `p_exclude_job_types` argument (default null = unchanged; preserves the `rate_limited` re-claim branch), and `WORKER_FAST_LANE_RESERVED` (default 0) reserves the first N loops to claim fast jobs only, clamped below concurrency so slow jobs always retain ≥1 loop. `WORKER_BUILD_MARKER` → `worker-fast-lane-v01694`.
+
 ## v0.18.18 — 2026-06-17
 
 - **fix(inbox):** stop blocking operator message sends on a PostHog flush. The inbox send `POST` (and the draft approve / soft-delete routes) awaited an analytics teardown before returning, which performs a synchronous network round-trip to PostHog and tears down the warm module-scoped client. Under campaign load a slow/degraded PostHog made the send hang and time out at the edge **after** the message had already persisted + enqueued for dispatch — the operator saw a false "failed" send and could re-send, producing duplicate outbound WhatsApp messages. Replaced the awaited teardown with a fire-and-forget `flushAnalyticsBackground()` (the correct per-request flush, errors swallowed, never awaited); telemetry stays best-effort and the response no longer depends on PostHog health.

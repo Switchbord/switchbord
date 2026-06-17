@@ -2061,7 +2061,7 @@ export type Database = {
 				Returns: Database["public"]["Enums"]["member_role"];
 			};
 			claim_next_outbox_job: {
-				Args: { p_workspace_id?: string };
+				Args: { p_workspace_id?: string; p_exclude_job_types?: string[] };
 				Returns: {
 					attempt_count: number;
 					attempts: number;
