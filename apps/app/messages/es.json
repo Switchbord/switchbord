@@ -1360,7 +1360,8 @@
 				"gbAgentDraftWithMeReady": "Borrador listo en el editor",
 				"gbAgentDraftWithMeHandoff": "Transferido a un humano para revisión",
 				"gbAgentDraftWithMeFailed": "Falló redactar conmigo — inténtalo de nuevo",
-				"gbAgentDraftWithMeReasoning": "Mostrar razonamiento"
+				"gbAgentDraftWithMeReasoning": "Mostrar razonamiento",
+				"gbAgentDraftWithMeClose": "Cerrar"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "Un archivo soltado era demasiado grande.",

@@ -196,9 +196,9 @@ export const createWebsiteWidgetSessionInSupabase = async (
 
 	const visitorRow = existingVisitor.data
 		? expectData(
-				// biome-ignore lint/suspicious/noExplicitAny: test/widget dynamic shape — pre-existing, typed at boundary
 				(
-					await (admin as unknown as any)
+					await // biome-ignore lint/suspicious/noExplicitAny: widget admin client cast at the boundary — pre-existing
+					(admin as unknown as any)
 						.from("website_widget_visitors")
 						.update({
 							anonymous_id:
@@ -236,9 +236,9 @@ export const createWebsiteWidgetSessionInSupabase = async (
 				"update website widget visitor",
 			)
 		: expectData(
-				// biome-ignore lint/suspicious/noExplicitAny: test/widget dynamic shape — pre-existing, typed at boundary
 				(
-					await (admin as unknown as any)
+					await // biome-ignore lint/suspicious/noExplicitAny: widget admin client cast at the boundary — pre-existing
+					(admin as unknown as any)
 						.from("website_widget_visitors")
 						.insert({
 							workspace_id: input.workspaceId,

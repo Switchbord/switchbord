@@ -1360,7 +1360,8 @@
 				"gbAgentDraftWithMeReady": "Brouillon prêt dans l'éditeur",
 				"gbAgentDraftWithMeHandoff": "Transmis à un humain pour révision",
 				"gbAgentDraftWithMeFailed": "Échec de la rédaction — réessayez",
-				"gbAgentDraftWithMeReasoning": "Afficher le raisonnement"
+				"gbAgentDraftWithMeReasoning": "Afficher le raisonnement",
+				"gbAgentDraftWithMeClose": "Fermer"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "Un fichier déposé était trop volumineux.",

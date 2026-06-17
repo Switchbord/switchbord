@@ -1360,7 +1360,8 @@
 				"gbAgentDraftWithMeReady": "草稿已就绪，已填入编辑器",
 				"gbAgentDraftWithMeHandoff": "已转交人工审核",
 				"gbAgentDraftWithMeFailed": "与我一起起草失败 — 请重试",
-				"gbAgentDraftWithMeReasoning": "显示推理过程"
+				"gbAgentDraftWithMeReasoning": "显示推理过程",
+				"gbAgentDraftWithMeClose": "关闭"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "拖放的文件过大。",

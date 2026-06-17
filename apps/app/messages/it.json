@@ -1360,7 +1360,8 @@
 				"gbAgentDraftWithMeReady": "Bozza pronta nell'editor",
 				"gbAgentDraftWithMeHandoff": "Passata a un operatore per revisione",
 				"gbAgentDraftWithMeFailed": "Bozza con me non riuscita — riprova",
-				"gbAgentDraftWithMeReasoning": "Mostra il ragionamento"
+				"gbAgentDraftWithMeReasoning": "Mostra il ragionamento",
+				"gbAgentDraftWithMeClose": "Chiudi"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "Un file trascinato era troppo grande.",

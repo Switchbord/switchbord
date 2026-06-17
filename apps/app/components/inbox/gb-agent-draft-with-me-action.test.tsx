@@ -340,6 +340,8 @@ describe("GbAgentDraftWithMeAction", () => {
 			/>,
 		);
 
+		// Panel starts MINIMIZED — expand the bar to reveal thinking/trace.
+		fireEvent.click(await screen.findByTestId("gb-agent-draft-with-me-bar"));
 		const thinking = await screen.findByTestId(
 			"gb-agent-draft-with-me-thinking",
 		);
@@ -393,8 +395,62 @@ describe("GbAgentDraftWithMeAction", () => {
 		);
 
 		await screen.findByTestId("gb-agent-draft-with-me-panel");
+		fireEvent.click(screen.getByTestId("gb-agent-draft-with-me-bar"));
 		const answer = screen.getByTestId("gb-agent-draft-with-me-answer");
 		expect(answer.textContent).toBe("Ciao Marco, ecco il preventivo");
+	});
+
+	// The violet panel must be dismissable via the header ✕ — previously a
+	// terminal panel stayed open with no close affordance and lingered across
+	// conversation switches.
+	it("closes the panel when the header ✕ is clicked", async () => {
+		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(accessResponse(true)));
+		hookStateMock.status = "final";
+		hookStateMock.inboundMessageId = "inbound-1";
+		hookStateMock.sessionId = "session-1";
+		hookStateMock.finalDraftText = "Ciao Marco";
+
+		renderWithIntl(
+			<GbAgentDraftWithMeAction
+				conversationId="conv-1"
+				messages={[message({ id: "inbound-1" })]}
+			/>,
+		);
+
+		await screen.findByTestId("gb-agent-draft-with-me-panel");
+		const close = screen.getByTestId("gb-agent-draft-with-me-close");
+		fireEvent.click(close);
+		expect(screen.queryByTestId("gb-agent-draft-with-me-panel")).toBeNull();
+	});
+
+	// The panel stays minimized to a status bar (must not cover the chat). On a
+	// ready draft the status dot is green and the full draft is hidden until the
+	// operator clicks the bar to expand.
+	it("stays minimized with a green dot on ready and reveals the draft only on expand", async () => {
+		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(accessResponse(true)));
+		hookStateMock.status = "final";
+		hookStateMock.inboundMessageId = "inbound-1";
+		hookStateMock.sessionId = "session-1";
+		hookStateMock.finalDraftText = "Ciao Marco";
+
+		renderWithIntl(
+			<GbAgentDraftWithMeAction
+				conversationId="conv-1"
+				messages={[message({ id: "inbound-1" })]}
+			/>,
+		);
+
+		await screen.findByTestId("gb-agent-draft-with-me-panel");
+		// Minimized: green status dot, draft NOT yet rendered.
+		expect(
+			screen.getByTestId("gb-agent-draft-with-me-status-dot").className,
+		).toContain("bg-emerald-500");
+		expect(screen.queryByTestId("gb-agent-draft-with-me-answer")).toBeNull();
+		// Expand on click → draft appears.
+		fireEvent.click(screen.getByTestId("gb-agent-draft-with-me-bar"));
+		expect(
+			screen.getByTestId("gb-agent-draft-with-me-answer").textContent,
+		).toBe("Ciao Marco");
 	});
 
 	// BORD-740 #2: the final answer stays in the panel; an explicit
@@ -413,10 +469,12 @@ describe("GbAgentDraftWithMeAction", () => {
 			/>,
 		);
 
-		const drop = await screen.findByTestId("gb-agent-draft-with-me-drop");
+		const drop = await screen.findByTestId("gb-agent-draft-with-me-bar");
+		fireEvent.click(drop);
+		const dropBtn = await screen.findByTestId("gb-agent-draft-with-me-drop");
 		// Not dropped automatically.
 		expect(dropIntoComposerMock).not.toHaveBeenCalled();
-		fireEvent.click(drop);
+		fireEvent.click(dropBtn);
 		expect(dropIntoComposerMock).toHaveBeenCalledTimes(1);
 		// Confirmation copy appears after the drop.
 		await screen.findByText(/added to composer/i);
@@ -444,6 +502,8 @@ describe("GbAgentDraftWithMeAction", () => {
 			/>,
 		);
 
+		await screen.findByTestId("gb-agent-draft-with-me-panel");
+		fireEvent.click(screen.getByTestId("gb-agent-draft-with-me-bar"));
 		await screen.findByTestId("gb-agent-draft-with-me-stale-banner");
 		// The stream was NOT cancelled by the stale arrival.
 		expect(cancelMock).not.toHaveBeenCalled();
