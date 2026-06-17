@@ -1720,5 +1720,1730 @@
 			"description": "This settings page remains available for existing inbound webhook endpoints. New automation planning starts from the workspace Workflows surface, where webhooks will sit alongside button, message event, schedule, and template actions.",
 			"cta": "Open Workflows"
 		}
-	}
+	},
+  "insightsControls": {
+    "channelLabel": "Channel",
+    "allChannels": "All channels",
+    "dateRangeLabel": "Date range",
+    "preset7d": "Last 7 days",
+    "preset14d": "Last 14 days",
+    "preset30d": "Last 30 days",
+    "preset90d": "Last 90 days",
+    "presetMtd": "Month to date",
+    "customRange": "Custom range",
+    "fromLabel": "From",
+    "toLabel": "To",
+    "apply": "Apply",
+    "setAsDefault": "Set as default",
+    "isDefault": "Default channel",
+    "clearDefault": "Clear default",
+    "savingDefault": "Saving…",
+    "defaultSaved": "Default channel updated",
+    "defaultError": "Could not update the default channel"
+  },
+  "insights": {
+    "sources": {
+      "chartTitle": "Conversation sources",
+      "chartDescription": "Started conversations per day by first-touch source.",
+      "tableTitle": "Source breakdown",
+      "tableDescription": "Click a source to see its per-campaign or per-ad detail.",
+      "organic": "Organic",
+      "campaign": "Campaign",
+      "metaAd": "Meta ad",
+      "colSource": "Source",
+      "colConversations": "Conversations",
+      "colShare": "Share",
+      "colCampaign": "Campaign",
+      "colAdGroup": "Meta campaign / ad",
+      "loading": "Loading…",
+      "empty": "No conversations were started in this window.",
+      "emptyBreakdown": "No breakdown available for this source.",
+      "loadError": "Could not load conversation sources."
+    },
+    "metaCampaigns": {
+      "title": "Meta campaign comparison",
+      "description": "Campaigns from your Meta ad account joined with attributed conversations, leads, and replies.",
+      "colCampaign": "Campaign",
+      "colObjective": "Objective",
+      "colConversations": "Conversations",
+      "colLeads": "Leads",
+      "colReplies": "Replies",
+      "badgeInAdAccount": "In ad account",
+      "badgeHasConversations": "Has conversations",
+      "loading": "Loading…",
+      "empty": "No Meta campaigns found in this window.",
+      "notConfigured": "Link your Meta Marketing API token in Settings to compare campaigns.",
+      "loadError": "Could not load Meta campaign comparison."
+    },
+    "billing": {
+      "messagesSent": "Messages sent",
+      "messagesDelivered": "Messages delivered",
+      "deliveryRate": "{rate} delivered",
+      "totalCharges": "Approximate total charges",
+      "approximate": "Approximate, in your WhatsApp Business account currency.",
+      "byCategoryTitle": "Delivered by category",
+      "byCategoryDescription": "Message volume per WhatsApp pricing category (Marketing, Utility, Authentication, Service, …).",
+      "freeTitle": "Free messages",
+      "freeDescription": "Free customer service and free entry-point conversations.",
+      "paidTitle": "Paid by category",
+      "paidDescription": "Billable volume and charges per pricing category.",
+      "colCategory": "Category",
+      "colType": "Type",
+      "colVolume": "Volume",
+      "colCharge": "Charge",
+      "loading": "Loading…",
+      "empty": "No billing data in this window.",
+      "notConfigured": "Connect your WhatsApp Business account / Meta token in Settings to see billing insights.",
+      "loadError": "Could not load billing insights.",
+      "disclaimer": "All insights data is approximate and may differ from what's shown on your invoices due to small variations in data processing."
+    }
+  },
+  "sidebar": {
+    "inbox": "Inbox",
+    "contacts": "Contacts",
+    "agents": "Agents",
+    "workflows": "Workflows",
+    "campaigns": "Campaigns",
+    "templates": "Templates",
+    "operations": "Operations",
+    "settings": "Settings",
+    "gettingStarted": "Getting started",
+    "dashboard": "Dashboard",
+    "usage": "Usage",
+    "agentRuns": "Agent Runs",
+    "workspace": "Workspace",
+    "general": "General",
+    "access": "Access",
+    "customerData": "Customer Data",
+    "billing": "Billing",
+    "integrations": "Integrations",
+    "channels": "Channels",
+    "aiProviders": "AI Providers",
+    "apiKeys": "API Keys",
+    "webhooksApi": "Webhooks & API",
+    "developers": "Developers",
+    "margaret": "Margaret",
+    "talkToUs": "Talk to us",
+    "docs": "Docs",
+    "search": "Search",
+    "searchNavigation": "搜索导航…",
+    "noNavigationResults": "未找到匹配的导航项",
+    "commandPalette": "Command Palette",
+    "switchWorkspace": "Switch workspace",
+    "createWorkspace": "+ Create workspace",
+    "manageWorkspaces": "Manage workspaces",
+    "switching": "Switching…",
+    "collapseSidebar": "Collapse sidebar",
+    "expandSidebar": "Expand sidebar",
+    "owner": "Owner",
+    "admin": "Admin",
+    "billingRole": "Billing",
+    "user": "User",
+    "member": "Member",
+    "journeys": "旅程",
+    "journeysAll": "所有旅程",
+    "flows": "WhatsApp 表单",
+    "campaignsAll": "所有活动",
+    "campaignsPerformance": "性能",
+    "campaignsCompare": "对比",
+    "insights": "Insights",
+    "mobileNavigation": "移动导航",
+    "templatesAll": "注册表",
+    "templatesOrganize": "整理",
+    "templateStudio": "模板工作室"
+  },
+  "page": {
+    "inbox": {
+      "title": "Inbox",
+      "description": "Operator console for conversations, quick actions, template sends, notes, and customer context."
+    },
+    "contacts": {
+      "title": "Contacts",
+      "description": "Forward-only contact, consent, and segmentation state."
+    },
+    "agents": {
+      "title": "Agents",
+      "description": "Create and manage AI agents with custom system prompts."
+    },
+    "campaigns": {
+      "title": "Campaigns",
+      "description": "Campaign snapshots, queue-safe scheduling, and throughput-aware execution."
+    },
+    "templates": {
+      "title": "Templates",
+      "description": "Provider-approved templates mirrored locally for safe sends and validation."
+    },
+    "gettingStarted": {
+      "title": "Getting started",
+      "descriptionNew": "Get from zero to a delivered hello_world message in under five minutes.",
+      "descriptionReview": "Review your onboarding steps or reconfigure your channel."
+    }
+  },
+  "support": {
+    "title": "Talk to us",
+    "description": "Send us a message and we'll get back to you. We create a ticket for every request so nothing falls through the cracks.",
+    "type": "Type",
+    "bug": "Bug",
+    "featureRequest": "Feature Request",
+    "question": "Question",
+    "subject": "Subject",
+    "subjectPlaceholder": "Brief summary of your request",
+    "message": "Message",
+    "messagePlaceholder": "Tell us more about what you need…",
+    "cancel": "Cancel",
+    "sending": "Sending…",
+    "sendToTeam": "Send to team",
+    "sendCopyToInbox": "Send me a copy of this ticket",
+    "sendCopyDescription": "We'll email a copy of the support ticket details to your inbox.",
+    "messageSent": "Message sent!",
+    "followUpSoon": "We'll follow up soon."
+  },
+  "onboarding": {
+    "finishSetup": "Finish your guided setup",
+    "resumePrompt": "You started the welcome wizard but didn't finish.",
+    "resumeOnboarding": "Resume onboarding"
+  },
+  "environment": {
+    "production": "Production",
+    "preview": "Preview",
+    "local": "Local"
+  },
+  "common": {
+    "runtime": "Runtime"
+  },
+  "language": {
+    "english": "English",
+    "italian": "Italiano",
+    "spanish": "Español",
+    "german": "Deutsch",
+    "french": "Français",
+    "portuguese": "Português",
+    "chinese": "中文",
+    "switchLanguage": "Switch language"
+  },
+  "auth": {
+    "signIn": {
+      "eyebrow": "欢迎回来",
+      "title": "登录",
+      "description": "使用你的团队邮箱登录。",
+      "emailLabel": "邮箱",
+      "passwordLabel": "密码",
+      "forgotPassword": "忘记密码？",
+      "authenticationErrorTitle": "身份验证错误",
+      "authenticationErrorDescription": "邮箱确认链接可能已过期或已被使用。请使用凭据登录，或请求新的确认邮件。",
+      "signInFailedTitle": "登录失败",
+      "submitting": "正在登录...",
+      "submit": "登录",
+      "needAccount": "需要账号？",
+      "signUp": "注册"
+    },
+    "signUp": {
+      "eyebrow": "开始使用",
+      "title": "注册",
+      "description": "创建你的账号。如果你通过邀请进入，我们会在邮箱验证后将你带回邀请页面。",
+      "emailLabel": "邮箱",
+      "passwordLabel": "密码",
+      "passwordDescription": "本地和预发布操作员账号请至少使用八个字符。",
+      "signUpFailedTitle": "注册失败",
+      "accountCreatedTitle": "账号已创建",
+      "accountCreatedDescription": "账号已创建。如果此工作区启用了邮箱确认，请先检查收件箱再登录。",
+      "submitting": "正在创建账号...",
+      "submit": "注册",
+      "alreadyHaveAccount": "已有账号？",
+      "signIn": "登录",
+      "firstNameLabel": "名字",
+      "firstNamePlaceholder": "Ada",
+      "lastNameLabel": "姓氏",
+      "lastNamePlaceholder": "Lovelace",
+      "nameDescription": "你的团队成员会在分配和审计历史中看到此姓名。",
+      "nameRequiredError": "团队邀请需要填写名字和姓氏。"
+    },
+    "forgotPassword": {
+      "eyebrow": "账号恢复",
+      "title": "重置密码",
+      "description": "输入你的邮箱，我们会发送重置链接。",
+      "emailSentTitle": "邮件已发送",
+      "emailSentDescription": "请查看邮箱中的密码重置链接。",
+      "emailLabel": "邮箱",
+      "errorTitle": "错误",
+      "submitting": "正在发送...",
+      "submit": "发送重置链接",
+      "rememberPassword": "想起密码了？",
+      "signIn": "登录"
+    },
+    "updatePassword": {
+      "passwordsDoNotMatch": "两次输入的密码不一致。",
+      "passwordTooShort": "密码至少需要 8 个字符。",
+      "updatedTitle": "密码已更新",
+      "updatedDescription": "你的密码已更改。正在重定向到应用...",
+      "resetTitle": "重置密码",
+      "verifyingDescription": "正在验证你的重置链接...",
+      "waitingTitle": "正在等待会话",
+      "expiredLink": "如果此页面未加载，你的重置链接可能已过期。",
+      "requestNewLink": "请求新的链接。",
+      "eyebrow": "账号安全",
+      "setNewTitle": "设置新密码",
+      "description": "为你的账号选择一个强密码。",
+      "newPasswordLabel": "新密码",
+      "confirmPasswordLabel": "确认密码",
+      "errorTitle": "错误",
+      "submitting": "正在更新...",
+      "submit": "更新密码"
+    },
+    "userButton": {
+      "operatorFallback": "操作员",
+      "signingOut": "正在退出…",
+      "userSettings": "用户设置",
+      "language": "语言",
+      "changePassword": "更改密码",
+      "logOut": "退出登录"
+    }
+  },
+  "createWorkspace": {
+    "brand": "Switchbord",
+    "title": "创建新工作区",
+    "description": "设置一个新工作区来管理 WhatsApp 对话。",
+    "form": {
+      "cardTitle": "工作区详情",
+      "cardDescription": "为你的工作区选择一个名称。之后可以更改。",
+      "nameLabel": "工作区名称",
+      "namePlaceholder": "我的公司",
+      "slugLabel": "Slug",
+      "timezoneLabel": "时区",
+      "nameValidationError": "工作区名称必须为 2-64 个字符。",
+      "fallbackError": "出现错误。",
+      "networkError": "网络错误。请重试。",
+      "creating": "正在创建…",
+      "submit": "创建工作区"
+    }
+  },
+  "pendingAccess": {
+    "brand": "Switchbord",
+    "title": "工作区访问待处理",
+    "accessControl": "访问控制",
+    "membershipRequired": "需要工作区成员资格",
+    "membershipDescription": "{email} 已通过身份验证，但工作区成员资格尚未配置。",
+    "signedInUser": "已登录用户",
+    "actionRequired": "需要操作",
+    "askAdmin": "请管理员授予访问权限"
+  },
+  "settings": {
+    "layout": {
+      "title": "设置",
+      "description": "工作区配置、集成和平台控制。"
+    },
+    "nav": {
+      "groups": {
+        "workspace": "工作区",
+        "channels": "渠道",
+        "operations": "运营",
+        "platform": "平台",
+        "organization": "组织"
+      },
+      "items": {
+        "general": "通用",
+        "whatsapp": "WhatsApp",
+        "inbox": "收件箱",
+        "messaging": "消息",
+        "aiProviders": "AI 提供商",
+        "voiceElevenLabs": "语音 (ElevenLabs)",
+        "groq": "Groq",
+        "data": "数据",
+        "webhooksApi": "Webhooks & API",
+        "developers": "开发者",
+        "billing": "账单",
+        "workspaces": "工作区",
+        "userManagement": "用户管理",
+        "websiteWidget": "Website widget",
+        "usage": "用量",
+        "gbAgent": "GB-Agent"
+      }
+    },
+    "general": {
+      "workspaceProfile": {
+        "title": "工作区资料",
+        "description": "该工作区面向操作员的身份信息。",
+        "fields": {
+          "name": "名称",
+          "slug": "Slug",
+          "slugDescription": "用于 URL 和工作区身份。",
+          "locale": "区域设置",
+          "localeDescription": "BCP-47 区域设置（例如 en、en-GB、it-IT）。",
+          "timezone": "时区"
+        },
+        "saving": "正在保存…",
+        "updated": "工作区资料已更新。",
+        "submit": "保存工作区",
+        "errors": {
+          "workspaceSlugTaken": "此工作区 slug 已被使用。请选择其他 slug。",
+          "slugInvalid": "Slug 只能使用小写字母、数字和连字符。",
+          "fallback": "出了点问题。"
+        }
+      },
+      "workspaceLogo": {
+        "title": "工作区徽标",
+        "description": "显示在操作员应用和导出的资源中。"
+      },
+      "notifications": {
+        "title": "通知",
+        "description": "入站消息的提醒偏好设置。",
+        "sound": {
+          "title": "声音",
+          "description": "当未打开的聊天中收到新消息时播放声音。",
+          "options": {
+            "pop": "Pop",
+            "ding": "Ding",
+            "soft": "Soft"
+          },
+          "preview": "预览"
+        },
+        "visualBadge": {
+          "title": "视觉标记",
+          "description": "当标签页隐藏且收到新消息时，让 favicon 脉动。"
+        }
+      }
+    },
+    "channel": {
+      "header": {
+        "title": "Channel configuration",
+        "description": "Connect your WhatsApp Business API channel.",
+        "gettingStarted": "View the getting-started guide"
+      },
+      "identity": {
+        "title": "Channel identity",
+        "displayName": {
+          "label": "Display name",
+          "description": "How this channel appears in the operator app.",
+          "placeholder": "My Business WhatsApp"
+        },
+        "phoneNumberId": {
+          "label": "WhatsApp phone ID",
+          "description": "The unique numeric ID Meta assigns to this WhatsApp number. Paste from Meta Business Suite → WhatsApp Accounts → [your WABA] → Phone Numbers → the value in the “ID” column.",
+          "findSteps": {
+            "openBusiness": "Open business.facebook.com and switch to the business that owns your WABA.",
+            "openManager": "Go to All tools → WhatsApp Manager (or Business Settings → Accounts → WhatsApp Accounts).",
+            "openPhoneNumbers": "Select your WABA, then open Phone Numbers.",
+            "copyId": "Copy the long numeric value in the “ID” column for the number you want to use."
+          }
+        },
+        "wabaId": {
+          "label": "WhatsApp Business Account ID",
+          "description": "Your WABA ID — the account that owns the phone number above. Paste from Meta Business Suite → Business Settings → Accounts → WhatsApp Accounts.",
+          "findSteps": {
+            "openSettings": "Open business.facebook.com/settings.",
+            "expandAccounts": "In the left nav, expand Accounts → WhatsApp Accounts.",
+            "selectWaba": "Select your WABA — the numeric ID is shown under the account name (and in the URL)."
+          }
+        },
+        "displayPhone": {
+          "label": "Display phone",
+          "description": "The phone number customers see (E.164 format)."
+        },
+        "active": {
+          "label": "Channel active",
+          "description": "Inactive channels are visible but not used for dispatch."
+        }
+      },
+      "qr": {
+        "title": "Click-to-Chat QR Code",
+        "description": "Generate a QR code that opens a WhatsApp conversation with your business number when scanned."
+      },
+      "clickToChat": {
+        "title": "Click-to-Chat Link",
+        "description": "Generate a direct WhatsApp link with an optional pre-filled message for customers."
+      },
+      "providerCredentials": {
+        "title": "Provider credentials",
+        "warningTitle": "Your System User must be assigned to this WABA",
+        "warningDescription": "in Meta Business Suite before validation will work: Business Settings → Accounts → WhatsApp Accounts → select your WABA → Settings → Assigned system users. Add your System User with <strong>Full control</strong>.",
+        "savedVerified": "Saved · Verified as \"{name}\"",
+        "savedValidated": "Saved · Validated {date}"
+      },
+      "secrets": {
+        "metaAccessToken": {
+          "label": "Meta Access Token",
+          "description": "System User token from Meta App Dashboard. Used by the worker to dispatch outbound messages."
+        },
+        "metaVerifyToken": {
+          "label": "Meta verify token",
+          "description": "Your custom verify token for webhook URL validation. Set this in Meta App Dashboard → Webhooks."
+        },
+        "webhookSigningSecret": {
+          "label": "Webhook Signing Secret",
+          "description": "App Secret from Meta App Dashboard > Settings > Basic. Used to validate inbound webhook signatures."
+        },
+        "placeholders": {
+          "metaAccessToken": "EAAG...",
+          "metaVerifyToken": "Create or paste verify token",
+          "webhookSigningSecret": "Paste Meta App Secret"
+        }
+      },
+      "validation": {
+        "showDetails": "Show details",
+        "hideDetails": "Hide details",
+        "validating": "Validating…",
+        "complete": "Validation complete — see credential badges for updated status.",
+        "failed": "Validation failed ({errorCode}). Review credentials and retry.",
+        "revalidate": "Re-validate credentials",
+        "fields": {
+          "verifiedName": "Verified name:",
+          "phoneNumber": "Phone number:",
+          "errorCode": "Error code:",
+          "message": "Message:",
+          "whatsAppPhoneId": "WhatsApp phone ID:",
+          "endpoint": "Endpoint:",
+          "httpStatus": "HTTP status:",
+          "errorType": "Error type:",
+          "lastChecked": "Last checked:"
+        },
+        "metaHints": {
+          "graph190": "Your System User must be assigned to this WhatsApp Business Account in Meta Business Suite",
+          "graph100": "The WhatsApp phone ID may be incorrect — verify it in Meta Business Manager",
+          "permissions": "Permission error — check your System User has the right permissions",
+          "default": "Check your Meta App Dashboard for details"
+        }
+      },
+      "connection": {
+        "title": "Connection status",
+        "connected": "Connected to Meta Graph API",
+        "notConnected": "Not connected — configure WhatsApp phone ID and WhatsApp Business Account ID",
+        "active": "Active",
+        "webhookEndpoint": "Webhook endpoint:",
+        "phoneNumberQuality": "Phone number quality:",
+        "throughputTier": "Throughput tier:"
+      },
+      "badges": {
+        "saved": "Saved",
+        "notSet": "Not set",
+        "verified": "Verified",
+        "done": "Done",
+        "pending": "Pending"
+      },
+      "onboarding": {
+        "title": "Onboarding checklist",
+        "description": "Complete these steps to get your channel fully operational.",
+        "progress": "{completed}/{total} complete"
+      },
+      "autoReply": {
+        "title": "Auto-reply",
+        "description": "Let an AI agent answer inbound WhatsApp messages automatically, or stage replies as drafts for an operator to review.",
+        "replyMode": "Reply mode",
+        "agent": "Agent",
+        "noAgentsYet": "No agents yet",
+        "noAgentsConfiguredPrefix": "You have no AI agents configured.",
+        "configureAiProvider": "Configure an AI provider",
+        "noAgentsConfiguredSuffix": "to enable auto-reply.",
+        "selectAgent": "Select an agent",
+        "noAgent": "No agent",
+        "noAgentSelectedTitle": "No agent selected",
+        "noAgentSelectedDescription": "Auto-reply mode is set to <mode></mode> but no agent is assigned. Select an agent or set mode to Off.",
+        "saving": "Saving…",
+        "saved": "Auto-reply settings saved.",
+        "backendUnavailable": "Unable to save auto-reply settings. Please retry or contact support if this continues.",
+        "unableToSave": "Unable to save ({errorCode}).",
+        "save": "Save auto-reply settings",
+        "modes": {
+          "off": {
+            "label": "Off",
+            "subtitle": "Inbound messages do not trigger any AI reply."
+          },
+          "draft": {
+            "label": "Draft only",
+            "subtitle": "Generate a reply and surface it as a draft in the inbox for an operator to review."
+          },
+          "auto_send": {
+            "label": "Auto-send",
+            "subtitle": "Generate and immediately send replies without operator review (use with care)."
+          }
+        }
+      },
+      "mmApi": {
+        "title": "Marketing Messages API (MM API)",
+        "description": "Send marketing templates via Meta’s dedicated MM API for WhatsApp to unlock Creative Optimizations, click tracking, conversion measurement, and message TTL. Requires signing the Meta Terms of Service in WhatsApp Manager.",
+        "onboardingStatus": "Onboarding status:",
+        "tosSigned": "Terms of Service signed:",
+        "checking": "Checking…",
+        "gettingLink": "Getting link…",
+        "getOnboardingLink": "Get onboarding link",
+        "enableInWhatsAppManager": "Enable in WhatsApp Manager",
+        "marketingSendMode": "Marketing send mode",
+        "notOnboardedTitle": "MM API not yet onboarded",
+        "notOnboardedDescription": "The Meta Terms of Service for MM API have not been signed for this WABA. Enable MM API in WhatsApp Manager before selecting this mode, or messages may fail to send.",
+        "activitySharing": {
+          "title": "Share message read events with Meta",
+          "description": "When enabled, Meta receives read receipts for MM API messages. Disable to opt out."
+        },
+        "limits": {
+          "title": "Marketing Message Limits",
+          "frequencyCap": "Meta enforces a per-user 24-hour marketing message frequency cap. Each user can receive a limited number of marketing messages per day across all businesses — if the cap is reached, your message will not be delivered to that contact.",
+          "optOut": "Contacts can opt out of your marketing messages at any time via WhatsApp. Switchbord handles opt-out signals automatically through the <code>user_preferences</code> webhook and will suppress future sends to opted-out contacts.",
+          "readRate": "If your campaign read rate drops significantly, Meta may reduce your marketing send quota. Monitor read rates in Campaign Analytics.",
+          "docs": "Meta Docs: Marketing message limits"
+        },
+        "saving": "Saving…",
+        "saved": "MM API settings saved.",
+        "unableToSave": "Unable to save ({errorCode}).",
+        "failedToGetOnboardingLink": "Failed to get onboarding link",
+        "save": "Save MM API settings",
+        "statuses": {
+          "onboarded": "Onboarded",
+          "eligible": "Eligible — action required",
+          "notStarted": "Not started"
+        },
+        "modes": {
+          "cloud_api": {
+            "label": "Cloud API (default)",
+            "subtitle": "Standard marketing template send via WhatsApp Cloud API."
+          },
+          "mm_api": {
+            "label": "MM API (with fallback)",
+            "subtitle": "Use MM API for marketing sends; fall back to Cloud API if not onboarded."
+          },
+          "mm_api_strict": {
+            "label": "MM API strict",
+            "subtitle": "Use MM API only — sends fail if the WABA is not onboarded."
+          }
+        }
+      },
+      "inventory": {
+        "title": "WhatsApp phone numbers",
+        "activeCount": "{active}/{total} active",
+        "description": "Manage the phone numbers connected to this workspace's WhatsApp Business Account. Multiple numbers on the same WABA can be added manually now; import from WABA follows in BORD-580.",
+        "empty": "No WhatsApp phone numbers are configured yet. Add the first phone number from your WABA to start routing messages.",
+        "unnamed": "Unnamed channel",
+        "notSet": "Not set",
+        "notReported": "Not reported",
+        "actions": {
+          "refresh": "Refresh",
+          "addPhoneNumber": "Add phone number",
+          "setDefault": "Set default",
+          "activate": "Activate",
+          "deactivate": "Deactivate",
+          "cancel": "Cancel"
+        },
+        "badges": {
+          "default": "Default",
+          "active": "Active",
+          "inactive": "Inactive",
+          "test": "Test",
+          "production": "Production"
+        },
+        "fields": {
+          "displayPhone": "Display phone",
+          "phoneNumberId": "Phone number ID",
+          "wabaId": "WABA ID",
+          "quality": "Quality",
+          "throughput": "Throughput"
+        },
+        "status": {
+          "refreshing": "Refreshing phone numbers…",
+          "refreshed": "Phone number inventory refreshed.",
+          "refreshFailed": "Unable to refresh inventory ({error}).",
+          "adding": "Adding phone number…",
+          "added": "Phone number added to this WhatsApp Business Account.",
+          "addFailed": "Unable to add phone number ({error}).",
+          "updatingDefault": "Updating default phone number…",
+          "defaultUpdated": "Default phone number updated.",
+          "defaultFailed": "Unable to set default ({error}).",
+          "activating": "Activating phone number…",
+          "activated": "Phone number activated.",
+          "activateFailed": "Unable to activate phone number ({error}).",
+          "deactivating": "Deactivating phone number…",
+          "deactivated": "Phone number deactivated.",
+          "deactivateFailed": "Unable to deactivate phone number ({error})."
+        },
+        "dialog": {
+          "title": "Add WhatsApp phone number",
+          "description": "Add another phone number from the same WhatsApp Business Account. Full multi-WABA import is planned separately.",
+          "displayName": "Display name",
+          "displayNamePlaceholder": "Support WhatsApp",
+          "displayPhone": "Display phone",
+          "displayPhonePlaceholder": "+155****4567",
+          "phoneNumberId": "WhatsApp phone ID",
+          "phoneNumberIdPlaceholder": "1035860172949802",
+          "wabaId": "WhatsApp Business Account ID",
+          "wabaIdPlaceholder": "987654321098765",
+          "channelType": "Channel type",
+          "activeDescription": "Active numbers can be selected as the default sender."
+        }
+      }
+    },
+    "admin": {
+      "saving": "Saving…",
+      "errors": {
+        "workspaceSlugTaken": "This workspace slug is already in use. Choose a different slug.",
+        "slugInvalid": "Slug must use lowercase letters, numbers, and hyphens only.",
+        "fallback": "Something went wrong."
+      },
+      "success": {
+        "workspace": "Workspace profile updated. Refreshing navigation…",
+        "integrations": "Integration inventory updated.",
+        "channel": "Channel settings updated.",
+        "customerData": "Customer-data policy updated.",
+        "billing": "Billing settings updated."
+      },
+      "summary": {
+        "workspace": "Workspace",
+        "channel": "Channel",
+        "customerData": "Customer data",
+        "slug": "Slug: {slug}",
+        "locale": "Locale: {locale}",
+        "timezone": "Timezone: {timezone}",
+        "phone": "Phone: {phone}",
+        "whatsAppPhoneId": "WhatsApp phone ID: {id}",
+        "wabaId": "WhatsApp Business Account ID: {id}",
+        "providerApi": "Provider API: {version}",
+        "status": "Status: {status}",
+        "exportCadence": "Export cadence: {cadence}",
+        "piiAccess": "PII access: {access}",
+        "csvExports": "CSV exports:"
+      },
+      "status": {
+        "active": "active",
+        "inactive": "inactive",
+        "enabled": "enabled",
+        "disabled": "disabled"
+      },
+      "tabs": {
+        "general": "General",
+        "customerData": "Customer data",
+        "billing": "Billing",
+        "provider": "Provider",
+        "developer": "Developer",
+        "apiKeys": "API keys",
+        "operations": "Operations",
+        "rollout": "Rollout",
+        "usage": "Usage",
+        "aiProviders": "AI Providers",
+        "userManagement": "用户管理"
+      },
+      "workspaceProfile": {
+        "title": "Workspace profile",
+        "description": "Update the operator-facing identity for this workspace.",
+        "slugDescription": "Used by URLs and workspace identity.",
+        "localeDescription": "Use BCP-47 locale (for example en, en-GB, it-IT).",
+        "save": "Save workspace"
+      },
+      "workspaceLogo": {
+        "title": "Workspace logo",
+        "description": "Shown in the operator app and exported assets."
+      },
+      "fields": {
+        "name": "Name",
+        "slug": "Slug",
+        "locale": "Locale",
+        "timezone": "Timezone",
+        "displayName": "Display name",
+        "whatsAppPhoneId": "WhatsApp phone ID",
+        "wabaId": "WhatsApp Business Account ID",
+        "displayPhone": "Display phone",
+        "provider": "Provider",
+        "channelActive": "Channel active"
+      },
+      "channelControls": {
+        "title": "Channel controls",
+        "description": "Manage the active WhatsApp channel surfaced in the operator app.",
+        "warningTitle": "⚠️ Before saving credentials",
+        "warningIntro": "Your System User must be assigned to this WhatsApp Business Account in Meta Business Suite before validation will work:",
+        "steps": {
+          "accounts": "Business Settings → Accounts → WhatsApp Accounts",
+          "assignedUsers": "Select your WABA → Settings → Assigned system users",
+          "fullControl": "Add your System User with <strong>Full control</strong>"
+        },
+        "warningOutro": "Without this step, validation fails with error 190 even with a valid token.",
+        "phoneIdDescription": "The unique ID Meta assigns to this WhatsApp number. Find it in Meta Business Manager → Business Settings → WhatsApp Accounts → [your account] → Phone Numbers. NOT the display number (+1...).",
+        "wabaDescription": "15-digit numeric Account ID from: Meta Business Suite → Business Settings → Accounts → WhatsApp Accounts",
+        "activeDescription": "Inactive channels stay visible but should not be used for dispatch.",
+        "quality": "Quality {rating}",
+        "tier": "Tier {tier}",
+        "save": "Save channel mapping"
+      }
+    },
+    "channelsIndex": {
+      "title": "Channels",
+      "description": "Manage the places customers can start conversations with your team.",
+      "whatsapp": {
+        "name": "WhatsApp Business",
+        "description": "Connect and manage your WhatsApp Business API channel.",
+        "status": "Configured"
+      },
+      "websiteWidget": {
+        "name": "Website widget",
+        "description": "Deploy a Switchbord chat widget on customer websites with a slug, allowed domains, direct chat URL, and embed snippet.",
+        "statusNotConfigured": "Not configured",
+        "statusConfigured": "{enabled}/{count} enabled"
+      }
+    },
+    "metaAds": {
+      "title": "Meta Ads / Marketing API",
+      "description": "Connect a Meta Marketing API ad account so Switchbord can read campaign performance. The token is stored encrypted in Vault and never shown again.",
+      "tokenLabel": "Ads access token",
+      "tokenHelper": "A System User token with ads_management and ads_read permissions. Write-only — after saving, only a masked hint is shown.",
+      "tokenPlaceholder": "EAAG... (ads_management + ads_read)",
+      "tokenTooltip": "Generate in Meta Business Suite → System Users with ads_management and ads_read. Stored only in Vault; never returned to the browser.",
+      "savedHintLabel": "Saved token",
+      "reuseLabel": "Reuse WhatsApp access token",
+      "reuseHelper": "Use the existing Meta access token instead of a separate ads token. Requires that token to also have ads permissions.",
+      "adAccountLabel": "Ad account ID",
+      "adAccountHelper": "Format: act_ followed by digits, e.g. act_474265269673453.",
+      "adAccountPlaceholder": "act_000000000000000",
+      "adAccountInvalid": "Ad account must look like act_<digits>.",
+      "validateButton": "Save & validate",
+      "validating": "Validating…",
+      "saved": "Saved",
+      "notSet": "Not set",
+      "statusValid": "Verified",
+      "statusInvalid": "Invalid",
+      "statusUnknown": "Not validated",
+      "validationOk": "Ad account reachable — credential verified.",
+      "validationFailed": "Validation failed ({code}). Check the token permissions and ad account ID.",
+      "missingToken": "No token available. Enter an ads token or enable “Reuse WhatsApp access token”.",
+      "errorGeneric": "Unable to save ({code}). Retry or review the token.",
+      "storeUnavailable": "Secret storage unavailable — configure SUPABASE_DB_URL and retry."
+    },
+    "websiteWidget": {
+      "header": {
+        "badge": "Website widget channel",
+        "title": "Website widget",
+        "description": "Create a first-party chat widget for your site. The snippet loads from the API host and opens conversations directly in the Switchbord inbox."
+      },
+      "inventory": {
+        "title": "Widgets",
+        "description": "Each widget has a public slug and its own allowed origins.",
+        "empty": "No website widgets yet. Create one to generate an install snippet."
+      },
+      "editor": {
+        "titleCreate": "Create widget",
+        "titleEdit": "Widget settings",
+        "description": "Manage the public slug, allowed domains, launcher copy, and safe appearance settings."
+      },
+      "fields": {
+        "displayName": {
+          "label": "Internal name",
+          "description": "Shown to operators in settings and inbox channel metadata."
+        },
+        "slug": {
+          "label": "Public slug",
+          "description": "Used in /widgets/{slug}/embed.js and /chat/{slug}. Slugs are globally unique."
+        },
+        "enabled": {
+          "label": "Widget enabled",
+          "description": "Disabled widgets return not found from public config, embed, session, and message routes."
+        },
+        "allowedOrigins": {
+          "label": "Allowed domains",
+          "description": "One origin per line. Use full origins like https://example.com. Paths are normalized away; wildcards are rejected."
+        },
+        "title": {
+          "label": "Widget title"
+        },
+        "accentColor": {
+          "label": "Accent color"
+        },
+        "welcomeMessage": {
+          "label": "Welcome message"
+        }
+      },
+      "embed": {
+        "title": "Install snippet",
+        "description": "Paste this script before the closing body tag on each allowed website.",
+        "urls": "Public URLs"
+      },
+      "diagnostics": {
+        "title": "Install diagnostics",
+        "description": "Passive checks for the current configuration. Script detection will become active once events are added.",
+        "enabled": "Public endpoint",
+        "enabledOk": "Widget is enabled and public routes can load it.",
+        "enabledWarn": "Widget is disabled; public routes will return not found.",
+        "origins": "Allowed origins",
+        "originsOk": "At least one deploy-site origin is configured.",
+        "originsWarn": "No origins are configured. Public widget routes currently allow any origin for this widget.",
+        "slug": "Slug format",
+        "slugOk": "Slug is long enough and will be normalized before save.",
+        "slugWarn": "Choose a slug with at least 3 characters.",
+        "snippet": "Snippet generated",
+        "snippetOk": "A stable embed snippet and direct chat URL are ready.",
+        "snippetWarn": "Save the widget once to finalize the slug and snippet."
+      },
+      "security": {
+        "title": "Public-surface guardrails",
+        "description": "Widget settings are public configuration only. Do not put secrets, workspace IDs, or private operator data in widget copy, theme, or forms."
+      },
+      "actions": {
+        "newWidget": "New widget",
+        "save": "Save widget",
+        "create": "Create widget",
+        "saved": "Saved",
+        "copied": "Copied",
+        "copySnippet": "Copy snippet",
+        "openDirectChat": "Open direct chat"
+      },
+      "errors": {
+        "fallback": "Something went wrong.",
+        "invalid_payload": "Check the widget fields and try again.",
+        "origin_invalid": "Allowed domains must be HTTPS origins, except localhost for local testing. Wildcards are not allowed.",
+        "widget_slug_taken": "This slug is already in use. Choose another one.",
+        "widget_not_found": "Widget not found for this workspace.",
+        "unauthenticated": "Sign in before managing widgets.",
+        "forbidden": "You do not have permission to manage channels."
+      }
+    },
+    "gbAgent": {
+      "title": "GB-Agent",
+      "description": "Configure the draft-only external GB-Agent connector and choose who can use it in this workspace.",
+      "errors": {
+        "loadFailed": "Failed to load GB-Agent settings.",
+        "loadFailedWithError": "Failed to load GB-Agent settings ({error}).",
+        "saveFailed": "Unable to save ({error})."
+      },
+      "connector": {
+        "title": "GB-Agent connector",
+        "description": "Stores the HTTPS endpoint and bearer token used by server-side connector draft runs. Tokens are never displayed after saving.",
+        "enabledLabel": "Connector enabled",
+        "enabledDescription": "Allow Switchbord to call this connector when a permitted operator starts a GB-Agent draft run.",
+        "endpointLabel": "Endpoint URL",
+        "endpointDescription": "Must be the full HTTPS draft-run endpoint, for example https://gb-customer-agent-production.up.railway.app/api/agent/draft-run, without embedded credentials or query parameters.",
+        "tokenLabel": "Bearer token",
+        "tokenPlaceholder": "Paste bearer token",
+        "tokenPlaceholderConfigured": "Token already configured — leave blank to keep it",
+        "tokenDescription": "Stored in the workspace secret store. Leave blank to keep the existing token.",
+        "testLabel": "Test connection on save",
+        "testDescription": "Performs a safe GET request with the configured bearer token after saving.",
+        "testSucceeded": "Connection test succeeded ({count} capabilities reported).",
+        "testFailed": "Connection test failed (HTTP {status}, {error}).",
+        "saved": "Connector saved.",
+        "saving": "Saving…",
+        "save": "Save connector",
+        "tokenConfigured": "Token configured",
+        "tokenMissing": "Token missing",
+        "status": {
+          "configured": "Configured",
+          "attention": "Needs attention",
+          "planned": "Not configured"
+        }
+      },
+      "settings": {
+        "title": "Workspace availability",
+        "description": "These controls store availability and access settings only. Inbox route enforcement follows in a later PR.",
+        "workspaceEnabledLabel": "Enable GB-Agent in this workspace",
+        "workspaceEnabledDescription": "When disabled, future GB-Agent gates should deny all modes for this workspace.",
+        "saved": "GB-Agent settings saved.",
+        "saving": "Saving…",
+        "save": "Save settings"
+      },
+      "modes": {
+        "title": "Modes",
+        "description": "Choose which GB-Agent interaction modes are available once inbox gating is wired.",
+        "draftReply": {
+          "title": "Draft reply",
+          "description": "Generate a draft reply for an operator to review before sending."
+        },
+        "draftWithMe": {
+          "title": "Draft with me streaming (future)",
+          "description": "Store the future collaborative streaming draft mode flag. No inbox UI mode is enabled in this PR."
+        },
+        "humanReview": {
+          "title": "Human-review preview",
+          "description": "Allow review-only handoff previews for connector-produced recommendations."
+        }
+      },
+      "access": {
+        "title": "Access",
+        "description": "Choose the stored eligibility policy for GB-Agent. Inbox enforcement follows in the next gate PR.",
+        "allMembersLabel": "All workspace members",
+        "allMembersDescription": "Every current workspace member will be eligible once inbox gates are wired, subject to workspace and mode toggles.",
+        "allowlistLabel": "Explicit allowlist",
+        "allowlistDescription": "Only checked workspace members will be eligible once inbox gates are wired.",
+        "allowMember": "Allow {name}",
+        "noMembers": "No workspace members are available."
+      },
+      "proactiveDraft": {
+        "title": "Proactive draft",
+        "description": "When enabled, GB-Agent automatically pre-generates a draft reply as soon as a new inbound message arrives.",
+        "enabledLabel": "Enable proactive draft",
+        "enabledDescription": "Automatically generate a GB-Agent draft on every new inbound message.",
+        "delayLabel": "Generation delay (seconds)",
+        "delayDescription": "Wait this many seconds before starting generation. Range 0-300.",
+        "labelFiltersLabel": "Label filters (comma-separated)",
+        "labelFiltersDescription": "Only trigger for conversations with these labels. Leave blank for all.",
+        "labelFiltersPlaceholder": "e.g. meta, campaign"
+      },
+      "roles": {
+        "owner": "Owner",
+        "admin": "Admin",
+        "billing": "Billing",
+        "user": "User",
+        "member": "Member"
+      }
+    }
+  },
+  "welcome": {
+    "page": {
+      "breadcrumb": "欢迎",
+      "title": "欢迎",
+      "description": "在五分钟内完成从零到送达 hello_world 消息。"
+    },
+    "openMetaBusinessSuite": "打开 Meta Business Suite",
+    "demoMode": {
+      "title": "演示模式",
+      "description": "SWITCHBORD_DEMO_MODE 已开启。Meta API 调用会被模拟。"
+    },
+    "progress": "第 {step}/{total} 步 · {label}",
+    "tracker": {
+      "title": "完成第一条消息"
+    },
+    "steps": {
+      "metaAccessToken": "Meta 访问令牌",
+      "wabaAndPhone": "WABA 和电话号码",
+      "webhookConfiguration": "Webhook 配置",
+      "testRecipient": "测试收件人",
+      "sendHelloWorld": "发送 hello_world",
+      "delivery": "送达"
+    },
+    "actions": {
+      "validating": "Validieren",
+      "saveAndValidate": "保存并验证",
+      "loadPhones": "Telefonnummern laden",
+      "back": "Zurück",
+      "saving": "Speichern",
+      "useThisNumber": "Diese Nummer verwenden",
+      "validateConfiguration": "Konfiguration validieren",
+      "continue": "Weiter",
+      "sending": "Senden",
+      "sendTestMessage": "Testnachricht senden",
+      "openInbox": "打开收件箱",
+      "resend": "Erneut senden",
+      "retry": "Wiederholen",
+      "backToWebhookSetup": "Zurück zur Webhook-Einrichtung"
+    },
+    "errors": {
+      "tokenTooShort": "Token sieht zu kurz aus.",
+      "saveFailed": "save_failed",
+      "validateFailed": "validate_failed",
+      "couldNotValidateToken": "Token konnte nicht validiert werden.",
+      "enterWabaId": "Bitte gib deine WABA ID ein.",
+      "phonesFailed": "phones_failed",
+      "couldNotLoadPhones": "Telefonnummern konnten nicht geladen werden.",
+      "phoneSaveFailed": "phone_save_failed",
+      "couldNotSavePhone": "Telefonauswahl konnte nicht gespeichert werden.",
+      "couldNotGenerateToken": "Token konnte nicht generiert werden.",
+      "validationFailed": "Validierung fehlgeschlagen.",
+      "couldNotSendMessage": "Nachricht konnte nicht gesendet werden.",
+      "channelNotConfigured": "Noch kein Kanal konfiguriert. Schließe Schritt 2 ab, um zuerst eine Telefonnummer auszuwählen.",
+      "metaAccessTokenMissing": "Meta-Zugriffstoken nicht gespeichert. Gehe zurück zu Schritt 1 und speichere dein Token erneut.",
+      "metaRejectedSend": "Meta hat den Versand abgelehnt"
+    },
+    "token": {
+      "title": "粘贴 Meta 访问令牌",
+      "description": "我们会加密保存并通过 Meta 验证。",
+      "whereLabel": "Wo finde ich den Zugriffstoken?",
+      "whereSteps": {
+        "openDashboard": "Öffne dein Meta App Dashboard.",
+        "switchSettings": "Wechsle zu Business Settings → Users → System Users.",
+        "selectUser": "Wähle den deinem WABA zugewiesenen System User und klicke auf „Generate new token“.",
+        "grantScopes": "Wähle deine WhatsApp-App und erteile whatsapp_business_management + whatsapp_business_messaging.",
+        "copyToken": "Kopiere den Token (beginnt mit EAAG…) und füge ihn oben ein."
+      },
+      "validated": "Token validated: {first4}…{last4}"
+    },
+    "phone": {
+      "title": "连接你的 WhatsApp 账号",
+      "description": "输入 WhatsApp Business Account (WABA) ID 以加载电话号码。",
+      "wabaIdLabel": "WABA ID",
+      "numericHint": "Numerische ID, z. B. 123456789012345",
+      "whereLabel": "Wo finde ich die WABA ID?",
+      "whereSteps": {
+        "openSettings": "Öffne business.facebook.com/settings.",
+        "expandAccounts": "Erweitere links Accounts → WhatsApp Accounts.",
+        "selectWaba": "Wähle dein WABA — die numerische ID steht unter dem Kontonamen und in der URL.",
+        "copyId": "Kopiere die numerische ID in das Feld oben."
+      },
+      "noneFound": "Keine Telefonnummern in diesem WABA gefunden. Prüfe deine Meta Business Manager-Konfiguration.",
+      "selectPhone": "Telefonnummer auswählen",
+      "quality": "Qualität {rating}"
+    },
+    "webhook": {
+      "title": "配置 webhook",
+      "description": "将这些值粘贴到 Meta App Dashboard 的 WhatsApp webhook 配置中，然后点击验证。",
+      "callbackUrl": "Callback-URL",
+      "verifyToken": "Verifizierungstoken",
+      "configurationGood": "Konfiguration sieht gut aus."
+    },
+    "recipient": {
+      "title": "Testempfänger wählen",
+      "description": "Verwende deine eigene Nummer im internationalen Format (z. B. +141****1212). Sie wird nur in deinem Browser gespeichert."
+    },
+    "send": {
+      "title": "hello_world senden",
+      "description": "Wir senden das Template `hello_world` (en_US) an {recipient}."
+    },
+    "delivery": {
+      "title": "送达状态",
+      "description": "Zustellereignisse werden bis zu 90 Sekunden beobachtet.",
+      "sending": "Senden…",
+      "sentWaiting": "Gesendet — warte auf Zustellereignis…",
+      "delivered": "Zugestellt!",
+      "read": "Gelesen!",
+      "failed": "Senden fehlgeschlagen.",
+      "waiting": "Warten auf Versand…",
+      "providerMessageId": "提供商消息 ID",
+      "liveTitle": "已上线！",
+      "liveDescription": "你的第一条消息已送达。打开收件箱继续。"
+    }
+  },
+  "setup": {
+    "eyebrow": "入门",
+    "status": {
+      "connectedTitle": "WhatsApp 渠道已连接",
+      "connectTitle": "连接你的 WhatsApp 渠道"
+    },
+    "nextStep": {
+      "openInbox": "打开收件箱并验证一次真实发送。",
+      "finishRemaining": "完成剩余设置项，并在路由生产流量前验证 Meta 令牌。"
+    },
+    "badges": {
+      "readyToSend": "可发送",
+      "setupRequired": "需要设置"
+    },
+    "progress": "已完成 {completed}/{total} 个步骤",
+    "checklist": {
+      "workspace-profile": {
+        "label": "Workspace-Profil",
+        "description": "Workspace-Name, Gebietsschema und Zeitzone sind festgelegt."
+      },
+      "channel-identity": {
+        "label": "Kanalidentität",
+        "description": "Eine WhatsApp-Nummer ist diesem Workspace zugeordnet."
+      },
+      "meta-access-token": {
+        "label": "Meta-Zugriffstoken",
+        "description": "Ein workspace-verwalteter Provider-Token ist für ausgehende Sendungen gespeichert."
+      },
+      "webhook-signing-secret": {
+        "label": "Webhook-Signaturgeheimnis",
+        "description": "Signaturvalidierung für eingehende Webhooks ist konfiguriert."
+      },
+      "meta-verify-token": {
+        "label": "Meta-Verifizierungstoken",
+        "description": "Das Meta-Challenge-Antworttoken ist konfiguriert."
+      },
+      "channel-configured": {
+        "label": "Kanal-IDs konfiguriert",
+        "description": "Phone Number ID und WABA ID sind echte Meta-Werte"
+      }
+    },
+    "nextActions": {
+      "eyebrow": "下一步操作",
+      "liveTitle": "已上线",
+      "completeTitle": "完成设置",
+      "workspaceChannelTitle": "工作区和渠道",
+      "workspaceChannelDescription": "Prüfe Workspace-Name, Gebietsschema, Zeitzone und Anzeigename des Kanals in den Einstellungen, bevor du live gehst.",
+      "inboxReadinessTitle": "Inbox-Bereitschaft",
+      "inboxReadinessDescription": "Sobald Zugangsdaten gespeichert sind, validiere dein Token und öffne die Inbox für einen Testversand."
+    },
+    "actions": {
+      "settings": "设置",
+      "openInbox": "打开收件箱"
+    },
+    "branding": {
+      "eyebrow": "Branding (optional)",
+      "title": "上传工作区标志"
+    }
+  },
+  "gettingStarted": {
+    "title": "入门",
+    "description": "在五分钟内完成从零到送达 hello_world 消息。",
+    "breadcrumbs": {
+      "settings": "设置",
+      "current": "入门"
+    },
+    "actions": {
+      "goToInbox": "前往收件箱"
+    }
+  },
+  "inbox": {
+    "page": {
+      "title": "收件箱",
+      "description": "Operator console for conversations, quick actions, template sends, notes, and customer context.",
+      "operatorFallback": "Operator",
+      "runtimeAction": "Runtime"
+    },
+    "sidebar": {
+      "sections": {
+        "all": "全部",
+        "open": "打开",
+        "mine": "我的",
+        "awaiting": "等待中",
+        "resolved": "Resolved",
+        "archived": "归档"
+      },
+      "collapseSidebar": "Collapse sidebar",
+      "expandSidebar": "Expand sidebar",
+      "showingUnreadOnly": "Showing unread only",
+      "showUnreadOnly": "Show unread only",
+      "unread": "Unread",
+      "showingUnrespondedOnly": "Showing unresponded only",
+      "showUnrespondedOnly": "Show unresponded only",
+      "unresponded": "Unresponded",
+      "mineFilter": "Mine",
+      "titleFallback": "会话",
+      "empty": {
+        "title": "没有会话",
+        "description": "Conversations matching this view will appear here.",
+        "action": "Clear filters"
+      },
+      "muted": "Muted",
+      "mutedIndefinitely": "Muted indefinitely",
+      "metaAdLabel": "From Meta ad",
+      "assignedTo": "Assigned to {name}",
+      "moreLabels": "+{count} more",
+      "showMoreLabels": "显示另外 {count} 个会话标签",
+      "unreadCount": "{count} unread",
+      "shortcutsHint": "按 <kbd>?</kbd> 查看快捷键",
+      "labelFilter": {
+        "trigger": "标签：{label}",
+        "all": "全部",
+        "selected": "已选 {count} 个",
+        "searchPlaceholder": "搜索标签…",
+        "none": "未找到标签"
+      },
+      "assigneeFilter": {
+        "all": "All",
+        "mine": "Mine",
+        "selected": "{count} selected",
+        "searchPlaceholder": "Search operators…",
+        "loading": "Loading operators…",
+        "none": "No operators found",
+        "refreshing": "Refreshing operators…"
+      },
+      "groupsOnly": "群组",
+      "showingGroupsOnly": "仅显示群组",
+      "showGroupsOnly": "仅显示群组会话",
+      "groupParticipantCount": "{count, plural, one {# participant} other {# participants}}"
+    },
+    "mobile": {
+      "sections": {
+        "all": "全部",
+        "open": "打开",
+        "mine": "我的",
+        "awaiting": "等待中",
+        "archived": "归档"
+      },
+      "unread": "Unread",
+      "unresponded": "Unresponded",
+      "searchPlaceholder": "Search conversations",
+      "empty": {
+        "title": "没有会话",
+        "description": "Conversations matching this view will appear here."
+      },
+      "muted": "Muted",
+      "backToList": "Back to list",
+      "viewContactInfo": "View contact info",
+      "sendingMessages": "Sending messages",
+      "retry": "Retry",
+      "attach": "Attach",
+      "optionalCaptionPlaceholder": "Optional caption",
+      "composePlaceholder": "Write a reply…",
+      "noTemplate": "No template",
+      "send": "Send",
+      "template": "Template",
+      "detail": {
+        "backToConversation": "Back to conversation",
+        "title": "Conversation details",
+        "attach": "Attach",
+        "backToList": "Back to list",
+        "composePlaceholder": "Write a reply…",
+        "noTemplate": "No template",
+        "optionalCaptionPlaceholder": "Optional caption",
+        "retry": "Retry",
+        "send": "Send",
+        "sendingMessages": "Sending messages",
+        "template": "Template",
+        "viewContactInfo": "View contact info"
+      },
+      "contact": {
+        "profile": "Profile",
+        "noEmail": "No email",
+        "subscriberStatus": "Status: {status}",
+        "orders": "Orders",
+        "ltv": "LTV",
+        "tags": "Tags",
+        "notes": "Notes",
+        "emptyDetail": {
+          "title": "Select a conversation",
+          "description": "Choose a conversation to see customer context."
+        },
+        "title": "Contact",
+        "backToConversation": "Back to conversation"
+      }
+    },
+    "messageSearch": {
+      "justNow": "Just now",
+      "minutesAgo": "{count}m ago",
+      "hoursAgo": "{count}h ago",
+      "daysAgo": "{count}d ago",
+      "placeholder": "搜索消息或会话",
+      "messages": "Messages",
+      "conversations": "Conversations",
+      "searching": "Searching…",
+      "resultCount": "{formattedCount} results",
+      "noResults": "No results found",
+      "inbound": "Inbound",
+      "outbound": "Outbound",
+      "matchCount": "{formattedCount} matches",
+      "noMessagesFound": "No messages found",
+      "noPhoneMatch": "No matches for that number"
+    },
+    "workspace": {
+      "operatorFallback": "操作员",
+      "newMessage": "新消息",
+      "conversationRegionLabel": "对话",
+      "copyChatJson": "复制聊天",
+      "copyChatJsonCopied": "聊天 JSON 已复制",
+      "copyChatJsonError": "无法复制聊天 JSON",
+      "archive": {
+        "tab": "存档",
+        "openDrawer": "打开存档",
+        "closeDrawer": "关闭存档",
+        "drawerTitle": "已存档的对话",
+        "loading": "加载中…",
+        "empty": "没有已存档的对话"
+      },
+      "shortcuts": {
+        "title": "键盘快捷键",
+        "muteNotifications": "Mute notification sound",
+        "unmuteNotifications": "Unmute notification sound"
+      },
+      "stats": {
+        "archived": "已归档",
+        "threads": "会话",
+        "queued": "排队中",
+        "webhookFailures": "Webhook 失败",
+        "refreshing": "正在刷新",
+        "syncCurrent": "实时同步开启"
+      },
+      "errors": {
+        "failedToSendMessage": "消息发送失败",
+        "selectTemplateBeforeSending": "发送前请选择模板。",
+        "uploadFailed": "上传失败",
+        "sendFailedWithStatus": "发送失败，状态 {status}",
+        "failedToSendAttachment": "附件发送失败",
+        "attachmentsFailed": "{totalCount} 个附件中有 {failedCount} 个发送失败 — 请重试。",
+        "failedToSendAttachments": "附件发送失败"
+      },
+      "drafts": {
+        "aiDraft": "✨ AI 草稿",
+        "proposed": "建议于 {time}",
+        "acceptAndSend": "接受并发送",
+        "edit": "编辑",
+        "reject": "拒绝",
+        "rejectWithReason": "Reject",
+        "rejectReason": "Reason (optional)",
+        "confirmReject": "Confirm",
+        "cancelReject": "Cancel",
+        "route_draft_reply": "Draft reply",
+        "route_human_review": "Human review",
+        "route_no_reply": "No reply",
+        "route_opt_out": "Opt-out",
+        "handoffNeeded": "Handoff needed",
+        "confidence": "{pct}% confidence",
+        "gbAgentHandoffTitle": "🧭 Agent handoff preview",
+        "gbAgentHandoffSubtitle": "Human review",
+        "gbAgentHandoffConnectorLabel": "gb-customer-agent",
+        "gbAgentHandoffType": "Handoff type",
+        "gbAgentHandoffRecommendedQueue": "Recommended queue",
+        "gbAgentHandoffOpenTasks": "Open tasks",
+        "gbAgentHandoffRequiredVerification": "Required verification",
+        "gbAgentHandoffDryRunBoundary": "Dry-run boundary",
+        "gbAgentHandoffProposedActions": "Proposed review actions",
+        "gbAgentHandoffProposedActionsReviewOnly": "Review-only",
+        "gbAgentHandoffEvidence": "Evidence",
+        "gbAgentHandoffEvidenceConnectorLabel": "Connector evidence: {id}",
+        "gbAgentHandoffEvidenceMore": "+{count} more",
+        "gbAgentHandoffAgentNote": "Agent note",
+        "gbAgentHandoffDismiss": "Dismiss",
+        "errors": {
+          "unableToAcceptWithReason": "无法接受草稿（{reason}）。",
+          "unableToAccept": "无法接受草稿。",
+          "unableToRejectWithReason": "无法拒绝草稿（{reason}）。",
+          "unableToReject": "无法拒绝草稿。"
+        },
+        "gbAgentDraftAction": "用 GB-Agent 起草回复",
+        "gbAgentDraftQueueing": "排队中…",
+        "gbAgentDraftThinking": "GB-Agent 正在起草…",
+        "gbAgentDraftStaleContext": "收到更新的消息 — 草稿可能已过时。",
+        "gbAgentDraftTimeout": "GB-Agent 草稿已超时 — 请重试。",
+        "gbAgentDraftNoInbound": "No inbound message",
+        "gbAgentDraftPending": "Draft pending",
+        "gbAgentDraftComposerNotEmpty": "Composer has text — clear it to draft a fresh reply.",
+        "gbAgentDraftQueueFailed": "Unable to queue GB agent draft",
+        "gbAgentDraftWithMeAction": "与我一起起草",
+        "gbAgentDraftWithMeStreaming": "正在与你一起起草…",
+        "gbAgentDraftWithMeReady": "草稿已就绪，已填入编辑器",
+        "gbAgentDraftWithMeHandoff": "已转交人工审核",
+        "gbAgentDraftWithMeFailed": "与我一起起草失败 — 请重试",
+        "gbAgentDraftWithMeReasoning": "显示推理过程",
+        "gbAgentDraftWithMeDismiss": "忽略",
+        "gbAgentDraftWithMeRetrying": "首次尝试为空 — 正在重试…",
+        "gbAgentDraftWithMeFallingBack": "仍为空 — 正在尝试确定性草稿…",
+        "gbAgentDraftWithMeFellBack": "已通过确定性回退恢复"
+      },
+      "attachments": {
+        "droppedFileTooLarge": "拖放的文件过大。",
+        "extraDroppedFilesSkipped": "已跳过多余的拖放文件。",
+        "pastedFileTooLarge": "粘贴的某个文件过大。",
+        "extraPastedFilesSkipped": "已跳过多余的粘贴文件。",
+        "attachTitle": "附加图片或文档"
+      },
+      "composer": {
+        "sendingMessages": "正在发送 {count} 条消息…",
+        "retry": "重试",
+        "optionalCaptionPlaceholder": "可选说明…",
+        "placeholder": "编写操作员回复、备注或模板草稿…",
+        "noTemplate": "无模板",
+        "uploading": "正在上传…",
+        "sendAttachment": "发送附件",
+        "freeform": "自由输入",
+        "template": "模板",
+        "replyingTo": "Replying to {name}",
+        "cancelReply": "Cancel reply"
+      },
+      "detail": {
+        "contact": "联系人",
+        "notes": "备注",
+        "group": "Group"
+      },
+      "review": {
+        "request": "Review",
+        "close": "Close review",
+        "closeTitle": "Close review",
+        "closeDescription": "Add a short note for the client bio before removing the active review highlight.",
+        "notePlaceholder": "What did you review?",
+        "cancel": "Cancel",
+        "closing": "Closing…",
+        "noteRequired": "Add a review note before closing.",
+        "requestFailed": "Unable to request review.",
+        "closeFailed": "Unable to close review."
+      },
+      "contact": {
+        "profile": "资料",
+        "noEmail": "无电子邮件",
+        "subscriberStatus": "订阅状态：{status}",
+        "orders": "订单",
+        "tags": "标签"
+      },
+      "empty": {
+        "title": "选择一个对话",
+        "description": "从列表中选择一个对话，或开始新消息。"
+      },
+      "notifications": {
+        "enableDesktop": "Enable desktop notifications",
+        "blocked": "Notifications blocked in browser settings"
+      },
+      "resizeConversationList": "调整会话列表大小",
+      "groups": {
+        "badge": "Group",
+        "fallbackName": "Group conversation",
+        "id": "Group ID",
+        "inviteHidden": "Invite link hidden until group management is enabled.",
+        "noId": "No group ID",
+        "participantCount": "{count, plural, one {# participant} other {# participants}}",
+        "profile": "Group profile"
+      },
+      "conversationTabs": {
+        "ariaLabel": "已打开的对话标签页",
+        "open": "打开 {title}",
+        "close": "关闭 {title}",
+        "fallbackName": "对话"
+      }
+    },
+    "assign": {
+      "unassigned": "未分配",
+      "searchPlaceholder": "搜索操作员…",
+      "loading": "正在加载操作员…",
+      "noMatching": "没有匹配的操作员",
+      "noneFound": "未找到操作员",
+      "unassign": "取消分配",
+      "refreshing": "Refreshing operators…",
+      "assignedFallback": "Assigned operator",
+      "removeOne": "Remove",
+      "undo": "Undo",
+      "status": {
+        "saving": "Saving…",
+        "saved": "Saved",
+        "failed": "Failed",
+        "syncFailedMessage": "Sync failed: couldn't save assignment. Showing last saved assignees. {error}"
+      },
+      "errors": {
+        "updateFailed": "Couldn't update assignment. Try again.",
+        "updateFailedStatus": "Couldn't update assignment (HTTP {status}). Try again."
+      }
+    },
+    "notes": {
+      "title": "内部备注",
+      "loading": "正在加载备注…",
+      "empty": "还没有备注。请在下方添加内部备注。",
+      "edited": "（已编辑）",
+      "editTitle": "编辑备注",
+      "deleteTitle": "删除备注",
+      "save": "保存",
+      "cancel": "取消",
+      "placeholder": "添加内部备注…",
+      "adding": "正在添加…",
+      "addNote": "添加备注",
+      "errors": {
+        "create": "创建备注失败",
+        "delete": "删除备注失败",
+        "update": "更新备注失败"
+      }
+    },
+    "actions": {
+      "ariaLabel": "会话操作",
+      "pinConversation": "置顶会话",
+      "unpinConversation": "取消置顶会话",
+      "unmute": "取消静音",
+      "mute": "静音",
+      "muteFor1Hour": "1 小时",
+      "muteFor8Hours": "8 小时",
+      "muteFor24Hours": "24 小时",
+      "muteUntilUnmute": "直到我取消静音",
+      "archiveConversation": "归档会话",
+      "unarchiveConversation": "取消归档会话",
+      "markAsUnread": "标记为未读",
+      "copyConversationLink": "Copy conversation link",
+      "copyConversationLinkSuccess": "Conversation link copied",
+      "copyConversationLinkError": "Unable to copy conversation link",
+      "overrideOptOut": "Override opt-out",
+      "overrideConsent": "Override consent state",
+      "overrideDialog": {
+        "title": "Override opt-out",
+        "description": "Re-enable messaging for this contact. This is recorded against your account in the consent audit trail.",
+        "reasonLabel": "Reason (optional)",
+        "reasonPlaceholder": "e.g. Customer confirmed consent by phone",
+        "auditNote": "Your name and an optional reason are stored with this override.",
+        "error": "Could not apply the override. Please try again.",
+        "cancel": "Cancel",
+        "confirm": "Override opt-out",
+        "submitting": "Applying…"
+      }
+    },
+    "newConversation": {
+      "title": "新消息",
+      "description": "搜索现有联系人或创建新联系人，然后在收件箱中打开对话。",
+      "findContact": "查找联系人",
+      "searchPlaceholder": "按姓名、电话或邮箱搜索",
+      "searchDescription": "结果使用工作区完整联系人搜索，而不只是已加载的收件箱列表。",
+      "searching": "正在搜索联系人…",
+      "selected": "已选择",
+      "noMatching": "没有匹配的联系人。请在下方创建。",
+      "typeToSearch": "输入至少 2 个字符以搜索联系人。",
+      "createContact": "创建新联系人",
+      "phoneLabel": "电话 (E.164)",
+      "cancel": "取消",
+      "createAndOpen": "创建并打开",
+      "openThread": "打开对话",
+      "errors": {
+        "search": "目前无法搜索联系人。",
+        "channelNotFound": "开始新对话前，请先连接 WhatsApp 渠道。",
+        "start": "无法开始此会话。",
+        "enterName": "请输入联系人姓名。",
+        "enterPhone": "请输入 E.164 格式的电话号码，例如 +155****4567。",
+        "duplicatePhone": "已存在使用此电话号码的联系人。请在上方搜索。",
+        "create": "无法创建此联系人。"
+      },
+      "channelLabel": "Send from",
+      "channelDescription": "Choose which active WhatsApp phone number opens this new thread.",
+      "defaultChannel": "Default"
+    },
+    "messageBubble": {
+      "draft": "草稿",
+      "approve": "批准",
+      "dismiss": "忽略",
+      "status": {
+        "failed": "发送失败",
+        "queued": "排队中",
+        "accepted": "已接受",
+        "draft": "草稿",
+        "sent": "已发送",
+        "delivered": "已送达",
+        "read": "已读"
+      },
+      "deleted": "Message deleted",
+      "actions": {
+        "ariaLabel": "Message actions",
+        "reply": "Reply",
+        "copy": "Copy",
+        "react": "React",
+        "forward": "Forward",
+        "deleteForMe": "Delete for me"
+      },
+      "reactedToMessage": "Reacted to a message",
+      "unsupportedMessage": {
+        "generic": "不支持的消息类型",
+        "withDetails": "不支持的消息：{details}"
+      },
+      "replyingToAMessage": "Replying to a message",
+      "interactive": {
+        "buttonReply": "按钮回复",
+        "listReply": "列表回复"
+      }
+    },
+    "replyPicker": {
+      "insertTitle": "插入保存的回复",
+      "savedReplies": "保存的回复",
+      "searchPlaceholder": "搜索回复…",
+      "noMatching": "没有匹配的回复",
+      "empty": "还没有保存的回复"
+    },
+    "emojiPicker": {
+      "title": "Insert emoji",
+      "searchPlaceholder": "Search emoji…",
+      "noResults": "No emoji match that search",
+      "categoriesLabel": "Emoji categories",
+      "categories": {
+        "recents": "Recently used",
+        "smileys": "Smileys & emotion",
+        "people": "People & body",
+        "animals": "Animals & nature",
+        "food": "Food & drink",
+        "activities": "Activities",
+        "travel": "Travel & places",
+        "objects": "Objects",
+        "symbols": "Symbols",
+        "flags": "Flags"
+      }
+    },
+    "labelPicker": {
+      "label": "标签",
+      "searchPlaceholder": "搜索或创建标签…",
+      "loading": "正在加载标签…",
+      "empty": "还没有标签",
+      "create": "创建“{name}”"
+    },
+    "campaignContext": {
+      "title": "Travio 订单",
+      "open": "打开",
+      "praticaLabel": "订单 {id}",
+      "sourceLabel": "来源 identity resolution",
+      "snapshotLabel": "快照 {date}",
+      "travelTitle": "Client travel context",
+      "updatedLabel": "Updated {date}",
+      "familyTitle": "Family",
+      "familyAdults": "{count, plural, one {# adult} other {# adults}}",
+      "familyChildren": "{count, plural, one {# child} other {# children}}",
+      "childrenAges": "ages {ages}",
+      "preferencesTitle": "Preferences",
+      "currentPreferences": "Current",
+      "historyPreferences": "History",
+      "quotedPreferences": "Quoted",
+      "notesLabel": "Notes",
+      "historyTitle": "Travel history",
+      "lastConfirmedTrip": "Last confirmed trip",
+      "recentQuotes": "Recent quotes",
+      "perPax": "~{price}/pax",
+      "priorPriceNote": "Prior price, not a current offer",
+      "commercialTitle": "Budget context",
+      "budgetProxy": "Historical spend (budget proxy)",
+      "servicesTitle": "Properties seen/booked"
+    }
+  },
+  "workflows": {
+    "title": "Workflows",
+    "description": "Composable automations across webhooks, buttons, message events, schedules, and templates.",
+    "actions": {
+      "plan": "Plan workflow"
+    },
+    "status": {
+      "available": "Available",
+      "comingSoon": "Coming soon"
+    },
+    "hero": {
+      "badge": "Automation foundation",
+      "title": "Design workspace automations from one surface",
+      "description": "Workflows will unify inbound webhooks, operator-triggered actions, message events, schedules, and template sends into a composable automation layer. PR1 introduces the navigation and read-only landing surface while preserving the existing webhook configuration path."
+    },
+    "triggers": {
+      "title": "Triggers",
+      "description": "Start a workflow from a signed webhook today, then expand into button, message, and schedule triggers as the automation engine lands.",
+      "cards": {
+        "inboundWebhook": {
+          "title": "Inbound webhook",
+          "description": "Receive signed external events and map payloads into transactional template sends."
+        },
+        "operatorButton": {
+          "title": "Operator button",
+          "description": "Let teammates launch a guided automation from the inbox when a conversation needs it."
+        },
+        "messageEvent": {
+          "title": "Message event",
+          "description": "React to inbound replies, opt-in signals, labels, and handoff events as they arrive."
+        },
+        "schedule": {
+          "title": "Schedule",
+          "description": "Run recurring checks and time-based customer updates without a manual campaign launch."
+        }
+      }
+    },
+    "actionsSection": {
+      "title": "Actions",
+      "description": "The first workflow actions focus on safe template dispatch, conversation routing, and inspectable execution history.",
+      "cards": {
+        "sendTemplate": {
+          "title": "Send template",
+          "description": "Use approved WhatsApp templates as the first workflow action for utility notifications."
+        },
+        "routeReview": {
+          "title": "Label, assign, review",
+          "description": "Route conversations to teams, add audit labels, and pause runs for human review."
+        },
+        "runHistory": {
+          "title": "Run history",
+          "description": "Inspect execution status, dry-run failures, and promotion readiness from one log."
+        }
+      }
+    },
+    "registry": {
+      "title": "Workflow registry",
+      "description": "Created workflows and recent runs will appear here as the engine moves beyond the webhook bridge.",
+      "badge": "Read-only in PR1",
+      "createdAt": "Created {date}",
+      "noActions": "No actions yet"
+    },
+    "empty": {
+      "title": "No workflows yet",
+      "description": "Use the webhook configurator for live inbound endpoints today. The Workflows registry will become the home for composed automations, run status, and promotion controls."
+    },
+    "new": {
+      "title": "Plan workflow",
+      "description": "Workflow creation is staged behind the PR1 landing surface.",
+      "badge": "Coming soon",
+      "cardTitle": "Workflow builder is not enabled yet",
+      "cardDescription": "PR1 adds the workspace navigation, landing surface, and webhook bridge. A later slice will turn this route into the composable builder for triggers, conditions, actions, and run promotion.",
+      "back": "Back to Workflows",
+      "breadcrumbs": {
+        "workflows": "Workflows",
+        "current": "Plan workflow"
+      }
+    },
+    "definitionStatus": {
+      "draft": "Draft",
+      "active": "Active",
+      "paused": "Paused",
+      "archived": "Archived"
+    },
+    "triggerTypes": {
+      "webhook": "Webhook",
+      "button": "Button",
+      "message_event": "Message event",
+      "schedule": "Schedule",
+      "manual": "Manual"
+    }
+  },
+  "inboundWebhooks": {
+    "workflowsBridge": {
+      "title": "Webhook automations are moving to Workflows",
+      "description": "This settings page remains available for existing inbound webhook endpoints. New automation planning starts from the workspace Workflows surface, where webhooks will sit alongside button, message event, schedule, and template actions.",
+      "cta": "Open Workflows"
+    }
+  }
 }

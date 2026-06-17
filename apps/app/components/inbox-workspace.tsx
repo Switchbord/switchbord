@@ -1408,6 +1408,18 @@ export const InboxWorkspace = ({
 	const [pendingDrafts, setPendingDrafts] = useState<readonly PendingDraft[]>(
 		[],
 	);
+	// BORD-740 orange tint: conversation ids that currently carry a pending GB-Agent
+	// draft, so sidebar rows tint orange ("a draft is waiting"). The workspace only
+	// realtime-tracks message_drafts for the SELECTED conversation, so today this
+	// lights the open conversation the instant a proactive / draft-with-me draft
+	// lands. A full cross-list tint needs a server-side has_pending_draft flag on the
+	// conversation list query — tracked as a follow-up; this makes the signal real
+	// now without a risky list-query change.
+	const pendingDraftConversationIds = useMemo(() => {
+		const ids = new Set<string>();
+		if (selectedId && pendingDrafts.length > 0) ids.add(selectedId);
+		return ids;
+	}, [selectedId, pendingDrafts]);
 	// BORD-738: latest GB-Agent connector draft run terminal-state outcome,
 	// pushed from the workspace broadcast subscription down to the trigger so it
 	// retires its in-flight affordance the instant a run resolves. `seq` is a
@@ -4434,6 +4446,7 @@ export const InboxWorkspace = ({
 				<InboxSidebar
 					conversations={visibleConversations}
 					selectedId={selectedId}
+					pendingDraftConversationIds={pendingDraftConversationIds}
 					onSelect={selectConversation}
 					onSearchSelectConversation={(conversationId) => {
 						searchSelectedConversationIdRef.current = conversationId;

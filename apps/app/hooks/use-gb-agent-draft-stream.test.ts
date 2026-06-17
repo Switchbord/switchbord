@@ -48,11 +48,44 @@ const draftCreatedFinal = (body: string) =>
 		},
 	});
 
+const streamResponse = (stream: ReadableStream<Uint8Array>) => ({
+	ok: true,
+	status: 200,
+	body: stream,
+});
+
 const stubFetchOnce = (stream: ReadableStream<Uint8Array>) => {
-	const fetchMock = vi.fn().mockResolvedValue({
-		ok: true,
-		status: 200,
-		body: stream,
+	const fetchMock = vi.fn().mockResolvedValue(streamResponse(stream));
+	vi.stubGlobal("fetch", fetchMock);
+	return fetchMock;
+};
+
+// A fetch mock that dispatches by URL: the streaming proxy gets the queued
+// stream responses (one per attempt), the non-stream draft-run proxy gets the
+// queued JSON response. This models the belt-and-suspenders fallback chain.
+const stubFallbackFetch = ({
+	streamResponses,
+	draftRun,
+}: {
+	streamResponses: ReadableStream<Uint8Array>[];
+	draftRun?: { ok: boolean; status?: number; json: unknown };
+}) => {
+	let streamCall = 0;
+	const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+		const url = typeof input === "string" ? input : input.toString();
+		if (url.includes("/draft-run")) {
+			if (!draftRun) return { ok: false, status: 502, json: async () => ({}) };
+			return {
+				ok: draftRun.ok,
+				status: draftRun.status ?? (draftRun.ok ? 200 : 502),
+				json: async () => draftRun.json,
+			};
+		}
+		// draft-stream
+		const stream =
+			streamResponses[Math.min(streamCall, streamResponses.length - 1)];
+		streamCall += 1;
+		return streamResponse(stream);
 	});
 	vi.stubGlobal("fetch", fetchMock);
 	return fetchMock;
@@ -88,6 +121,8 @@ describe("useGbAgentDraftStream", () => {
 		});
 
 		await waitFor(() => expect(result.current.status).toBe("final"));
+		expect(result.current.phase).toBe("ready");
+		expect(result.current.usedFallback).toBe(false);
 		expect(result.current.finalDraftText).toBe("Hello there");
 		expect(result.current.traceEvents).toHaveLength(1);
 		expect(result.current.traceEvents[0]?.label).toBe("Reading conversation");
@@ -173,16 +208,129 @@ describe("useGbAgentDraftStream", () => {
 
 		await waitFor(() => expect(result.current.status).toBe("final"));
 		expect(result.current.handoffReason).toBe("needs_pricing_confirmation");
+		expect(result.current.phase).toBe("failed");
 		expect(setDraftMock).not.toHaveBeenCalled();
 	});
 
-	it("transitions to error on an error frame without touching the composer", async () => {
-		stubFetchOnce(
-			sseStream([
-				frame({ type: "error", message: "upstream_failed", recoverable: true }),
-				frame({ type: "done" }),
-			]),
+	// ── BORD-740 belt-and-suspenders fallback chain ──────────────────────────
+
+	it("retries the stream once and recovers when the first attempt errors", async () => {
+		const fetchMock = stubFallbackFetch({
+			streamResponses: [
+				// Leg 1: terminal error frame, no draft.
+				sseStream([
+					frame({
+						type: "error",
+						message: "draft-stream empty response",
+						recoverable: true,
+					}),
+					frame({ type: "done" }),
+				]),
+				// Leg 2 (retry): succeeds with a usable draft.
+				sseStream([
+					frame({ type: "draft_delta", text: "Recovered " }),
+					draftCreatedFinal("Recovered reply"),
+					frame({ type: "done" }),
+				]),
+			],
+		});
+
+		const { result } = renderHook(() =>
+			useGbAgentDraftStream({ conversationId: "conv-1" }),
 		);
+
+		await act(async () => {
+			await result.current.start({ inboundMessageId: "msg-1" });
+		});
+
+		await waitFor(() => expect(result.current.status).toBe("final"));
+		expect(result.current.phase).toBe("ready");
+		expect(result.current.usedFallback).toBe(false);
+		expect(result.current.finalDraftText).toBe("Recovered reply");
+		expect(setDraftMock).toHaveBeenCalledTimes(1);
+		expect(setDraftMock).toHaveBeenCalledWith("conv-1", "Recovered reply");
+		// Two stream attempts were made.
+		const streamCalls = fetchMock.mock.calls.filter((c) =>
+			String(c[0]).includes("/draft-stream"),
+		);
+		expect(streamCalls).toHaveLength(2);
+	});
+
+	it("falls back to the non-stream draft-run when both stream attempts come up empty", async () => {
+		const fetchMock = stubFallbackFetch({
+			streamResponses: [
+				sseStream([
+					frame({ type: "error", message: "empty", recoverable: true }),
+					frame({ type: "done" }),
+				]),
+				sseStream([
+					frame({ type: "error", message: "empty", recoverable: true }),
+					frame({ type: "done" }),
+				]),
+			],
+			draftRun: {
+				ok: true,
+				json: {
+					status: "draft_created",
+					draft: {
+						body: "Deterministic fallback reply",
+						safeToAutoSend: false,
+						requiresHumanApproval: true,
+					},
+					requiresHumanApproval: true,
+				},
+			},
+		});
+
+		const { result } = renderHook(() =>
+			useGbAgentDraftStream({ conversationId: "conv-1" }),
+		);
+
+		await act(async () => {
+			await result.current.start({ inboundMessageId: "msg-1" });
+		});
+
+		await waitFor(() => expect(result.current.status).toBe("final"));
+		expect(result.current.phase).toBe("ready");
+		expect(result.current.usedFallback).toBe(true);
+		expect(result.current.finalDraftText).toBe("Deterministic fallback reply");
+		expect(setDraftMock).toHaveBeenCalledTimes(1);
+		expect(setDraftMock).toHaveBeenCalledWith(
+			"conv-1",
+			"Deterministic fallback reply",
+		);
+		// Two stream attempts + one non-stream draft-run call.
+		expect(
+			fetchMock.mock.calls.filter((c) =>
+				String(c[0]).includes("/draft-stream"),
+			),
+		).toHaveLength(2);
+		expect(
+			fetchMock.mock.calls.filter(
+				(c) =>
+					String(c[0]).includes("/draft-run") &&
+					!String(c[0]).includes("draft-stream"),
+			),
+		).toHaveLength(1);
+	});
+
+	it("ends in a friendly failed state when the whole chain produces no draft", async () => {
+		stubFallbackFetch({
+			streamResponses: [
+				sseStream([
+					frame({ type: "error", message: "empty", recoverable: true }),
+					frame({ type: "done" }),
+				]),
+				sseStream([
+					frame({ type: "error", message: "empty", recoverable: true }),
+					frame({ type: "done" }),
+				]),
+			],
+			draftRun: {
+				ok: true,
+				json: { status: "no_reply", requiresHumanApproval: true },
+			},
+		});
 
 		const { result } = renderHook(() =>
 			useGbAgentDraftStream({ conversationId: "conv-1" }),
@@ -193,21 +341,39 @@ describe("useGbAgentDraftStream", () => {
 		});
 
 		await waitFor(() => expect(result.current.status).toBe("error"));
+		expect(result.current.phase).toBe("failed");
+		expect(result.current.usedFallback).toBe(false);
 		expect(setDraftMock).not.toHaveBeenCalled();
 	});
 
-	it("does not report ready when the stream closes without a final draft", async () => {
-		stubFetchOnce(
-			sseStream([
-				frame({
-					type: "trace",
-					label: "Reading the conversation",
-					detailType: "event",
-				}),
-				frame({ type: "draft_delta", text: "partial draft" }),
-				frame({ type: "done" }),
-			]),
-		);
+	it("does not fall back over an explicit human_review handoff (no retry/fallback)", async () => {
+		const fetchMock = stubFallbackFetch({
+			streamResponses: [
+				sseStream([
+					frame({
+						type: "final",
+						status: "human_review",
+						requiresHumanApproval: true,
+						handoffReason: "needs_human",
+						response: {
+							version: "connector:draft-run-response:v1",
+							connectorId: "gb-customer-agent",
+							runId: "run-1",
+							status: "human_review",
+							evidence: [{ type: "message", id: "msg-1" }],
+						},
+					}),
+					frame({ type: "done" }),
+				]),
+			],
+			draftRun: {
+				ok: true,
+				json: {
+					status: "draft_created",
+					draft: { body: "should-not-be-used" },
+				},
+			},
+		});
 
 		const { result } = renderHook(() =>
 			useGbAgentDraftStream({ conversationId: "conv-1" }),
@@ -217,9 +383,12 @@ describe("useGbAgentDraftStream", () => {
 			await result.current.start({ inboundMessageId: "msg-1" });
 		});
 
-		await waitFor(() => expect(result.current.status).toBe("error"));
-		expect(result.current.finalDraftText).toBe("partial draft");
+		await waitFor(() => expect(result.current.status).toBe("final"));
+		expect(result.current.handoffReason).toBe("needs_human");
+		expect(result.current.phase).toBe("failed");
 		expect(setDraftMock).not.toHaveBeenCalled();
+		// Exactly one stream attempt, no retry, no fallback.
+		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 
 	it("aborting yields a cancelled status and leaves the composer untouched", async () => {
@@ -274,6 +443,7 @@ describe("useGbAgentDraftStream", () => {
 		});
 
 		await waitFor(() => expect(result.current.status).toBe("cancelled"));
+		expect(result.current.phase).toBe("cancelled");
 		expect(setDraftMock).not.toHaveBeenCalled();
 	});
 
@@ -318,5 +488,49 @@ describe("useGbAgentDraftStream", () => {
 			result.current.dropIntoComposer();
 		});
 		expect(setDraftMock).toHaveBeenCalledTimes(1);
+	});
+
+	// BORD-740 (Mode B) + fallback: with autoInsert=false the non-stream fallback
+	// must ALSO respect the never-auto-write invariant — it stages the body in
+	// finalDraftText only, surfacing it for an explicit drop.
+	it("non-stream fallback respects autoInsert=false and stages the body for an explicit drop", async () => {
+		stubFallbackFetch({
+			streamResponses: [
+				sseStream([
+					frame({ type: "error", message: "empty", recoverable: true }),
+					frame({ type: "done" }),
+				]),
+				sseStream([
+					frame({ type: "error", message: "empty", recoverable: true }),
+					frame({ type: "done" }),
+				]),
+			],
+			draftRun: {
+				ok: true,
+				json: {
+					status: "draft_created",
+					draft: { body: "Fallback body", safeToAutoSend: false },
+				},
+			},
+		});
+
+		const { result } = renderHook(() =>
+			useGbAgentDraftStream({ conversationId: "conv-1", autoInsert: false }),
+		);
+
+		await act(async () => {
+			await result.current.start({ inboundMessageId: "msg-1" });
+		});
+
+		await waitFor(() => expect(result.current.status).toBe("final"));
+		expect(result.current.usedFallback).toBe(true);
+		expect(result.current.finalDraftText).toBe("Fallback body");
+		expect(setDraftMock).not.toHaveBeenCalled();
+
+		act(() => {
+			result.current.dropIntoComposer();
+		});
+		expect(setDraftMock).toHaveBeenCalledTimes(1);
+		expect(setDraftMock).toHaveBeenCalledWith("conv-1", "Fallback body");
 	});
 });

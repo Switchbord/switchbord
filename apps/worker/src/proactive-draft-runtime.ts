@@ -29,7 +29,6 @@ import {
 	CONNECTOR_DRAFT_RUN_JOB_TYPE,
 	type Conversation,
 	GB_AGENT_CONNECTOR_ID,
-	GB_AGENT_DRAFT_RUN_ACTION_ID,
 	type Message,
 	type OutboxJob,
 } from "@repo/domain";
@@ -293,7 +292,13 @@ export const buildProactivePayload = (input: {
 		enabled: true,
 		connectorId: GB_AGENT_CONNECTOR_ID,
 		connectorRunId: randomUUID(),
-		actionId: GB_AGENT_DRAFT_RUN_ACTION_ID,
+		// "draft.generate" makes GBCA run the SAME playground-style generation as the
+		// streaming "Draft with me" path (drained to one envelope), instead of the
+		// deterministic ack/checkout path. This is what gives proactive drafts the
+		// playground-quality offers operators expect. GBCA still stages the draft with
+		// safeToAutoSend:false / requiresHumanApproval:true — never auto-sends. Same
+		// /api/agent/draft-run endpoint; only the actionId selects the generation branch.
+		actionId: "draft.generate",
 		endpointUrl: input.endpointUrl,
 		expectedEndpointHost: url.host,
 		conversationId: input.conversationId,

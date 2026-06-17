@@ -1377,7 +1377,10 @@
 				"gbAgentDraftWithMeStaleContext": "A new message arrived while drafting — this reply may be out of date.",
 				"gbAgentDraftWithMeStop": "Stop",
 				"gbAgentDraftWithMeDismiss": "Dismiss",
-				"gbAgentDraftWithMeClose": "Close"
+				"gbAgentDraftWithMeClose": "Close",
+				"gbAgentDraftWithMeRetrying": "First try came up empty — retrying…",
+				"gbAgentDraftWithMeFallingBack": "Still empty — trying the deterministic draft…",
+				"gbAgentDraftWithMeFellBack": "Recovered via the deterministic fallback"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "A dropped file was too large.",
