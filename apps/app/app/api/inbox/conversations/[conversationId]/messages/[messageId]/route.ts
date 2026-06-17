@@ -5,7 +5,7 @@
  * DELETE: Dismiss a draft message
  */
 
-import { analytics } from "@repo/analytics/server";
+import { analytics, flushAnalyticsBackground } from "@repo/analytics/server";
 import { auth } from "@repo/auth/server";
 import { createAdminClient, softDeleteMessageInSupabase } from "@repo/database";
 import { captureException } from "@repo/observability/error";
@@ -179,7 +179,8 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 			event: "draft_approved",
 			properties: { conversationId, messageId },
 		});
-		await analytics?.shutdown();
+		// Fire-and-forget: don't block the response on a PostHog network flush.
+		flushAnalyticsBackground();
 
 		return NextResponse.json({ approved: true, messageId }, { status: 200 });
 	} catch (error) {
@@ -218,7 +219,8 @@ export const DELETE = async (_request: Request, context: RouteContext) => {
 			event: "message_soft_deleted",
 			properties: { conversationId, messageId },
 		});
-		await analytics?.shutdown();
+		// Fire-and-forget: don't block the response on a PostHog network flush.
+		flushAnalyticsBackground();
 
 		return NextResponse.json({ deleted: true, message }, { status: 200 });
 	} catch (error) {

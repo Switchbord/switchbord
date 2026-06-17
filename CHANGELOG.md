@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.18 — 2026-06-17
+
+- **fix(inbox):** stop blocking operator message sends on a PostHog flush. The inbox send `POST` (and the draft approve / soft-delete routes) awaited an analytics teardown before returning, which performs a synchronous network round-trip to PostHog and tears down the warm module-scoped client. Under campaign load a slow/degraded PostHog made the send hang and time out at the edge **after** the message had already persisted + enqueued for dispatch — the operator saw a false "failed" send and could re-send, producing duplicate outbound WhatsApp messages. Replaced the awaited teardown with a fire-and-forget `flushAnalyticsBackground()` (the correct per-request flush, errors swallowed, never awaited); telemetry stays best-effort and the response no longer depends on PostHog health.
+
 ## v0.18.17 — 2026-06-17
 
 - **fix(inbox/gb-agent):** minimize the "Draft with me" panel to a status bar above the composer (BORD-740 follow-up). The panel previously expanded to cover the entire chat area and could not be closed — once a run reached a terminal state it stayed open with no dismiss and lingered across conversation switches. It is now a thin bar: a status dot (pulsing violet = drafting, **green = ready**, amber = handed off, red = failed) plus a click-to-expand disclosure for the full draft + reasoning trace + "Drop into composer" (height-capped + scrolls so it can never take over the screen), and an always-visible ✕ that dismisses the bar (cancelling a still-streaming run). `panelDismissed`/`panelExpanded` reset on conversation change and on a new run so a stale bar never bleeds across chats. New `gbAgentDraftWithMeClose` localized across all app locales.
