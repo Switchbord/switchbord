@@ -78,6 +78,7 @@ export type { InsightsChannelOption } from "./adapters/channels";
 export {
 	getWorkspaceDefaultInsightsChannelId,
 	listWorkspaceChannelsForInsights,
+	normalizeChannelE164,
 	setWorkspaceDefaultInsightsChannel,
 } from "./adapters/channels";
 export type {

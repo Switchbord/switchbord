@@ -95,6 +95,34 @@ export type WorkspaceChannelUpdateInput = Partial<WorkspaceChannelInput> & {
 	readonly isActive?: boolean;
 };
 
+/**
+ * Meta returns phone numbers in a display format (e.g. "+1 555-654-7867") via
+ * `display_phone_number`, but `channels.phone_number_e164` enforces strict
+ * E.164 (`^\+[1-9]\d{1,14}$`, see migration 20260523000000). Normalize before
+ * any write so display/test numbers don't trip the CHECK constraint.
+ *
+ * Strips all non-digit characters, re-adds a leading `+`, and returns the
+ * canonical E.164 string when valid. Returns undefined when the input is empty
+ * or cannot be coerced into a valid E.164 number (callers then skip the column
+ * or fall back to a valid placeholder rather than writing an invalid value).
+ */
+export const normalizeChannelE164 = (
+	raw: string | null | undefined,
+): string | undefined => {
+	if (!raw) return undefined;
+	const digits = raw.replace(/[^\d]/g, "");
+	if (!digits) return undefined;
+	const candidate = `+${digits}`;
+	return /^\+[1-9]\d{1,14}$/.test(candidate) ? candidate : undefined;
+};
+
+/**
+ * Synthetic, constraint-valid placeholder used when a channel row must be
+ * created before a real phone number is known. Must satisfy
+ * channels_phone_number_e164_format.
+ */
+const PLACEHOLDER_CHANNEL_E164 = "+10000000000";
+
 export type WebsiteWidgetChannelInput = {
 	readonly workspaceId: string;
 	readonly displayName: string;
@@ -744,7 +772,9 @@ export const createWorkspaceChannel = async (
 			display_name: input.displayName,
 			phone_number_id: input.phoneNumberId,
 			waba_id: input.wabaId,
-			phone_number_e164: input.phoneNumberE164,
+			phone_number_e164:
+				normalizeChannelE164(input.phoneNumberE164) ??
+				PLACEHOLDER_CHANNEL_E164,
 			is_active: input.isActive ?? true,
 		})
 		.select("id")
@@ -1273,7 +1303,9 @@ export const updateChannelSettingsInSupabase = async (
 					provider: "meta_whatsapp_cloud",
 					waba_id: input.wabaId,
 					phone_number_id: input.phoneNumberId,
-					phone_number_e164: input.phoneNumberE164?.trim() || "+100****0000",
+					phone_number_e164:
+						normalizeChannelE164(input.phoneNumberE164) ??
+						PLACEHOLDER_CHANNEL_E164,
 					display_name: input.displayName,
 					is_active: input.isActive,
 					...(input.autoReplyMode !== undefined
@@ -1296,8 +1328,9 @@ export const updateChannelSettingsInSupabase = async (
 	}
 
 	// phone_number_e164 is NOT NULL in the DB — if the user didn't provide one,
-	// keep the existing value rather than setting it to empty/null.
-	const e164 = input.phoneNumberE164?.trim() || undefined;
+	// keep the existing value rather than setting it to empty/null. Normalize
+	// Meta's display format to strict E.164 so the CHECK constraint is satisfied.
+	const e164 = normalizeChannelE164(input.phoneNumberE164);
 
 	const updatePayload: {
 		display_name: string;
