@@ -1353,13 +1353,19 @@
 				"gbAgentDraftTimeout": "Le brouillon GB-Agent a expiré — réessayez.",
 				"gbAgentDraftNoInbound": "No inbound message",
 				"gbAgentDraftPending": "Draft pending",
+				"gbAgentDraftComposerNotEmpty": "Composer has text — clear it to draft a fresh reply.",
 				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft",
 				"gbAgentDraftWithMeAction": "Rédiger avec moi",
 				"gbAgentDraftWithMeStreaming": "Rédaction avec vous…",
 				"gbAgentDraftWithMeReady": "Brouillon prêt dans l'éditeur",
 				"gbAgentDraftWithMeHandoff": "Transmis à un humain pour révision",
 				"gbAgentDraftWithMeFailed": "Échec de la rédaction — réessayez",
-				"gbAgentDraftWithMeReasoning": "Afficher le raisonnement"
+				"gbAgentDraftWithMeReasoning": "Afficher le raisonnement",
+				"gbAgentDraftWithMeClose": "Fermer",
+				"gbAgentDraftWithMeDismiss": "Ignorer",
+				"gbAgentDraftWithMeRetrying": "Premier essai vide — nouvelle tentative…",
+				"gbAgentDraftWithMeFallingBack": "Toujours vide — essai du brouillon déterministe…",
+				"gbAgentDraftWithMeFellBack": "Récupéré via le repli déterministe"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "Un fichier déposé était trop volumineux.",

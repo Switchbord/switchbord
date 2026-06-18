@@ -31,7 +31,6 @@ const buildFakeAdmin = (initial: {
 		patch: any = null;
 		mode: "select" | "update" | "upsert" = "select";
 
-		// biome-ignore lint/suspicious/noExplicitAny: fake table
 		constructor(public table: keyof typeof store) {}
 		select(_clause = "*") {
 			return this;
@@ -52,8 +51,8 @@ const buildFakeAdmin = (initial: {
 			this.patch = patch;
 			return this;
 		}
-		// biome-ignore lint/suspicious/noExplicitAny: fake supabase
 		upsert(
+			// biome-ignore lint/suspicious/noExplicitAny: test/widget dynamic shape — pre-existing, typed at boundary
 			rowOrRows: any,
 			_options?: { onConflict?: string; ignoreDuplicates?: boolean },
 		) {

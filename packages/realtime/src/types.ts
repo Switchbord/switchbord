@@ -51,6 +51,12 @@ export const CONTACT_UPDATED = "contact_updated" as const;
 export const CAMPAIGN_UPDATED = "campaign_updated" as const;
 export const TEMPLATE_UPDATED = "template_updated" as const;
 export const MESSAGE_CLASSIFIED = "message_classified" as const;
+// BORD-738: GB-Agent connector draft run terminal-state events. Published by
+// the worker on the workspace :conversations channel so the inbox can retire
+// the in-flight "thinking" affordance the instant a run resolves.
+export const CONNECTOR_DRAFT_RUN_COMPLETED =
+	"connector_draft_run_completed" as const;
+export const CONNECTOR_DRAFT_RUN_FAILED = "connector_draft_run_failed" as const;
 
 export type BroadcastEventType =
 	| typeof MESSAGE_RECEIVED
@@ -114,6 +120,17 @@ export interface InboxRealtimeMessageEnvelope {
 export interface InboxRealtimeConversationEnvelope {
 	readonly conversationId: string;
 	readonly conversation?: Record<string, unknown>;
+}
+
+/**
+ * BORD-738: GB-Agent connector draft run terminal-state broadcast payload.
+ * Carried by CONNECTOR_DRAFT_RUN_COMPLETED / CONNECTOR_DRAFT_RUN_FAILED.
+ */
+export interface ConnectorDraftRunOutcomeEnvelope {
+	readonly runId: string;
+	readonly conversationId: string;
+	readonly status: "completed" | "failed";
+	readonly reason?: string;
 }
 
 export interface RealtimeEvent {

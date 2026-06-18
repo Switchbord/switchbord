@@ -93,7 +93,10 @@ describe("buildProactivePayload", () => {
 		expect(messages.map((m) => m.id)).toEqual(["inbound-1"]);
 		expect(messages[0]?.body).not.toContain("maria@example.com");
 		expect(messages[0]?.body).not.toContain("4567");
-		expect(messages[0]?.body).toContain("[redacted]");
+		// BORD-853: shared @repo/domain redactor uses type-specific tokens
+		// (richer than the prior single "[redacted]"); assert both kinds caught.
+		expect(messages[0]?.body).toContain("[redacted-email]");
+		expect(messages[0]?.body).toContain("[redacted-phone]");
 	});
 
 	it("bounds the thread to 30 newest visible messages in chronological order", () => {
@@ -348,7 +351,9 @@ describe("runProactiveDraftJob", () => {
 		expect(call.job.payloadSummary).toBe("proactive:conversation-1:inbound-1");
 		expect(call.payload).toMatchObject({
 			connectorId: "gb-customer-agent",
-			actionId: "draft_run",
+			// proactive drafts run GBCA's playground-style generation (parity with the
+			// streaming "Draft with me" path), selected by actionId "draft.generate".
+			actionId: "draft.generate",
 			conversationId: "conversation-1",
 			inboundMessageId: "inbound-1",
 			endpointUrl: "https://gb-agent.example.com/api/agent/draft-run",

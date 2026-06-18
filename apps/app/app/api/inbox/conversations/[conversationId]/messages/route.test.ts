@@ -9,6 +9,7 @@ const resolveAccessMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@repo/analytics/server", () => ({
 	analytics: { capture: vi.fn(), shutdown: vi.fn() },
+	flushAnalyticsBackground: vi.fn(),
 }));
 
 vi.mock("@repo/auth/server", () => ({

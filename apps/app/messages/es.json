@@ -1353,13 +1353,19 @@
 				"gbAgentDraftTimeout": "El borrador de GB-Agent expiró — vuelve a intentarlo.",
 				"gbAgentDraftNoInbound": "No inbound message",
 				"gbAgentDraftPending": "Draft pending",
+				"gbAgentDraftComposerNotEmpty": "Composer has text — clear it to draft a fresh reply.",
 				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft",
 				"gbAgentDraftWithMeAction": "Redactar conmigo",
 				"gbAgentDraftWithMeStreaming": "Redactando contigo…",
 				"gbAgentDraftWithMeReady": "Borrador listo en el editor",
 				"gbAgentDraftWithMeHandoff": "Transferido a un humano para revisión",
 				"gbAgentDraftWithMeFailed": "Falló redactar conmigo — inténtalo de nuevo",
-				"gbAgentDraftWithMeReasoning": "Mostrar razonamiento"
+				"gbAgentDraftWithMeReasoning": "Mostrar razonamiento",
+				"gbAgentDraftWithMeClose": "Cerrar",
+				"gbAgentDraftWithMeDismiss": "Descartar",
+				"gbAgentDraftWithMeRetrying": "El primer intento salió vacío — reintentando…",
+				"gbAgentDraftWithMeFallingBack": "Sigue vacío — probando el borrador determinista…",
+				"gbAgentDraftWithMeFellBack": "Recuperado mediante el respaldo determinista"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "Un archivo soltado era demasiado grande.",

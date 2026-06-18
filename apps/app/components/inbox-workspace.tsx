@@ -150,12 +150,15 @@ import { ConversationActionsMenu } from "./inbox/conversation-actions-menu";
 import {
 	ConversationTabs,
 	type InboxConversationTab,
+	readPersistedInboxTabs,
 	upsertInboxConversationTab,
+	writePersistedInboxTabs,
 } from "./inbox/conversation-tabs";
 import { CtwaAttributionCard } from "./inbox/ctwa-attribution-card";
 import { CtwaInlineAttributionCard } from "./inbox/ctwa-inline-attribution";
 import { DropZoneOverlay } from "./inbox/drop-zone-overlay";
 import { EmojiPicker } from "./inbox/emoji-picker";
+import { GbAgentDraftRunAction } from "./inbox/gb-agent-draft-run-action";
 import { GbAgentDraftWithMeAction } from "./inbox/gb-agent-draft-with-me-action";
 import { GbAgentHandoffPreviewCard } from "./inbox/gb-agent-handoff-preview-card";
 import { ImageLightbox } from "./inbox/image-lightbox";
@@ -199,6 +202,7 @@ import {
 	sendPendingMessage,
 } from "./inbox/send-queue";
 import { TypingIndicator } from "./inbox/typing-indicator";
+import { useComposerAmber } from "./inbox/use-composer-amber";
 import { useOperatorTyping } from "./inbox/use-operator-typing";
 import { resolveComposerKeyAction, useSendMode } from "./inbox/use-send-mode";
 import { InboxMobileLayout } from "./inbox-mobile-layout";
@@ -1173,6 +1177,35 @@ export const InboxWorkspace = ({
 		return initialSelected ? [buildConversationTab(initialSelected)] : [];
 	});
 
+	// BORD: persist open tabs per-workspace so they survive the inbox's frequent
+	// self-refreshes / remounts (server-component refreshes, realtime re-renders,
+	// plain F5). Hydrate once on mount: merge persisted tabs UNDER the current
+	// initial tab, keeping order and capping length, then drop any tab whose
+	// conversation isn't actually loaded (deleted/archived → no dead tabs).
+	const tabsHydratedRef = useRef(false);
+	useEffect(() => {
+		if (tabsHydratedRef.current) return;
+		tabsHydratedRef.current = true;
+		if (!workspaceId) return;
+		const persisted = readPersistedInboxTabs(workspaceId);
+		if (persisted.length === 0) return;
+		setConversationTabs((current) => {
+			// Start from persisted order, then fold in any current tab (the
+			// just-opened conversation) so it stays present and up to date.
+			let merged: readonly InboxConversationTab[] = persisted;
+			for (const tab of current) {
+				merged = upsertInboxConversationTab(merged, tab);
+			}
+			return merged;
+		});
+	}, [workspaceId]);
+
+	// Persist on every change (post-hydration). Cheap JSON write to localStorage.
+	useEffect(() => {
+		if (!workspaceId || !tabsHydratedRef.current) return;
+		writePersistedInboxTabs(workspaceId, conversationTabs);
+	}, [workspaceId, conversationTabs]);
+
 	useEffect(() => {
 		let cancelled = false;
 		setGbAgentHumanReviewPreviewAllowed(false);
@@ -1236,6 +1269,18 @@ export const InboxWorkspace = ({
 	// as a chip above the composer and sent to Meta as `context.message_id` on
 	// the next freeform send. Cleared on send or when switching conversations.
 	const [stagedReply, setStagedReply] = useState<Message | null>(null);
+	// BORD-737 (Mode A): the composer turns amber when a GB-Agent draft_reply is
+	// safely seeded into it (via the never-overwrite pending-draft seed path).
+	// Keyed by conversation id; the first operator edit clears it. See
+	// useComposerAmber for the full model + invariants.
+	const {
+		isAmber: composerAmber,
+		markAmber: markComposerAmber,
+		clearAmber: clearComposerAmber,
+	} = useComposerAmber({
+		conversationId: selectedConversationIdRef.current,
+		draftText: draft,
+	});
 	const withLocalMessageMetadata = useCallback(
 		(message: Message): Message => {
 			const deletedAt = softDeletedMessageIds[message.id];
@@ -1394,6 +1439,30 @@ export const InboxWorkspace = ({
 	const [pendingDrafts, setPendingDrafts] = useState<readonly PendingDraft[]>(
 		[],
 	);
+	// BORD-740 orange tint: conversation ids that currently carry a pending GB-Agent
+	// draft, so sidebar rows tint orange ("a draft is waiting"). The workspace only
+	// realtime-tracks message_drafts for the SELECTED conversation, so today this
+	// lights the open conversation the instant a proactive / draft-with-me draft
+	// lands. A full cross-list tint needs a server-side has_pending_draft flag on the
+	// conversation list query — tracked as a follow-up; this makes the signal real
+	// now without a risky list-query change.
+	const pendingDraftConversationIds = useMemo(() => {
+		const ids = new Set<string>();
+		if (selectedId && pendingDrafts.length > 0) ids.add(selectedId);
+		return ids;
+	}, [selectedId, pendingDrafts]);
+	// BORD-738: latest GB-Agent connector draft run terminal-state outcome,
+	// pushed from the workspace broadcast subscription down to the trigger so it
+	// retires its in-flight affordance the instant a run resolves. `seq` is a
+	// monotonic counter so repeat outcomes (retry → complete) re-trigger.
+	const [connectorDraftOutcome, setConnectorDraftOutcome] = useState<{
+		readonly seq: number;
+		readonly conversationId: string;
+		readonly status: "completed" | "failed";
+		readonly runId?: string;
+		readonly reason?: string;
+	} | null>(null);
+	const connectorDraftOutcomeSeqRef = useRef(0);
 	const [copyChatStatus, setCopyChatStatus] = useState<
 		"copied" | "failed" | null
 	>(null);
@@ -1552,7 +1621,7 @@ export const InboxWorkspace = ({
 	// placeholder only if the page somehow renders outside of an auth'd
 	// session (shouldn't happen in production but keeps the component
 	// self-contained for storybook / tests).
-	const { typers, notifyTyping } = useOperatorTyping({
+	const { typers, notifyTyping, notifyAgentThinking } = useOperatorTyping({
 		conversationId: selectedId || null,
 		self: currentOperator
 			? currentOperator
@@ -3106,6 +3175,37 @@ export const InboxWorkspace = ({
 								: null,
 					);
 				},
+				onConnectorDraftRunOutcome: (payload) => {
+					// BORD-738: a GB-Agent connector draft run reached a terminal
+					// state. Forward it to the trigger so it stops spinning, and on
+					// completion refresh pending drafts so a freshly-created draft
+					// surfaces without waiting on the next poll.
+					const cid =
+						typeof payload.conversationId === "string"
+							? payload.conversationId
+							: null;
+					const status =
+						payload.status === "completed" || payload.status === "failed"
+							? payload.status
+							: null;
+					if (!cid || !status) return;
+					connectorDraftOutcomeSeqRef.current += 1;
+					setConnectorDraftOutcome({
+						seq: connectorDraftOutcomeSeqRef.current,
+						conversationId: cid,
+						status,
+						...(typeof payload.runId === "string"
+							? { runId: payload.runId }
+							: {}),
+						...(typeof payload.reason === "string"
+							? { reason: payload.reason }
+							: {}),
+					});
+					if (status === "completed") {
+						void fetchPendingDraftsRef.current(cid);
+					}
+					queueConversationRefresh(cid);
+				},
 				onTypingStart: () => {
 					// Typing indicators — not yet displayed in inbox UI.
 				},
@@ -3855,13 +3955,25 @@ export const InboxWorkspace = ({
 				if (firstPendingDraft && !getDraft(conversationId).trim()) {
 					storeDraft(conversationId, firstPendingDraft.content);
 					editSeededDraftIdRef.current = firstPendingDraft.id;
+					// BORD-737 (Mode A): the generated answer was inserted into an
+					// empty composer through this safe, never-overwrite transition —
+					// mark the composer amber until the operator edits it.
+					markComposerAmber(conversationId);
 				}
 			} catch {
 				// Ignore network errors; realtime will re-trigger.
 			}
 		},
-		[draftsEndpointMissing, getDraft, storeDraft],
+		[draftsEndpointMissing, getDraft, storeDraft, markComposerAmber],
 	);
+
+	// BORD-738: mirror fetchPendingDrafts into a ref so the workspace broadcast
+	// effect (keyed on workspaceId, callbacks read via refs) can refresh pending
+	// drafts on a connector-draft-run completion without re-subscribing.
+	const fetchPendingDraftsRef = useRef(fetchPendingDrafts);
+	useEffect(() => {
+		fetchPendingDraftsRef.current = fetchPendingDrafts;
+	}, [fetchPendingDrafts]);
 
 	// Fetch drafts on conversation selection.
 	useEffect(() => {
@@ -4365,6 +4477,7 @@ export const InboxWorkspace = ({
 				<InboxSidebar
 					conversations={visibleConversations}
 					selectedId={selectedId}
+					pendingDraftConversationIds={pendingDraftConversationIds}
 					onSelect={selectConversation}
 					onSearchSelectConversation={(conversationId) => {
 						searchSelectedConversationIdRef.current = conversationId;
@@ -5353,108 +5466,143 @@ export const InboxWorkspace = ({
 													{/* Emoji picker — WhatsApp-style 8 categories + recents + search. */}
 													<EmojiPicker onSelect={insertEmoji} />
 												</div>
-												<Textarea
-													id="inbox-message-composer"
-													name="inbox-message-composer"
-													ref={composeRef}
-													onFocus={deferComposerAudioWarmup}
-													onChange={(event) => {
-														setDraft(event.target.value);
-														// BORD-347: broadcast typing (debounced at 1.5s).
-														notifyTyping();
-													}}
-													onKeyDown={(e) => {
-														if (slashMenuOpen) {
-															const slashAction = resolveSlashShortcutKeyAction(
-																{
-																	activeIndex: slashActiveIndex,
-																	key: e.key,
-																	shortcuts: filteredSlashShortcuts,
-																},
-															);
-															if (slashAction) {
-																e.preventDefault();
-																e.stopPropagation();
-																e.nativeEvent.stopImmediatePropagation();
-																if (slashAction.type === "highlight") {
-																	setSlashActiveIndex(slashAction.index);
-																} else if (slashAction.type === "select") {
-																	replaceDraftWithSlashShortcut(
-																		renderSlashShortcutBody(
-																			slashAction.shortcut.body,
-																			savedReplyContext,
-																		),
-																	);
-																} else if (slashAction.type === "dismiss") {
-																	setDraft("");
+												<GbAgentDraftWithMeAction
+													conversationId={selectedConversation.id}
+													currentDraftText={draft}
+													messages={threadMessages}
+													onPresence={notifyAgentThinking}
+												/>
+												<div className="relative">
+													<Textarea
+														id="inbox-message-composer"
+														name="inbox-message-composer"
+														ref={composeRef}
+														onFocus={deferComposerAudioWarmup}
+														onChange={(event) => {
+															setDraft(event.target.value);
+															// BORD-737 (Mode A): the first operator modification
+															// clears the amber GB-Agent draft state back to standard.
+															clearComposerAmber();
+															// BORD-347: broadcast typing (debounced at 1.5s).
+															notifyTyping();
+														}}
+														onKeyDown={(e) => {
+															if (slashMenuOpen) {
+																const slashAction =
+																	resolveSlashShortcutKeyAction({
+																		activeIndex: slashActiveIndex,
+																		key: e.key,
+																		shortcuts: filteredSlashShortcuts,
+																	});
+																if (slashAction) {
+																	e.preventDefault();
+																	e.stopPropagation();
+																	e.nativeEvent.stopImmediatePropagation();
+																	if (slashAction.type === "highlight") {
+																		setSlashActiveIndex(slashAction.index);
+																	} else if (slashAction.type === "select") {
+																		replaceDraftWithSlashShortcut(
+																			renderSlashShortcutBody(
+																				slashAction.shortcut.body,
+																				savedReplyContext,
+																			),
+																		);
+																	} else if (slashAction.type === "dismiss") {
+																		setDraft("");
+																	}
+																	return;
 																}
+															}
+															const action = resolveComposerKeyAction(
+																{
+																	key: e.key,
+																	shiftKey: e.shiftKey,
+																	ctrlKey: e.ctrlKey,
+																	metaKey: e.metaKey,
+																},
+																sendMode,
+															);
+															if (action === "send") {
+																e.preventDefault();
+																// Prefer sending attachment if present; else freeform text.
+																if (attachedFile) {
+																	void sendAttachment();
+																} else {
+																	void sendDraft("freeform");
+																}
+															}
+															// action === "newline" falls through with preventDefault
+															// suppressed — browsers insert a newline naturally on
+															// Enter without our intervention.
+														}}
+														onPaste={(e) => {
+															// BORD-345: clipboard paste (incl. screenshot)
+															const items = e.clipboardData?.items;
+															if (!items) return;
+															const files = extractFilesFromClipboard(items);
+															if (files.length === 0) return;
+															if (isWebsiteWidgetConversation) return;
+															const gated = gateAttachmentFiles(
+																files,
+																attachedFile ? 1 : 0,
+															);
+															if (gated.accepted.length === 0) return;
+															e.preventDefault();
+															// BORD-349: multi-file batch path. If the paste has
+															// more than one accepted file (and the user hasn't
+															// already queued a single file with caption), fire
+															// the batch-send orchestration — text becomes its
+															// own freeform message, each file a bare media
+															// call, 150 ms spacing to respect Meta rate limits.
+															if (!attachedFile && gated.accepted.length > 1) {
+																void sendBatchFiles(gated.accepted);
 																return;
 															}
-														}
-														const action = resolveComposerKeyAction(
-															{
-																key: e.key,
-																shiftKey: e.shiftKey,
-																ctrlKey: e.ctrlKey,
-																metaKey: e.metaKey,
-															},
-															sendMode,
-														);
-														if (action === "send") {
-															e.preventDefault();
-															// Prefer sending attachment if present; else freeform text.
-															if (attachedFile) {
-																void sendAttachment();
-															} else {
-																void sendDraft("freeform");
+															// Single-file model (legacy path, keeps caption UX):
+															// take the first accepted file.
+															setAttachedFile(gated.accepted[0]);
+															if (gated.rejected.length > 0) {
+																setAttachmentWarning(
+																	gated.rejected[0].reason === "file_too_large"
+																		? t("attachments.pastedFileTooLarge")
+																		: t("attachments.extraPastedFilesSkipped"),
+																);
 															}
+														}}
+														placeholder={
+															attachedFile
+																? t("composer.optionalCaptionPlaceholder")
+																: t("composer.placeholder")
 														}
-														// action === "newline" falls through with preventDefault
-														// suppressed — browsers insert a newline naturally on
-														// Enter without our intervention.
-													}}
-													onPaste={(e) => {
-														// BORD-345: clipboard paste (incl. screenshot)
-														const items = e.clipboardData?.items;
-														if (!items) return;
-														const files = extractFilesFromClipboard(items);
-														if (files.length === 0) return;
-														if (isWebsiteWidgetConversation) return;
-														const gated = gateAttachmentFiles(
-															files,
-															attachedFile ? 1 : 0,
-														);
-														if (gated.accepted.length === 0) return;
-														e.preventDefault();
-														// BORD-349: multi-file batch path. If the paste has
-														// more than one accepted file (and the user hasn't
-														// already queued a single file with caption), fire
-														// the batch-send orchestration — text becomes its
-														// own freeform message, each file a bare media
-														// call, 150 ms spacing to respect Meta rate limits.
-														if (!attachedFile && gated.accepted.length > 1) {
-															void sendBatchFiles(gated.accepted);
-															return;
+														value={draft}
+														className={
+															composerAmber
+																? "resize-none border-amber-400 bg-amber-50 focus-visible:ring-amber-400 dark:border-amber-500/60 dark:bg-amber-950/30"
+																: "resize-none"
 														}
-														// Single-file model (legacy path, keeps caption UX):
-														// take the first accepted file.
-														setAttachedFile(gated.accepted[0]);
-														if (gated.rejected.length > 0) {
-															setAttachmentWarning(
-																gated.rejected[0].reason === "file_too_large"
-																	? t("attachments.pastedFileTooLarge")
-																	: t("attachments.extraPastedFilesSkipped"),
-															);
-														}
-													}}
-													placeholder={
-														attachedFile
-															? t("composer.optionalCaptionPlaceholder")
-															: t("composer.placeholder")
-													}
-													value={draft}
-													className="resize-none"
-												/>
+														data-amber={composerAmber ? "true" : undefined}
+													/>
+													{/* BORD-737 (Mode A): manual GB-Agent draft trigger lives on
+															the composer's right edge (desktop only, no autosend).
+															BORD-738 layers lifecycle UX (enqueue ack, Supabase
+															Broadcast completion/failure via outcomeSignal, a 60s
+															client timeout, and a dedupe-safe retry) onto the same
+															trigger. */}
+													<div className="absolute top-2 right-2">
+														<GbAgentDraftRunAction
+															conversationId={selectedConversation.id}
+															messages={threadMessages}
+															pendingDraftCount={pendingDrafts.length}
+															outcomeSignal={connectorDraftOutcome}
+															composerHasText={draft.trim().length > 0}
+															onQueued={() => {
+																void fetchPendingDrafts(
+																	selectedConversation.id,
+																);
+															}}
+														/>
+													</div>
+												</div>
 												<div className="flex flex-wrap items-start justify-end gap-2">
 													<div className="flex items-center justify-end gap-1">
 														<SendModeHint

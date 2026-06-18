@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const analyticsCaptureMock = vi.hoisted(() => vi.fn());
 const analyticsShutdownMock = vi.hoisted(() => vi.fn());
+const flushAnalyticsBackgroundMock = vi.hoisted(() => vi.fn());
 const authMock = vi.hoisted(() => vi.fn());
 const createAdminClientMock = vi.hoisted(() => vi.fn());
 const resolveAccessMock = vi.hoisted(() => vi.fn());
@@ -9,6 +10,7 @@ const softDeleteMessageMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@repo/analytics/server", () => ({
 	analytics: { capture: analyticsCaptureMock, shutdown: analyticsShutdownMock },
+	flushAnalyticsBackground: flushAnalyticsBackgroundMock,
 }));
 
 vi.mock("@repo/auth/server", () => ({

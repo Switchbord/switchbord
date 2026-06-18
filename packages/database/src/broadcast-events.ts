@@ -12,6 +12,15 @@ export const CONTACT_UPDATED = "contact_updated" as const;
 export const CAMPAIGN_UPDATED = "campaign_updated" as const;
 export const TEMPLATE_UPDATED = "template_updated" as const;
 export const MESSAGE_CLASSIFIED = "message_classified" as const;
+/**
+ * BORD-738: GB-Agent connector draft run reached a terminal state in the
+ * worker. Lets the inbox retire its in-flight "thinking" affordance the
+ * instant the run resolves instead of waiting on the 60s client timeout or
+ * the pending-draft banner. Published on the workspace :conversations channel.
+ */
+export const CONNECTOR_DRAFT_RUN_COMPLETED =
+	"connector_draft_run_completed" as const;
+export const CONNECTOR_DRAFT_RUN_FAILED = "connector_draft_run_failed" as const;
 
 /**
  * Union of all broadcast event types.
@@ -23,4 +32,6 @@ export type BroadcastEventType =
 	| typeof CONTACT_UPDATED
 	| typeof CAMPAIGN_UPDATED
 	| typeof TEMPLATE_UPDATED
-	| typeof MESSAGE_CLASSIFIED;
+	| typeof MESSAGE_CLASSIFIED
+	| typeof CONNECTOR_DRAFT_RUN_COMPLETED
+	| typeof CONNECTOR_DRAFT_RUN_FAILED;

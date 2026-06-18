@@ -10,7 +10,18 @@ export interface ConversationLabel {
 	name: string;
 	color: string;
 	created_at: string;
+	/**
+	 * Label provenance:
+	 * - "user": created by an operator via the label picker.
+	 * - "system": auto-created by automation (CTWA attribution, campaign
+	 *   `tag_conversation` route actions). Hidden from the /inbox filter pane
+	 *   but still rendered as a badge on conversations it is attached to.
+	 */
+	source: "user" | "system";
 }
+
+const normalizeLabelSource = (value: unknown): "user" | "system" =>
+	value === "system" ? "system" : "user";
 
 const mapLabelRow = (row: Record<string, unknown>): ConversationLabel => ({
 	id: row.id as string,
@@ -18,6 +29,7 @@ const mapLabelRow = (row: Record<string, unknown>): ConversationLabel => ({
 	name: row.name as string,
 	color: row.color as string,
 	created_at: row.created_at as string,
+	source: normalizeLabelSource(row.source),
 });
 
 /**
@@ -30,7 +42,7 @@ export const getWorkspaceLabels = async (
 	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const result = await (admin as any)
 		.from("conversation_labels")
-		.select("id, workspace_id, name, color, created_at")
+		.select("id, workspace_id, name, color, created_at, source")
 		.eq("workspace_id", workspaceId)
 		.order("name", { ascending: true });
 
@@ -44,12 +56,17 @@ export const getWorkspaceLabels = async (
 
 /**
  * Creates a new label in a workspace.
+ *
+ * @param source Provenance of the label. Defaults to "user" (operator-created
+ *   via the label picker). Automation paths pass "system" so the label is kept
+ *   out of the /inbox filter pane.
  */
 export const createLabel = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
 	name: string,
 	color: string,
+	source: "user" | "system" = "user",
 ): Promise<ConversationLabel> => {
 	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const insertResult = await (admin as any)
@@ -58,8 +75,9 @@ export const createLabel = async (
 			workspace_id: workspaceId,
 			name,
 			color,
+			source,
 		})
-		.select("id, workspace_id, name, color, created_at")
+		.select("id, workspace_id, name, color, created_at, source")
 		.single();
 
 	const row = expectData(
@@ -71,11 +89,17 @@ export const createLabel = async (
 	return mapLabelRow(row);
 };
 
+/**
+ * Get-or-create a label by name. Used by automation (CTWA attribution, review
+ * requests, campaign routes), so newly created labels default to source
+ * "system" and are hidden from the /inbox filter pane.
+ */
 export const getOrCreateConversationLabel = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
 	name: string,
 	color: string,
+	source: "user" | "system" = "system",
 ): Promise<ConversationLabel> => {
 	const normalizedName = name.trim();
 	if (!normalizedName) {
@@ -84,7 +108,7 @@ export const getOrCreateConversationLabel = async (
 	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const existingResult = await (admin as any)
 		.from("conversation_labels")
-		.select("id, workspace_id, name, color, created_at")
+		.select("id, workspace_id, name, color, created_at, source")
 		.eq("workspace_id", workspaceId)
 		.eq("name", normalizedName)
 		.maybeSingle();
@@ -95,13 +119,13 @@ export const getOrCreateConversationLabel = async (
 		return mapLabelRow(existingResult.data as Record<string, unknown>);
 	}
 	try {
-		return await createLabel(admin, workspaceId, normalizedName, color);
+		return await createLabel(admin, workspaceId, normalizedName, color, source);
 	} catch (error) {
 		// Race-safe fallback: another worker may have created the fixed label.
 		// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 		const racedResult = await (admin as any)
 			.from("conversation_labels")
-			.select("id, workspace_id, name, color, created_at")
+			.select("id, workspace_id, name, color, created_at, source")
 			.eq("workspace_id", workspaceId)
 			.eq("name", normalizedName)
 			.maybeSingle();
@@ -239,7 +263,7 @@ export const getConversationLabels = async (
 	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const labelsResult = await (admin as any)
 		.from("conversation_labels")
-		.select("id, workspace_id, name, color, created_at")
+		.select("id, workspace_id, name, color, created_at, source")
 		.in("id", labelIds)
 		.eq("workspace_id", workspaceId)
 		.order("name", { ascending: true });

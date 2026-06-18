@@ -29,7 +29,19 @@ import { Sentry } from "./sentry";
 // packages (packages/database, packages/whatsapp, etc.) change code the
 // worker depends on. Railway watches packages/**, but keeping this marker
 // visible in startup logs makes it easy to prove which worker build is live.
-const WORKER_BUILD_MARKER = "bord-699-safety-preflight-v01690" as const;
+const WORKER_BUILD_MARKER = "dwm-parity-fastlane-v01695" as const;
+
+// Slow, loop-occupying job types: LLM generation that holds a dispatch loop for
+// 30-60s each. A reserved subset of loops (WORKER_FAST_LANE_RESERVED) excludes
+// these so the fast critical path (inbound webhook persistence, outbound message
+// dispatch) is never fully starved when proactive drafts flood the queue.
+const SLOW_OUTBOX_JOB_TYPES = [
+	"connector.draft_run",
+	"connector.proactive_draft",
+	"agent.run",
+	"campaign.responder.draft",
+	"audio.transcribe",
+] as const;
 
 type SafeOutboxJobMetrics = {
 	readonly jobId: string;
@@ -122,6 +134,7 @@ export const runWorkerCycle = async (
 	queue?: JobQueue,
 	logger = createLogger("worker-cycle"),
 	env = parseWorkerEnv(),
+	options?: { readonly excludeSlowJobs?: boolean },
 ) => {
 	if (queue) {
 		const job = queue.dequeue();
@@ -144,7 +157,14 @@ export const runWorkerCycle = async (
 
 	await maybeLogBacklogSnapshot(logger, env);
 
-	const job = await claimNextOutboxJob();
+	// Fast-lane reservation: loops marked excludeSlowJobs claim ONLY fast jobs,
+	// skipping the slow 30-60s LLM draft jobs, so the inbound-persistence /
+	// outbound-dispatch fast path always has worker capacity even when proactive
+	// drafts flood the queue during a campaign. See SLOW_OUTBOX_JOB_TYPES.
+	const job = await claimNextOutboxJob(
+		undefined,
+		options?.excludeSlowJobs ? SLOW_OUTBOX_JOB_TYPES : undefined,
+	);
 	if (!job) {
 		logger.debug("No outbox job available");
 		return;
@@ -292,6 +312,13 @@ export const startWorker = (
 	const queue = new JobQueue();
 	const logger = createLogger("worker");
 	const concurrency = Math.max(1, env.WORKER_DISPATCH_CONCURRENCY);
+	// Reserve up to this many loops as a FAST LANE that never claims slow LLM jobs,
+	// guaranteeing inbound-persistence / outbound-dispatch capacity during a draft
+	// flood. Clamped to < concurrency so at least one loop can still run slow jobs.
+	const fastLaneReserved = Math.min(
+		Math.max(0, env.WORKER_FAST_LANE_RESERVED),
+		Math.max(0, concurrency - 1),
+	);
 	logger.info("Worker starting", {
 		buildMarker: WORKER_BUILD_MARKER,
 		entrypoint: "apps/worker/src/index.ts",
@@ -299,6 +326,7 @@ export const startWorker = (
 		outboxObservabilityIntervalMs: env.WORKER_OUTBOX_OBSERVABILITY_INTERVAL_MS,
 		pollIntervalMs: env.WORKER_POLL_INTERVAL_MS,
 		dispatchConcurrency: concurrency,
+		fastLaneReserved,
 	});
 	let stopped = false;
 	const timeouts = new Set<ReturnType<typeof setTimeout>>();
@@ -309,7 +337,12 @@ export const startWorker = (
 		}
 
 		try {
-			await runWorkerCycle(undefined, logger, env);
+			// The first `fastLaneReserved` loops claim FAST jobs only; the rest claim
+			// anything (including slow LLM drafts). This bounds slow-job loop occupancy
+			// at (concurrency - fastLaneReserved) and keeps the fast path live.
+			await runWorkerCycle(undefined, logger, env, {
+				excludeSlowJobs: loopId < fastLaneReserved,
+			});
 		} catch (error) {
 			// runWorkerCycle is meant to swallow per-job errors via failOutboxJob,
 			// but a thrown error here would silently kill the loop. Log + continue.

@@ -1353,13 +1353,19 @@
 				"gbAgentDraftTimeout": "GB-Agent-Entwurf abgelaufen — bitte erneut versuchen.",
 				"gbAgentDraftNoInbound": "No inbound message",
 				"gbAgentDraftPending": "Draft pending",
+				"gbAgentDraftComposerNotEmpty": "Composer has text — clear it to draft a fresh reply.",
 				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft",
 				"gbAgentDraftWithMeAction": "Mit mir entwerfen",
 				"gbAgentDraftWithMeStreaming": "Entwurf mit dir…",
 				"gbAgentDraftWithMeReady": "Entwurf im Editor bereit",
 				"gbAgentDraftWithMeHandoff": "Zur Prüfung an einen Menschen übergeben",
 				"gbAgentDraftWithMeFailed": "Entwurf mit mir fehlgeschlagen — erneut versuchen",
-				"gbAgentDraftWithMeReasoning": "Begründung anzeigen"
+				"gbAgentDraftWithMeReasoning": "Begründung anzeigen",
+				"gbAgentDraftWithMeClose": "Schließen",
+				"gbAgentDraftWithMeDismiss": "Verwerfen",
+				"gbAgentDraftWithMeRetrying": "Erster Versuch leer — neuer Versuch…",
+				"gbAgentDraftWithMeFallingBack": "Immer noch leer — versuche den deterministischen Entwurf…",
+				"gbAgentDraftWithMeFellBack": "Über den deterministischen Fallback wiederhergestellt"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "Eine abgelegte Datei war zu groß.",

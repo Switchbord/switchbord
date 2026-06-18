@@ -21,6 +21,11 @@ import { SLAIndicator } from "./sla-indicator";
 export interface ConversationListRowProps {
 	readonly conversation: Conversation;
 	readonly isSelected: boolean;
+	// BORD-740: when true the row is tinted ORANGE to signal a staged GB-Agent
+	// draft (belt-and-suspenders "draft with me" / connector draft-run outcome)
+	// is waiting for operator review. Wired from the conversation-list data in
+	// inbox-sidebar via the `pendingDraftConversationIds` set (see below).
+	readonly hasPendingDraft?: boolean;
 	readonly labels: readonly ConversationLabel[] | undefined;
 	readonly locale: string;
 	readonly mutedLabel: string;
@@ -42,6 +47,7 @@ const labelFromTag = (
 	name: tag.label,
 	color: tag.label.toLowerCase() === "review" ? "#7c3aed" : "#6366f1",
 	created_at: conversation.lastMessageAt,
+	source: "user",
 });
 
 const makeMacroLabel = (
@@ -55,6 +61,7 @@ const makeMacroLabel = (
 	name,
 	color,
 	created_at: conversation.lastMessageAt,
+	source: "user",
 });
 
 const findLabelByName = (labels: readonly ConversationLabel[], name: string) =>
@@ -164,6 +171,7 @@ const InboxActivityTime = ({
 const ConversationListRowComponent = ({
 	conversation,
 	isSelected,
+	hasPendingDraft = false,
 	labels,
 	locale,
 	mutedLabel,
@@ -212,8 +220,10 @@ const ConversationListRowComponent = ({
 			data-selected={isSelected}
 			data-review={hasActiveReview ? "true" : undefined}
 			data-unread={hasUnread ? "true" : undefined}
+			data-pending-draft={hasPendingDraft ? "true" : undefined}
 			className={desktopConversationThreadRowClassName({
 				hasLabels: hasRowLabels,
+				hasPendingDraft,
 				hasReview: hasActiveReview,
 				hasUnread,
 				isSelected,
@@ -405,6 +415,7 @@ const propsEqual = (
 	prev.conversation.tags.map((tag) => tag.label).join("|") ===
 		next.conversation.tags.map((tag) => tag.label).join("|") &&
 	prev.isSelected === next.isSelected &&
+	prev.hasPendingDraft === next.hasPendingDraft &&
 	prev.locale === next.locale &&
 	prev.mutedLabel === next.mutedLabel &&
 	prev.mutedIndefinitelyLabel === next.mutedIndefinitelyLabel &&

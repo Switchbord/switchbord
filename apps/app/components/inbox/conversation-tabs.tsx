@@ -35,6 +35,77 @@ export const upsertInboxConversationTab = (
 	return [...tabs, nextTab].slice(-MAX_INBOX_CONVERSATION_TABS);
 };
 
+// ---------------------------------------------------------------------------
+// Tab persistence (per-workspace, per-browser via localStorage)
+// ---------------------------------------------------------------------------
+// The inbox remounts on its own fairly often (server-component refreshes,
+// realtime-driven re-renders, plain F5). Without persistence the tab strip
+// resets to just the open conversation every time, which is jarring. We store
+// the open tabs per workspace so they survive refreshes/remounts. Stale tabs
+// (conversations that no longer load) are filtered out by the caller on
+// hydration, so a deleted/archived conversation can't resurrect a dead tab.
+
+export const INBOX_TABS_STORAGE_PREFIX = "switchbord.inbox.tabs.";
+
+const inboxTabsStorageKey = (workspaceId: string): string =>
+	`${INBOX_TABS_STORAGE_PREFIX}${workspaceId}`;
+
+const isInboxConversationTab = (
+	value: unknown,
+): value is InboxConversationTab => {
+	if (!value || typeof value !== "object") return false;
+	const tab = value as Record<string, unknown>;
+	return (
+		typeof tab.id === "string" &&
+		tab.id.length > 0 &&
+		typeof tab.title === "string" &&
+		(tab.subtitle === undefined ||
+			tab.subtitle === null ||
+			typeof tab.subtitle === "string")
+	);
+};
+
+/** Read persisted tabs for a workspace (SSR-safe). Exported for tests. */
+export const readPersistedInboxTabs = (
+	workspaceId: string,
+	storage: Storage | null = typeof window === "undefined"
+		? null
+		: window.localStorage,
+): readonly InboxConversationTab[] => {
+	if (!storage || !workspaceId) return [];
+	try {
+		const raw = storage.getItem(inboxTabsStorageKey(workspaceId));
+		if (!raw) return [];
+		const parsed: unknown = JSON.parse(raw);
+		if (!Array.isArray(parsed)) return [];
+		return parsed
+			.filter(isInboxConversationTab)
+			.slice(-MAX_INBOX_CONVERSATION_TABS);
+	} catch {
+		// ignore storage / parse errors (private mode, quota, corrupt value)
+		return [];
+	}
+};
+
+/** Persist the open tabs for a workspace (SSR-safe). Exported for tests. */
+export const writePersistedInboxTabs = (
+	workspaceId: string,
+	tabs: readonly InboxConversationTab[],
+	storage: Storage | null = typeof window === "undefined"
+		? null
+		: window.localStorage,
+): void => {
+	if (!storage || !workspaceId) return;
+	try {
+		storage.setItem(
+			inboxTabsStorageKey(workspaceId),
+			JSON.stringify(tabs.slice(-MAX_INBOX_CONVERSATION_TABS)),
+		);
+	} catch {
+		// ignore
+	}
+};
+
 export const ConversationTabs = ({
 	tabs,
 	activeId,

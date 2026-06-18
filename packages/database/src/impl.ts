@@ -1715,8 +1715,13 @@ export const getOutboxBacklogSnapshot = async (workspaceId?: string) => {
 
 export const claimNextOutboxJob = async (
 	workspaceId?: string,
+	excludeJobTypes?: readonly string[],
 ): Promise<OutboxJob | null> => {
-	return claimNextOutboxJobFromSupabase(createAdminClient(), workspaceId);
+	return claimNextOutboxJobFromSupabase(
+		createAdminClient(),
+		workspaceId,
+		excludeJobTypes,
+	);
 };
 
 export const completeOutboxJob = async (

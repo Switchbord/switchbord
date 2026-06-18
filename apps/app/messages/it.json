@@ -1353,13 +1353,19 @@
 				"gbAgentDraftTimeout": "Bozza GB-Agent scaduta — riprova.",
 				"gbAgentDraftNoInbound": "No inbound message",
 				"gbAgentDraftPending": "Draft pending",
+				"gbAgentDraftComposerNotEmpty": "Composer has text — clear it to draft a fresh reply.",
 				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft",
 				"gbAgentDraftWithMeAction": "Bozza con me",
 				"gbAgentDraftWithMeStreaming": "Sto scrivendo con te…",
 				"gbAgentDraftWithMeReady": "Bozza pronta nell'editor",
 				"gbAgentDraftWithMeHandoff": "Passata a un operatore per revisione",
 				"gbAgentDraftWithMeFailed": "Bozza con me non riuscita — riprova",
-				"gbAgentDraftWithMeReasoning": "Mostra il ragionamento"
+				"gbAgentDraftWithMeReasoning": "Mostra il ragionamento",
+				"gbAgentDraftWithMeClose": "Chiudi",
+				"gbAgentDraftWithMeDismiss": "Ignora",
+				"gbAgentDraftWithMeRetrying": "Primo tentativo a vuoto — riprovo…",
+				"gbAgentDraftWithMeFallingBack": "Ancora vuoto — provo la bozza deterministica…",
+				"gbAgentDraftWithMeFellBack": "Recuperata tramite il fallback deterministico"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "Un file trascinato era troppo grande.",

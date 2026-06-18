@@ -1,9 +1,14 @@
 "use client";
 import { Button } from "@repo/design-system/components/ui/button";
 import type { Message } from "@repo/domain";
-import { ChevronDownIcon, ChevronRightIcon, SparklesIcon } from "lucide-react";
+import {
+	ChevronDownIcon,
+	ChevronRightIcon,
+	SparklesIcon,
+	XIcon,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useGbAgentDraftStream } from "@/hooks/use-gb-agent-draft-stream";
 import { getLatestInboundMessageId } from "./gb-agent-draft-run-action";
 
@@ -83,27 +88,65 @@ export const sanitizeDraftWithMeOperatorGuidance = (value?: string) => {
 	return redacted || undefined;
 };
 
-// FLAG-GATED-OFF "Draft with me" trigger. Mirrors GbAgentDraftRunAction's
-// access pattern (checks /api/inbox/gb-agent/access modes.draft_with_me.allowed
-// and hides itself when not allowed). On click it starts the streaming hook,
-// shows a collapsed-by-default reasoning/trace surface, and the FINAL draft is
-// inserted into the composer by the hook (never here, never auto-sent).
+// BORD-740 (Mode B): FLAG-GATED-OFF "Draft with me" panel.
+//
+// Mirrors GbAgentDraftRunAction's access pattern (checks
+// /api/inbox/gb-agent/access modes.draft_with_me.allowed and hides itself when
+// not allowed). On click it starts the streaming hook with autoInsert=FALSE,
+// then renders a vertically-growing PANEL above the composer:
+//   acknowledgement → thinking dots → STREAMING ANSWER TEXT (live) →
+//   collapsible reasoning/tool trace.
+// The streamed answer stays in the PANEL until the operator clicks "Drop into
+// composer" (Mode B explicit drop) — it is NEVER auto-inserted and NEVER
+// auto-sent. Mode A (GbAgentDraftRunAction) keeps its own auto-insert path.
+//
+// Side effects while active:
+//   - presence: broadcasts an ephemeral "agent-thinking" signal via onPresence
+//     (never the private reasoning/trace text).
+//   - persistence: posts the assembled trace + final draft once on a terminal
+//     state to the artifacts route (workspace-scoped, operator-private audit).
 export const GbAgentDraftWithMeAction = ({
 	compact = false,
 	conversationId,
 	currentDraftText,
 	messages,
+	onPresence,
 }: {
 	readonly compact?: boolean;
 	readonly conversationId: string;
 	readonly currentDraftText?: string;
 	readonly messages: readonly Message[];
+	// BORD-740: parent-provided presence broadcaster (typing/agent-thinking on
+	// the conversation channel). Called with `true` while the panel is active
+	// and `false` once it reaches a terminal state / unmounts.
+	readonly onPresence?: (active: boolean) => void;
 }) => {
 	const t = useTranslations("inbox.workspace.drafts");
 	const [accessAllowed, setAccessAllowed] = useState<boolean | null>(null);
 	const [traceExpanded, setTraceExpanded] = useState(false);
-	const { status, traceEvents, handoffReason, start, cancel } =
-		useGbAgentDraftStream({ conversationId });
+	const [dropped, setDropped] = useState(false);
+	const [staleDismissed, setStaleDismissed] = useState(false);
+	// Manual dismiss for the panel. Once a run is terminal (or even mid-run) the
+	// operator can close the bar with the ✕. Reset on a new run and whenever the
+	// conversation changes so a stale panel never bleeds across chats.
+	const [panelDismissed, setPanelDismissed] = useState(false);
+	// The panel stays MINIMIZED to a thin status bar above the composer by
+	// default (it must never cover the chat area). Operators click the bar to
+	// expand the full draft/trace; it turns green when the draft is ready.
+	const [panelExpanded, setPanelExpanded] = useState(false);
+	const {
+		status,
+		phase,
+		usedFallback,
+		traceEvents,
+		finalDraftText,
+		handoffReason,
+		inboundMessageId,
+		sessionId,
+		start,
+		cancel,
+		dropIntoComposer,
+	} = useGbAgentDraftStream({ conversationId, autoInsert: false });
 
 	const latestInboundMessageId = useMemo(
 		() => getLatestInboundMessageId(messages),
@@ -134,18 +177,134 @@ export const GbAgentDraftWithMeAction = ({
 		};
 	}, []);
 
-	// Switching conversations resets the local trace disclosure.
+	// Switching conversations resets local panel disclosure / banners.
 	useEffect(() => {
 		setTraceExpanded(false);
+		setDropped(false);
+		setStaleDismissed(false);
+		setPanelDismissed(false);
+		setPanelExpanded(false);
 	}, [conversationId]);
 
-	if (accessAllowed !== true) return null;
-
 	const streaming = status === "streaming";
+	const active = streaming || status === "final" || status === "error";
 	const handedOff = status === "final" && Boolean(handoffReason);
-	const ready = status === "final" && !handoffReason;
+	const ready = status === "final" && !handoffReason && Boolean(finalDraftText);
 	const failed = status === "error";
 	const disabled = streaming || !latestInboundMessageId;
+	// BORD-740 belt-and-suspenders: surface which leg of the fallback chain we're
+	// on. `phase` is "retrying" while the second stream attempt runs and
+	// "falling_back" while the deterministic non-stream draft-run runs.
+	const retrying = streaming && phase === "retrying";
+	const fallingBack = streaming && phase === "falling_back";
+
+	// ── Stale-context banner (BORD-740 #3) ────────────────────────────────────
+	// If a NEW inbound message arrives while the stream is active, the in-flight
+	// draft may be answering an outdated message. We surface a banner but DO NOT
+	// cancel the stream. Compare the latest inbound against the one this run
+	// started on (tracked by the hook as inboundMessageId).
+	const staleContext =
+		active &&
+		!staleDismissed &&
+		Boolean(inboundMessageId) &&
+		Boolean(latestInboundMessageId) &&
+		latestInboundMessageId !== inboundMessageId;
+
+	// ── Presence broadcast (BORD-740 #5) ──────────────────────────────────────
+	// Broadcast presence while the panel is active; clear it on terminal/close.
+	// NEVER carries the private reasoning/trace — onPresence sends only a flag.
+	const wasActiveRef = useRef(false);
+	useEffect(() => {
+		if (!onPresence) return;
+		if (streaming) {
+			wasActiveRef.current = true;
+			onPresence(true);
+			return;
+		}
+		if (wasActiveRef.current && !streaming) {
+			wasActiveRef.current = false;
+			onPresence(false);
+		}
+	}, [onPresence, streaming]);
+	useEffect(() => {
+		return () => {
+			if (wasActiveRef.current) {
+				wasActiveRef.current = false;
+				onPresence?.(false);
+			}
+		};
+	}, [onPresence]);
+
+	// ── Persistence (BORD-740 #4) ─────────────────────────────────────────────
+	// Once the run reaches a terminal state, persist trace + final draft for the
+	// initiating operator (workspace-scoped, audit-safe). Fire-and-forget; a
+	// failure here must never block the operator. Deduped by sessionId.
+	const persistedSessionRef = useRef<string | null>(null);
+	useEffect(() => {
+		if (status !== "final" && status !== "error") return;
+		if (!inboundMessageId || !sessionId) return;
+		if (persistedSessionRef.current === sessionId) return;
+		persistedSessionRef.current = sessionId;
+		void fetch(
+			`/api/inbox/conversations/${encodeURIComponent(
+				conversationId,
+			)}/gb-agent/draft-with-me/artifacts`,
+			{
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					inboundMessageId,
+					sessionId,
+					status: status === "error" ? "error" : "final",
+					trace: traceEvents,
+					...(finalDraftText ? { finalDraft: finalDraftText } : {}),
+					...(handoffReason ? { handoffReason } : {}),
+				}),
+			},
+		).catch(() => {
+			// Audit persistence is best-effort; operator flow is unaffected.
+		});
+	}, [
+		conversationId,
+		finalDraftText,
+		handoffReason,
+		inboundMessageId,
+		sessionId,
+		status,
+		traceEvents,
+	]);
+
+	const handleClick = useCallback(() => {
+		if (streaming) {
+			cancel();
+			return;
+		}
+		if (!latestInboundMessageId || disabled) return;
+		setTraceExpanded(false);
+		setDropped(false);
+		setStaleDismissed(false);
+		setPanelDismissed(false);
+		setPanelExpanded(false);
+		const operatorInstructions =
+			sanitizeDraftWithMeOperatorGuidance(currentDraftText);
+		void start({
+			inboundMessageId: latestInboundMessageId,
+			...(operatorInstructions ? { operatorInstructions } : {}),
+		});
+	}, [
+		cancel,
+		currentDraftText,
+		disabled,
+		latestInboundMessageId,
+		start,
+		streaming,
+	]);
+
+	const handleDrop = useCallback(() => {
+		if (dropIntoComposer()) setDropped(true);
+	}, [dropIntoComposer]);
+
+	if (accessAllowed !== true) return null;
 
 	const label = !latestInboundMessageId
 		? t("gbAgentDraftNoInbound")
@@ -153,111 +312,262 @@ export const GbAgentDraftWithMeAction = ({
 			? t("gbAgentDraftWithMeStreaming")
 			: t("gbAgentDraftWithMeAction");
 
-	const handleClick = () => {
-		if (streaming) {
-			cancel();
-			return;
-		}
-		if (!latestInboundMessageId || disabled) return;
-		setTraceExpanded(false);
-		const operatorInstructions =
-			sanitizeDraftWithMeOperatorGuidance(currentDraftText);
-		void start({
-			inboundMessageId: latestInboundMessageId,
-			...(operatorInstructions ? { operatorInstructions } : {}),
-		});
-	};
+	const triggerButton = (
+		<Button
+			aria-label={label}
+			className={
+				compact
+					? "size-9 border-violet-500/30 bg-violet-600 text-white hover:bg-violet-700 disabled:bg-violet-600 disabled:text-white dark:border-violet-400/40"
+					: "gap-1.5 border-violet-500/30 bg-violet-600 text-white hover:bg-violet-700 disabled:bg-violet-600 disabled:text-white dark:border-violet-400/40"
+			}
+			disabled={disabled}
+			onClick={handleClick}
+			size={compact ? "icon" : "sm"}
+			title={label}
+			type="button"
+		>
+			<SparklesIcon className="size-3.5" />
+			{compact ? null : label}
+		</Button>
+	);
+
+	// Compact mode (mobile composer toolbar) keeps the icon-only trigger and
+	// does NOT render the growing panel — desktop-only per the spec.
+	if (compact) return triggerButton;
+
+	// Show the bar whenever a run is active or has produced something, unless the
+	// operator dismissed it. The bar is MINIMIZED by default and only expands
+	// (showing the full draft + trace) on click — it must never cover the chat.
+	const showPanel = active && !panelDismissed;
+
+	// Status dot + label for the minimized bar. Green = draft ready.
+	const dotClass = ready
+		? "bg-emerald-500"
+		: failed
+			? "bg-destructive"
+			: handedOff
+				? "bg-amber-500"
+				: "bg-violet-500 animate-pulse";
+	const barLabel = ready
+		? t("gbAgentDraftWithMeReady")
+		: failed
+			? t("gbAgentDraftWithMeFailed")
+			: handedOff
+				? t("gbAgentDraftWithMeHandoff")
+				: t("gbAgentDraftWithMeStreaming");
 
 	return (
 		<div className="flex flex-col gap-1.5">
-			<div className="flex items-center gap-2">
-				<Button
-					aria-label={label}
-					className={
-						compact
-							? "size-9 border-violet-500/30 bg-violet-600 text-white hover:bg-violet-700 disabled:bg-violet-600 disabled:text-white dark:border-violet-400/40"
-							: "gap-1.5 border-violet-500/30 bg-violet-600 text-white hover:bg-violet-700 disabled:bg-violet-600 disabled:text-white dark:border-violet-400/40"
-					}
-					disabled={disabled}
-					onClick={handleClick}
-					size={compact ? "icon" : "sm"}
-					title={label}
-					type="button"
+			{showPanel ? (
+				<section
+					aria-label={t("gbAgentDraftWithMePanelTitle")}
+					className="overflow-hidden rounded-md border border-violet-500/30 bg-violet-50/60 text-sm dark:bg-violet-950/30"
+					data-testid="gb-agent-draft-with-me-panel"
 				>
-					<SparklesIcon className="size-3.5" />
-					{compact ? null : label}
-				</Button>
-				{!compact && streaming ? (
-					<span
-						className="inline-flex items-center gap-1 text-xs text-muted-foreground animate-pulse"
-						data-testid="gb-agent-draft-with-me-thinking"
-					>
-						<span>{t("gbAgentDraftWithMeStreaming")}</span>
-						<span
-							aria-hidden="true"
-							className="inline-flex items-center gap-0.5"
+					{/* Minimized status bar — always visible, click to expand. */}
+					<div className="flex items-center gap-2 px-3 py-2">
+						<button
+							aria-expanded={panelExpanded}
+							className="flex min-w-0 flex-1 items-center gap-2 text-left"
+							data-testid="gb-agent-draft-with-me-bar"
+							onClick={() => setPanelExpanded((prev) => !prev)}
+							type="button"
 						>
-							{[0, 1, 2].map((dot) => (
-								<span
-									className="h-1 w-1 rounded-full bg-current animate-bounce"
-									data-testid={`gb-agent-draft-with-me-thinking-dot-${dot}`}
-									key={dot}
-									style={{ animationDelay: `${dot * 120}ms` }}
-								/>
-							))}
-						</span>
-					</span>
-				) : null}
-				{!compact && ready ? (
-					<span className="text-xs text-emerald-600 dark:text-emerald-400">
-						{t("gbAgentDraftWithMeReady")}
-					</span>
-				) : null}
-				{!compact && handedOff ? (
-					<span className="text-xs text-amber-600 dark:text-amber-400">
-						{t("gbAgentDraftWithMeHandoff")}
-					</span>
-				) : null}
-				{!compact && failed ? (
-					<span className="text-xs text-destructive">
-						{t("gbAgentDraftWithMeFailed")}
-					</span>
-				) : null}
-			</div>
-			{!compact && traceEvents.length > 0 ? (
-				<div className="text-xs">
-					<button
-						aria-expanded={traceExpanded}
-						className="flex items-center gap-1 text-muted-foreground hover:text-foreground"
-						onClick={() => setTraceExpanded((prev) => !prev)}
-						type="button"
-					>
-						{traceExpanded ? (
-							<ChevronDownIcon className="size-3" />
-						) : (
-							<ChevronRightIcon className="size-3" />
-						)}
-						{t("gbAgentDraftWithMeReasoning")}
-					</button>
-					{traceExpanded ? (
-						<ul className="mt-1 space-y-0.5 pl-4 text-muted-foreground">
-							{traceEvents.map((event, index) => (
-								<li
-									className={
-										event.status === "warn"
-											? "text-amber-600 dark:text-amber-400"
-											: undefined
-									}
-									// biome-ignore lint/suspicious/noArrayIndexKey: trace events are append-only and never reordered, so the index is a stable key.
-									key={`${event.label}-${index}`}
+							<span
+								aria-hidden="true"
+								className={`size-2 shrink-0 rounded-full ${dotClass}`}
+								data-testid="gb-agent-draft-with-me-status-dot"
+							/>
+							<span className="truncate font-medium text-violet-700 dark:text-violet-300">
+								{barLabel}
+							</span>
+							{panelExpanded ? (
+								<ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
+							) : (
+								<ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
+							)}
+						</button>
+						{streaming ? (
+							<button
+								className="shrink-0 text-muted-foreground text-xs hover:text-foreground"
+								onClick={cancel}
+								type="button"
+							>
+								{t("gbAgentDraftWithMeStop")}
+							</button>
+						) : null}
+						{/* Dismiss the bar entirely. Cancels a still-streaming run so
+						    nothing keeps running invisibly. */}
+						<button
+							aria-label={t("gbAgentDraftWithMeClose")}
+							className="shrink-0 text-violet-400 hover:text-violet-700 dark:hover:text-violet-200"
+							data-testid="gb-agent-draft-with-me-close"
+							onClick={() => {
+								if (streaming) cancel();
+								setPanelDismissed(true);
+							}}
+							title={t("gbAgentDraftWithMeClose")}
+							type="button"
+						>
+							<XIcon className="size-3.5" />
+						</button>
+					</div>
+
+					{/* Expanded content — only when the operator opens the bar. */}
+					{panelExpanded ? (
+						<div className="flex flex-col gap-2 border-violet-500/20 border-t px-3 pt-2 pb-3">
+							{staleContext ? (
+								<div
+									className="flex items-start justify-between gap-2 rounded border border-amber-500/40 bg-amber-50 px-2 py-1.5 text-amber-700 text-xs dark:bg-amber-950/40 dark:text-amber-300"
+									data-testid="gb-agent-draft-with-me-stale-banner"
+									role="status"
 								>
-									{event.label}
-								</li>
-							))}
-						</ul>
+									<span>{t("gbAgentDraftWithMeStaleContext")}</span>
+									<button
+										aria-label={t("gbAgentDraftWithMeDismiss")}
+										className="shrink-0 text-amber-600 hover:text-amber-800 dark:text-amber-400"
+										onClick={() => setStaleDismissed(true)}
+										type="button"
+									>
+										<XIcon className="size-3.5" />
+									</button>
+								</div>
+							) : null}
+
+							{/* Acknowledgement → thinking dots (no answer text yet). */}
+							{streaming && !finalDraftText ? (
+								<span
+									className="inline-flex animate-pulse items-center gap-1 text-muted-foreground text-xs"
+									data-testid="gb-agent-draft-with-me-thinking"
+								>
+									<span>{t("gbAgentDraftWithMeAck")}</span>
+									<span
+										aria-hidden="true"
+										className="inline-flex items-center gap-0.5"
+									>
+										{[0, 1, 2].map((dot) => (
+											<span
+												className="h-1 w-1 animate-bounce rounded-full bg-current"
+												data-testid={`gb-agent-draft-with-me-thinking-dot-${dot}`}
+												key={dot}
+												style={{ animationDelay: `${dot * 120}ms` }}
+											/>
+										))}
+									</span>
+								</span>
+							) : null}
+
+							{/* Belt-and-suspenders chain hint: tell the operator we're
+							    retrying or falling back to the deterministic path rather
+							    than failing. */}
+							{retrying || fallingBack ? (
+								<span
+									className="text-amber-600 text-xs dark:text-amber-400"
+									data-testid="gb-agent-draft-with-me-fallback-hint"
+									role="status"
+								>
+									{retrying
+										? t("gbAgentDraftWithMeRetrying")
+										: t("gbAgentDraftWithMeFallingBack")}
+								</span>
+							) : null}
+
+							{/* Live streaming answer text. Grows as deltas land. */}
+							{finalDraftText ? (
+								<div className="flex flex-col gap-1">
+									<span className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
+										{t("gbAgentDraftWithMeAnswerLabel")}
+									</span>
+									<p
+										className="max-h-48 overflow-y-auto whitespace-pre-wrap break-words text-foreground"
+										data-testid="gb-agent-draft-with-me-answer"
+									>
+										{finalDraftText}
+									</p>
+								</div>
+							) : null}
+
+							{handedOff ? (
+								<span className="text-amber-600 text-xs dark:text-amber-400">
+									{t("gbAgentDraftWithMeHandoff")}
+								</span>
+							) : null}
+							{failed ? (
+								<span className="text-destructive text-xs">
+									{t("gbAgentDraftWithMeFailed")}
+								</span>
+							) : null}
+
+							{/* Collapsible reasoning / tool trace. Collapsed by default. */}
+							{traceEvents.length > 0 ? (
+								<div className="text-xs">
+									<button
+										aria-expanded={traceExpanded}
+										className="flex items-center gap-1 text-muted-foreground hover:text-foreground"
+										onClick={() => setTraceExpanded((prev) => !prev)}
+										type="button"
+									>
+										{traceExpanded ? (
+											<ChevronDownIcon className="size-3" />
+										) : (
+											<ChevronRightIcon className="size-3" />
+										)}
+										{t("gbAgentDraftWithMeReasoning")}
+									</button>
+									{traceExpanded ? (
+										<ul className="mt-1 space-y-0.5 pl-4 text-muted-foreground">
+											{traceEvents.map((event, index) => (
+												<li
+													className={
+														event.status === "warn"
+															? "text-amber-600 dark:text-amber-400"
+															: undefined
+													}
+													// biome-ignore lint/suspicious/noArrayIndexKey: trace events are append-only and never reordered, so the index is a stable key.
+													key={`${event.label}-${index}`}
+												>
+													{event.label}
+												</li>
+											))}
+										</ul>
+									) : null}
+								</div>
+							) : null}
+
+							{/* Explicit "Drop into composer". */}
+							{ready ? (
+								<div className="flex items-center gap-2">
+									<Button
+										className="gap-1.5 border-violet-500/30 bg-violet-600 text-white hover:bg-violet-700"
+										data-testid="gb-agent-draft-with-me-drop"
+										disabled={dropped}
+										onClick={handleDrop}
+										size="sm"
+										type="button"
+									>
+										{t("gbAgentDraftWithMeDropIntoComposer")}
+									</Button>
+									{dropped ? (
+										<span className="text-emerald-600 text-xs dark:text-emerald-400">
+											{t("gbAgentDraftWithMeDropped")}
+										</span>
+									) : null}
+									{usedFallback ? (
+										<span
+											className="text-amber-600 text-xs dark:text-amber-400"
+											data-testid="gb-agent-draft-with-me-fellback-note"
+										>
+											{t("gbAgentDraftWithMeFellBack")}
+										</span>
+									) : null}
+								</div>
+							) : null}
+						</div>
 					) : null}
-				</div>
+				</section>
 			) : null}
+
+			<div className="flex items-center gap-2">{triggerButton}</div>
 		</div>
 	);
 };

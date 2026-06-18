@@ -1353,13 +1353,19 @@
 				"gbAgentDraftTimeout": "GB-Agent 草稿已超时 — 请重试。",
 				"gbAgentDraftNoInbound": "No inbound message",
 				"gbAgentDraftPending": "Draft pending",
+				"gbAgentDraftComposerNotEmpty": "Composer has text — clear it to draft a fresh reply.",
 				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft",
 				"gbAgentDraftWithMeAction": "与我一起起草",
 				"gbAgentDraftWithMeStreaming": "正在与你一起起草…",
 				"gbAgentDraftWithMeReady": "草稿已就绪，已填入编辑器",
 				"gbAgentDraftWithMeHandoff": "已转交人工审核",
 				"gbAgentDraftWithMeFailed": "与我一起起草失败 — 请重试",
-				"gbAgentDraftWithMeReasoning": "显示推理过程"
+				"gbAgentDraftWithMeReasoning": "显示推理过程",
+				"gbAgentDraftWithMeClose": "关闭",
+				"gbAgentDraftWithMeDismiss": "忽略",
+				"gbAgentDraftWithMeRetrying": "首次尝试为空 — 正在重试…",
+				"gbAgentDraftWithMeFallingBack": "仍为空 — 正在尝试确定性草稿…",
+				"gbAgentDraftWithMeFellBack": "已通过确定性回退恢复"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "拖放的文件过大。",

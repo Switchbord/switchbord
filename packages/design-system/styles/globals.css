@@ -275,11 +275,11 @@
     height: 100dvh;
     min-height: 100dvh;
     overflow: hidden;
-    background: linear-gradient(
-      135deg,
-      color-mix(in oklch, var(--sidebar) 72%, white),
-      var(--background)
-    );
+    /* Soft neutral grey backdrop (#ecf0ef) so the operator rail and the gutter
+       around the inset card read as a calm grey surface, letting the white
+       `/inbox` card stand out. Previously near-white `var(--background)`, which
+       made the rail look white rather than grey. */
+    background: #ecf0ef;
   }
 
   .dark .public-beta-shell {
@@ -303,9 +303,12 @@
 
   .operator-sidebar-shell [data-sidebar='sidebar'] {
     overflow: visible;
-    border-right: 1px solid color-mix(in oklch, var(--sidebar-border) 82%, transparent);
+    border-right: none;
     border-radius: 0;
-    background: var(--sidebar);
+    /* Soft neutral grey for the operator rail — distinct from the near-white
+       page background so the rail reads as a panel rather than blending into
+       white. Matches the requested #ecf0ef tone. */
+    background: #ecf0ef;
     box-shadow: none;
   }
 

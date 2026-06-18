@@ -137,6 +137,31 @@ describe("worker cycle", () => {
 		expect(mockCompleteOutboxJob).toHaveBeenCalled();
 	});
 
+	test("default loop claims any job type (no fast-lane exclusion)", async () => {
+		mockClaimNextOutboxJob.mockResolvedValueOnce(null);
+		const { runWorkerCycle } = await import("./worker");
+		await runWorkerCycle();
+		// Called with (workspaceId, excludeJobTypes). Default cycle => no exclusion.
+		const call = mockClaimNextOutboxJob.mock.calls[0] ?? [];
+		expect(call[1]).toBeUndefined();
+	});
+
+	test("fast-lane loop (excludeSlowJobs) claims only fast jobs by excluding slow LLM job types", async () => {
+		mockClaimNextOutboxJob.mockResolvedValueOnce(null);
+		const { runWorkerCycle } = await import("./worker");
+		await runWorkerCycle(undefined, undefined, undefined, {
+			excludeSlowJobs: true,
+		});
+		const call = mockClaimNextOutboxJob.mock.calls[0] ?? [];
+		expect(call[1]).toEqual([
+			"connector.draft_run",
+			"connector.proactive_draft",
+			"agent.run",
+			"campaign.responder.draft",
+			"audio.transcribe",
+		]);
+	});
+
 	test("routes campaign.responder.draft jobs to the worker campaign responder runtime", async () => {
 		const pendingJob = mockOutboxJob({
 			id: "campaign-responder-job-1",
@@ -414,6 +439,7 @@ describe("worker cycle", () => {
 			WORKER_OUTBOX_OBSERVABILITY_INTERVAL_MS: 60_000,
 			WORKER_POLL_INTERVAL_MS: 1000,
 			WORKER_DISPATCH_CONCURRENCY: 1,
+			WORKER_FAST_LANE_RESERVED: 0,
 		} satisfies WorkerEnv;
 		await runWorkerCycle(undefined, logger, env);
 
@@ -439,6 +465,7 @@ describe("worker cycle", () => {
 			WORKER_OUTBOX_OBSERVABILITY_INTERVAL_MS: 60_000,
 			WORKER_POLL_INTERVAL_MS: 1000,
 			WORKER_DISPATCH_CONCURRENCY: 1,
+			WORKER_FAST_LANE_RESERVED: 0,
 		} satisfies WorkerEnv;
 
 		vi.setSystemTime(new Date("2026-04-30T10:00:00.000Z"));
