@@ -773,8 +773,7 @@ export const createWorkspaceChannel = async (
 			phone_number_id: input.phoneNumberId,
 			waba_id: input.wabaId,
 			phone_number_e164:
-				normalizeChannelE164(input.phoneNumberE164) ??
-				PLACEHOLDER_CHANNEL_E164,
+				normalizeChannelE164(input.phoneNumberE164) ?? PLACEHOLDER_CHANNEL_E164,
 			is_active: input.isActive ?? true,
 		})
 		.select("id")
