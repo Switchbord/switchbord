@@ -303,9 +303,9 @@
 
   .operator-sidebar-shell [data-sidebar='sidebar'] {
     overflow: visible;
-    border-right: 1px solid color-mix(in oklch, var(--sidebar-border) 82%, transparent);
+    border-right: none;
     border-radius: 0;
-    background: var(--sidebar);
+    background: var(--background);
     box-shadow: none;
   }
 
