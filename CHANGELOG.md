@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.24 — 2026-06-18
+
+- **style(app):** finish neutralizing the operator rail — drop the residual green wash behind it. v0.18.23 made the rail element itself neutral, but the `.public-beta-shell` background (the surface the rail sits on, beside the inset `/inbox` card) was a diagonal gradient whose top-left corner was seeded from the green-tinted `--sidebar` token, leaving a visible mint wash behind the nav items. The light-mode shell now uses a flat `var(--background)` so the rail blends fully into the grey around the card. Dark mode is unchanged (its gradient endpoints are already neutral slate). Pure visual/QoL change.
+
 ## v0.18.23 — 2026-06-18
 
 - **style(app):** neutral operator sidebar — drop the green rail tint and edge lines. The left navigation rail previously painted a faintly green-tinted `var(--sidebar)` background with a `border-right` separator down its right edge, and a horizontal `SidebarSeparator` divided the nav list from the footer (Margaret / Talk to us / docs / search / user). The rail now uses the same neutral page background (`var(--background)`, the public-beta mist grey visible outside the rounded `/inbox` card), the right-edge vertical separator is removed, and the horizontal footer separator is removed so nothing crosses past the card's rounded corner. Pure visual/QoL change: no nav structure, RBAC, or behavior is affected.
