@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.23 — 2026-06-18
+
+- **style(app):** neutral operator sidebar — drop the green rail tint and edge lines. The left navigation rail previously painted a faintly green-tinted `var(--sidebar)` background with a `border-right` separator down its right edge, and a horizontal `SidebarSeparator` divided the nav list from the footer (Margaret / Talk to us / docs / search / user). The rail now uses the same neutral page background (`var(--background)`, the public-beta mist grey visible outside the rounded `/inbox` card), the right-edge vertical separator is removed, and the horizontal footer separator is removed so nothing crosses past the card's rounded corner. Pure visual/QoL change: no nav structure, RBAC, or behavior is affected.
+
 ## v0.18.22 — 2026-06-17
 
 - **feat(inbox):** persist open conversation tabs across refreshes/remounts. The inbox tab strip previously reset to just the open conversation on every refresh (manual F5, server-component refresh, or realtime-driven remount), which was disruptive for operators juggling several threads. Tabs are now persisted per-workspace, per-browser in `localStorage` (`switchbord.inbox.tabs.<workspaceId>`) and rehydrated on mount, merged under the just-opened conversation and capped at the existing 8-tab limit. Read/write are SSR-safe and tolerant of corrupt/empty values; storage is namespaced by workspace so tabs never bleed between workspaces.

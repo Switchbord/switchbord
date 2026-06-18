@@ -20,7 +20,6 @@ import {
 	SidebarMenuSub,
 	SidebarMenuSubButton,
 	SidebarMenuSubItem,
-	SidebarSeparator,
 	useSidebar,
 } from "@repo/design-system/components/ui/sidebar";
 import { cn } from "@repo/design-system/lib/utils";
@@ -592,8 +591,6 @@ export const OperatorSidebar = ({
 					</SidebarGroupContent>
 				</SidebarGroup>
 			</SidebarContent>
-
-			<SidebarSeparator />
 
 			<SidebarFooter className="gap-3 px-3 pb-3 pt-2">
 				<SidebarMenu>
