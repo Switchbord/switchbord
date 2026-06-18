@@ -7,15 +7,17 @@ import {
 import { keys } from "@repo/database/keys";
 import { captureException } from "@repo/observability/error";
 import {
+	listWabaPhoneNumbers,
+	MetaPhoneNumberApiError,
+	registerPhoneNumberForCloudApi,
+} from "@repo/whatsapp";
+import {
 	debugToken,
 	exchangeEmbeddedSignupCode,
 	getWabaDetails,
-	listWabaPhoneNumbers,
 	MetaOnboardingApiError,
-	MetaPhoneNumberApiError,
-	registerPhoneNumberForCloudApi,
 	subscribeAppToWaba,
-} from "@repo/whatsapp";
+} from "@repo/whatsapp/onboarding";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireChannelConfigAccess } from "@/lib/settings-auth";

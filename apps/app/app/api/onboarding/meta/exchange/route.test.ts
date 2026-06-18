@@ -50,14 +50,17 @@ vi.mock("@repo/database", () => ({
 }));
 
 vi.mock("@repo/whatsapp", () => ({
+	listWabaPhoneNumbers: listWabaPhoneNumbersMock,
+	registerPhoneNumberForCloudApi: registerPhoneNumberForCloudApiMock,
+	MetaPhoneNumberApiError,
+}));
+
+vi.mock("@repo/whatsapp/onboarding", () => ({
 	exchangeEmbeddedSignupCode: exchangeEmbeddedSignupCodeMock,
 	debugToken: debugTokenMock,
 	getWabaDetails: getWabaDetailsMock,
-	listWabaPhoneNumbers: listWabaPhoneNumbersMock,
-	registerPhoneNumberForCloudApi: registerPhoneNumberForCloudApiMock,
 	subscribeAppToWaba: subscribeAppToWabaMock,
 	MetaOnboardingApiError,
-	MetaPhoneNumberApiError,
 }));
 
 vi.mock("@repo/observability/error", () => ({

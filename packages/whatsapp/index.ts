@@ -34,31 +34,11 @@ export {
 	MetaMediaDownloadError,
 } from "./media";
 // ---------------------------------------------------------------------------
-// Meta Tech Provider embedded signup onboarding helpers (Wave 1a)
+// Meta Tech Provider embedded signup onboarding helpers (Wave 1a) are NOT
+// re-exported from this barrel: onboarding.ts imports `node:crypto`, and this
+// barrel is reachable from the browser (Storybook) bundle. Import them from the
+// dedicated server-only subpath instead: `@repo/whatsapp/onboarding`.
 // ---------------------------------------------------------------------------
-export type {
-	DebugTokenGranularScope,
-	DebugTokenInput,
-	DebugTokenResult,
-	ExchangeEmbeddedSignupCodeInput,
-	ExchangeEmbeddedSignupCodeResult,
-	GetWabaDetailsInput,
-	ListSubscribedAppsInput,
-	MetaSubscribedApp,
-	MetaSubscribedAppsListResponse,
-	MetaSubscribedAppsOperationResult,
-	MetaWabaDetails,
-	SubscribeAppToWabaInput,
-} from "./onboarding";
-export {
-	appSecretProof,
-	debugToken,
-	exchangeEmbeddedSignupCode,
-	getWabaDetails,
-	listSubscribedApps,
-	MetaOnboardingApiError,
-	subscribeAppToWaba,
-} from "./onboarding";
 // ---------------------------------------------------------------------------
 // WhatsApp phone number onboarding/import helpers (BORD-580)
 // ---------------------------------------------------------------------------
