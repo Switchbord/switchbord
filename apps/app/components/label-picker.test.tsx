@@ -25,6 +25,7 @@ const labels: ConversationLabel[] = [
 		name: "Urgent",
 		color: "#dc2626",
 		created_at: "2026-05-02T10:00:00.000Z",
+		source: "user",
 	},
 	{
 		id: "label-follow-up",
@@ -32,6 +33,7 @@ const labels: ConversationLabel[] = [
 		name: "Follow up",
 		color: "#2563eb",
 		created_at: "2026-05-02T10:00:00.000Z",
+		source: "user",
 	},
 ];
 

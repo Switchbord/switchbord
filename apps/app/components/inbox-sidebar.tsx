@@ -191,9 +191,15 @@ const LabelFilterMenu = ({
 	}, [isOpen]);
 
 	const filteredLabels = useMemo(() => {
+		// Only operator-defined labels are selectable as filters. System labels
+		// (CTWA attribution, campaign tag_conversation actions) are kept out of
+		// the filter pane — they still render as badges on conversations.
+		const userLabels = labels.filter((label) => label.source !== "system");
 		const needle = search.trim().toLowerCase();
-		if (!needle) return labels;
-		return labels.filter((label) => label.name.toLowerCase().includes(needle));
+		if (!needle) return userLabels;
+		return userLabels.filter((label) =>
+			label.name.toLowerCase().includes(needle),
+		);
 	}, [labels, search]);
 
 	const selectedSet = new Set(selectedLabelIds);

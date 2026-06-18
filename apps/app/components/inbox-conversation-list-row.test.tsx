@@ -233,6 +233,7 @@ describe("ConversationListRow macro labels", () => {
 				name: "Review",
 				color: "#7c3aed",
 				created_at: "2026-05-01T10:00:00Z",
+				source: "user" as const,
 			},
 			{
 				id: "campaign",
@@ -240,6 +241,7 @@ describe("ConversationListRow macro labels", () => {
 				name: "Campaign",
 				color: "#2563eb",
 				created_at: "2026-05-01T10:00:00Z",
+				source: "user" as const,
 			},
 		];
 

@@ -47,6 +47,7 @@ const labelFromTag = (
 	name: tag.label,
 	color: tag.label.toLowerCase() === "review" ? "#7c3aed" : "#6366f1",
 	created_at: conversation.lastMessageAt,
+	source: "user",
 });
 
 const makeMacroLabel = (
@@ -60,6 +61,7 @@ const makeMacroLabel = (
 	name,
 	color,
 	created_at: conversation.lastMessageAt,
+	source: "user",
 });
 
 const findLabelByName = (labels: readonly ConversationLabel[], name: string) =>
