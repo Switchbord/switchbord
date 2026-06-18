@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.25 — 2026-06-18
+
+- **feat(inbox/labels):** keep auto-generated labels out of the /inbox filter pane. The label filter rendered every row in `conversation_labels` for the workspace, but automation creates labels in that same table with the same shape as operator-created ones — the CTWA `meta` attribution label and campaign `tag_conversation` route-action labels (machine tags an operator never chose). There was no provenance marker, so the filter pane filled up with machine-generated tags. Added a `source` column (`'user' | 'system'`, default `'user'`) to `conversation_labels`; the creation paths now tag provenance (operator label-picker → `user`; CTWA backfill, review requests, and campaign tag/launch labels → `system`). The /inbox label filter pane now lists only `user` labels, while `system` labels are preserved and still render as badges on the conversations they're attached to. The migration backfills existing `system` labels non-destructively: the CTWA `meta` label, plus any label whose name appears as a `tag_conversation` `labelName` in that workspace's campaign metadata. No labels are deleted. Note: refresh the Supabase generated types (`pnpm --filter @repo/database generate:types`) after this migration is applied so the `source` column appears in `types.generated.ts`.
+
 ## v0.18.24 — 2026-06-18
 
 - **style(app):** finish neutralizing the operator rail — drop the residual green wash behind it. v0.18.23 made the rail element itself neutral, but the `.public-beta-shell` background (the surface the rail sits on, beside the inset `/inbox` card) was a diagonal gradient whose top-left corner was seeded from the green-tinted `--sidebar` token, leaving a visible mint wash behind the nav items. The light-mode shell now uses a flat `var(--background)` so the rail blends fully into the grey around the card. Dark mode is unchanged (its gradient endpoints are already neutral slate). Pure visual/QoL change.

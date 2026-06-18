@@ -32,7 +32,7 @@ const makeConversation = (
 			id: `contact-${id}`,
 			externalReferenceId: `external-${id}`,
 			name: `Contact ${id}`,
-			phoneNumber: "+15551234567",
+			phoneNumber: "+155****4567",
 			locale: "en_US",
 			subscriberStatus: "subscribed",
 			totalOrders: 0,
@@ -381,6 +381,7 @@ describe("InboxSidebar", () => {
 							name: "Urgent",
 							color: "#dc2626",
 							created_at: "2026-04-26T00:00:00Z",
+							source: "user",
 						},
 					],
 				}}
@@ -391,6 +392,7 @@ describe("InboxSidebar", () => {
 						name: "Urgent",
 						color: "#dc2626",
 						created_at: "2026-04-26T00:00:00Z",
+						source: "user",
 					},
 				]}
 				onLabelFilterChange={() => {}}
@@ -431,6 +433,7 @@ describe("InboxSidebar", () => {
 						name: "Urgent",
 						color: "#dc2626",
 						created_at: "2026-04-26T00:00:00Z",
+						source: "user",
 					},
 				]}
 				onLabelFilterChange={() => {}}
@@ -467,6 +470,7 @@ describe("InboxSidebar", () => {
 						name: "Urgent",
 						color: "#dc2626",
 						created_at: "2026-04-26T00:00:00Z",
+						source: "user",
 					},
 				]}
 				onLabelFilterChange={onLabelFilterChange}
@@ -633,5 +637,71 @@ describe("InboxSidebar", () => {
 		expect(
 			rows.some((row) => row.textContent?.includes("Contact already-answered")),
 		).toBe(false);
+	});
+
+	it("hides system labels from the label filter pane but keeps user labels", () => {
+		renderWithIntl(
+			<InboxSidebar
+				conversations={[
+					makeConversation({
+						id: "conv-1",
+						lastMessageAt: "2026-04-26T10:00:00Z",
+					}),
+				]}
+				workspaceLabels={[
+					{
+						id: "label-user",
+						workspace_id: "ws-1",
+						name: "VIP Customer",
+						color: "#dc2626",
+						created_at: "2026-04-26T00:00:00Z",
+						source: "user",
+					},
+					{
+						id: "label-system-meta",
+						workspace_id: "ws-1",
+						name: "meta",
+						color: "#1877F2",
+						created_at: "2026-04-26T00:00:00Z",
+						source: "system",
+					},
+					{
+						id: "label-system-campaign",
+						workspace_id: "ws-1",
+						name: "secret price switch",
+						color: "#6366f1",
+						created_at: "2026-04-26T00:00:00Z",
+						source: "system",
+					},
+				]}
+				onLabelFilterChange={() => {}}
+				selectedLabelIds={[]}
+				onSelect={() => {}}
+				onUnreadToggle={() => {}}
+				onUnrespondedToggle={() => {}}
+				selectedId={null}
+				unreadOnly={false}
+				unrespondedOnly={false}
+			>
+				<div />
+			</InboxSidebar>,
+		);
+
+		// Open the label filter popover. The sidebar renders mobile + desktop
+		// variants; the proven pattern is to click the last "Labels: All" trigger.
+		const labelFilterButtons = screen.getAllByRole("button", {
+			name: "Labels: All",
+		});
+		fireEvent.click(labelFilterButtons[labelFilterButtons.length - 1]);
+
+		// User-defined label is selectable.
+		expect(
+			screen.getAllByRole("button", { name: /VIP Customer/ }).length,
+		).toBeGreaterThan(0);
+		// Auto-generated/system labels are kept out of the filter pane.
+		expect(
+			screen.queryAllByRole("button", { name: /secret price switch/ }),
+		).toHaveLength(0);
+		expect(screen.queryAllByRole("button", { name: /^meta$/ })).toHaveLength(0);
 	});
 });
