@@ -14,6 +14,15 @@ export interface DatabaseKeys {
 	readonly ANTHROPIC_API_KEY?: string;
 	readonly OPENROUTER_API_KEY?: string;
 	readonly GROQ_API_KEY?: string;
+	readonly META_APP_ID?: string;
+	readonly META_APP_SECRET?: string;
+	readonly META_CONFIG_ID?: string;
+	readonly META_CONFIG_ID_MM?: string;
+	readonly NEXT_PUBLIC_META_APP_ID?: string;
+	readonly NEXT_PUBLIC_META_CONFIG_ID?: string;
+	readonly NEXT_PUBLIC_META_CONFIG_ID_MM?: string;
+	readonly NEXT_PUBLIC_META_GRAPH_VERSION?: string;
+	readonly NEXT_PUBLIC_EMBEDDED_SIGNUP_ENABLED?: string;
 	readonly NEXT_PUBLIC_SUPABASE_URL: string;
 	readonly NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?: string;
 	readonly NEXT_PUBLIC_SUPABASE_ANON_KEY?: string;
@@ -44,6 +53,18 @@ export const keys = (): DatabaseKeys => ({
 	ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY?.trim(),
 	OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY?.trim(),
 	GROQ_API_KEY: process.env.GROQ_API_KEY?.trim(),
+	META_APP_ID: process.env.META_APP_ID?.trim(),
+	META_APP_SECRET: process.env.META_APP_SECRET?.trim(),
+	META_CONFIG_ID: process.env.META_CONFIG_ID?.trim(),
+	META_CONFIG_ID_MM: process.env.META_CONFIG_ID_MM?.trim(),
+	NEXT_PUBLIC_META_APP_ID: process.env.NEXT_PUBLIC_META_APP_ID?.trim(),
+	NEXT_PUBLIC_META_CONFIG_ID: process.env.NEXT_PUBLIC_META_CONFIG_ID?.trim(),
+	NEXT_PUBLIC_META_CONFIG_ID_MM:
+		process.env.NEXT_PUBLIC_META_CONFIG_ID_MM?.trim(),
+	NEXT_PUBLIC_META_GRAPH_VERSION:
+		process.env.NEXT_PUBLIC_META_GRAPH_VERSION?.trim(),
+	NEXT_PUBLIC_EMBEDDED_SIGNUP_ENABLED:
+		process.env.NEXT_PUBLIC_EMBEDDED_SIGNUP_ENABLED?.trim(),
 	NEXT_PUBLIC_SUPABASE_URL: (
 		process.env.NEXT_PUBLIC_SUPABASE_URL ?? defaultSupabaseUrl
 	).trim(),

@@ -34,6 +34,32 @@ export {
 	MetaMediaDownloadError,
 } from "./media";
 // ---------------------------------------------------------------------------
+// Meta Tech Provider embedded signup onboarding helpers (Wave 1a)
+// ---------------------------------------------------------------------------
+export type {
+	DebugTokenGranularScope,
+	DebugTokenInput,
+	DebugTokenResult,
+	ExchangeEmbeddedSignupCodeInput,
+	ExchangeEmbeddedSignupCodeResult,
+	GetWabaDetailsInput,
+	ListSubscribedAppsInput,
+	MetaSubscribedApp,
+	MetaSubscribedAppsListResponse,
+	MetaSubscribedAppsOperationResult,
+	MetaWabaDetails,
+	SubscribeAppToWabaInput,
+} from "./onboarding";
+export {
+	appSecretProof,
+	debugToken,
+	exchangeEmbeddedSignupCode,
+	getWabaDetails,
+	listSubscribedApps,
+	MetaOnboardingApiError,
+	subscribeAppToWaba,
+} from "./onboarding";
+// ---------------------------------------------------------------------------
 // WhatsApp phone number onboarding/import helpers (BORD-580)
 // ---------------------------------------------------------------------------
 export type {
