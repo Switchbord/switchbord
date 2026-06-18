@@ -275,11 +275,11 @@
     height: 100dvh;
     min-height: 100dvh;
     overflow: hidden;
-    background: linear-gradient(
-      135deg,
-      color-mix(in oklch, var(--sidebar) 72%, white),
-      var(--background)
-    );
+    /* Neutral page background so the operator rail blends into the grey
+       around the inset card. The previous diagonal gradient seeded its
+       top-left corner from the green-tinted `--sidebar` token, which left a
+       visible mint wash behind the rail. */
+    background: var(--background);
   }
 
   .dark .public-beta-shell {
