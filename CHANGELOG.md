@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.26 — 2026-06-18
+
+- **style(app):** give the operator rail a soft grey instead of near-white. v0.18.24 set the rail and `.public-beta-shell` to `var(--background)` (the near-white "public-beta mist", ~`#f7f9f8`), which read as white rather than grey next to the white `/inbox` card. The rail and shell backdrop now use a soft neutral grey (`#ecf0ef`) so the left region reads as a calm grey surface and the white inset card stands out. Dark mode unchanged. Pure visual/QoL change.
+
 ## v0.18.25 — 2026-06-18
 
 - **feat(inbox/labels):** keep auto-generated labels out of the /inbox filter pane. The label filter rendered every row in `conversation_labels` for the workspace, but automation creates labels in that same table with the same shape as operator-created ones — the CTWA `meta` attribution label and campaign `tag_conversation` route-action labels (machine tags an operator never chose). There was no provenance marker, so the filter pane filled up with machine-generated tags. Added a `source` column (`'user' | 'system'`, default `'user'`) to `conversation_labels`; the creation paths now tag provenance (operator label-picker → `user`; CTWA backfill, review requests, and campaign tag/launch labels → `system`). The /inbox label filter pane now lists only `user` labels, while `system` labels are preserved and still render as badges on the conversations they're attached to. The migration backfills existing `system` labels non-destructively: the CTWA `meta` label, plus any label whose name appears as a `tag_conversation` `labelName` in that workspace's campaign metadata. No labels are deleted. Note: refresh the Supabase generated types (`pnpm --filter @repo/database generate:types`) after this migration is applied so the `source` column appears in `types.generated.ts`.
