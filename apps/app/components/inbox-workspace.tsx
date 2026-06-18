@@ -150,7 +150,9 @@ import { ConversationActionsMenu } from "./inbox/conversation-actions-menu";
 import {
 	ConversationTabs,
 	type InboxConversationTab,
+	readPersistedInboxTabs,
 	upsertInboxConversationTab,
+	writePersistedInboxTabs,
 } from "./inbox/conversation-tabs";
 import { CtwaAttributionCard } from "./inbox/ctwa-attribution-card";
 import { CtwaInlineAttributionCard } from "./inbox/ctwa-inline-attribution";
@@ -1174,6 +1176,35 @@ export const InboxWorkspace = ({
 			: initialConversations[0];
 		return initialSelected ? [buildConversationTab(initialSelected)] : [];
 	});
+
+	// BORD: persist open tabs per-workspace so they survive the inbox's frequent
+	// self-refreshes / remounts (server-component refreshes, realtime re-renders,
+	// plain F5). Hydrate once on mount: merge persisted tabs UNDER the current
+	// initial tab, keeping order and capping length, then drop any tab whose
+	// conversation isn't actually loaded (deleted/archived → no dead tabs).
+	const tabsHydratedRef = useRef(false);
+	useEffect(() => {
+		if (tabsHydratedRef.current) return;
+		tabsHydratedRef.current = true;
+		if (!workspaceId) return;
+		const persisted = readPersistedInboxTabs(workspaceId);
+		if (persisted.length === 0) return;
+		setConversationTabs((current) => {
+			// Start from persisted order, then fold in any current tab (the
+			// just-opened conversation) so it stays present and up to date.
+			let merged: readonly InboxConversationTab[] = persisted;
+			for (const tab of current) {
+				merged = upsertInboxConversationTab(merged, tab);
+			}
+			return merged;
+		});
+	}, [workspaceId]);
+
+	// Persist on every change (post-hydration). Cheap JSON write to localStorage.
+	useEffect(() => {
+		if (!workspaceId || !tabsHydratedRef.current) return;
+		writePersistedInboxTabs(workspaceId, conversationTabs);
+	}, [workspaceId, conversationTabs]);
 
 	useEffect(() => {
 		let cancelled = false;

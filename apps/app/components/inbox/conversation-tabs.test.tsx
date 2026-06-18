@@ -3,9 +3,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
 	ConversationTabs,
+	INBOX_TABS_STORAGE_PREFIX,
 	type InboxConversationTab,
 	MAX_INBOX_CONVERSATION_TABS,
+	readPersistedInboxTabs,
 	upsertInboxConversationTab,
+	writePersistedInboxTabs,
 } from "./conversation-tabs";
 
 const tab = (id: string, title = `Contact ${id}`): InboxConversationTab => ({
@@ -105,5 +108,70 @@ describe("ConversationTabs", () => {
 
 		expect(onSelect).toHaveBeenCalledWith("b");
 		expect(onClose).toHaveBeenCalledWith("a");
+	});
+});
+
+describe("inbox tab persistence", () => {
+	const makeStorage = (): Storage => {
+		const map = new Map<string, string>();
+		return {
+			get length() {
+				return map.size;
+			},
+			clear: () => map.clear(),
+			getItem: (k: string) => (map.has(k) ? (map.get(k) as string) : null),
+			setItem: (k: string, v: string) => {
+				map.set(k, v);
+			},
+			removeItem: (k: string) => {
+				map.delete(k);
+			},
+			key: (i: number) => Array.from(map.keys())[i] ?? null,
+		} as Storage;
+	};
+
+	it("round-trips tabs per workspace and namespaces the storage key", () => {
+		const storage = makeStorage();
+		const tabs = [tab("a"), tab("b")];
+		writePersistedInboxTabs("ws-1", tabs, storage);
+
+		expect(storage.getItem(`${INBOX_TABS_STORAGE_PREFIX}ws-1`)).toBeTruthy();
+		expect(readPersistedInboxTabs("ws-1", storage)).toEqual(tabs);
+		// A different workspace does NOT see ws-1's tabs.
+		expect(readPersistedInboxTabs("ws-2", storage)).toEqual([]);
+	});
+
+	it("caps persisted tabs at the max slot count", () => {
+		const storage = makeStorage();
+		const many = Array.from(
+			{ length: MAX_INBOX_CONVERSATION_TABS + 3 },
+			(_, i) => tab(`c${i}`),
+		);
+		writePersistedInboxTabs("ws", many, storage);
+		const read = readPersistedInboxTabs("ws", storage);
+		expect(read).toHaveLength(MAX_INBOX_CONVERSATION_TABS);
+		// keeps the newest slots
+		expect(read[read.length - 1]?.id).toBe(
+			`c${MAX_INBOX_CONVERSATION_TABS + 2}`,
+		);
+	});
+
+	it("is SSR-safe and tolerant of corrupt or empty values", () => {
+		// null storage (server) → no throw, empty result
+		expect(readPersistedInboxTabs("ws", null)).toEqual([]);
+		expect(() => writePersistedInboxTabs("ws", [tab("a")], null)).not.toThrow();
+
+		const storage = makeStorage();
+		// corrupt JSON
+		storage.setItem(`${INBOX_TABS_STORAGE_PREFIX}ws`, "{not json");
+		expect(readPersistedInboxTabs("ws", storage)).toEqual([]);
+		// wrong shape (array of non-tabs) → filtered out
+		storage.setItem(
+			`${INBOX_TABS_STORAGE_PREFIX}ws`,
+			JSON.stringify([1, { id: 5 }]),
+		);
+		expect(readPersistedInboxTabs("ws", storage)).toEqual([]);
+		// missing workspaceId → no-op
+		expect(readPersistedInboxTabs("", storage)).toEqual([]);
 	});
 });
