@@ -275,11 +275,11 @@
     height: 100dvh;
     min-height: 100dvh;
     overflow: hidden;
-    /* Neutral page background so the operator rail blends into the grey
-       around the inset card. The previous diagonal gradient seeded its
-       top-left corner from the green-tinted `--sidebar` token, which left a
-       visible mint wash behind the rail. */
-    background: var(--background);
+    /* Soft neutral grey backdrop (#ecf0ef) so the operator rail and the gutter
+       around the inset card read as a calm grey surface, letting the white
+       `/inbox` card stand out. Previously near-white `var(--background)`, which
+       made the rail look white rather than grey. */
+    background: #ecf0ef;
   }
 
   .dark .public-beta-shell {
@@ -305,7 +305,10 @@
     overflow: visible;
     border-right: none;
     border-radius: 0;
-    background: var(--background);
+    /* Soft neutral grey for the operator rail — distinct from the near-white
+       page background so the rail reads as a panel rather than blending into
+       white. Matches the requested #ecf0ef tone. */
+    background: #ecf0ef;
     box-shadow: none;
   }
 
