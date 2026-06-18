@@ -1,0 +1,294 @@
+import { randomBytes, randomInt } from "node:crypto";
+import {
+	createAdminClient,
+	importMetaPhoneNumberForWorkspace,
+	storeWorkspaceSecret,
+} from "@repo/database";
+import { keys } from "@repo/database/keys";
+import { captureException } from "@repo/observability/error";
+import {
+	listWabaPhoneNumbers,
+	MetaPhoneNumberApiError,
+	registerPhoneNumberForCloudApi,
+} from "@repo/whatsapp";
+import {
+	debugToken,
+	exchangeEmbeddedSignupCode,
+	getWabaDetails,
+	MetaOnboardingApiError,
+	subscribeAppToWaba,
+} from "@repo/whatsapp/onboarding";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { requireChannelConfigAccess } from "@/lib/settings-auth";
+
+// ──────────────────────────────────────────────────────────────────────────
+// SECURITY INVARIANT (do not weaken):
+// The business access token, the generated phone-registration PIN, the
+// per-workspace verify token, the META_APP_SECRET, and any appsecret_proof
+// MUST NEVER appear in a response body, an error `detail`, a log line, or a
+// captureException extra. `detail` fields may ONLY carry Meta's own sanitized
+// error message (err.message). Secrets are persisted exclusively via
+// storeWorkspaceSecret (Vault) and never echoed back to the caller.
+// ──────────────────────────────────────────────────────────────────────────
+
+const WHATSAPP_BUSINESS_MANAGEMENT = "whatsapp_business_management";
+const WHATSAPP_BUSINESS_MESSAGING = "whatsapp_business_messaging";
+
+const bodySchema = z.object({
+	code: z.string().min(1),
+	wabaId: z.string().min(1),
+	phoneNumberId: z.string().min(1),
+	path: z.enum(["onboard", "migrate"]),
+	includeMarketingMessages: z.boolean().optional(),
+});
+
+export const POST = async (request: Request) => {
+	try {
+		// 1. Parse + validate the request body.
+		const parsed = bodySchema.safeParse(await request.json());
+		if (!parsed.success) {
+			return NextResponse.json({ error: "invalid_request" }, { status: 400 });
+		}
+		const body = parsed.data;
+
+		// 2. Auth — channel-config access required.
+		const { workspaceId, userId } = await requireChannelConfigAccess();
+
+		// 3. Feature gate (server side): the route is only live when the Meta
+		// app credentials are configured. The NEXT_PUBLIC_EMBEDDED_SIGNUP_ENABLED
+		// flag only governs UI affordances.
+		const env = keys();
+		const appId = env.META_APP_ID;
+		const appSecret = env.META_APP_SECRET;
+		if (!appId || !appSecret) {
+			return NextResponse.json(
+				{ error: "embedded_signup_disabled" },
+				{ status: 404 },
+			);
+		}
+
+		// 4. Exchange the embedded-signup code for a business access token.
+		// A Meta error here (most commonly an expired/already-used code) is a
+		// clean 502 with Meta's sanitized message — not a raw 500.
+		let businessToken: string;
+		try {
+			const exchange = await exchangeEmbeddedSignupCode({
+				code: body.code,
+				appId,
+				appSecret,
+			});
+			businessToken = exchange.accessToken;
+		} catch (error) {
+			if (error instanceof MetaOnboardingApiError) {
+				return NextResponse.json(
+					{ error: "code_exchange_failed", detail: error.message },
+					{ status: 502 },
+				);
+			}
+			throw error;
+		}
+
+		// 5. Inspect the token — must be valid and carry both WhatsApp scopes.
+		let debug: Awaited<ReturnType<typeof debugToken>>;
+		try {
+			debug = await debugToken({
+				inputToken: businessToken,
+				appId,
+				appSecret,
+			});
+		} catch (error) {
+			if (error instanceof MetaOnboardingApiError) {
+				return NextResponse.json(
+					{ error: "token_debug_failed", detail: error.message },
+					{ status: 502 },
+				);
+			}
+			throw error;
+		}
+		if (!debug.isValid) {
+			return NextResponse.json({ error: "token_invalid" }, { status: 403 });
+		}
+		const scopes = new Set(debug.scopes);
+		const missingScopes: string[] = [];
+		if (!scopes.has(WHATSAPP_BUSINESS_MANAGEMENT)) {
+			missingScopes.push(WHATSAPP_BUSINESS_MANAGEMENT);
+		}
+		if (!scopes.has(WHATSAPP_BUSINESS_MESSAGING)) {
+			missingScopes.push(WHATSAPP_BUSINESS_MESSAGING);
+		}
+		if (missingScopes.length > 0) {
+			return NextResponse.json(
+				{ error: "insufficient_scopes", detail: missingScopes.join(", ") },
+				{ status: 403 },
+			);
+		}
+
+		// 6. Trust boundary: never persist a client-supplied WABA id that the
+		// token doesn't actually grant. When granular scopes enumerate WABA ids
+		// we enforce membership; when they're absent we fall through and rely on
+		// getWabaDetails succeeding under the same token (step 7) as proof.
+		if (
+			debug.grantedWabaIds.length > 0 &&
+			!debug.grantedWabaIds.includes(body.wabaId)
+		) {
+			return NextResponse.json({ error: "waba_not_granted" }, { status: 403 });
+		}
+
+		// 7. Authoritative WABA details (name) — also confirms token can read it.
+		let wabaDetails: Awaited<ReturnType<typeof getWabaDetails>>;
+		try {
+			wabaDetails = await getWabaDetails({
+				wabaId: body.wabaId,
+				accessToken: businessToken,
+				appSecret,
+			});
+		} catch (error) {
+			if (error instanceof MetaOnboardingApiError) {
+				return NextResponse.json(
+					{ error: "waba_details_failed", detail: error.message },
+					{ status: 502 },
+				);
+			}
+			throw error;
+		}
+
+		// 8. Confirm the supplied phone number belongs to this WABA.
+		const phoneNumbers = await listWabaPhoneNumbers({
+			wabaId: body.wabaId,
+			accessToken: businessToken,
+		});
+		const phone = phoneNumbers.find((entry) => entry.id === body.phoneNumberId);
+		if (!phone) {
+			return NextResponse.json({ error: "phone_not_in_waba" }, { status: 403 });
+		}
+		const verifiedName = phone.verified_name;
+		const displayName = verifiedName || wabaDetails.name || "WhatsApp channel";
+
+		// 9. Generate + store a 6-digit registration PIN. (PIN never leaves here.)
+		const pin = randomInt(0, 1_000_000).toString().padStart(6, "0");
+		await storeWorkspaceSecret({
+			workspaceId,
+			actorUserId: userId,
+			kind: "meta-phone-pin",
+			secret: pin,
+		});
+
+		// 10. Register the phone for Cloud API. Tolerate Meta registration errors
+		// (e.g. already-registered / 2FA mismatch in the migrate path) — we record
+		// phoneRegistered=false and continue rather than hard-failing.
+		let phoneRegistered = true;
+		try {
+			await registerPhoneNumberForCloudApi({
+				phoneNumberId: body.phoneNumberId,
+				accessToken: businessToken,
+				pin,
+			});
+		} catch (error) {
+			if (error instanceof MetaPhoneNumberApiError) {
+				phoneRegistered = false;
+				// Captured without secrets — the error carries only Meta metadata.
+				captureException(error);
+			} else {
+				throw error;
+			}
+		}
+
+		// 11. Generate + store a per-workspace verify token, then subscribe our
+		// app to the WABA with a workspace-scoped override callback URI so the
+		// webhook can be routed back to this workspace.
+		const verifyToken = randomBytes(24).toString("hex");
+		await storeWorkspaceSecret({
+			workspaceId,
+			actorUserId: userId,
+			kind: "meta-verify-token",
+			secret: verifyToken,
+		});
+		const apiBase = (
+			process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3002"
+		).replace(/\/$/, "");
+		const overrideCallbackUri = `${apiBase}/webhooks/meta?w=${workspaceId}`;
+		try {
+			await subscribeAppToWaba({
+				wabaId: body.wabaId,
+				accessToken: businessToken,
+				appSecret,
+				overrideCallbackUri,
+				verifyToken,
+			});
+		} catch (error) {
+			if (error instanceof MetaOnboardingApiError) {
+				return NextResponse.json(
+					{ error: "subscribe_failed", detail: error.message },
+					{ status: 502 },
+				);
+			}
+			throw error;
+		}
+
+		// 12. Persist the business token BEFORE importing — the importer reads the
+		// 'meta-access-token' secret internally to talk to Meta.
+		await storeWorkspaceSecret({
+			workspaceId,
+			actorUserId: userId,
+			kind: "meta-access-token",
+			secret: businessToken,
+		});
+
+		// 13. Import the phone number → provider account + channel (idempotent).
+		const channelResult = await importMetaPhoneNumberForWorkspace({
+			workspaceId,
+			phoneNumberId: body.phoneNumberId,
+			wabaId: body.wabaId,
+			displayName,
+			isActive: true,
+		});
+
+		// 14. Best-effort telemetry — never block the happy path.
+		try {
+			const admin = createAdminClient();
+			await (
+				admin as unknown as {
+					from: (t: string) => { insert: (row: unknown) => Promise<unknown> };
+				}
+			)
+				.from("onboarding_events")
+				.insert({
+					workspace_id: workspaceId,
+					user_id: userId,
+					step_name: "embedded_signup_completed",
+					metadata: {
+						wabaId: body.wabaId,
+						phoneNumberId: body.phoneNumberId,
+						path: body.path,
+					},
+				});
+		} catch {
+			// Swallow telemetry errors.
+		}
+
+		// 15. Response — secrets are deliberately omitted (see SECURITY INVARIANT).
+		return NextResponse.json({
+			channelId: channelResult.channel?.id,
+			wabaId: body.wabaId,
+			phoneNumberId: body.phoneNumberId,
+			displayName,
+			phoneRegistered,
+			marketingMessagesEnabled: !!body.includeMarketingMessages,
+		});
+	} catch (error) {
+		if (error instanceof Error && error.message === "unauthenticated") {
+			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
+		}
+		if (error instanceof Error && error.message === "forbidden") {
+			return NextResponse.json({ error: "forbidden" }, { status: 403 });
+		}
+		captureException(error);
+		return NextResponse.json(
+			{
+				error: error instanceof Error ? error.message : "meta_exchange_failed",
+			},
+			{ status: 500 },
+		);
+	}
+};

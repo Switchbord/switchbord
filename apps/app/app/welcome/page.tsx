@@ -8,7 +8,7 @@ import type { Route } from "next";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { AppShell } from "@/components/app-shell";
-import { WelcomeWizard } from "./welcome-wizard";
+import { OnboardingPathChooser } from "./onboarding-path-chooser";
 
 const WelcomePage = async () => {
 	const authState = await auth();
@@ -72,7 +72,7 @@ const WelcomePage = async () => {
 			runtimeStatus={runtimeStatus}
 			title={t("title")}
 		>
-			<WelcomeWizard
+			<OnboardingPathChooser
 				demoMode={demoMode}
 				webhookUrl={webhookUrl}
 				workspaceId={workspace.id}

@@ -176,6 +176,7 @@ export const ProviderSecretsPanel = ({
 		"gb-agent-tool-surface-token": "",
 		"widget-identity-secret": "",
 		"meta-ads-token": "",
+		"meta-phone-pin": "",
 	});
 
 	// Per-credential save state
@@ -193,6 +194,7 @@ export const ProviderSecretsPanel = ({
 		"gb-agent-tool-surface-token": initialCredState,
 		"widget-identity-secret": initialCredState,
 		"meta-ads-token": initialCredState,
+		"meta-phone-pin": initialCredState,
 	});
 
 	const [validationState, setValidationState] = useState<ValidationState>({

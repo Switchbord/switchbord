@@ -634,7 +634,9 @@ export type WorkspaceSecretKind =
 	// Website widget verified identity (BORD-602)
 	| "widget-identity-secret"
 	// Meta Marketing API / ads token (BORD-849)
-	| "meta-ads-token";
+	| "meta-ads-token"
+	// Embedded Signup phone 2FA PIN (Tech Provider onboarding)
+	| "meta-phone-pin";
 
 export type CredentialValidationDetails = {
 	readonly endpoint?: string;

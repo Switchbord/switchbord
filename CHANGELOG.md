@@ -2,6 +2,14 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.27 — 2026-06-18
+
+- **feat(onboarding):** add Meta **Tech Provider** onboarding via **Embedded Signup**, behind the `NEXT_PUBLIC_EMBEDDED_SIGNUP_ENABLED` flag (default OFF; the server route additionally requires `META_APP_ID`/`META_APP_SECRET`). The welcome screen now offers three paths — bring your own token (the existing manual wizard, always available, incl. self-hosted), onboard with us, and migrate an existing WhatsApp account.
+- **feat(whatsapp):** new server-only `@repo/whatsapp/onboarding` module with pure, fetch-injectable Graph helpers: `exchangeEmbeddedSignupCode`, `debugToken` (parses `granular_scopes` → granted WABA ids), `getWabaDetails`, `subscribeAppToWaba` (per-WABA `override_callback_uri` + verify token), `listSubscribedApps`, and `appSecretProof`. `appsecret_proof` is attached to every token call and no token/secret is ever logged. Kept off the browser-reachable barrel so Storybook's webpack build stays Node-built-in-free.
+- **feat(api):** `POST /api/onboarding/meta/exchange` — exchanges the Embedded Signup code for a business token, enforces a scope/WABA-grant trust boundary (never persists client-supplied ids unverified), confirms the phone belongs to the WABA, auto-generates and stores a 6-digit registration PIN (new `meta-phone-pin` workspace secret kind), subscribes the app to the WABA, persists the token, and idempotently imports the provider account + channel. Meta errors surface verbatim; the token/PIN/verify token/app secret/`appsecret_proof` are never returned in any response or error detail.
+- **fix(channels):** normalize phone numbers to strict E.164 before writing `channels.phone_number_e164`. Meta returns a display format (e.g. a test number with spaces/dashes) that violated the `channels_phone_number_e164_format` CHECK constraint, breaking welcome step 2 (and the Embedded Signup import). New `normalizeChannelE164()` is applied at all channel write sites and replaces a constraint-violating placeholder literal.
+- **test:** 21 onboarding-helper unit tests, 12 exchange-route tests (incl. secret-leak and store-before-import ordering guards), and 7 E.164 normalization tests.
+
 ## v0.18.26 — 2026-06-18
 
 - **style(app):** give the operator rail a soft grey instead of near-white. v0.18.24 set the rail and `.public-beta-shell` to `var(--background)` (the near-white "public-beta mist", ~`#f7f9f8`), which read as white rather than grey next to the white `/inbox` card. The rail and shell backdrop now use a soft neutral grey (`#ecf0ef`) so the left region reads as a calm grey surface and the white inset card stands out. Dark mode unchanged. Pure visual/QoL change.
