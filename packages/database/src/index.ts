@@ -483,3 +483,7 @@ export {
 } from "./pricing";
 export { executeDailyRollup } from "./rollup";
 export { readPrimaryChannel } from "./supabase-adapter";
+// Workspace secret writes (Vault). storeWorkspaceSecret persists plaintext to
+// Vault + an app_private.workspace_secret_bindings row; used by onboarding /
+// settings routes that capture Meta credentials.
+export { storeWorkspaceSecret } from "./vault-store";
