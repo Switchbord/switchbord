@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.32 — 2026-06-19
+
+- **feat(inbox):** the open-chat tabs above the chat pane now carry unread + GB-Agent draft state, so a conversation stays top-of-mind even after it sorts out of view in the conversation list. (1) A tab whose conversation has unread inbound messages gets the SAME emerald treatment as an unread row in the conversation pane — the `bg-emerald-50/75` fill (+ `dark:bg-emerald-500/10`) plus an emerald accent on the tab's top edge (the tab analog of the row's left border), an emerald dot, and a bolded title. The active tab never shows unread (viewing a conversation clears it). (2) Each tab carries the GB-Agent "Draft with me" generation status icon (the lucide BotMessageSquare) — pulsing violet while generating, then green (ready) / amber (human-review handoff) / red (failed), self-hiding when idle — reusing the exact indicator already shown on conversation-list rows and the chat header, so all three surfaces agree.
+- **test:** `conversation-tabs` coverage extended — unread tabs are flagged + emerald-styled while the active tab is not, and a tab whose conversation has an in-flight GB-Agent run renders the status icon.
+
 ## v0.18.31 — 2026-06-19
 
 - **fix(inbox):** realtime keepalive so a backgrounded/slept tab no longer silently stops receiving inbound messages (the "app looks down until I ctrl-shift-r" problem). When a tab is minimized or the machine sleeps, the browser throttles timers and the OS drops the WebSocket, so Supabase Realtime could die without the UI noticing. New `useRealtimeKeepalive` hook: (1) on tab wake (`visibilitychange→visible`, window `focus`, `online`) it reconnects the realtime socket + channels if unhealthy AND always runs a catch-up refetch of conversations + the open thread (a slept tab usually missed events even if the socket survived); (2) a heartbeat check (every 20s, only while visible) detects a silently-dead socket and recovers it; (3) wake-bursts are debounced into a single recovery.

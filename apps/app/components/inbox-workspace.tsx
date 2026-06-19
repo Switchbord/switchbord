@@ -1463,6 +1463,22 @@ export const InboxWorkspace = ({
 		if (selectedId && pendingDrafts.length > 0) ids.add(selectedId);
 		return ids;
 	}, [selectedId, pendingDrafts]);
+	// Conversations with unread inbound messages, used to green-highlight their
+	// open tabs. The ACTIVE conversation is excluded — viewing it clears unread,
+	// so its tab should never show the unread highlight. This keeps an unread
+	// chat top-of-mind via its tab even after it sorts out of view in the list.
+	const unreadTabConversationIds = useMemo(() => {
+		const ids = new Set<string>();
+		for (const conversation of localConversations) {
+			if (
+				conversation.id !== selectedId &&
+				(conversation.unreadCount ?? 0) > 0
+			) {
+				ids.add(conversation.id);
+			}
+		}
+		return ids;
+	}, [localConversations, selectedId]);
 	const [copyChatStatus, setCopyChatStatus] = useState<
 		"copied" | "failed" | null
 	>(null);
@@ -4676,6 +4692,7 @@ export const InboxWorkspace = ({
 									<ConversationTabs
 										tabs={conversationTabs}
 										activeId={selectedConversation.id}
+										unreadConversationIds={unreadTabConversationIds}
 										labels={{
 											ariaLabel: t("conversationTabs.ariaLabel"),
 											open: (title) => t("conversationTabs.open", { title }),
@@ -5962,6 +5979,7 @@ export const InboxWorkspace = ({
 								<ConversationTabs
 									tabs={conversationTabs}
 									activeId={selectedId || null}
+									unreadConversationIds={unreadTabConversationIds}
 									labels={{
 										ariaLabel: t("conversationTabs.ariaLabel"),
 										open: (title) => t("conversationTabs.open", { title }),
