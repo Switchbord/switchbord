@@ -59,6 +59,7 @@ type DraftWithMeSnapshot = {
 	readonly lastError?: {
 		readonly message: string;
 		readonly recoverable?: boolean;
+		readonly detail?: string;
 		readonly at: string;
 	} | null;
 };
@@ -256,6 +257,7 @@ export const buildInboxChatClipboardJson = ({
 							? compactObject({
 									message: draftWithMe.lastError.message,
 									recoverable: draftWithMe.lastError.recoverable,
+									detail: draftWithMe.lastError.detail,
 									at: draftWithMe.lastError.at,
 								})
 							: undefined,

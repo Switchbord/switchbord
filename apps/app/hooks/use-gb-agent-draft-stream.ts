@@ -94,6 +94,7 @@ type ErrorFrame = {
 	readonly type: "error";
 	readonly message?: unknown;
 	readonly recoverable?: unknown;
+	readonly detail?: unknown;
 };
 
 type DoneFrame = { readonly type: "done" };
@@ -263,6 +264,9 @@ const handleFrame = (
 							typeof frame.recoverable === "boolean"
 								? frame.recoverable
 								: undefined,
+						// GBCA's content-free failure class (e.g. "AI_APICallError
+						// status=429"); surfaced for on-the-fly debugging via Copy-chat.
+						detail: asString(frame.detail),
 						at: new Date().toISOString(),
 					},
 				});

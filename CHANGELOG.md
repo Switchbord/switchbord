@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.34 — 2026-06-19
+
+- **feat(inbox/gb-agent):** the Copy-chat `draftWithMe.lastError` now carries a content-free upstream failure `detail` (e.g. `AI_APICallError status=429 cause=RateLimitError`), forwarded from GBCA's draft-stream `error` frame, so a failed Draft-with-me run is diagnosable straight from the operator's clipboard instead of only the generic `draft-stream run failed`. The draft-stream proxy's frame sanitizer now passes `detail` through (bounded to 200 chars) while still stripping every other upstream field; the stream hook records it into the run store's `lastError.detail`; the export includes it. Requires the paired GBCA change (gb-customer-agent#29) that emits the safe detail — the field is simply absent until GBCA ships it, so this is forward-compatible.
+- **test:** draft-stream proxy route asserts `detail` is forwarded but unknown raw fields (and any PII they carry) are stripped; the copy-chat export carries `lastError.detail`.
+
 ## v0.18.33 — 2026-06-19
 
 - **feat(inbox):** the **Copy chat** button now also copies what GB-Agent's "Draft with me" generated for the conversation, with its debug trail — so an operator can grab a draft + everything needed to review an issue on the fly without opening devtools. The export's new `draftWithMe` block carries: the generated `finalDraftText`, lifecycle (`status`/`phase`), whether the deterministic fallback was used, the `handoffReason`, the reasoning `traceEvents` (labels + decisions + ok/warn status), the `sessionId` + `inboundMessageId`, and a captured `lastError` (`message` + `recoverable` flag + timestamp). It's only emitted when a run actually happened (status ≠ idle), so conversations never drafted for stay clean, and empty fields are compacted out.

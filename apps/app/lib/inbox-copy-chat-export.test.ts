@@ -237,6 +237,7 @@ describe("buildInboxChatClipboardJson", () => {
 				lastError: {
 					message: "draft-stream upstream 502",
 					recoverable: false,
+					detail: "AI_APICallError status=429 cause=RateLimitError",
 					at: "2026-06-12T10:04:30.000Z",
 				},
 			},
@@ -253,10 +254,12 @@ describe("buildInboxChatClipboardJson", () => {
 			{ label: "Reading conversation", detailType: "event" },
 			{ label: "Pricing lookup", detailType: "decision", status: "warn" },
 		]);
-		// The captured error code/message is right there for on-the-fly review.
+		// The captured error code/message is right there for on-the-fly review,
+		// including the content-free upstream failure class.
 		expect(parsed.draftWithMe.lastError).toEqual({
 			message: "draft-stream upstream 502",
 			recoverable: false,
+			detail: "AI_APICallError status=429 cause=RateLimitError",
 			at: "2026-06-12T10:04:30.000Z",
 		});
 	});

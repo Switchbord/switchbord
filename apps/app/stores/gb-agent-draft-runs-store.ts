@@ -30,6 +30,9 @@ export type { GbAgentDraftPhase, GbAgentTraceEvent };
 export type GbAgentDraftRunError = {
 	readonly message: string;
 	readonly recoverable?: boolean;
+	// Content-free upstream failure class (e.g. "AI_APICallError status=429"),
+	// forwarded from GBCA's error frame for on-the-fly debugging.
+	readonly detail?: string;
 	readonly at: string;
 };
 
