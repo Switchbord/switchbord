@@ -744,7 +744,7 @@ export const buildPayload = (input: {
  */
 export const buildConnectorDraftRunRequest = (
 	payload: ConnectorDraftRunPayload,
-	input: { readonly workspaceId: string },
+	input: { readonly workspaceId: string; readonly fullAgentMode?: boolean },
 ): ConnectorDraftRunRequestV1 =>
 	connectorDraftRunRequestV1Schema.parse({
 		version: CONNECTOR_DRAFT_RUN_REQUEST_V1_VERSION,
@@ -762,5 +762,10 @@ export const buildConnectorDraftRunRequest = (
 		},
 		...(payload.contact ? { contact: payload.contact } : {}),
 		messages: payload.messages,
-		context: payload.context,
+		// Thread the playground-parity flag into the connector context when the
+		// caller (the Draft-with-me streaming proxy) opts in. The queued worker
+		// omits it, preserving the legacy gated path.
+		context: input.fullAgentMode
+			? { ...payload.context, fullAgentMode: true }
+			: payload.context,
 	});

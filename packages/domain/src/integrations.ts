@@ -533,6 +533,13 @@ export const connectorDraftRunRequestV1Schema = z
 				allowedActions: z.array(connectorAllowedActionSchema).min(1).max(20),
 				operatorInstructions: z.string().trim().min(1).max(2000).optional(),
 				customerTravelContext: connectorCustomerTravelContextSchema.optional(),
+				// Playground-parity switch: when true, GBCA skips its heuristic pre-gates
+				// (checkout preflight / positive-options deterministic draft / deterministic
+				// human-review keyword route) and runs the full read+search agent directly —
+				// the same path that works when an operator pastes the chat into the GBCA
+				// playground. Genuine safety gates (injection/unsafe-context) still apply.
+				// Set by the Draft-with-me streaming proxy; off for the legacy queued path.
+				fullAgentMode: z.boolean().optional(),
 			})
 			.strict(),
 	})
