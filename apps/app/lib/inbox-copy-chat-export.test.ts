@@ -214,4 +214,109 @@ describe("buildInboxChatClipboardJson", () => {
 		expect(parsed.adContext).toEqual({ conversation: null, messages: [] });
 		expect(parsed.pendingDrafts).toEqual([]);
 	});
+
+	it("includes the Draft-with-me run with its trace and error debug info", () => {
+		const json = buildInboxChatClipboardJson({
+			conversation: baseConversation(),
+			messages: [],
+			origin: "https://app.switchbord.ai",
+			composer: { text: "", sendMode: "enter" },
+			generatedAt: "2026-06-12T10:05:00.000Z",
+			draftWithMe: {
+				status: "error",
+				phase: "failed",
+				usedFallback: true,
+				finalDraftText: "",
+				handoffReason: "needs_pricing_confirmation",
+				inboundMessageId: "msg-1",
+				sessionId: "dwm-abc123",
+				traceEvents: [
+					{ label: "Reading conversation", detailType: "event" },
+					{ label: "Pricing lookup", detailType: "decision", status: "warn" },
+				],
+				lastError: {
+					message: "draft-stream upstream 502",
+					recoverable: false,
+					at: "2026-06-12T10:04:30.000Z",
+				},
+			},
+		});
+
+		const parsed = JSON.parse(json);
+		expect(parsed.draftWithMe.status).toBe("error");
+		expect(parsed.draftWithMe.phase).toBe("failed");
+		expect(parsed.draftWithMe.usedFallback).toBe(true);
+		expect(parsed.draftWithMe.handoffReason).toBe("needs_pricing_confirmation");
+		expect(parsed.draftWithMe.sessionId).toBe("dwm-abc123");
+		expect(parsed.draftWithMe.inboundMessageId).toBe("msg-1");
+		expect(parsed.draftWithMe.traceEvents).toEqual([
+			{ label: "Reading conversation", detailType: "event" },
+			{ label: "Pricing lookup", detailType: "decision", status: "warn" },
+		]);
+		// The captured error code/message is right there for on-the-fly review.
+		expect(parsed.draftWithMe.lastError).toEqual({
+			message: "draft-stream upstream 502",
+			recoverable: false,
+			at: "2026-06-12T10:04:30.000Z",
+		});
+	});
+
+	it("carries the generated draft text when a run produced one", () => {
+		const json = buildInboxChatClipboardJson({
+			conversation: baseConversation(),
+			messages: [],
+			origin: "https://app.switchbord.ai",
+			composer: { text: "", sendMode: "enter" },
+			generatedAt: "2026-06-12T10:05:00.000Z",
+			draftWithMe: {
+				status: "final",
+				phase: "ready",
+				usedFallback: false,
+				finalDraftText: "Ciao Ari, ecco il preventivo per agosto…",
+				handoffReason: null,
+				inboundMessageId: "msg-1",
+				sessionId: "dwm-xyz",
+			},
+		});
+
+		const parsed = JSON.parse(json);
+		expect(parsed.draftWithMe.status).toBe("final");
+		expect(parsed.draftWithMe.finalDraftText).toBe(
+			"Ciao Ari, ecco il preventivo per agosto…",
+		);
+		// No error and no trace → those keys are omitted (compact).
+		expect(parsed.draftWithMe.lastError).toBeUndefined();
+		expect(parsed.draftWithMe.traceEvents).toBeUndefined();
+	});
+
+	it("omits draftWithMe when there is no run or the run is idle", () => {
+		const idle = JSON.parse(
+			buildInboxChatClipboardJson({
+				conversation: baseConversation(),
+				messages: [],
+				origin: "https://app.switchbord.ai",
+				composer: { text: "", sendMode: "enter" },
+				draftWithMe: {
+					status: "idle",
+					phase: "idle",
+					usedFallback: false,
+					finalDraftText: "",
+					handoffReason: null,
+					inboundMessageId: null,
+					sessionId: null,
+				},
+			}),
+		);
+		expect(idle.draftWithMe).toBeUndefined();
+
+		const none = JSON.parse(
+			buildInboxChatClipboardJson({
+				conversation: baseConversation(),
+				messages: [],
+				origin: "https://app.switchbord.ai",
+				composer: { text: "", sendMode: "enter" },
+			}),
+		);
+		expect(none.draftWithMe).toBeUndefined();
+	});
 });

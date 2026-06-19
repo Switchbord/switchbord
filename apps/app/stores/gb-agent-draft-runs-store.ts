@@ -23,6 +23,16 @@ import type {
 export type GbAgentDraftRunStatus = GbAgentDraftStreamStatus;
 export type { GbAgentDraftPhase, GbAgentTraceEvent };
 
+// The last error surfaced during a run — captured so operators can copy debug
+// info off a failed draft (error message / recoverable flag / when it fired)
+// without digging through devtools. `recoverable` mirrors the stream error
+// frame's flag (true → the chain retried/fell back; false → hard failure).
+export type GbAgentDraftRunError = {
+	readonly message: string;
+	readonly recoverable?: boolean;
+	readonly at: string;
+};
+
 export type GbAgentDraftRunState = {
 	readonly status: GbAgentDraftRunStatus;
 	readonly phase: GbAgentDraftPhase;
@@ -32,6 +42,9 @@ export type GbAgentDraftRunState = {
 	readonly handoffReason: string | null;
 	readonly inboundMessageId: string | null;
 	readonly sessionId: string | null;
+	// Most recent error observed on this run (null until one fires). Persisted
+	// so the Copy-chat export can carry it for on-the-fly issue review.
+	readonly lastError: GbAgentDraftRunError | null;
 };
 
 // The idle defaults a run starts (and resets) to.
@@ -44,6 +57,7 @@ export const IDLE_RUN: GbAgentDraftRunState = {
 	handoffReason: null,
 	inboundMessageId: null,
 	sessionId: null,
+	lastError: null,
 };
 
 type GbAgentDraftRunsStore = {
