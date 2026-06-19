@@ -2,6 +2,7 @@
 
 import { cn } from "@repo/design-system/lib/utils";
 import { XIcon } from "lucide-react";
+import { GbAgentDraftStatusIndicator } from "./gb-agent-draft-status-indicator";
 
 export const MAX_INBOX_CONVERSATION_TABS = 8;
 
@@ -110,12 +111,17 @@ export const ConversationTabs = ({
 	tabs,
 	activeId,
 	labels,
+	unreadConversationIds,
 	onSelect,
 	onClose,
 }: {
 	readonly tabs: readonly InboxConversationTab[];
 	readonly activeId: string | null;
 	readonly labels: ConversationTabLabels;
+	// Conversation ids with unread inbound messages — their tab gets a green
+	// highlight so an unread chat stays top-of-mind even after it sorts out of
+	// view in the list. The active conversation is never in this set.
+	readonly unreadConversationIds?: ReadonlySet<string>;
 	readonly onSelect: (conversationId: string) => void;
 	readonly onClose: (conversationId: string) => void;
 }) => {
@@ -129,28 +135,47 @@ export const ConversationTabs = ({
 			>
 				{tabs.map((tab) => {
 					const active = tab.id === activeId;
+					const unread = unreadConversationIds?.has(tab.id) ?? false;
 					return (
 						<div
 							className={cn(
 								"group relative flex h-10 min-w-0 items-center rounded-t-xl border border-b-0 transition-colors",
 								active
 									? "z-[1] border-border bg-background text-foreground shadow-sm"
-									: "border-border/70 bg-card/55 text-muted-foreground hover:bg-background/80 hover:text-foreground",
+									: unread
+										? // Match the conversation-pane unread treatment exactly: the
+											// emerald fill (unreadThreadHighlight) + an emerald accent on
+											// the TOP edge (the tab analog of the row's left border).
+											"border-emerald-500/40 border-t-2 border-t-emerald-500 bg-emerald-50/75 text-foreground hover:bg-emerald-50 dark:bg-emerald-500/10"
+										: "border-border/70 bg-card/55 text-muted-foreground hover:bg-background/80 hover:text-foreground",
 							)}
 							data-active={active ? "true" : "false"}
 							data-testid="inbox-conversation-tab"
+							data-unread={unread ? "true" : undefined}
 							key={tab.id}
 							style={{ flex: "1 1 160px", maxWidth: 220 }}
 						>
 							<button
 								aria-current={active ? "page" : undefined}
 								aria-label={labels.open(tab.title)}
-								className="flex h-full min-w-0 flex-1 items-center px-3 text-left text-sm focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+								className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-3 text-left text-sm focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 								onClick={() => onSelect(tab.id)}
 								type="button"
 							>
+								{unread ? (
+									<span
+										aria-hidden="true"
+										className="size-1.5 shrink-0 rounded-full bg-emerald-500"
+										data-testid="inbox-conversation-tab-unread"
+									/>
+								) : null}
 								<span className="min-w-0 flex-1">
-									<span className="block truncate font-medium leading-4">
+									<span
+										className={cn(
+											"block truncate leading-4",
+											unread ? "font-semibold" : "font-medium",
+										)}
+									>
 										{tab.title}
 									</span>
 									{tab.subtitle ? (
@@ -159,6 +184,14 @@ export const ConversationTabs = ({
 										</span>
 									) : null}
 								</span>
+								{/* GB-Agent "Draft with me" generation status for this tab's
+								    chat: purple oscillating while in-flight, then green
+								    (ready) / amber (handoff) / red (failed). Self-hides when
+								    idle. Mirrors the conversation-list-row + header badge. */}
+								<GbAgentDraftStatusIndicator
+									className="shrink-0"
+									conversationId={tab.id}
+								/>
 							</button>
 							<button
 								aria-label={labels.close(tab.title)}
