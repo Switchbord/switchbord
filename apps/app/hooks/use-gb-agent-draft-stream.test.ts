@@ -9,6 +9,7 @@ vi.mock("@/stores/inbox-store", () => ({
 }));
 
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { useGbAgentDraftRunsStore } from "@/stores/gb-agent-draft-runs-store";
 import { useGbAgentDraftStream } from "./use-gb-agent-draft-stream";
 
 // Build a ReadableStream that emits the given SSE text chunks then closes.
@@ -95,6 +96,7 @@ describe("useGbAgentDraftStream", () => {
 	beforeEach(() => {
 		setDraftMock.mockReset();
 		vi.unstubAllGlobals();
+		useGbAgentDraftRunsStore.setState({ runs: {} });
 	});
 
 	it("appends draft deltas and sets the composer only on a draft_created final", async () => {

@@ -13,6 +13,7 @@ import Image from "next/image";
 import { memo, useEffect, useMemo, useState } from "react";
 import { formatInboxActivityTimestamp } from "@/lib/inbox-activity-time";
 import { isMutedAt } from "./inbox/conversation-actions-menu";
+import { GbAgentDraftStatusIndicator } from "./inbox/gb-agent-draft-status-indicator";
 import { desktopConversationThreadRowClassName } from "./inbox/thread-row-styles";
 import { resolveConversationPreview } from "./inbox-sidebar";
 import { LabelBadge } from "./label-badge";
@@ -285,6 +286,11 @@ const ConversationListRowComponent = ({
 							<BellOff className="size-3" />
 						</span>
 					) : null}
+					{/* GB-Agent "Draft with me" generation status for THIS chat —
+					    live + per-conversation (runs persist across chat switches),
+					    so the operator sees a chat's draft is generating / ready /
+					    handed-off / failed even while viewing another conversation. */}
+					<GbAgentDraftStatusIndicator conversationId={conversation.id} />
 				</div>
 				{conversation.isGroup && groupParticipantCount != null ? (
 					<span className="line-clamp-1 truncate text-[10px] text-sidebar-foreground/45">

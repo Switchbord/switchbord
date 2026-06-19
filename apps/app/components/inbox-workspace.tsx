@@ -158,6 +158,7 @@ import { CtwaAttributionCard } from "./inbox/ctwa-attribution-card";
 import { CtwaInlineAttributionCard } from "./inbox/ctwa-inline-attribution";
 import { DropZoneOverlay } from "./inbox/drop-zone-overlay";
 import { EmojiPicker } from "./inbox/emoji-picker";
+import { GbAgentDraftStatusIndicator } from "./inbox/gb-agent-draft-status-indicator";
 import { GbAgentDraftWithMeAction } from "./inbox/gb-agent-draft-with-me-action";
 import { GbAgentHandoffPreviewCard } from "./inbox/gb-agent-handoff-preview-card";
 import { ImageLightbox } from "./inbox/image-lightbox";
@@ -1257,9 +1258,16 @@ export const InboxWorkspace = ({
 		softDeletedMessageIds,
 		softDeleteMessage,
 	} = useInboxStore();
-	const draft = selectedConversationIdRef.current
-		? getDraft(selectedConversationIdRef.current)
-		: "";
+	// Per-conversation composer draft. MUST be a reactive Zustand selector keyed
+	// on the reactive `selectedId` (not `selectedConversationIdRef.current`):
+	// reading via the imperative `getDraft(ref)` does NOT subscribe to the
+	// store, so switching conversations left the textarea showing the PREVIOUS
+	// chat's text until an unrelated re-render recomputed it ("dragging"). The
+	// selector re-renders both on conversation switch (selectedId changes) and
+	// when this conversation's stored draft changes.
+	const draft = useInboxStore((state) =>
+		selectedId ? (state.drafts[selectedId] ?? "") : "",
+	);
 	const setDraft = (text: string) => {
 		const cid = selectedConversationIdRef.current;
 		if (cid) storeDraft(cid, text);
@@ -4631,6 +4639,14 @@ export const InboxWorkspace = ({
 																selectedConversation.slaFirstResponseAt
 															}
 															size="md"
+														/>
+														{/* GB-Agent "Draft with me" generation status for the OPEN
+																			    chat — spinner while generating, then a coloured bot
+																			    icon (green ready / amber handed-off / red failed). */}
+														<GbAgentDraftStatusIndicator
+															className="[&_svg]:size-4"
+															conversationId={selectedConversation.id}
+															title={t("gbAgentDraftWithMeAction")}
 														/>
 													</div>
 													<div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
