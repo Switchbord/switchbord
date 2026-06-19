@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.29 — 2026-06-19
+
+- **feat(inbox/gb-agent):** collapse the composer's three AI triggers down to a single "Draft with me" button. The composer previously mounted three AI affordances — the full violet "Draft with me" pill, an inline `GbAgentDraftRunAction` (BotMessageSquare on the textarea's right edge), and a second `compact` "Draft with me" in the send-mode button cluster. Operators only need one. The inline run-action trigger and the compact duplicate are retired; the single full "Draft with me" pill — which owns its own streaming lifecycle and sends the full visible chat context to GB-Agent (the "Copy chat" equivalent) — is the sole AI trigger in the composer.
+- **chore(inbox):** drop the now-unused `connectorDraftOutcome` state + seq ref that only fed the retired inline trigger's `outcomeSignal`; the BORD-738 connector-draft lifecycle broadcast still refreshes the pending-draft review cards + conversation on completion. The freeform-send and template-send icon buttons are unchanged (they are not AI triggers). The button stays gated by the gb-administrator settings panel: it appears only when the connector is configured/enabled AND the workspace's `draft_with_me` mode + access policy permit the operator.
+- **test:** invert the obsolete three-trigger source contract in `inbox-compact-pane-source.test.ts` to assert the new single-button contract (no inline run action, no compact duplicate, no `outcomeSignal` wiring, exactly one `GbAgentDraftWithMeAction`).
+
 ## v0.18.28 — 2026-06-18
 
 - **feat(whatsapp):** multi-WABA runtime token resolution (Wave 3). A workspace can now own several WhatsApp Business Accounts (via Embedded Signup) without their access tokens colliding. The default provider account keeps its token under `meta-access-token`; each additional WABA claims a distinct per-WABA slot kind (`meta-access-token-2`..`-8`), pointed to by `whatsapp_provider_accounts.credential_secret_kind`.
