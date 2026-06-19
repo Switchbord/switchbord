@@ -177,6 +177,16 @@ export const ProviderSecretsPanel = ({
 		"widget-identity-secret": "",
 		"meta-ads-token": "",
 		"meta-phone-pin": "",
+		// WABA token slots (Wave 3) are internal — not operator-editable, kept
+		// out of `secretDefinitions` so they never render as rows, but present
+		// here to satisfy the exhaustive Record<WorkspaceSecretKind> type.
+		"meta-access-token-2": "",
+		"meta-access-token-3": "",
+		"meta-access-token-4": "",
+		"meta-access-token-5": "",
+		"meta-access-token-6": "",
+		"meta-access-token-7": "",
+		"meta-access-token-8": "",
 	});
 
 	// Per-credential save state
@@ -195,6 +205,13 @@ export const ProviderSecretsPanel = ({
 		"widget-identity-secret": initialCredState,
 		"meta-ads-token": initialCredState,
 		"meta-phone-pin": initialCredState,
+		"meta-access-token-2": initialCredState,
+		"meta-access-token-3": initialCredState,
+		"meta-access-token-4": initialCredState,
+		"meta-access-token-5": initialCredState,
+		"meta-access-token-6": initialCredState,
+		"meta-access-token-7": initialCredState,
+		"meta-access-token-8": initialCredState,
 	});
 
 	const [validationState, setValidationState] = useState<ValidationState>({

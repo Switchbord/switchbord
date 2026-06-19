@@ -2,11 +2,10 @@ import { createHash } from "node:crypto";
 import type { Template } from "@repo/domain";
 import { fetchMetaTemplates } from "@repo/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { keys } from "../../keys";
 import type { Database, Json, Row } from "../../types";
-import { readWorkspaceSecret } from "../vault-store";
 import { readPrimaryChannel } from "./channels";
 import { insertAuditLog } from "./messages";
+import { resolveChannelAccessToken } from "./provider-accounts";
 import { expectData, nowIso } from "./shared";
 import {
 	loadChannelWabaId,
@@ -633,11 +632,10 @@ export const syncTemplatesFromMetaInSupabase = async (
 		);
 	}
 
-	// Read Meta access token from vault
-	const accessToken = await readWorkspaceSecret({
+	// Read Meta access token from vault (Wave 3: scoped to this channel's WABA)
+	const accessToken = await resolveChannelAccessToken(admin, {
 		workspaceId: resolvedWorkspaceId,
-		kind: "meta-access-token",
-		fallbackValue: keys().WHATSAPP_META_ACCESS_TOKEN,
+		channelId,
 	});
 	if (!accessToken) {
 		throw new Error("Cannot sync templates: no Meta access token configured.");

@@ -419,6 +419,13 @@ const workspaceSecretNames: Record<WorkspaceSecretKind, string> = {
 	"widget-identity-secret": "Website widget identity signing secret",
 	"meta-ads-token": "Meta Marketing API ads token",
 	"meta-phone-pin": "Meta Embedded Signup phone PIN",
+	"meta-access-token-2": "Meta access token (WABA slot 2)",
+	"meta-access-token-3": "Meta access token (WABA slot 3)",
+	"meta-access-token-4": "Meta access token (WABA slot 4)",
+	"meta-access-token-5": "Meta access token (WABA slot 5)",
+	"meta-access-token-6": "Meta access token (WABA slot 6)",
+	"meta-access-token-7": "Meta access token (WABA slot 7)",
+	"meta-access-token-8": "Meta access token (WABA slot 8)",
 };
 
 // ── Supabase RPC availability ──────────────────────────────────────────────

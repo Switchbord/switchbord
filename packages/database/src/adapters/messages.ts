@@ -23,10 +23,10 @@ import {
 	type MessageStatus,
 	shouldProgressStatus,
 } from "../status-reconciliation";
-import { readWorkspaceSecret } from "../vault-store";
 import { reconcileCampaignRecipientStatusInSupabase } from "./campaigns";
 import { WORKSPACE_CHANNEL_ROUTING_CONFLICT_ERROR } from "./channels";
 import { normalizePhoneNumber } from "./contacts";
+import { resolveChannelAccessToken } from "./provider-accounts";
 import {
 	addHours,
 	expectData,
@@ -1953,10 +1953,17 @@ export const dispatchMessageViaMetaInSupabase = async (
 	}
 
 	const env = keys();
-	const accessToken = await readWorkspaceSecret({
+	// Wave 3: resolve the token for this channel's WABA (per-provider-account),
+	// falling back to the workspace-default token then env. `channel` is already
+	// loaded above, so no extra fetch in the hot path.
+	const accessToken = await resolveChannelAccessToken(admin, {
 		workspaceId: workspace.id,
-		kind: "meta-access-token",
-		fallbackValue: env.WHATSAPP_META_ACCESS_TOKEN,
+		channel: channel as {
+			readonly id?: string | null;
+			readonly waba_id?: string | null;
+			readonly provider_account_id?: string | null;
+			readonly display_name?: string | null;
+		},
 	});
 	if (!accessToken) {
 		await failMessageDispatchInSupabase(admin, job, "meta_credentials_missing");

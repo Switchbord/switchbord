@@ -11,6 +11,9 @@ const subscribeAppToWabaMock = vi.hoisted(() => vi.fn());
 const storeWorkspaceSecretMock = vi.hoisted(() => vi.fn());
 const importMetaPhoneNumberForWorkspaceMock = vi.hoisted(() => vi.fn());
 const createAdminClientMock = vi.hoisted(() => vi.fn());
+const listWhatsappProviderAccountsForWorkspaceMock = vi.hoisted(() => vi.fn());
+const setProviderAccountCredentialKindMock = vi.hoisted(() => vi.fn());
+const allocateWabaTokenSlotKindMock = vi.hoisted(() => vi.fn());
 const captureExceptionMock = vi.hoisted(() => vi.fn());
 
 // Error classes mirroring @repo/whatsapp shapes so `instanceof` checks pass.
@@ -47,6 +50,11 @@ vi.mock("@repo/database", () => ({
 	createAdminClient: createAdminClientMock,
 	storeWorkspaceSecret: storeWorkspaceSecretMock,
 	importMetaPhoneNumberForWorkspace: importMetaPhoneNumberForWorkspaceMock,
+	listWhatsappProviderAccountsForWorkspace:
+		listWhatsappProviderAccountsForWorkspaceMock,
+	setProviderAccountCredentialKind: setProviderAccountCredentialKindMock,
+	allocateWabaTokenSlotKind: allocateWabaTokenSlotKindMock,
+	WHATSAPP_PROVIDER_ACCOUNT_CREDENTIAL_KIND: "meta-access-token",
 }));
 
 vi.mock("@repo/whatsapp", () => ({
@@ -122,6 +130,11 @@ const wireHappyPath = () => {
 	createAdminClientMock.mockReturnValue({
 		from: () => ({ insert: async () => ({ error: null }) }),
 	});
+	// Default-WABA path: no existing provider accounts → token stored under
+	// 'meta-access-token', no slot allocation, no credential-kind update.
+	listWhatsappProviderAccountsForWorkspaceMock.mockResolvedValue([]);
+	setProviderAccountCredentialKindMock.mockResolvedValue(undefined);
+	allocateWabaTokenSlotKindMock.mockReturnValue("meta-access-token-2");
 	// Deterministic-ish randomness is fine; we never assert on it.
 };
 
@@ -171,6 +184,65 @@ describe("POST /api/onboarding/meta/exchange", () => {
 		expect(body.phoneRegistered).toBe(true);
 		expect(body.marketingMessagesEnabled).toBe(true);
 		expect(body.channelId).toBe("channel-1");
+	});
+
+	it("(b2) stores an additional WABA under a slot kind and sets credential_secret_kind", async () => {
+		wireHappyPath();
+		// An existing default WABA already occupies 'meta-access-token'.
+		listWhatsappProviderAccountsForWorkspaceMock.mockResolvedValue([
+			{
+				id: "pa-default",
+				wabaId: "other-waba",
+				credentialSecretKind: "meta-access-token",
+				isDefault: true,
+			},
+		]);
+		// After import, this WABA's provider account exists.
+		importMetaPhoneNumberForWorkspaceMock.mockImplementation(async () => {
+			listWhatsappProviderAccountsForWorkspaceMock.mockResolvedValue([
+				{
+					id: "pa-default",
+					wabaId: "other-waba",
+					credentialSecretKind: "meta-access-token",
+					isDefault: true,
+				},
+				{
+					id: "pa-2",
+					wabaId: "waba-1",
+					credentialSecretKind: "meta-access-token",
+					isDefault: false,
+				},
+			]);
+			return { channel: { id: "channel-2" }, imported: true };
+		});
+
+		const response = await POST(makeRequest(validBody()));
+		expect(response.status).toBe(200);
+
+		// Token stored under the allocated slot kind, NOT 'meta-access-token'.
+		const tokenStore = storeWorkspaceSecretMock.mock.calls.find(
+			(c) =>
+				(c[0] as { secret?: string }).secret ===
+				"SECRET_BUSINESS_TOKEN_should_never_leak",
+		)?.[0] as { kind: string } | undefined;
+		expect(tokenStore?.kind).toBe("meta-access-token-2");
+		// The default WABA's 'meta-access-token' was never overwritten.
+		expect(
+			storeWorkspaceSecretMock.mock.calls.some(
+				(c) =>
+					(c[0] as { kind: string }).kind === "meta-access-token" &&
+					(c[0] as { secret?: string }).secret ===
+						"SECRET_BUSINESS_TOKEN_should_never_leak",
+			),
+		).toBe(false);
+		// The provider account was pointed at the slot kind.
+		expect(setProviderAccountCredentialKindMock).toHaveBeenCalledWith(
+			expect.anything(),
+			expect.objectContaining({
+				providerAccountId: "pa-2",
+				kind: "meta-access-token-2",
+			}),
+		);
 	});
 
 	it("(c) returns embedded_signup_disabled when META_APP_ID is unset", async () => {
