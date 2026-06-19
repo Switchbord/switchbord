@@ -390,6 +390,9 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 		expect(JSON.stringify(upstreamBody)).not.toContain("should-not-leak");
 		expect(JSON.stringify(upstreamBody)).not.toContain("NOTA INTERNA");
 		expect(JSON.stringify(upstreamBody)).not.toContain("margine");
+		// Draft-with-me opts into GBCA's full playground-style agent (skips the
+		// heuristic pre-gates that prematurely handed off complete quote requests).
+		expect(upstreamBody.context.fullAgentMode).toBe(true);
 	});
 
 	it("forwards the content-free error `detail` on an error frame but strips extras", async () => {

@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.35 — 2026-06-19
+
+- **fix(inbox/gb-agent):** Draft-with-me now produces the same quality drafts as the GBCA playground. Operators proved that pasting a conversation into the playground yields a correct search+quote draft, while Draft-with-me on the SAME conversation prematurely handed off to an operator (e.g. "Cilento Resort Velia, 2 adulti + ragazza 13, dal 20 al 27 luglio" → operator handoff with no Travio search). Root cause was GBCA-side: the connector draft-stream ran heuristic pre-gates that short-circuited before the agent could search, whereas the playground feeds the full chat straight to the full agent loop. The draft-stream proxy now sends `context.fullAgentMode: true`, which (paired with gb-customer-agent#30) makes GBCA skip those heuristic pre-gates and run the full read+search agent directly. Genuine safety gates (prompt-injection / unsafe-context) still apply; the queued worker path is unchanged. Forward-compatible — the flag is a no-op until the GBCA change ships.
+
 ## v0.18.34 — 2026-06-19
 
 - **feat(inbox/gb-agent):** the Copy-chat `draftWithMe.lastError` now carries a content-free upstream failure `detail` (e.g. `AI_APICallError status=429 cause=RateLimitError`), forwarded from GBCA's draft-stream `error` frame, so a failed Draft-with-me run is diagnosable straight from the operator's clipboard instead of only the generic `draft-stream run failed`. The draft-stream proxy's frame sanitizer now passes `detail` through (bounded to 200 chars) while still stripping every other upstream field; the stream hook records it into the run store's `lastError.detail`; the export includes it. Requires the paired GBCA change (gb-customer-agent#29) that emits the safe detail — the field is simply absent until GBCA ships it, so this is forward-compatible.

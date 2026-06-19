@@ -321,6 +321,10 @@ export const POST = async (request: Request, context: RouteContext) => {
 		});
 		const connectorRequest = buildConnectorDraftRunRequest(payload, {
 			workspaceId,
+			// Draft-with-me runs the full playground-style agent (search + quote)
+			// instead of GBCA's heuristic pre-gates, which were prematurely handing
+			// complete quote requests off to an operator. Safety gates still apply.
+			fullAgentMode: true,
 		});
 
 		const upstreamController = new AbortController();
