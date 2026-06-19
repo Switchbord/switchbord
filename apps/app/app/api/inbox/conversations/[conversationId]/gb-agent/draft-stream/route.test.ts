@@ -392,6 +392,39 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 		expect(JSON.stringify(upstreamBody)).not.toContain("margine");
 	});
 
+	it("forwards the content-free error `detail` on an error frame but strips extras", async () => {
+		upstreamFetchMock.mockResolvedValueOnce(
+			sseUpstream([
+				frame({
+					type: "error",
+					message: "draft-stream run failed",
+					recoverable: true,
+					// GBCA's safe failure class — must pass through…
+					detail: "AI_APICallError status=429 cause=RateLimitError",
+					// …while any extra/raw field is dropped by the sanitizer.
+					rawStack: "Error: customer@example.com leaked secret",
+				}),
+				frame({ type: "done" }),
+			]),
+		);
+
+		const response = await POST(
+			request({ inboundMessageId: "msg-inbound-1" }),
+			routeContext(),
+		);
+
+		expect(response.status).toBe(200);
+		const text = await readResponseText(response);
+		expect(text).toContain('"type":"error"');
+		expect(text).toContain('"message":"draft-stream run failed"');
+		expect(text).toContain('"recoverable":true');
+		// The safe detail is forwarded for on-the-fly debugging…
+		expect(text).toContain("AI_APICallError status=429 cause=RateLimitError");
+		// …but the unknown raw field (and the email it carried) is stripped.
+		expect(text).not.toContain("rawStack");
+		expect(text).not.toContain("customer@example.com");
+	});
+
 	it("omits known contact email from streamed connector context when the contact opted out", async () => {
 		getConversationByIdMock.mockResolvedValueOnce({
 			...conversation,
