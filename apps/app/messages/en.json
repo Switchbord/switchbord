@@ -1280,6 +1280,10 @@
 			"copyChatJson": "Copy chat",
 			"copyChatJsonCopied": "Chat JSON copied",
 			"copyChatJsonError": "Unable to copy chat JSON",
+			"connection": {
+				"reconnecting": "Reconnecting…",
+				"offline": "You’re offline — messages will sync when you reconnect"
+			},
 			"archive": {
 				"tab": "Archive",
 				"openDrawer": "Open archive",

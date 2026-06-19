@@ -2,6 +2,13 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.31 — 2026-06-19
+
+- **fix(inbox):** realtime keepalive so a backgrounded/slept tab no longer silently stops receiving inbound messages (the "app looks down until I ctrl-shift-r" problem). When a tab is minimized or the machine sleeps, the browser throttles timers and the OS drops the WebSocket, so Supabase Realtime could die without the UI noticing. New `useRealtimeKeepalive` hook: (1) on tab wake (`visibilitychange→visible`, window `focus`, `online`) it reconnects the realtime socket + channels if unhealthy AND always runs a catch-up refetch of conversations + the open thread (a slept tab usually missed events even if the socket survived); (2) a heartbeat check (every 20s, only while visible) detects a silently-dead socket and recovers it; (3) wake-bursts are debounced into a single recovery.
+- **feat(realtime):** `subscribeToWorkspace` now exposes `reconnect()` (tears down + re-opens the workspace broadcast channels and kicks the socket via `realtime.connect()`) and an `onConnectionStatus(status, channel)` callback that surfaces every channel subscribe transition (SUBSCRIBED / CHANNEL_ERROR / TIMED_OUT / CLOSED). Backward compatible — the existing `{ unsubscribe }` shape is unchanged.
+- **feat(inbox):** a non-silent connection banner above the conversation list — "Reconnecting…" (amber, spinner) while the socket recovers, "You're offline…" (red) when the network is down — so the app never *appears* live while disconnected. Localized in all 7 locales. Hidden in the steady connected state.
+- **test:** `use-realtime-keepalive` (6: wake reconnect+catch-up, debounce, heartbeat recovery, healthy no-op, offline, disabled) and `subscribe` (reconnect re-opens channels + kicks socket; onConnectionStatus forwards status). App typecheck + build + realtime package typecheck green.
+
 ## v0.18.30 — 2026-06-19
 
 - **fix(inbox):** the composer no longer "drags" one chat's typed reply into another when switching conversations. The composer draft is now read via a reactive Zustand selector keyed on the selected conversation id (it was read through `getDraft(ref)`, an imperative store read off a ref that did not subscribe, so the textarea kept the previous chat's text until an unrelated re-render). Per-conversation drafts were already stored correctly; only the read was non-reactive.
