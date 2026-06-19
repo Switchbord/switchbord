@@ -88,6 +88,10 @@ import { useInboxIdleRefresh } from "@/components/inbox/use-inbox-idle-refresh";
 import { useInboxNotifications } from "@/hooks/use-inbox-notifications";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
 import {
+	type RealtimeConnectionStatus,
+	useRealtimeKeepalive,
+} from "@/hooks/use-realtime-keepalive";
+import {
 	type BrowserNotificationPermission,
 	getBrowserMessageNotificationPermission,
 	hasGrantedBrowserNotificationDeviceRecord,
@@ -162,6 +166,7 @@ import { GbAgentDraftStatusIndicator } from "./inbox/gb-agent-draft-status-indic
 import { GbAgentDraftWithMeAction } from "./inbox/gb-agent-draft-with-me-action";
 import { GbAgentHandoffPreviewCard } from "./inbox/gb-agent-handoff-preview-card";
 import { ImageLightbox } from "./inbox/image-lightbox";
+import { InboxConnectionBanner } from "./inbox/inbox-connection-banner";
 import {
 	INBOX_COMPOSER_CLASS,
 	INBOX_CONTACT_PANE_CLASS,
@@ -3000,6 +3005,51 @@ export const InboxWorkspace = ({
 		buildNotificationForRealtimePayload,
 	]);
 
+	// BORD: realtime keepalive plumbing. The realtime effect (keyed on
+	// workspaceId) stashes the live Supabase client + the workspace broadcast
+	// subscription handle here so the keepalive hook can probe connection
+	// health and force a reconnect + catch-up refetch when the tab wakes from
+	// sleep/background — without re-running the subscription effect.
+	const keepaliveClientRef = useRef<ReturnType<
+		typeof createBrowserSupabaseClient
+	> | null>(null);
+	const workspaceBroadcastRef = useRef<{
+		readonly unsubscribe: () => void;
+		readonly reconnect: () => void;
+	} | null>(null);
+	// Connection-status state driven by BOTH the channel subscribe-status
+	// callback (immediate transitions) and the keepalive heartbeat (periodic
+	// truth). Surfaced as a non-silent banner so a dead socket is visible.
+	const [realtimeConnectionStatus, setRealtimeConnectionStatus] =
+		useState<RealtimeConnectionStatus>("connected");
+	const { connectionStatus: keepaliveStatus } = useRealtimeKeepalive({
+		enabled: Boolean(workspaceId),
+		getClient: () => keepaliveClientRef.current,
+		reconnect: () => {
+			workspaceBroadcastRef.current?.reconnect();
+		},
+		onReconnected: () => {
+			// Catch up on anything missed while the tab was asleep/offline:
+			// full conversation-list refresh + the open thread.
+			void refreshConversationsRef.current();
+			const selectedId = selectedConversationIdRef.current;
+			if (selectedId) {
+				void refreshConversationsRef.current([selectedId]);
+			}
+		},
+	});
+	// The effective banner status is the worse of the two signals: a
+	// heartbeat-detected reconnecting/offline wins over a stale "connected"
+	// from the last SUBSCRIBED, and vice-versa a fresh CHANNEL_ERROR wins over
+	// an optimistic heartbeat. Offline is the strongest signal.
+	const effectiveConnectionStatus: RealtimeConnectionStatus =
+		keepaliveStatus === "offline" || realtimeConnectionStatus === "offline"
+			? "offline"
+			: keepaliveStatus === "reconnecting" ||
+					realtimeConnectionStatus === "reconnecting"
+				? "reconnecting"
+				: "connected";
+
 	// Realtime subscription: Broadcast primary plus postgres_changes fallback.
 	//
 	// PR #905 moved inbox realtime to workspace Broadcast channels, but production
@@ -3022,6 +3072,7 @@ export const InboxWorkspace = ({
 		}
 
 		const supabase = createBrowserSupabaseClient();
+		keepaliveClientRef.current = supabase;
 
 		const dispatchToCacheBridge = (
 			event: InboxRealtimeMessageEnvelope | string | null,
@@ -3105,7 +3156,7 @@ export const InboxWorkspace = ({
 		};
 
 		// ── Broadcast subscription via @repo/realtime ───────────────────────
-		const { unsubscribe } = subscribeToWorkspaceBroadcast(
+		const workspaceBroadcast = subscribeToWorkspaceBroadcast(
 			supabase,
 			workspaceId,
 			{
@@ -3200,8 +3251,24 @@ export const InboxWorkspace = ({
 				onTypingStop: () => {
 					// Typing indicators — not yet displayed in inbox UI.
 				},
+				onConnectionStatus: (status) => {
+					// Mirror channel subscribe status into the keepalive banner so
+					// a dead/recovering socket is visible instead of silent. The
+					// heartbeat in useRealtimeKeepalive is the periodic safety net;
+					// this gives an immediate signal on transitions.
+					if (status === "SUBSCRIBED") {
+						setRealtimeConnectionStatus("connected");
+					} else if (
+						status === "CHANNEL_ERROR" ||
+						status === "TIMED_OUT" ||
+						status === "CLOSED"
+					) {
+						setRealtimeConnectionStatus("reconnecting");
+					}
+				},
 			},
 		);
+		workspaceBroadcastRef.current = workspaceBroadcast;
 
 		// Legacy broadcast events arriving on :conversations channel
 		// (message_received, message_status_updated from @repo/database broadcastEvent).
@@ -3218,7 +3285,10 @@ export const InboxWorkspace = ({
 				refreshDebounceRef.current = null;
 			}
 			pendingConversationRefreshIdsRef.current.clear();
-			unsubscribe();
+			workspaceBroadcast.unsubscribe();
+			if (workspaceBroadcastRef.current === workspaceBroadcast) {
+				workspaceBroadcastRef.current = null;
+			}
 		};
 		// Intentionally keyed on workspaceId alone: the realtime callbacks are
 		// read through refs (see refreshConversationsRef et al. above) so a
@@ -4458,6 +4528,11 @@ export const InboxWorkspace = ({
 				}}
 			>
 				{statsBar}
+				<InboxConnectionBanner
+					status={effectiveConnectionStatus}
+					reconnectingLabel={t("connection.reconnecting")}
+					offlineLabel={t("connection.offline")}
+				/>
 				<ShortcutHelp
 					open={shortcutsHelpOpen}
 					onOpenChange={setShortcutsHelpOpen}
