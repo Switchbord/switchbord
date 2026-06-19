@@ -1,8 +1,12 @@
 import { randomBytes, randomInt } from "node:crypto";
 import {
+	allocateWabaTokenSlotKind,
 	createAdminClient,
 	importMetaPhoneNumberForWorkspace,
+	listWhatsappProviderAccountsForWorkspace,
+	setProviderAccountCredentialKind,
 	storeWorkspaceSecret,
+	WHATSAPP_PROVIDER_ACCOUNT_CREDENTIAL_KIND,
 } from "@repo/database";
 import { keys } from "@repo/database/keys";
 import { captureException } from "@repo/observability/error";
@@ -226,23 +230,76 @@ export const POST = async (request: Request) => {
 			throw error;
 		}
 
-		// 12. Persist the business token BEFORE importing — the importer reads the
-		// 'meta-access-token' secret internally to talk to Meta.
+		// 12. Decide which secret kind holds THIS WABA's token (Wave 3 multi-WABA).
+		// The first/default WABA in a workspace uses 'meta-access-token'; an
+		// additional WABA claims a distinct slot kind so it never clobbers the
+		// default WABA's token. We pass the freshly-exchanged businessToken
+		// explicitly to the importer so it can call Meta without us having to
+		// stage the token under 'meta-access-token' first.
+		const existingAccounts =
+			await listWhatsappProviderAccountsForWorkspace(workspaceId);
+		const accountForThisWaba = existingAccounts.find(
+			(account) => account.wabaId === body.wabaId,
+		);
+		const usedKinds = existingAccounts
+			.filter((account) => account.wabaId !== body.wabaId)
+			.map(
+				(account) =>
+					account.credentialSecretKind ??
+					WHATSAPP_PROVIDER_ACCOUNT_CREDENTIAL_KIND,
+			);
+		// This WABA is the workspace default when there are no OTHER accounts, or
+		// when its own account is already flagged default / already points at the
+		// workspace-default kind.
+		const isDefaultWaba =
+			usedKinds.length === 0 ||
+			accountForThisWaba?.isDefault === true ||
+			accountForThisWaba?.credentialSecretKind ===
+				WHATSAPP_PROVIDER_ACCOUNT_CREDENTIAL_KIND ||
+			!usedKinds.includes(WHATSAPP_PROVIDER_ACCOUNT_CREDENTIAL_KIND);
+		const tokenKind =
+			accountForThisWaba?.credentialSecretKind ??
+			(isDefaultWaba
+				? WHATSAPP_PROVIDER_ACCOUNT_CREDENTIAL_KIND
+				: allocateWabaTokenSlotKind(usedKinds));
+
+		// Persist the business token under the resolved kind BEFORE importing.
 		await storeWorkspaceSecret({
 			workspaceId,
 			actorUserId: userId,
-			kind: "meta-access-token",
+			kind: tokenKind,
 			secret: businessToken,
 		});
 
 		// 13. Import the phone number → provider account + channel (idempotent).
+		// Pass the explicit businessToken so a non-default WABA's import talks to
+		// Meta with the correct token even though it's not under 'meta-access-token'.
 		const channelResult = await importMetaPhoneNumberForWorkspace({
 			workspaceId,
 			phoneNumberId: body.phoneNumberId,
 			wabaId: body.wabaId,
 			displayName,
 			isActive: true,
+			accessToken: businessToken,
 		});
+
+		// 13b. For a non-default WABA, point its provider account at the slot kind
+		// so runtime send/template paths resolve the correct token per channel.
+		if (tokenKind !== WHATSAPP_PROVIDER_ACCOUNT_CREDENTIAL_KIND) {
+			const admin = createAdminClient();
+			const accountsAfterImport =
+				await listWhatsappProviderAccountsForWorkspace(workspaceId);
+			const providerAccount = accountsAfterImport.find(
+				(account) => account.wabaId === body.wabaId,
+			);
+			if (providerAccount) {
+				await setProviderAccountCredentialKind(admin, {
+					workspaceId,
+					providerAccountId: providerAccount.id,
+					kind: tokenKind,
+				});
+			}
+		}
 
 		// 14. Best-effort telemetry — never block the happy path.
 		try {

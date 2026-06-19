@@ -2,6 +2,14 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.28 — 2026-06-18
+
+- **feat(whatsapp):** multi-WABA runtime token resolution (Wave 3). A workspace can now own several WhatsApp Business Accounts (via Embedded Signup) without their access tokens colliding. The default provider account keeps its token under `meta-access-token`; each additional WABA claims a distinct per-WABA slot kind (`meta-access-token-2`..`-8`), pointed to by `whatsapp_provider_accounts.credential_secret_kind`.
+- **feat(whatsapp):** new `resolveChannelAccessToken()` resolves the correct token for a channel's WABA (provider account → credential kind → vault), falling back to the workspace-default token then the env token. Wired into the send hot paths — message dispatch (which also covers campaign sends), media sends, interactive sends, and template sync. Single-WABA workspaces are unchanged (the default account resolves to `meta-access-token` exactly as before).
+- **feat(onboarding):** the Embedded Signup exchange route now passes the freshly-exchanged business token explicitly to the phone-number importer and stores it under the right kind — a non-default WABA is given a slot kind and its provider account's `credential_secret_kind` is set, so a second WABA never clobbers the first WABA's token.
+- **chore(db):** migration adds the per-WABA slot kinds to the `workspace_secret_bindings` secret-kind CHECK constraint; `WorkspaceSecretKind` gains the slot kinds plus a `WabaTokenSecretKind` helper type.
+- **test:** 7 resolver/slot-allocation unit tests and an exchange-route test proving a second WABA is stored under a slot kind (and the default token is never overwritten).
+
 ## v0.18.27 — 2026-06-18
 
 - **feat(onboarding):** add Meta **Tech Provider** onboarding via **Embedded Signup**, behind the `NEXT_PUBLIC_EMBEDDED_SIGNUP_ENABLED` flag (default OFF; the server route additionally requires `META_APP_ID`/`META_APP_SECRET`). The welcome screen now offers three paths — bring your own token (the existing manual wizard, always available, incl. self-hosted), onboard with us, and migrate an existing WhatsApp account.

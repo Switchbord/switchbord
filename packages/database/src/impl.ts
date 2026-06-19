@@ -1351,6 +1351,7 @@ export const importMetaPhoneNumberForWorkspace = async (input: {
 	readonly displayName?: string;
 	readonly channelType?: "test" | "production";
 	readonly isActive?: boolean;
+	readonly accessToken?: string;
 }) => importWorkspaceMetaPhoneNumber(createAdminClient(), input);
 
 export const createChannel = async (input: {

@@ -11,7 +11,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { keys } from "../../keys";
 import type { Database, Json } from "../../types";
 import { createAdminClient } from "../admin-client";
-import { readWorkspaceSecret } from "../vault-store";
+import { resolveChannelAccessToken } from "./provider-accounts";
 import { expectData, resolveEffectiveProviderApiVersion } from "./shared";
 
 // ─── Helpers ───
@@ -105,10 +105,9 @@ export const sendQuickReply = async (
 		const admin = createAdminClient();
 
 		const channel = await resolveWorkspaceChannel(admin, workspaceId);
-		const accessToken = await readWorkspaceSecret({
+		const accessToken = await resolveChannelAccessToken(admin, {
 			workspaceId,
-			kind: "meta-access-token",
-			fallbackValue: env.WHATSAPP_META_ACCESS_TOKEN,
+			channelId: channel.id,
 		});
 
 		if (!accessToken) {
@@ -227,10 +226,9 @@ export const sendListMessage = async (
 		const admin = createAdminClient();
 
 		const channel = await resolveWorkspaceChannel(admin, workspaceId);
-		const accessToken = await readWorkspaceSecret({
+		const accessToken = await resolveChannelAccessToken(admin, {
 			workspaceId,
-			kind: "meta-access-token",
-			fallbackValue: env.WHATSAPP_META_ACCESS_TOKEN,
+			channelId: channel.id,
 		});
 
 		if (!accessToken) {

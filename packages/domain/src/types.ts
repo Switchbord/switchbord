@@ -610,7 +610,7 @@ export interface WhatsappProviderAccount {
 	readonly provider: "meta_whatsapp_cloud";
 	readonly wabaId: string;
 	readonly displayName?: string;
-	readonly credentialSecretKind?: "meta-access-token";
+	readonly credentialSecretKind?: WabaTokenSecretKind;
 	readonly isDefault: boolean;
 	readonly isActive: boolean;
 	readonly metadata: Record<string, unknown>;
@@ -636,7 +636,35 @@ export type WorkspaceSecretKind =
 	// Meta Marketing API / ads token (BORD-849)
 	| "meta-ads-token"
 	// Embedded Signup phone 2FA PIN (Tech Provider onboarding)
-	| "meta-phone-pin";
+	| "meta-phone-pin"
+	// Additional per-WABA access-token slots (Wave 3 multi-WABA token
+	// resolution). The default provider account uses "meta-access-token";
+	// additional WABAs in the same workspace each claim one of these slots,
+	// pointed to by whatsapp_provider_accounts.credential_secret_kind.
+	| "meta-access-token-2"
+	| "meta-access-token-3"
+	| "meta-access-token-4"
+	| "meta-access-token-5"
+	| "meta-access-token-6"
+	| "meta-access-token-7"
+	| "meta-access-token-8";
+
+/**
+ * Secret kinds that can hold a WABA's Meta access token: the workspace-default
+ * "meta-access-token" plus the per-WABA slot kinds. A provider account's
+ * credentialSecretKind is always one of these.
+ */
+export type WabaTokenSecretKind = Extract<
+	WorkspaceSecretKind,
+	| "meta-access-token"
+	| "meta-access-token-2"
+	| "meta-access-token-3"
+	| "meta-access-token-4"
+	| "meta-access-token-5"
+	| "meta-access-token-6"
+	| "meta-access-token-7"
+	| "meta-access-token-8"
+>;
 
 export type CredentialValidationDetails = {
 	readonly endpoint?: string;

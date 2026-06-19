@@ -284,6 +284,16 @@ export {
 	getMetaUsageOverview,
 	META_USAGE_CATEGORY_RATES_USD,
 } from "./adapters/observability-meta-usage";
+// Wave 3: per-WABA token resolution helpers + slot allocation. Used by the
+// onboarding exchange route to store/point each WABA's token, and by the send
+// paths (via the adapter) to resolve the correct token per channel.
+export {
+	allocateWabaTokenSlotKind,
+	resolveChannelAccessToken,
+	setProviderAccountCredentialKind,
+	WABA_TOKEN_SLOT_KINDS,
+	WHATSAPP_PROVIDER_ACCOUNT_CREDENTIAL_KIND,
+} from "./adapters/provider-accounts";
 export type {
 	RecordResponderRunOutcomeInput,
 	RecordResponderRunOutcomeResult,

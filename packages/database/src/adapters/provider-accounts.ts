@@ -1,11 +1,51 @@
-import type { WhatsappProviderAccount } from "@repo/domain";
+import type {
+	WabaTokenSecretKind,
+	WhatsappProviderAccount,
+} from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { keys } from "../../keys";
 import type { Database, Json } from "../../types";
+import { readWorkspaceSecret } from "../vault-store";
 import { expectData, extractPayloadRecord } from "./shared";
 
 export const WHATSAPP_PROVIDER = "meta_whatsapp_cloud" as const;
 export const WHATSAPP_PROVIDER_ACCOUNT_CREDENTIAL_KIND =
 	"meta-access-token" as const;
+
+/**
+ * Per-WABA access-token slot kinds (Wave 3). The workspace-default provider
+ * account uses WHATSAPP_PROVIDER_ACCOUNT_CREDENTIAL_KIND ("meta-access-token");
+ * each additional WABA claims the first free slot below. Expandable: add more
+ * slots to both this list, the WorkspaceSecretKind/WabaTokenSecretKind unions,
+ * and the secret_kind CHECK constraint migration.
+ */
+export const WABA_TOKEN_SLOT_KINDS = [
+	"meta-access-token-2",
+	"meta-access-token-3",
+	"meta-access-token-4",
+	"meta-access-token-5",
+	"meta-access-token-6",
+	"meta-access-token-7",
+	"meta-access-token-8",
+] as const satisfies readonly WabaTokenSecretKind[];
+
+/**
+ * Pick the first WABA token slot kind not already used by another provider
+ * account in the workspace. Throws when every slot is taken (a workspace would
+ * need 9+ WABAs — well beyond realistic; bump the slot list if it ever trips).
+ */
+export const allocateWabaTokenSlotKind = (
+	usedKinds: readonly string[],
+): WabaTokenSecretKind => {
+	const used = new Set(usedKinds);
+	const free = WABA_TOKEN_SLOT_KINDS.find((kind) => !used.has(kind));
+	if (!free) {
+		throw new Error(
+			"whatsapp_provider_account_token_slots_exhausted: all per-WABA token slots are in use for this workspace",
+		);
+	}
+	return free;
+};
 
 type WhatsappProviderAccountRow = {
 	readonly id: string;
@@ -242,4 +282,105 @@ const readWhatsappProviderAccountById = async (
 	return result.data
 		? mapWhatsappProviderAccountRow(result.data as WhatsappProviderAccountRow)
 		: null;
+};
+
+/**
+ * Persist the credential secret kind that holds this provider account's Meta
+ * access token. Used by onboarding when a non-default WABA claims a token slot.
+ */
+export const setProviderAccountCredentialKind = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly providerAccountId: string;
+		readonly kind: WabaTokenSecretKind;
+	},
+): Promise<void> => {
+	// biome-ignore lint/suspicious/noExplicitAny: whatsapp_provider_accounts may lag generated types
+	const update = await (admin as any)
+		.from("whatsapp_provider_accounts")
+		.update({ credential_secret_kind: input.kind })
+		.eq("id", input.providerAccountId)
+		.eq("workspace_id", input.workspaceId);
+	if (update.error) {
+		throw new Error(
+			`set provider account credential kind: ${update.error.message}`,
+		);
+	}
+};
+
+/**
+ * Resolve the Meta access token for a specific channel/WABA (Wave 3 multi-WABA).
+ *
+ * Resolution order:
+ *   1. channel -> provider account -> credential_secret_kind (per-WABA slot),
+ *   2. fall back to the workspace-default "meta-access-token" binding,
+ *   3. fall back to the env WHATSAPP_META_ACCESS_TOKEN (self-hosted).
+ *
+ * Back-compatible: a workspace's default provider account uses
+ * "meta-access-token", so single-WABA workspaces behave exactly as before.
+ * Callers in the send hot path may pass an already-loaded channel row to avoid
+ * a refetch; otherwise pass channelId.
+ *
+ * Returns undefined when no token can be resolved; callers fail the dispatch
+ * loudly as they did before (this function never throws on a missing token).
+ */
+export const resolveChannelAccessToken = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly channelId?: string | null;
+		readonly channel?: {
+			readonly id?: string | null;
+			readonly waba_id?: string | null;
+			readonly provider_account_id?: string | null;
+			readonly display_name?: string | null;
+		} | null;
+		/** allowMissing passthrough for non-send (validation) callers. */
+		readonly allowMissing?: boolean;
+	},
+): Promise<string | undefined> => {
+	const fallbackValue = keys().WHATSAPP_META_ACCESS_TOKEN;
+	const channelId = input.channel?.id ?? input.channelId ?? null;
+
+	let credentialKind: WabaTokenSecretKind =
+		WHATSAPP_PROVIDER_ACCOUNT_CREDENTIAL_KIND;
+
+	// Resolve the provider account for this channel when we have a channel id.
+	// resolveWhatsappProviderAccountForChannel auto-heals provider_account_id
+	// and returns the account (with its credential_secret_kind).
+	if (channelId) {
+		try {
+			const providerAccount = await resolveWhatsappProviderAccountForChannel(
+				admin,
+				{ workspaceId: input.workspaceId, channelId },
+			);
+			if (providerAccount?.credentialSecretKind) {
+				credentialKind = providerAccount.credentialSecretKind;
+			}
+		} catch {
+			// Fall through to the workspace-default token on any resolution error.
+			credentialKind = WHATSAPP_PROVIDER_ACCOUNT_CREDENTIAL_KIND;
+		}
+	}
+
+	const token = await readWorkspaceSecret({
+		workspaceId: input.workspaceId,
+		kind: credentialKind,
+		fallbackValue,
+		allowMissing: input.allowMissing,
+	});
+
+	// Defensive fallback: a non-default slot that was never populated should not
+	// hard-fail the send — fall back to the workspace-default token, then env.
+	if (!token && credentialKind !== WHATSAPP_PROVIDER_ACCOUNT_CREDENTIAL_KIND) {
+		return readWorkspaceSecret({
+			workspaceId: input.workspaceId,
+			kind: WHATSAPP_PROVIDER_ACCOUNT_CREDENTIAL_KIND,
+			fallbackValue,
+			allowMissing: input.allowMissing,
+		});
+	}
+
+	return token;
 };

@@ -184,6 +184,13 @@ export const listWorkspaceMetaPhoneNumbers = async (
 	input: {
 		readonly workspaceId: string;
 		readonly wabaId?: string;
+		/**
+		 * Explicit access token override. When provided (e.g. the freshly
+		 * exchanged Embedded Signup business token for a brand-new WABA), it is
+		 * used instead of the stored workspace `meta-access-token` — so onboarding
+		 * a non-default WABA never has to clobber the default WABA's token.
+		 */
+		readonly accessToken?: string;
 	},
 ): Promise<WorkspaceMetaPhoneNumberListResult> => {
 	const workspaceId = normalizeId(input.workspaceId);
@@ -193,7 +200,9 @@ export const listWorkspaceMetaPhoneNumbers = async (
 		workspaceId,
 		wabaId: input.wabaId,
 	});
-	const accessToken = await readAccessToken(workspaceId);
+	const accessToken = input.accessToken?.trim()
+		? input.accessToken.trim()
+		: await readAccessToken(workspaceId);
 	const [metaPhoneNumbers, channels] = await Promise.all([
 		listWabaPhoneNumbers({ wabaId, accessToken }),
 		listWorkspaceChannels(admin, workspaceId),
@@ -225,6 +234,8 @@ export const importWorkspaceMetaPhoneNumber = async (
 		readonly displayName?: string;
 		readonly channelType?: "test" | "production";
 		readonly isActive?: boolean;
+		/** Explicit token override forwarded to the Meta phone-number list. */
+		readonly accessToken?: string;
 	},
 ): Promise<WorkspaceMetaPhoneNumberImportResult> => {
 	const workspaceId = normalizeId(input.workspaceId);
@@ -235,6 +246,7 @@ export const importWorkspaceMetaPhoneNumber = async (
 	const listed = await listWorkspaceMetaPhoneNumbers(admin, {
 		workspaceId,
 		wabaId: input.wabaId,
+		accessToken: input.accessToken,
 	});
 	const metaPhoneNumber = listed.phoneNumbers.find(
 		(phoneNumber) => normalizeId(phoneNumber.id) === phoneNumberId,
