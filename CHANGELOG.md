@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.33 — 2026-06-19
+
+- **feat(inbox):** the **Copy chat** button now also copies what GB-Agent's "Draft with me" generated for the conversation, with its debug trail — so an operator can grab a draft + everything needed to review an issue on the fly without opening devtools. The export's new `draftWithMe` block carries: the generated `finalDraftText`, lifecycle (`status`/`phase`), whether the deterministic fallback was used, the `handoffReason`, the reasoning `traceEvents` (labels + decisions + ok/warn status), the `sessionId` + `inboundMessageId`, and a captured `lastError` (`message` + `recoverable` flag + timestamp). It's only emitted when a run actually happened (status ≠ idle), so conversations never drafted for stay clean, and empty fields are compacted out.
+- **feat(inbox/gb-agent):** the draft-stream hook + run store now persist the last error frame (`lastError`) instead of dropping it — the streaming `error` frame's message + recoverable flag are recorded so failures are inspectable (and copyable) rather than silently retried into the void.
+- **test:** `inbox-copy-chat-export` extended (draftWithMe with trace+error debug info; draft text carried on success; omitted when idle/absent) and `use-gb-agent-draft-stream` asserts the failed-chain error is captured into the run store's `lastError`.
+
 ## v0.18.32 — 2026-06-19
 
 - **feat(inbox):** the open-chat tabs above the chat pane now carry unread + GB-Agent draft state, so a conversation stays top-of-mind even after it sorts out of view in the conversation list. (1) A tab whose conversation has unread inbound messages gets the SAME emerald treatment as an unread row in the conversation pane — the `bg-emerald-50/75` fill (+ `dark:bg-emerald-500/10`) plus an emerald accent on the tab's top edge (the tab analog of the row's left border), an emerald dot, and a bolded title. The active tab never shows unread (viewing a conversation clears it). (2) Each tab carries the GB-Agent "Draft with me" generation status icon (the lucide BotMessageSquare) — pulsing violet while generating, then green (ready) / amber (human-review handoff) / red (failed), self-hiding when idle — reusing the exact indicator already shown on conversation-list rows and the chat header, so all three surfaces agree.

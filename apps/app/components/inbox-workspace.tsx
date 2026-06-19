@@ -140,6 +140,7 @@ import {
 } from "@/lib/template-organization";
 import { useIsMobile } from "@/lib/use-media-query";
 import { useInboxStore } from "@/stores";
+import { useGbAgentDraftRunsStore } from "@/stores/gb-agent-draft-runs-store";
 import { ContactAvatarEditor } from "./contact-avatar-editor";
 import { ConversationAssign } from "./conversation-assign";
 import { ConversationNotes } from "./conversation-notes";
@@ -2046,12 +2047,18 @@ export const InboxWorkspace = ({
 
 		setCopyChatStatus(null);
 		try {
+			// Snapshot the GB-Agent "Draft with me" run for this conversation
+			// (status/draft/trace/error) so the export carries draft + debug info.
+			const draftRun =
+				useGbAgentDraftRunsStore.getState().runs[selectedConversation.id] ??
+				null;
 			const payload = buildInboxChatClipboardJson({
 				conversation: selectedConversation,
 				messages: threadMessages.map(withLocalMessageMetadata),
 				origin: window.location.origin,
 				workspaceId,
 				pendingDrafts,
+				draftWithMe: draftRun,
 				composer: {
 					text: draft,
 					sendMode,

@@ -251,7 +251,22 @@ const handleFrame = (
 		}
 		case "error": {
 			// A terminal error frame leaves no usable draft; the orchestrator
-			// will retry / fall back.
+			// will retry / fall back. Record the error so the Copy-chat export
+			// (and any debug surface) can carry the message + recoverable flag
+			// for on-the-fly issue review.
+			const message = asString(frame.message);
+			if (message) {
+				setRun(conversationId, {
+					lastError: {
+						message,
+						recoverable:
+							typeof frame.recoverable === "boolean"
+								? frame.recoverable
+								: undefined,
+						at: new Date().toISOString(),
+					},
+				});
+			}
 			return false;
 		}
 		case "done": {
