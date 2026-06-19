@@ -158,7 +158,6 @@ import { CtwaAttributionCard } from "./inbox/ctwa-attribution-card";
 import { CtwaInlineAttributionCard } from "./inbox/ctwa-inline-attribution";
 import { DropZoneOverlay } from "./inbox/drop-zone-overlay";
 import { EmojiPicker } from "./inbox/emoji-picker";
-import { GbAgentDraftRunAction } from "./inbox/gb-agent-draft-run-action";
 import { GbAgentDraftWithMeAction } from "./inbox/gb-agent-draft-with-me-action";
 import { GbAgentHandoffPreviewCard } from "./inbox/gb-agent-handoff-preview-card";
 import { ImageLightbox } from "./inbox/image-lightbox";
@@ -1451,18 +1450,6 @@ export const InboxWorkspace = ({
 		if (selectedId && pendingDrafts.length > 0) ids.add(selectedId);
 		return ids;
 	}, [selectedId, pendingDrafts]);
-	// BORD-738: latest GB-Agent connector draft run terminal-state outcome,
-	// pushed from the workspace broadcast subscription down to the trigger so it
-	// retires its in-flight affordance the instant a run resolves. `seq` is a
-	// monotonic counter so repeat outcomes (retry → complete) re-trigger.
-	const [connectorDraftOutcome, setConnectorDraftOutcome] = useState<{
-		readonly seq: number;
-		readonly conversationId: string;
-		readonly status: "completed" | "failed";
-		readonly runId?: string;
-		readonly reason?: string;
-	} | null>(null);
-	const connectorDraftOutcomeSeqRef = useRef(0);
 	const [copyChatStatus, setCopyChatStatus] = useState<
 		"copied" | "failed" | null
 	>(null);
@@ -3189,18 +3176,11 @@ export const InboxWorkspace = ({
 							? payload.status
 							: null;
 					if (!cid || !status) return;
-					connectorDraftOutcomeSeqRef.current += 1;
-					setConnectorDraftOutcome({
-						seq: connectorDraftOutcomeSeqRef.current,
-						conversationId: cid,
-						status,
-						...(typeof payload.runId === "string"
-							? { runId: payload.runId }
-							: {}),
-						...(typeof payload.reason === "string"
-							? { reason: payload.reason }
-							: {}),
-					});
+					// BORD-738 connector-draft lifecycle broadcast. The dedicated
+					// inline trigger was retired in favor of the single composer
+					// "Draft with me" button (which owns its own streaming
+					// lifecycle), so we no longer surface an outcomeSignal — we
+					// just refresh the pending-draft review cards + conversation.
 					if (status === "completed") {
 						void fetchPendingDraftsRef.current(cid);
 					}
@@ -5582,26 +5562,6 @@ export const InboxWorkspace = ({
 														}
 														data-amber={composerAmber ? "true" : undefined}
 													/>
-													{/* BORD-737 (Mode A): manual GB-Agent draft trigger lives on
-															the composer's right edge (desktop only, no autosend).
-															BORD-738 layers lifecycle UX (enqueue ack, Supabase
-															Broadcast completion/failure via outcomeSignal, a 60s
-															client timeout, and a dedupe-safe retry) onto the same
-															trigger. */}
-													<div className="absolute top-2 right-2">
-														<GbAgentDraftRunAction
-															conversationId={selectedConversation.id}
-															messages={threadMessages}
-															pendingDraftCount={pendingDrafts.length}
-															outcomeSignal={connectorDraftOutcome}
-															composerHasText={draft.trim().length > 0}
-															onQueued={() => {
-																void fetchPendingDrafts(
-																	selectedConversation.id,
-																);
-															}}
-														/>
-													</div>
 												</div>
 												<div className="flex flex-wrap items-start justify-end gap-2">
 													<div className="flex items-center justify-end gap-1">
@@ -5701,12 +5661,6 @@ export const InboxWorkspace = ({
 															>
 																<SendIcon className="size-4" />
 															</Button>
-															<GbAgentDraftWithMeAction
-																compact
-																conversationId={selectedConversation.id}
-																currentDraftText={draft}
-																messages={threadMessages}
-															/>
 															{!isWebsiteWidgetConversation ? (
 																<Button
 																	aria-label={t("composer.template")}
