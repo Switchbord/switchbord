@@ -142,6 +142,7 @@ export {
 	createInboundWebhookConfigInSupabase,
 	deleteInboundWebhookConfigFromSupabase,
 	getInboundWebhookConfigBySlugFromSupabase,
+	type InboundWebhookActionType,
 	type InboundWebhookConfig,
 	type InboundWebhookConfigCreateResult,
 	type InboundWebhookExecutionResult,

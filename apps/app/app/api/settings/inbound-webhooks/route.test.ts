@@ -37,6 +37,13 @@ const webhookWorkflow = {
 	status: "draft",
 };
 
+const callMissedWorkflow = {
+	id: "workflow-call-missed",
+	name: "Missed call recovery",
+	triggerType: "call_missed",
+	status: "draft",
+};
+
 const makePostRequest = (body: Record<string, unknown>) =>
 	new Request("http://localhost/api/settings/inbound-webhooks", {
 		method: "POST",
@@ -117,6 +124,49 @@ describe("/api/settings/inbound-webhooks", () => {
 				name: "Option expiry inbound",
 				templateName: "option_expiry",
 				workflowId: "workflow-other",
+			}),
+		);
+
+		expect(response.status).toBe(400);
+		expect(await response.json()).toEqual({ error: "workflow_not_found" });
+		expect(createInboundWebhookConfigMock).not.toHaveBeenCalled();
+	});
+
+	it("creates missed-call recovery webhook configs using call_missed workflows", async () => {
+		listWorkflowDefinitionsMock.mockResolvedValue([callMissedWorkflow]);
+		createInboundWebhookConfigMock.mockResolvedValue({
+			config: { id: "cfg-call-missed", workflowId: "workflow-call-missed" },
+			secret: "whsec_test",
+		});
+
+		const response = await POST(
+			makePostRequest({
+				name: "Missed call recovery inbound",
+				templateName: "option_expiry",
+				templateLocale: "it",
+				actionType: "missed_call_recovery",
+				workflowId: "workflow-call-missed",
+			}),
+		);
+
+		expect(response.status).toBe(200);
+		expect(createInboundWebhookConfigMock).toHaveBeenCalledWith(
+			expect.objectContaining({
+				actionType: "missed_call_recovery",
+				workflowId: "workflow-call-missed",
+			}),
+		);
+	});
+
+	it("rejects missed-call recovery webhook configs bound to non-call_missed workflows", async () => {
+		listWorkflowDefinitionsMock.mockResolvedValue([webhookWorkflow]);
+
+		const response = await POST(
+			makePostRequest({
+				name: "Missed call recovery inbound",
+				templateName: "option_expiry",
+				actionType: "missed_call_recovery",
+				workflowId: "workflow-1",
 			}),
 		);
 

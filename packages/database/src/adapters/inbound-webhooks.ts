@@ -6,14 +6,25 @@ import {
 } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "../../types";
+import { createContactInSupabase, normalizePhoneNumber } from "./contacts";
+import {
+	findOrCreateOutboundConversationInSupabase,
+	queueOutboxJobInSupabase,
+} from "./messages";
 import { nowIso } from "./shared";
 import { compileTransactionalTemplateComponents } from "./transactional-template-sends";
+import {
+	resolveWorkspaceChannel,
+	resolveWorkspaceContext,
+} from "./workspaces";
 import {
 	runWebhookWorkflowDryRunInSupabase,
 	type WorkflowRunExecutionSummary,
 } from "./workflows";
 
-export type InboundWebhookActionType = "transactional_template_send";
+export type InboundWebhookActionType =
+	| "transactional_template_send"
+	| "missed_call_recovery";
 export type InboundWebhookRunStatus =
 	| "received"
 	| "verified"
@@ -24,6 +35,110 @@ export type InboundWebhookRunStatus =
 	| "skipped_duplicate";
 
 export type InboundWebhookMapping = Record<string, string>;
+
+type ContactLookupRow = {
+	readonly id: string;
+	readonly phone_e164: string;
+};
+
+type InboundWebhookCallEventRouteAction =
+	| {
+			readonly type: "journey";
+			readonly journeySlug: string;
+			readonly priority: number;
+	  }
+	| {
+			readonly type: "template";
+			readonly templateName: string;
+			readonly priority: number;
+	  };
+
+type InboundWebhookCallEventInput = {
+	readonly callId: string;
+	readonly callerPhone: string;
+	readonly missedAt: string;
+	readonly agentName: string;
+	readonly voicemailTranscript?: string;
+	readonly customerName?: string;
+	readonly isKnownCustomer: boolean;
+	readonly repeatAttemptCount: number;
+	readonly urgencyFlag: boolean;
+	readonly pathwayId: string;
+};
+
+type InboundWebhookCallEventExecutionResult = {
+	readonly status: "queued" | "skipped_duplicate";
+	readonly callEventId: string;
+	readonly pathwayId: string;
+	readonly reused: boolean;
+	readonly actionQueued: string;
+	readonly recoveryMessageId?: string;
+	readonly recoveryOutboxJobId?: string;
+};
+
+type InboundWebhookCallEventRow = {
+	readonly id: string;
+	readonly workspace_id: string;
+	readonly call_id: string;
+	readonly caller_phone: string;
+	readonly contact_id: string | null;
+	readonly missed_at: string;
+	readonly agent_name: string;
+	readonly voicemail_transcript: string | null;
+	readonly customer_name: string | null;
+	readonly is_known_contact: boolean;
+	readonly pathway_id: string;
+	readonly repeat_attempt_count: number;
+	readonly urgency_flag: boolean;
+	readonly raw_payload: Json;
+	readonly recovery_status: string;
+	readonly recovery_sent_at: string | null;
+	readonly recovery_message_id: string | null;
+	readonly recovery_outbox_job_id: string | null;
+	readonly created_at: string;
+};
+
+const MISSED_CALL_PATHWAY_ROUTES: Record<string, InboundWebhookCallEventRouteAction> = {
+	known_voicemail_intent: {
+		type: "journey",
+		journeySlug: "Missed Call — Known intent",
+		priority: 45,
+	},
+	known_voicemail_unclear: {
+		type: "journey",
+		journeySlug: "Missed Call — Known unclear",
+		priority: 45,
+	},
+	known_missed_no_voicemail: {
+		type: "journey",
+		journeySlug: "Missed Call — Known no voicemail",
+		priority: 45,
+	},
+	unknown_voicemail_intent: {
+		type: "template",
+		templateName: "gbv_mc_unknown_v1",
+		priority: 55,
+	},
+	unknown_missed_no_voicemail: {
+		type: "template",
+		templateName: "gbv_mc_unknown_v1",
+		priority: 55,
+	},
+	repeat_caller: {
+		type: "journey",
+		journeySlug: "Missed Call — Repeat caller",
+		priority: 10,
+	},
+	urgent_flag: {
+		type: "journey",
+		journeySlug: "Missed Call — Urgent",
+		priority: 5,
+	},
+};
+
+const MISSED_CALL_TEMPLATE_ACTION_QUEUED = "template_message.dispatch";
+const MISSED_CALL_JOURNEY_ACTION_QUEUED = "journey_trigger";
+const INBOUND_WEBHOOK_CONFIG_ROUTE_ACTION_QUEUED = "transactional_template_send";
 
 export interface InboundWebhookConfigRow {
 	id: string;
@@ -351,6 +466,11 @@ const inboundWebhookRunsTable = (admin: SupabaseClient<Database>) => {
 	return (admin as any).from("inbound_webhook_runs");
 };
 
+const callEventsTable = (admin: SupabaseClient<Database>) => {
+	// biome-ignore lint/suspicious/noExplicitAny: generated DB types lag this migration; keep cast local to this adapter.
+	return (admin as any).from("call_events");
+};
+
 export const createInboundWebhookConfigInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: {
@@ -366,6 +486,7 @@ export const createInboundWebhookConfigInSupabase = async (
 		readonly dryRun?: boolean;
 		readonly isEnabled?: boolean;
 		readonly workflowId?: string | null;
+		readonly actionType?: InboundWebhookActionType;
 	},
 ): Promise<InboundWebhookConfigCreateResult> => {
 	validateMappingTargets(input.mapping ?? DEFAULT_MAPPING);
@@ -379,7 +500,7 @@ export const createInboundWebhookConfigInSupabase = async (
 			secret_hash: hashInboundWebhookSecret(secret),
 			secret_prefix: secret.slice(0, 12),
 			is_enabled: input.isEnabled ?? false,
-			action_type: "transactional_template_send",
+			action_type: input.actionType ?? "transactional_template_send",
 			channel_id: input.channelId ?? null,
 			template_name: input.templateName ?? null,
 			template_locale: input.templateLocale ?? null,
@@ -436,6 +557,7 @@ export const updateInboundWebhookConfigInSupabase = async (
 		readonly allowedTemplateNames?: readonly string[];
 		readonly dryRun?: boolean;
 		readonly workflowId?: string | null;
+		readonly actionType?: InboundWebhookActionType;
 	},
 ): Promise<InboundWebhookConfig> => {
 	const update: Record<string, unknown> = {};
@@ -456,6 +578,7 @@ export const updateInboundWebhookConfigInSupabase = async (
 	}
 	if (patch.dryRun !== undefined) update.dry_run = patch.dryRun;
 	if (patch.workflowId !== undefined) update.workflow_id = patch.workflowId;
+	if (patch.actionType !== undefined) update.action_type = patch.actionType;
 
 	const { data, error } = await inboundWebhookConfigsTable(admin)
 		.update(update)
@@ -583,6 +706,16 @@ const sanitizeMappedRequestForRunLog = (value: Record<string, unknown>): Json =>
 			: {}),
 		...(typeof value.conversationId === "string"
 			? { conversationId: value.conversationId }
+			: {}),
+		...(typeof value.callEventId === "string"
+			? { callEventId: value.callEventId }
+			: {}),
+		...(typeof value.pathwayId === "string"
+			? { pathwayId: value.pathwayId }
+			: {}),
+		...(typeof value.reused === "boolean" ? { reused: value.reused } : {}),
+		...(typeof value.actionQueued === "string"
+			? { actionQueued: value.actionQueued }
 			: {}),
 	});
 
@@ -726,6 +859,530 @@ const buildMappedTransactionalRequest = (
 		dryRun: config.dryRun,
 		mapped,
 	};
+};
+
+const parseMissedCallRecoveryPayload = (
+	payload: unknown,
+):
+	| { readonly ok: true; readonly value: InboundWebhookCallEventInput }
+	| { readonly ok: false; readonly code: string; readonly message: string } => {
+	if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+		return {
+			ok: false,
+			code: "invalid_payload",
+			message: "missed_call_recovery payload must be a JSON object.",
+		};
+	}
+
+	const record = payload as Record<string, unknown>;
+	const callerPhoneRaw =
+		typeof record.caller_phone === "string"
+			? record.caller_phone
+			: typeof record.callerPhone === "string"
+				? record.callerPhone
+				: "";
+	const callerPhone = normalizePhoneNumber(callerPhoneRaw);
+	if (!callerPhone.startsWith("+") || callerPhone.length < 8) {
+		return {
+			ok: false,
+			code: "missing_caller_phone",
+			message: "caller_phone must be a valid E.164 phone number.",
+		};
+	}
+
+	const callId =
+		typeof record.call_id === "string"
+			? record.call_id.trim()
+			: typeof record.callId === "string"
+				? record.callId.trim()
+				: "";
+	if (callId.length === 0) {
+		return {
+			ok: false,
+			code: "missing_call_id",
+			message: "call_id is required.",
+		};
+	}
+
+	const missedAtRaw =
+		typeof record.missed_at === "string"
+			? record.missed_at
+			: typeof record.missedAt === "string"
+				? record.missedAt
+				: "";
+	const missedAtDate = new Date(missedAtRaw);
+	if (!missedAtRaw || Number.isNaN(missedAtDate.getTime())) {
+		return {
+			ok: false,
+			code: "missing_missed_at",
+			message: "missed_at must be a valid ISO timestamp.",
+		};
+	}
+
+	const agentName =
+		typeof record.agent_name === "string"
+			? record.agent_name.trim()
+			: typeof record.agentName === "string"
+				? record.agentName.trim()
+				: "";
+	if (!agentName) {
+		return {
+			ok: false,
+			code: "missing_agent_name",
+			message: "agent_name is required.",
+		};
+	}
+
+	const pathwayId =
+		typeof record.pathway_id === "string"
+			? record.pathway_id.trim()
+			: typeof record.pathwayId === "string"
+				? record.pathwayId.trim()
+				: "";
+	if (!pathwayId) {
+		return {
+			ok: false,
+			code: "missing_pathway_id",
+			message: "pathway_id is required.",
+		};
+	}
+
+	const isKnownCustomer =
+		typeof record.is_known_customer === "boolean"
+			? record.is_known_customer
+			: typeof record.isKnownCustomer === "boolean"
+				? record.isKnownCustomer
+				: false;
+	const repeatAttemptCountRaw =
+		typeof record.repeat_attempt_count === "number"
+			? record.repeat_attempt_count
+			: typeof record.repeatAttemptCount === "number"
+				? record.repeatAttemptCount
+				: 0;
+	const repeatAttemptCount = Number.isFinite(repeatAttemptCountRaw)
+		? Math.max(0, Math.floor(repeatAttemptCountRaw))
+		: 0;
+	const urgencyFlag =
+		typeof record.urgency_flag === "boolean"
+			? record.urgency_flag
+			: typeof record.urgencyFlag === "boolean"
+				? record.urgencyFlag
+				: false;
+
+	return {
+		ok: true,
+		value: {
+			callId,
+			callerPhone,
+			missedAt: missedAtDate.toISOString(),
+			agentName,
+			voicemailTranscript:
+				typeof record.voicemail_transcript === "string"
+					? record.voicemail_transcript
+					: typeof record.voicemailTranscript === "string"
+						? record.voicemailTranscript
+						: undefined,
+			customerName:
+				typeof record.customer_name === "string"
+					? record.customer_name
+					: typeof record.customerName === "string"
+						? record.customerName
+						: undefined,
+			isKnownCustomer,
+			repeatAttemptCount,
+			urgencyFlag,
+			pathwayId,
+		},
+	};
+};
+
+const resolveMissedCallRoute = (
+	pathwayId: string,
+): InboundWebhookCallEventRouteAction | null => {
+	if (pathwayId === "urgent_flag") {
+		return MISSED_CALL_PATHWAY_ROUTES.urgent_flag;
+	}
+	if (pathwayId === "repeat_caller") {
+		return MISSED_CALL_PATHWAY_ROUTES.repeat_caller;
+	}
+	return MISSED_CALL_PATHWAY_ROUTES[pathwayId] ?? null;
+};
+
+const loadContactByPhone = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	phoneE164: string,
+): Promise<ContactLookupRow | null> => {
+	const { data, error } = await (admin as unknown as SupabaseClient<Database>)
+		.from("contacts")
+		.select("id, phone_e164")
+		.eq("workspace_id", workspaceId)
+		.eq("phone_e164", phoneE164)
+		.limit(1)
+		.maybeSingle();
+	if (error) {
+		throw new Error(`load contact by phone: ${error.message}`);
+	}
+	if (!data) {
+		return null;
+	}
+	return {
+		id: data.id,
+		phone_e164: data.phone_e164,
+	};
+};
+
+const resolveMissedCallContact = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	input: InboundWebhookCallEventInput,
+): Promise<ContactLookupRow | null> => {
+	const existing = await loadContactByPhone(admin, workspaceId, input.callerPhone);
+	if (existing) {
+		return existing;
+	}
+
+	const route = resolveMissedCallRoute(input.pathwayId);
+	if (!route || route.type !== "template") {
+		return null;
+	}
+
+	const created = await createContactInSupabase(admin, workspaceId, {
+		displayName: input.customerName?.trim() || input.callerPhone,
+		phoneE164: input.callerPhone,
+	});
+	return {
+		id: created.id,
+		phone_e164: created.phoneNumber,
+	};
+};
+
+const insertCallEvent = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	input: InboundWebhookCallEventInput,
+	contactId: string | null,
+	rawPayload: unknown,
+): Promise<{ readonly reused: boolean; readonly row: InboundWebhookCallEventRow }> => {
+	const insertResult = await callEventsTable(admin)
+		.insert({
+			workspace_id: workspaceId,
+			call_id: input.callId,
+			caller_phone: input.callerPhone,
+			contact_id: contactId,
+			missed_at: input.missedAt,
+			agent_name: input.agentName,
+			voicemail_transcript: input.voicemailTranscript ?? null,
+			customer_name: input.customerName ?? null,
+			is_known_contact: input.isKnownCustomer,
+			pathway_id: input.pathwayId,
+			repeat_attempt_count: input.repeatAttemptCount,
+			urgency_flag: input.urgencyFlag,
+			raw_payload:
+				rawPayload && typeof rawPayload === "object" && !Array.isArray(rawPayload)
+					? rawPayload
+					: { type: typeof rawPayload },
+			recovery_status: "received",
+		})
+		.select("*")
+		.single();
+
+	if (!insertResult.error && insertResult.data) {
+		return {
+			reused: false,
+			row: insertResult.data as InboundWebhookCallEventRow,
+		};
+	}
+
+	const isDuplicate =
+		(insertResult.error as Error | null)?.message?.includes("duplicate") ?? false;
+	if (!isDuplicate) {
+		throw new Error(
+			`insert call_events row: ${
+				(insertResult.error as Error | null)?.message ?? "unknown"
+			}`,
+		);
+	}
+
+	const existing = await callEventsTable(admin)
+		.select("*")
+		.eq("workspace_id", workspaceId)
+		.eq("call_id", input.callId)
+		.maybeSingle();
+	if (existing.error || !existing.data) {
+		throw new Error(
+			`load existing call_events row: ${(existing.error as Error | null)?.message ?? "not found"}`,
+		);
+	}
+	return {
+		reused: true,
+		row: existing.data as InboundWebhookCallEventRow,
+	};
+};
+
+const queueMissedCallJourney = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	callEvent: InboundWebhookCallEventRow,
+	contactId: string,
+	route: Extract<InboundWebhookCallEventRouteAction, { readonly type: "journey" }>,
+): Promise<{ readonly outboxJobId: string; readonly actionQueued: string }> => {
+	const journeyResult = await (admin as unknown as SupabaseClient<Database>)
+		.from("journeys")
+		.select("id, status, name")
+		.eq("workspace_id", workspaceId)
+		.eq("name", route.journeySlug)
+		.maybeSingle();
+	if (journeyResult.error) {
+		throw new Error(`load journey by slug: ${journeyResult.error.message}`);
+	}
+	if (!journeyResult.data || journeyResult.data.status !== "active") {
+		throw new Error("journey_not_ready");
+	}
+
+	const dedupeKey = `missed-call:journey:${callEvent.id}:${journeyResult.data.id}`;
+	const queued = await queueOutboxJobInSupabase(
+		admin,
+		{
+			jobType: "journey_trigger",
+			priority: route.priority,
+			dedupeKey,
+			payload: {
+				journeyId: journeyResult.data.id,
+				contactId,
+				triggerContext: {
+					source: "missed_call_recovery",
+					callEventId: callEvent.id,
+					callId: callEvent.call_id,
+					pathwayId: callEvent.pathway_id,
+					repeatAttemptCount: callEvent.repeat_attempt_count,
+					urgencyFlag: callEvent.urgency_flag,
+				},
+			} as Json,
+		},
+		workspaceId,
+	);
+	return { outboxJobId: queued.id, actionQueued: MISSED_CALL_JOURNEY_ACTION_QUEUED };
+};
+
+const queueMissedCallTemplate = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	callEvent: InboundWebhookCallEventRow,
+	contact: ContactLookupRow,
+	route: Extract<InboundWebhookCallEventRouteAction, { readonly type: "template" }>,
+): Promise<{
+	readonly outboxJobId: string;
+	readonly actionQueued: string;
+	readonly recoveryMessageId: string;
+}> => {
+	const workspaceContext = await resolveWorkspaceContext(admin, {
+		workspaceId,
+	});
+	const selectedChannel = await resolveWorkspaceChannel(admin, {
+		workspaceId,
+		channelId: undefined,
+	});
+	if (!selectedChannel) {
+		throw new Error("channel_not_found_for_workspace");
+	}
+
+	const conversation = await findOrCreateOutboundConversationInSupabase(admin, {
+		workspaceId,
+		channelId: selectedChannel.id,
+		contactId: contact.id,
+	});
+	const conversationResult = {
+		id: conversation.id,
+		channel_id: selectedChannel.id,
+	};
+
+	const clientMessageId = `missed-call:${callEvent.id}:template`;
+	const now = nowIso();
+	// biome-ignore lint/suspicious/noExplicitAny: generated DB types for messages are strict and lag current write shape in adapters.
+	const messageInsert = await (admin as any)
+		.from("messages")
+		.insert({
+			workspace_id: workspaceId,
+			conversation_id: conversationResult.id,
+			channel_id: conversationResult.channel_id,
+			contact_id: contact.id,
+			direction: "outbound",
+			status: "queued",
+			send_mode: "template",
+			author_label: "System",
+			body: route.templateName,
+			template_name: route.templateName,
+			client_message_id: clientMessageId,
+			created_at: now,
+			updated_at: now,
+			payload: {
+				templateName: route.templateName,
+				templateLocale: "it",
+				source: "missed_call_recovery",
+				callEventId: callEvent.id,
+			} as Json,
+		})
+		.select("id")
+		.single();
+	if (messageInsert.error || !messageInsert.data) {
+		throw new Error(
+			`insert outbound template message: ${
+				messageInsert.error?.message ?? "unknown"
+			}`,
+		);
+	}
+
+	const dedupeKey = `missed-call:template:${callEvent.id}:${route.templateName}`;
+	const queued = await queueOutboxJobInSupabase(
+		admin,
+		{
+			channelId: conversationResult.channel_id,
+			jobType: "message.dispatch",
+			priority: route.priority,
+			dedupeKey,
+			payload: {
+				messageId: messageInsert.data.id,
+				reason: "missed_call_recovery",
+				callEventId: callEvent.id,
+				workspaceId: workspaceContext.workspaceId,
+			} as Json,
+		},
+		workspaceId,
+	);
+	return {
+		outboxJobId: queued.id,
+		actionQueued: MISSED_CALL_TEMPLATE_ACTION_QUEUED,
+		recoveryMessageId: messageInsert.data.id,
+	};
+};
+
+const executeMissedCallRecovery = async (
+	admin: SupabaseClient<Database>,
+	config: InboundWebhookConfig,
+	payload: unknown,
+): Promise<
+	| { readonly ok: true; readonly result: InboundWebhookCallEventExecutionResult }
+	| { readonly ok: false; readonly code: string; readonly message: string }
+> => {
+	const parsed = parseMissedCallRecoveryPayload(payload);
+	if (!parsed.ok) {
+		return parsed;
+	}
+
+	const contact = await resolveMissedCallContact(
+		admin,
+		config.workspaceId,
+		parsed.value,
+	);
+	const inserted = await insertCallEvent(
+		admin,
+		config.workspaceId,
+		parsed.value,
+		contact?.id ?? null,
+		payload,
+	);
+	if (inserted.reused) {
+		return {
+			ok: true,
+			result: {
+				status: "skipped_duplicate",
+				callEventId: inserted.row.id,
+				pathwayId: inserted.row.pathway_id,
+				reused: true,
+				actionQueued: inserted.row.recovery_outbox_job_id
+					? INBOUND_WEBHOOK_CONFIG_ROUTE_ACTION_QUEUED
+					: "none",
+				recoveryMessageId: inserted.row.recovery_message_id ?? undefined,
+				recoveryOutboxJobId: inserted.row.recovery_outbox_job_id ?? undefined,
+			},
+		};
+	}
+
+	const route = resolveMissedCallRoute(parsed.value.pathwayId);
+	if (!route) {
+		await callEventsTable(admin)
+			.update({ recovery_status: "skipped_no_route" })
+			.eq("id", inserted.row.id)
+			.eq("workspace_id", config.workspaceId);
+		return {
+			ok: false,
+			code: "unknown_pathway",
+			message: "No missed-call route configured for pathway_id.",
+		};
+	}
+
+	if (!contact?.id) {
+		await callEventsTable(admin)
+			.update({ recovery_status: "failed" })
+			.eq("id", inserted.row.id)
+			.eq("workspace_id", config.workspaceId);
+		return {
+			ok: false,
+			code: "contact_not_found",
+			message: "No contact found for caller_phone and route requires one.",
+		};
+	}
+
+	try {
+		const queueResult =
+			route.type === "journey"
+				? await queueMissedCallJourney(
+						admin,
+						config.workspaceId,
+						inserted.row,
+						contact.id,
+						route,
+					)
+				: await queueMissedCallTemplate(
+						admin,
+						config.workspaceId,
+						inserted.row,
+						contact,
+						route,
+					);
+
+		const patch: Record<string, unknown> = {
+			recovery_status: "queued",
+			recovery_sent_at: nowIso(),
+			recovery_outbox_job_id: queueResult.outboxJobId,
+		};
+		if ("recoveryMessageId" in queueResult) {
+			patch.recovery_message_id = queueResult.recoveryMessageId;
+		}
+		await callEventsTable(admin)
+			.update(patch)
+			.eq("id", inserted.row.id)
+			.eq("workspace_id", config.workspaceId);
+		const recoveryMessageId =
+			"recoveryMessageId" in queueResult &&
+			typeof queueResult.recoveryMessageId === "string"
+				? queueResult.recoveryMessageId
+				: undefined;
+		return {
+			ok: true,
+			result: {
+				status: "queued",
+				callEventId: inserted.row.id,
+				pathwayId: inserted.row.pathway_id,
+				reused: false,
+				actionQueued: queueResult.actionQueued,
+				recoveryMessageId,
+				recoveryOutboxJobId: queueResult.outboxJobId,
+			},
+		};
+	} catch (error) {
+		await callEventsTable(admin)
+			.update({ recovery_status: "failed" })
+			.eq("id", inserted.row.id)
+			.eq("workspace_id", config.workspaceId);
+		const message = error instanceof Error ? error.message : "unknown";
+		return {
+			ok: false,
+			code: "missed_call_recovery_failed",
+			message,
+		};
+	}
 };
 
 const validateMappedRequest = (
@@ -1023,6 +1680,48 @@ export const processInboundWebhookInSupabase = async (
 			config,
 			status: run.status,
 			workflowRun,
+		};
+	}
+
+	if (config.actionType === "missed_call_recovery") {
+		const execution = await executeMissedCallRecovery(admin, config, payload);
+		if (!execution.ok) {
+			run = await updateRun(admin, run.id, config.workspaceId, {
+				status: "failed",
+				mappedRequest: {
+					actionType: config.actionType,
+					dryRun: config.dryRun,
+				},
+				errorCode: execution.code,
+				errorMessage: execution.message,
+				processed: true,
+			});
+			return { run, config, status: "failed" };
+		}
+		run = await updateRun(admin, run.id, config.workspaceId, {
+			status:
+				execution.result.status === "skipped_duplicate"
+					? "skipped_duplicate"
+					: "queued",
+			mappedRequest: {
+				actionType: config.actionType,
+				callEventId: execution.result.callEventId,
+				pathwayId: execution.result.pathwayId,
+				reused: execution.result.reused,
+				actionQueued: execution.result.actionQueued,
+				messageId: execution.result.recoveryMessageId,
+				dryRun: config.dryRun,
+			},
+			processed: true,
+		});
+		await inboundWebhookConfigsTable(admin)
+			.update({ last_triggered_at: nowIso() })
+			.eq("id", config.id)
+			.eq("workspace_id", config.workspaceId);
+		return {
+			run,
+			config,
+			status: run.status,
 		};
 	}
 

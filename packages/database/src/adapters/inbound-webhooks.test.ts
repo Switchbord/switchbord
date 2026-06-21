@@ -18,18 +18,63 @@ type FakeDb = {
 	workflow_definitions: Row[];
 	workflow_runs: Row[];
 	workflow_run_steps: Row[];
+	call_events: Row[];
+	journeys: Row[];
+	conversations: Row[];
+	messages: Row[];
+	outbox_jobs: Row[];
+	contacts: Row[];
+	channels: Row[];
+	workspaces: Row[];
+	audit_logs: Row[];
 };
-
 const now = "2026-06-07T10:00:00.000Z";
 
-const createFakeDb = (overrides: Partial<FakeDb> = {}): FakeDb => ({
-	inbound_webhook_configs: [],
-	inbound_webhook_runs: [],
-	workflow_definitions: [],
-	workflow_runs: [],
-	workflow_run_steps: [],
-	...overrides,
-});
+const createFakeDb = (overrides: Partial<FakeDb> = {}): FakeDb => {
+	const base: FakeDb = {
+		inbound_webhook_configs: [],
+		inbound_webhook_runs: [],
+		workflow_definitions: [],
+		workflow_runs: [],
+		workflow_run_steps: [],
+		call_events: [],
+		journeys: [],
+		conversations: [],
+		messages: [],
+		outbox_jobs: [],
+		contacts: [],
+		channels: [
+			{
+				id: "channel-1",
+				workspace_id: "ws-1",
+				provider: "meta_whatsapp_cloud",
+				provider_account_id: null,
+				channel_type: "whatsapp",
+				display_name: "Primary",
+				phone_number_id: null,
+				waba_id: null,
+				phone_number_e164: null,
+				quality_rating: null,
+				throughput_tier: null,
+				is_active: true,
+				created_at: now,
+				updated_at: now,
+				auto_reply_mode: "disabled",
+				auto_reply_agent_id: null,
+				marketing_send_mode: "default",
+				mm_api_tos_signed: false,
+				mm_api_tos_signed_at: null,
+				mm_api_message_activity_sharing: false,
+			},
+		],
+		workspaces: [{ id: "ws-1", metadata: { activeChannelId: "channel-1" } }],
+		audit_logs: [],
+	};
+	return {
+		...base,
+		...overrides,
+	};
+};
 
 const createConfigRow = (overrides: Row = {}): Row => ({
 	id: "cfg-1",
@@ -93,11 +138,19 @@ const createFakeAdmin = (db: FakeDb) => {
 	let nextInboundRunId = 1;
 	let nextWorkflowRunId = 1;
 	let nextStepId = 1;
+	let nextCallEventId = 1;
+	let nextOutboxJobId = 1;
+	let nextContactId = 1;
+	let nextMessageId = 1;
+	let nextConversationId = 1;
 
 	class Query {
 		private filters: Array<(row: Row) => boolean> = [];
 		private pendingInsert: Row | null = null;
 		private pendingUpdate: Row | null = null;
+		private limitCount: number | null = null;
+		private orderColumn: string | null = null;
+		private orderAscending = true;
 
 		constructor(private readonly table: keyof FakeDb) {}
 
@@ -110,8 +163,62 @@ const createFakeAdmin = (db: FakeDb) => {
 			return this;
 		}
 
-		insert(row: Row) {
-			this.pendingInsert = row;
+		limit(count: number) {
+			if (count <= 0) {
+				this.filters.push(() => false);
+				return this;
+			}
+			this.limitCount = count;
+			return this;
+		}
+
+		order(column: string, options?: { ascending?: boolean }) {
+			this.orderColumn = column;
+			this.orderAscending = options?.ascending !== false;
+			return this;
+		}
+
+		insert(row: Row | Row[]) {
+			if (Array.isArray(row)) {
+				this.pendingInsert = row[0] ?? null;
+			} else {
+				this.pendingInsert = row;
+			}
+			return this;
+		}
+
+		upsert(row: Row | Row[], options?: { onConflict?: string; ignoreDuplicates?: boolean }) {
+			const candidate = Array.isArray(row) ? (row[0] ?? null) : row;
+			if (!candidate) {
+				this.pendingInsert = null;
+				return this;
+			}
+			if (
+				options?.ignoreDuplicates &&
+				this.table === "outbox_jobs" &&
+				typeof candidate.workspace_id === "string" &&
+				typeof candidate.dedupe_key === "string" &&
+				candidate.dedupe_key.length > 0
+			) {
+				const existing = db.outbox_jobs.find(
+					(row) =>
+						row.workspace_id === candidate.workspace_id &&
+						row.dedupe_key === candidate.dedupe_key,
+				);
+				if (existing) {
+					this.pendingInsert = null;
+					const originalRows = this.rows.bind(this);
+					this.rows = () => [];
+					const restoreRows = this.rows.bind(this);
+					this.rows = () => {
+						const result = restoreRows();
+						this.rows = originalRows;
+						return result;
+					};
+					return this;
+				}
+			}
+			this.pendingInsert = candidate;
 			return this;
 		}
 
@@ -167,6 +274,16 @@ const createFakeAdmin = (db: FakeDb) => {
 		}
 
 		private executeMany() {
+			if (this.pendingInsert) {
+				const duplicate = this.duplicateErrorForInsert(this.pendingInsert);
+				if (duplicate) {
+					this.pendingInsert = null;
+					return Promise.resolve({ data: [], error: null });
+				}
+				const inserted = this.insertRow(this.pendingInsert);
+				this.pendingInsert = null;
+				return Promise.resolve({ data: [inserted], error: null });
+			}
 			if (this.pendingUpdate) {
 				return Promise.resolve({ data: this.updateRows(), error: null });
 			}
@@ -187,6 +304,37 @@ const createFakeAdmin = (db: FakeDb) => {
 			) {
 				return { message: "duplicate key value violates unique constraint" };
 			}
+			if (
+				this.table === "call_events" &&
+				typeof row.workspace_id === "string" &&
+				typeof row.call_id === "string" &&
+				db.call_events.some(
+					(existing) =>
+						existing.workspace_id === row.workspace_id &&
+						existing.call_id === row.call_id,
+				)
+			) {
+				return {
+					message:
+						'duplicate key value violates unique constraint "call_events_workspace_call_id_unique"',
+				};
+			}
+			if (
+				this.table === "outbox_jobs" &&
+				typeof row.workspace_id === "string" &&
+				typeof row.dedupe_key === "string" &&
+				row.dedupe_key.length > 0 &&
+				db.outbox_jobs.some(
+					(existing) =>
+						existing.workspace_id === row.workspace_id &&
+						existing.dedupe_key === row.dedupe_key,
+				)
+			) {
+				return {
+					message:
+						'duplicate key value violates unique constraint "outbox_jobs_workspace_id_dedupe_key_key"',
+				};
+			}
 			return null;
 		}
 
@@ -196,7 +344,17 @@ const createFakeAdmin = (db: FakeDb) => {
 					? `workflow-step-${nextStepId++}`
 					: this.table === "workflow_runs"
 						? `workflow-run-${nextWorkflowRunId++}`
-						: `run-${nextInboundRunId++}`;
+						: this.table === "call_events"
+							? `call-event-${nextCallEventId++}`
+							: this.table === "outbox_jobs"
+								? `outbox-${nextOutboxJobId++}`
+								: this.table === "contacts"
+									? `contact-${nextContactId++}`
+									: this.table === "messages"
+										? `message-${nextMessageId++}`
+										: this.table === "conversations"
+											? `conversation-${nextConversationId++}`
+											: `run-${nextInboundRunId++}`;
 			const inserted = {
 				id: idPrefix,
 				created_at: now,
@@ -219,9 +377,24 @@ const createFakeAdmin = (db: FakeDb) => {
 		}
 
 		private rows() {
-			return db[this.table]
+			let rows = db[this.table]
 				.filter((row) => this.filters.every((filter) => filter(row)))
 				.map((row) => ({ ...row }));
+			if (this.orderColumn) {
+				rows = rows.sort((left, right) => {
+					const leftValue = left[this.orderColumn as string];
+					const rightValue = right[this.orderColumn as string];
+					if (leftValue === rightValue) return 0;
+					if (leftValue === undefined || leftValue === null) return 1;
+					if (rightValue === undefined || rightValue === null) return -1;
+					const comparison = String(leftValue).localeCompare(String(rightValue));
+					return this.orderAscending ? comparison : -comparison;
+				});
+			}
+			if (this.limitCount !== null) {
+				rows = rows.slice(0, this.limitCount);
+			}
+			return rows;
 		}
 	}
 
@@ -240,6 +413,21 @@ const signedHeaders = (rawBody: string, idempotencyKey = "evt-1") =>
 			1_777_728_000,
 		),
 		"idempotency-key": idempotencyKey,
+	});
+
+const createMissedCallPayload = (overrides: Record<string, unknown> = {}) =>
+	JSON.stringify({
+		call_id: "call-100",
+		caller_phone: "+393000123456",
+		missed_at: "2026-06-20T11:22:33.000Z",
+		agent_name: "Operatore Test",
+		voicemail_transcript: "Buongiorno, richiamo per preventivo.",
+		customer_name: "Mario Rossi",
+		is_known_customer: true,
+		repeat_attempt_count: 0,
+		urgency_flag: false,
+		pathway_id: "known_voicemail_intent",
+		...overrides,
 	});
 
 describe("inbound webhook adapter", () => {
@@ -568,7 +756,7 @@ describe("inbound webhook adapter", () => {
 	it("keeps the legacy dry-run path for unlinked configs", async () => {
 		const rawBody = JSON.stringify({
 			event: { id: "evt-1" },
-			customer: { phone: "+15551234567" },
+			customer: { phone: "+155****4567" },
 			reservation: { code: "OPT-100" },
 		});
 		const db = createFakeDb({
@@ -596,6 +784,170 @@ describe("inbound webhook adapter", () => {
 			});
 			expect(db.workflow_runs).toEqual([]);
 			expect(db.workflow_run_steps).toEqual([]);
+		} finally {
+			nowSpy.mockRestore();
+		}
+	});
+
+	it("queues missed-call recovery journeys and writes call_events rows", async () => {
+		const rawBody = createMissedCallPayload();
+		const db = createFakeDb({
+			inbound_webhook_configs: [
+				createConfigRow({
+					action_type: "missed_call_recovery",
+					dry_run: false,
+					workflow_id: null,
+				}),
+			],
+			journeys: [
+				{
+					id: "journey-known",
+					workspace_id: "ws-1",
+					name: "Missed Call — Known intent",
+					status: "active",
+				},
+			],
+			contacts: [
+				{ id: "contact-1", workspace_id: "ws-1", phone_e164: "+393000123456" },
+			],
+		});
+
+		const nowSpy = vi.spyOn(Date, "now").mockReturnValue(1_777_728_000_000);
+
+		try {
+			const result = await processInboundWebhookInSupabase(
+				createFakeAdmin(db) as never,
+				{
+					slug: "option-expiry",
+					rawBody,
+					headers: signedHeaders(rawBody, "call-100"),
+					idempotencyKey: "call-100",
+				},
+			);
+
+			expect(result?.status).toBe("queued");
+			expect(result?.run.mappedRequest).toMatchObject({
+				actionType: "missed_call_recovery",
+				pathwayId: "known_voicemail_intent",
+				actionQueued: "journey_trigger",
+				reused: false,
+			});
+			expect(db.call_events).toHaveLength(1);
+			expect(db.call_events[0]).toMatchObject({
+				workspace_id: "ws-1",
+				call_id: "call-100",
+				recovery_status: "queued",
+				recovery_outbox_job_id: expect.any(String),
+			});
+			expect(db.outbox_jobs).toHaveLength(1);
+			expect(db.outbox_jobs[0]).toMatchObject({
+				job_type: "journey_trigger",
+				dedupe_key: expect.stringContaining("missed-call:journey:"),
+			});
+		} finally {
+			nowSpy.mockRestore();
+		}
+	});
+
+	it("dedupes missed-call recovery by call_id without re-enqueue", async () => {
+		const rawBody = createMissedCallPayload();
+		const db = createFakeDb({
+			inbound_webhook_configs: [
+				createConfigRow({
+					action_type: "missed_call_recovery",
+					dry_run: false,
+					workflow_id: null,
+				}),
+			],
+			journeys: [
+				{
+					id: "journey-known",
+					workspace_id: "ws-1",
+					name: "Missed Call — Known intent",
+					status: "active",
+				},
+			],
+			contacts: [
+				{ id: "contact-1", workspace_id: "ws-1", phone_e164: "+393000123456" },
+			],
+		});
+
+		const nowSpy = vi.spyOn(Date, "now").mockReturnValue(1_777_728_000_000);
+
+		try {
+			await processInboundWebhookInSupabase(createFakeAdmin(db) as never, {
+				slug: "option-expiry",
+				rawBody,
+				headers: signedHeaders(rawBody, "call-100"),
+				idempotencyKey: "call-100",
+			});
+			const duplicate = await processInboundWebhookInSupabase(
+				createFakeAdmin(db) as never,
+				{
+					slug: "option-expiry",
+					rawBody,
+					headers: signedHeaders(rawBody, "call-100"),
+					idempotencyKey: "call-100",
+				},
+			);
+
+			expect(duplicate?.status).toBe("skipped_duplicate");
+			expect(db.call_events).toHaveLength(1);
+			expect(db.outbox_jobs).toHaveLength(1);
+		} finally {
+			nowSpy.mockRestore();
+		}
+	});
+
+	it("queues missed-call template recovery for unknown callers and creates contact", async () => {
+		const rawBody = createMissedCallPayload({
+			call_id: "call-200",
+			caller_phone: "+393000123458",
+			is_known_customer: false,
+			pathway_id: "unknown_missed_no_voicemail",
+			voicemail_transcript: null,
+		});
+		const db = createFakeDb({
+			inbound_webhook_configs: [
+				createConfigRow({
+					action_type: "missed_call_recovery",
+					dry_run: false,
+					workflow_id: null,
+				}),
+			],
+			conversations: [
+				{
+					id: "conversation-1",
+					workspace_id: "ws-1",
+					contact_id: "contact-1",
+					channel_id: "channel-1",
+					created_at: now,
+					last_message_at: now,
+				},
+			],
+		});
+
+		const nowSpy = vi.spyOn(Date, "now").mockReturnValue(1_777_728_000_000);
+
+		try {
+			const result = await processInboundWebhookInSupabase(
+				createFakeAdmin(db) as never,
+				{
+					slug: "option-expiry",
+					rawBody,
+					headers: signedHeaders(rawBody, "call-200"),
+					idempotencyKey: "call-200",
+				},
+			);
+
+			expect(result?.status).toBe("queued");
+			expect(db.contacts).toHaveLength(1);
+			expect(db.messages).toHaveLength(1);
+			expect(db.outbox_jobs).toHaveLength(1);
+			expect(db.outbox_jobs[0]).toMatchObject({
+				job_type: "message.dispatch",
+				dedupe_key: expect.stringContaining("missed-call:template:"),
+			});
 		} finally {
 			nowSpy.mockRestore();
 		}
