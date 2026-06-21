@@ -305,10 +305,12 @@
     overflow: visible;
     border-right: none;
     border-radius: 0;
-    /* Soft neutral grey for the operator rail — distinct from the near-white
-       page background so the rail reads as a panel rather than blending into
-       white. Matches the requested #ecf0ef tone. */
-    background: #ecf0ef;
+    /* Off-white operator rail (#fbfefc) so the icon rail matches the white
+       `/inbox` card surface (the top-left "Inbox" header corner, `var(--card)`,
+       resolves to ~#fbfefc). The grey gutter is supplied by `.public-beta-shell`
+       (#ecf0ef) around the inset card; the rail itself now reads as white to
+       sit flush with the card rather than as a separate grey panel. */
+    background: #fbfefc;
     box-shadow: none;
   }
 

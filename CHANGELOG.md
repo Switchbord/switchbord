@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.29 — 2026-06-21
+
+- **style(app):** make the operator icon rail white (`#fbfefc`) to match the `/inbox` card. v0.18.26 set the rail to soft grey (`#ecf0ef`) to distinguish it from the near-white card, but the preference is for the icon rail to sit flush with the white card surface (the top-left "Inbox" header corner, `var(--card)` ≈ `#fbfefc`) rather than read as a separate grey panel. The `.operator-sidebar-shell [data-sidebar='sidebar']` background is now `#fbfefc`; the grey gutter around the inset card (`.public-beta-shell`, `#ecf0ef`) is unchanged, so the card still sits in a calm grey surround. Dark mode unchanged. Pure visual/QoL change.
+
 ## v0.18.28 — 2026-06-18
 
 - **feat(whatsapp):** multi-WABA runtime token resolution (Wave 3). A workspace can now own several WhatsApp Business Accounts (via Embedded Signup) without their access tokens colliding. The default provider account keeps its token under `meta-access-token`; each additional WABA claims a distinct per-WABA slot kind (`meta-access-token-2`..`-8`), pointed to by `whatsapp_provider_accounts.credential_secret_kind`.
