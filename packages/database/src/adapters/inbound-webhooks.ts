@@ -14,13 +14,10 @@ import {
 import { nowIso } from "./shared";
 import { compileTransactionalTemplateComponents } from "./transactional-template-sends";
 import {
-	resolveWorkspaceChannel,
-	resolveWorkspaceContext,
-} from "./workspaces";
-import {
 	runWebhookWorkflowDryRunInSupabase,
 	type WorkflowRunExecutionSummary,
 } from "./workflows";
+import { resolveWorkspaceChannel, resolveWorkspaceContext } from "./workspaces";
 
 export type InboundWebhookActionType =
 	| "transactional_template_send"
@@ -98,7 +95,10 @@ type InboundWebhookCallEventRow = {
 	readonly created_at: string;
 };
 
-const MISSED_CALL_PATHWAY_ROUTES: Record<string, InboundWebhookCallEventRouteAction> = {
+const MISSED_CALL_PATHWAY_ROUTES: Record<
+	string,
+	InboundWebhookCallEventRouteAction
+> = {
 	known_voicemail_intent: {
 		type: "journey",
 		journeySlug: "Missed Call — Known intent",
@@ -138,7 +138,8 @@ const MISSED_CALL_PATHWAY_ROUTES: Record<string, InboundWebhookCallEventRouteAct
 
 const MISSED_CALL_TEMPLATE_ACTION_QUEUED = "template_message.dispatch";
 const MISSED_CALL_JOURNEY_ACTION_QUEUED = "journey_trigger";
-const INBOUND_WEBHOOK_CONFIG_ROUTE_ACTION_QUEUED = "transactional_template_send";
+const INBOUND_WEBHOOK_CONFIG_ROUTE_ACTION_QUEUED =
+	"transactional_template_send";
 
 export interface InboundWebhookConfigRow {
 	id: string;
@@ -1037,7 +1038,11 @@ const resolveMissedCallContact = async (
 	workspaceId: string,
 	input: InboundWebhookCallEventInput,
 ): Promise<ContactLookupRow | null> => {
-	const existing = await loadContactByPhone(admin, workspaceId, input.callerPhone);
+	const existing = await loadContactByPhone(
+		admin,
+		workspaceId,
+		input.callerPhone,
+	);
 	if (existing) {
 		return existing;
 	}
@@ -1063,7 +1068,10 @@ const insertCallEvent = async (
 	input: InboundWebhookCallEventInput,
 	contactId: string | null,
 	rawPayload: unknown,
-): Promise<{ readonly reused: boolean; readonly row: InboundWebhookCallEventRow }> => {
+): Promise<{
+	readonly reused: boolean;
+	readonly row: InboundWebhookCallEventRow;
+}> => {
 	const insertResult = await callEventsTable(admin)
 		.insert({
 			workspace_id: workspaceId,
@@ -1079,7 +1087,9 @@ const insertCallEvent = async (
 			repeat_attempt_count: input.repeatAttemptCount,
 			urgency_flag: input.urgencyFlag,
 			raw_payload:
-				rawPayload && typeof rawPayload === "object" && !Array.isArray(rawPayload)
+				rawPayload &&
+				typeof rawPayload === "object" &&
+				!Array.isArray(rawPayload)
 					? rawPayload
 					: { type: typeof rawPayload },
 			recovery_status: "received",
@@ -1095,7 +1105,8 @@ const insertCallEvent = async (
 	}
 
 	const isDuplicate =
-		(insertResult.error as Error | null)?.message?.includes("duplicate") ?? false;
+		(insertResult.error as Error | null)?.message?.includes("duplicate") ??
+		false;
 	if (!isDuplicate) {
 		throw new Error(
 			`insert call_events row: ${
@@ -1125,7 +1136,10 @@ const queueMissedCallJourney = async (
 	workspaceId: string,
 	callEvent: InboundWebhookCallEventRow,
 	contactId: string,
-	route: Extract<InboundWebhookCallEventRouteAction, { readonly type: "journey" }>,
+	route: Extract<
+		InboundWebhookCallEventRouteAction,
+		{ readonly type: "journey" }
+	>,
 ): Promise<{ readonly outboxJobId: string; readonly actionQueued: string }> => {
 	const journeyResult = await (admin as unknown as SupabaseClient<Database>)
 		.from("journeys")
@@ -1162,7 +1176,10 @@ const queueMissedCallJourney = async (
 		},
 		workspaceId,
 	);
-	return { outboxJobId: queued.id, actionQueued: MISSED_CALL_JOURNEY_ACTION_QUEUED };
+	return {
+		outboxJobId: queued.id,
+		actionQueued: MISSED_CALL_JOURNEY_ACTION_QUEUED,
+	};
 };
 
 const queueMissedCallTemplate = async (
@@ -1170,7 +1187,10 @@ const queueMissedCallTemplate = async (
 	workspaceId: string,
 	callEvent: InboundWebhookCallEventRow,
 	contact: ContactLookupRow,
-	route: Extract<InboundWebhookCallEventRouteAction, { readonly type: "template" }>,
+	route: Extract<
+		InboundWebhookCallEventRouteAction,
+		{ readonly type: "template" }
+	>,
 ): Promise<{
 	readonly outboxJobId: string;
 	readonly actionQueued: string;
@@ -1262,7 +1282,10 @@ const executeMissedCallRecovery = async (
 	config: InboundWebhookConfig,
 	payload: unknown,
 ): Promise<
-	| { readonly ok: true; readonly result: InboundWebhookCallEventExecutionResult }
+	| {
+			readonly ok: true;
+			readonly result: InboundWebhookCallEventExecutionResult;
+	  }
 	| { readonly ok: false; readonly code: string; readonly message: string }
 > => {
 	const parsed = parseMissedCallRecoveryPayload(payload);

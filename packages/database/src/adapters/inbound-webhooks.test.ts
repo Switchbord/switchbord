@@ -187,7 +187,10 @@ const createFakeAdmin = (db: FakeDb) => {
 			return this;
 		}
 
-		upsert(row: Row | Row[], options?: { onConflict?: string; ignoreDuplicates?: boolean }) {
+		upsert(
+			row: Row | Row[],
+			options?: { onConflict?: string; ignoreDuplicates?: boolean },
+		) {
 			const candidate = Array.isArray(row) ? (row[0] ?? null) : row;
 			if (!candidate) {
 				this.pendingInsert = null;
@@ -387,7 +390,9 @@ const createFakeAdmin = (db: FakeDb) => {
 					if (leftValue === rightValue) return 0;
 					if (leftValue === undefined || leftValue === null) return 1;
 					if (rightValue === undefined || rightValue === null) return -1;
-					const comparison = String(leftValue).localeCompare(String(rightValue));
+					const comparison = String(leftValue).localeCompare(
+						String(rightValue),
+					);
 					return this.orderAscending ? comparison : -comparison;
 				});
 			}

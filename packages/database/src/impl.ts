@@ -25,7 +25,6 @@ import type {
 	WorkspaceContext,
 	WorkspaceMemberRole,
 } from "@repo/domain";
-import type { InboundWebhookActionType } from "./adapters/inbound-webhooks";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { keys, resolveSupabasePublicKey } from "../keys";
 import type { Database, Json, RecordWebhookEventInput } from "../types";
@@ -40,6 +39,7 @@ import type {
 	ConversationCursor,
 	ListConversationsOptions,
 } from "./adapters/conversations";
+import type { InboundWebhookActionType } from "./adapters/inbound-webhooks";
 import {
 	importWorkspaceMetaPhoneNumber,
 	listWorkspaceMetaPhoneNumbers,
