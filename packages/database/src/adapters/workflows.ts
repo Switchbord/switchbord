@@ -548,14 +548,15 @@ const summarizeWorkflowInput = (input: WebhookWorkflowDryRunInput): Json => {
 					trigger: "call_missed.received",
 					callEventId: input.webhookConfigId.slice("call_event:".length),
 					callId:
-						typeof (input.payload as Record<string, unknown> | null)?.call_id ===
-						"string"
+						typeof (input.payload as Record<string, unknown> | null)
+							?.call_id === "string"
 							? ((input.payload as Record<string, unknown>).call_id as string)
 							: undefined,
 					pathwayId:
-						typeof (input.payload as Record<string, unknown> | null)?.pathway_id ===
-						"string"
-							? ((input.payload as Record<string, unknown>).pathway_id as string)
+						typeof (input.payload as Record<string, unknown> | null)
+							?.pathway_id === "string"
+							? ((input.payload as Record<string, unknown>)
+									.pathway_id as string)
 							: undefined,
 				}
 			: {
@@ -619,10 +620,9 @@ export const runWebhookWorkflowDryRunInSupabase = async (
 		.insert({
 			workspace_id: input.workspaceId,
 			workflow_id: workflow.id,
-			trigger_type:
-				input.webhookConfigId.startsWith("call_event:")
-					? "call_missed"
-					: "webhook",
+			trigger_type: input.webhookConfigId.startsWith("call_event:")
+				? "call_missed"
+				: "webhook",
 			trigger_ref_id: input.webhookConfigId,
 			status: "running",
 			input_summary: summarizeWorkflowInput(input),
