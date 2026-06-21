@@ -68,7 +68,7 @@ describe("/api/workflows", () => {
 					createdBy: "attacker-user",
 					name: " Receipt follow-up ",
 					description: "Send receipt templates.",
-					triggerType: "webhook",
+					triggerType: "call_missed",
 					triggerConfig: { source: "receipt" },
 					definition: {
 						actions: [{ type: "send_template", label: "Send receipt" }],
@@ -84,7 +84,7 @@ describe("/api/workflows", () => {
 			createdBy: "user-1",
 			name: "Receipt follow-up",
 			description: "Send receipt templates.",
-			triggerType: "webhook",
+			triggerType: "call_missed",
 			triggerConfig: { source: "receipt" },
 			definition: {
 				actions: [{ type: "send_template", label: "Send receipt" }],

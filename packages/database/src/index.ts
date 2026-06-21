@@ -386,6 +386,7 @@ export {
 } from "./adapters/whatsapp-flows";
 export type {
 	WebhookWorkflowDryRunInput,
+	CallMissedWorkflowRunInput,
 	WorkflowDefinition,
 	WorkflowDefinitionActionSummary,
 	WorkflowDefinitionCreateInput,

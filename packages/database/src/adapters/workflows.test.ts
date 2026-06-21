@@ -272,4 +272,35 @@ describe("workflows adapter", () => {
 		).rejects.toThrow("workflow_definition_trigger_type_invalid");
 		expect(db.workflow_definitions).toEqual([]);
 	});
+
+	it("includes call_missed trigger definitions in workspace listing", async () => {
+		const db = createDb({
+			workflow_definitions: [
+				{
+					id: "workflow-call-missed",
+					workspace_id: "ws-1",
+					name: "Missed call recovery",
+					description: "",
+					status: "active",
+					trigger_type: "call_missed",
+					trigger_config: {},
+					definition: {},
+					created_by: "user-1",
+					created_at: "2026-06-20T11:00:00.000Z",
+					updated_at: "2026-06-20T11:00:00.000Z",
+					published_at: "2026-06-20T11:00:00.000Z",
+				},
+			],
+		});
+
+		const workflows = await listWorkflowDefinitionsFromSupabase(
+			createFakeAdmin(db) as never,
+			{ workspaceId: "ws-1", limit: 10 },
+		);
+
+		expect(workflows[0]).toMatchObject({
+			id: "workflow-call-missed",
+			triggerType: "call_missed",
+		});
+	});
 });

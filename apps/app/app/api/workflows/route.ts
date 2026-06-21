@@ -13,6 +13,7 @@ import {
 
 const TRIGGER_TYPES = new Set<WorkflowTriggerType>([
 	"webhook",
+	"call_missed",
 	"button",
 	"message_event",
 	"schedule",

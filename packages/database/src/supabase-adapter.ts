@@ -395,6 +395,7 @@ export {
 	listWorkflowDefinitionsFromSupabase,
 	runWebhookWorkflowDryRunInSupabase,
 	type WebhookWorkflowDryRunInput,
+	type CallMissedWorkflowRunInput,
 	type WorkflowDefinition,
 	type WorkflowDefinitionActionSummary,
 	type WorkflowDefinitionCreateInput,
