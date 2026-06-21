@@ -54,6 +54,7 @@ type WorkflowDefinitionListItem = {
 	readonly status: "draft" | "active" | "paused" | "archived";
 	readonly triggerType:
 		| "webhook"
+		| "call_missed"
 		| "button"
 		| "message_event"
 		| "schedule"
@@ -169,6 +170,8 @@ export default async function WorkflowsPage() {
 		triggerType: WorkflowDefinitionListItem["triggerType"],
 	) => {
 		switch (triggerType) {
+			case "call_missed":
+				return t("triggerTypes.call_missed");
 			case "button":
 				return t("triggerTypes.button");
 			case "message_event":

@@ -10,6 +10,7 @@ export type WorkflowDefinitionStatus =
 	| "archived";
 export type WorkflowTriggerType =
 	| "webhook"
+	| "call_missed"
 	| "button"
 	| "message_event"
 	| "schedule"
@@ -115,6 +116,16 @@ export interface WebhookWorkflowDryRunInput {
 	readonly idempotencyKey?: string;
 }
 
+export interface CallMissedWorkflowRunInput {
+	readonly workflowId: string;
+	readonly workspaceId: string;
+	readonly callEventId: string;
+	readonly callId: string;
+	readonly pathwayId: string;
+	readonly payload: unknown;
+	readonly idempotencyKey?: string;
+}
+
 export interface WorkflowRunExecutionSummary {
 	readonly id: string;
 	readonly status: "dry_run" | "failed";
@@ -197,6 +208,7 @@ type WorkflowRunStepAdminClient = {
 
 const WORKFLOW_TRIGGER_TYPES: ReadonlySet<string> = new Set([
 	"webhook",
+	"call_missed",
 	"button",
 	"message_event",
 	"schedule",
@@ -515,25 +527,49 @@ const safeTemplateValidation = (
 	return { ok: true };
 };
 
-const summarizeWorkflowInput = (input: WebhookWorkflowDryRunInput): Json =>
-	asJson({
-		trigger: "webhook.received",
-		webhookConfigId: input.webhookConfigId,
-		inboundRunId: input.inboundRunId,
-		payload:
-			input.payload && typeof input.payload === "object"
-				? Array.isArray(input.payload)
-					? { type: "array", itemCount: input.payload.length }
-					: {
-							type: "object",
-							keys: Object.keys(input.payload as Record<string, unknown>).slice(
-								0,
-								50,
-							),
-						}
-				: { type: typeof input.payload },
-	});
+const summarizeWorkflowInput = (input: WebhookWorkflowDryRunInput): Json => {
+	const payloadSummary =
+		input.payload && typeof input.payload === "object"
+			? Array.isArray(input.payload)
+				? { type: "array", itemCount: input.payload.length }
+				: {
+						type: "object",
+						keys: Object.keys(input.payload as Record<string, unknown>).slice(
+							0,
+							50,
+						),
+					}
+			: { type: typeof input.payload };
 
+	const triggerDetails =
+		typeof input.webhookConfigId === "string" &&
+		input.webhookConfigId.startsWith("call_event:")
+			? {
+					trigger: "call_missed.received",
+					callEventId: input.webhookConfigId.slice("call_event:".length),
+					callId:
+						typeof (input.payload as Record<string, unknown> | null)
+							?.call_id === "string"
+							? ((input.payload as Record<string, unknown>).call_id as string)
+							: undefined,
+					pathwayId:
+						typeof (input.payload as Record<string, unknown> | null)
+							?.pathway_id === "string"
+							? ((input.payload as Record<string, unknown>)
+									.pathway_id as string)
+							: undefined,
+				}
+			: {
+					trigger: "webhook.received",
+					webhookConfigId: input.webhookConfigId,
+					inboundRunId: input.inboundRunId,
+				};
+
+	return asJson({
+		...triggerDetails,
+		payload: payloadSummary,
+	});
+};
 const outputSummaryForMappedAction = (
 	action: Record<string, unknown>,
 	mapped: Record<string, unknown>,
@@ -569,7 +605,10 @@ export const runWebhookWorkflowDryRunInSupabase = async (
 	}
 
 	const workflow = mapWorkflowDefinitionRow(workflowRow);
-	if (workflow.triggerType !== "webhook") {
+	if (
+		workflow.triggerType !== "webhook" &&
+		workflow.triggerType !== "call_missed"
+	) {
 		throw new Error("workflow_trigger_type_mismatch");
 	}
 
@@ -581,7 +620,9 @@ export const runWebhookWorkflowDryRunInSupabase = async (
 		.insert({
 			workspace_id: input.workspaceId,
 			workflow_id: workflow.id,
-			trigger_type: "webhook",
+			trigger_type: input.webhookConfigId.startsWith("call_event:")
+				? "call_missed"
+				: "webhook",
 			trigger_ref_id: input.webhookConfigId,
 			status: "running",
 			input_summary: summarizeWorkflowInput(input),
