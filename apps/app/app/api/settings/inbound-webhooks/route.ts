@@ -142,15 +142,22 @@ export const POST = async (request: Request) => {
 			typeof body.workflowId === "string" && body.workflowId.trim()
 				? body.workflowId.trim()
 				: null;
+		const actionType =
+			typeof body.actionType === "string" &&
+			body.actionType === "missed_call_recovery"
+				? "missed_call_recovery"
+				: "transactional_template_send";
 		if (workflowId) {
 			const workflows = await listWorkflowDefinitions({
 				workspaceId,
 				limit: 100,
 			});
+			const expectedTriggerType =
+				actionType === "missed_call_recovery" ? "call_missed" : "webhook";
 			const workflow = workflows.find(
 				(candidate) => candidate.id === workflowId,
 			);
-			if (!workflow || workflow.triggerType !== "webhook") {
+			if (!workflow || workflow.triggerType !== expectedTriggerType) {
 				return NextResponse.json(
 					{ error: "workflow_not_found" },
 					{ status: 400 },
@@ -173,6 +180,7 @@ export const POST = async (request: Request) => {
 			dryRun: true,
 			isEnabled: false,
 			workflowId,
+			actionType,
 		});
 
 		return NextResponse.json(result);
