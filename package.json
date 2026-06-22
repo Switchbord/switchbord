@@ -1,10 +1,6 @@
 {
 	"name": "switchbord",
-<<<<<<< HEAD
 	"version": "0.18.38",
-=======
-	"version": "0.18.20",
->>>>>>> bord-818-proactive-draft
 	"private": true,
 	"description": "An open-source Whatsapp operations platform.",
 	"license": "MIT",

@@ -87,9 +87,6 @@ const sanitizeFinalResponse = (value: unknown): unknown => {
 			? { proposedActions: value.proposedActions }
 			: {}),
 		...(asString(value.error) ? { error: value.error } : {}),
-		...(value.reviewRecommended === true
-			? { reviewRecommended: true }
-			: {}),
 	};
 };
 
@@ -122,9 +119,6 @@ const sanitizeFrame = (frame: unknown): Record<string, unknown> | null => {
 				requiresHumanApproval: true,
 				...(asString(frame.handoffReason)
 					? { handoffReason: frame.handoffReason }
-					: {}),
-				...(frame.reviewRecommended === true
-					? { reviewRecommended: true }
 					: {}),
 			};
 		}

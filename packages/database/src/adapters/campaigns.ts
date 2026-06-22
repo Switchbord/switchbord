@@ -1175,6 +1175,9 @@ const ensureConversationLabelForCampaignRoute = async (
 				workspace_id: workspaceId,
 				name: normalizedName,
 				color: "#6366f1",
+				// Campaign tag_conversation labels are machine-generated; keep them
+				// out of the /inbox filter pane (still rendered as badges).
+				source: "system",
 			},
 		],
 		{ onConflict: "workspace_id,name", ignoreDuplicates: true },
@@ -3715,10 +3718,22 @@ const resolveLaunchConversationLabelIds = async (
 			// biome-ignore lint/suspicious/noExplicitAny: conversation_labels generated types may lag in deployments.
 			const upsertResult = await (admin as any)
 				.from("conversation_labels")
-				.upsert([{ workspace_id: workspaceId, name, color: "#6366f1" }], {
-					onConflict: "workspace_id,name",
-					ignoreDuplicates: true,
-				});
+				.upsert(
+					[
+						{
+							workspace_id: workspaceId,
+							name,
+							color: "#6366f1",
+							// Campaign launch labels are machine-generated; keep them out
+							// of the /inbox filter pane (still rendered as badges).
+							source: "system",
+						},
+					],
+					{
+						onConflict: "workspace_id,name",
+						ignoreDuplicates: true,
+					},
+				);
 			if (upsertResult.error) {
 				console.warn(
 					`[dispatchCampaign] launch label ensure failed for "${name}": ${upsertResult.error.message}`,

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { act, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useRealtimeKeepalive } from "./use-realtime-keepalive";
 
@@ -33,6 +33,7 @@ describe("useRealtimeKeepalive", () => {
 		setOnline(true);
 	});
 	afterEach(() => {
+		cleanup();
 		vi.runOnlyPendingTimers();
 		vi.useRealTimers();
 	});

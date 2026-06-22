@@ -155,13 +155,9 @@ import { ConversationActionsMenu } from "./inbox/conversation-actions-menu";
 import {
 	ConversationTabs,
 	type InboxConversationTab,
-<<<<<<< HEAD
 	readPersistedInboxTabs,
 	upsertInboxConversationTab,
 	writePersistedInboxTabs,
-=======
-	upsertInboxConversationTab,
->>>>>>> bord-818-proactive-draft
 } from "./inbox/conversation-tabs";
 import { CtwaAttributionCard } from "./inbox/ctwa-attribution-card";
 import { CtwaInlineAttributionCard } from "./inbox/ctwa-inline-attribution";
@@ -1186,7 +1182,6 @@ export const InboxWorkspace = ({
 			: initialConversations[0];
 		return initialSelected ? [buildConversationTab(initialSelected)] : [];
 	});
-<<<<<<< HEAD
 
 	// BORD: persist open tabs per-workspace so they survive the inbox's frequent
 	// self-refreshes / remounts (server-component refreshes, realtime re-renders,
@@ -1216,8 +1211,6 @@ export const InboxWorkspace = ({
 		if (!workspaceId || !tabsHydratedRef.current) return;
 		writePersistedInboxTabs(workspaceId, conversationTabs);
 	}, [workspaceId, conversationTabs]);
-=======
->>>>>>> bord-818-proactive-draft
 
 	useEffect(() => {
 		let cancelled = false;
@@ -1471,7 +1464,6 @@ export const InboxWorkspace = ({
 		if (selectedId && pendingDrafts.length > 0) ids.add(selectedId);
 		return ids;
 	}, [selectedId, pendingDrafts]);
-<<<<<<< HEAD
 	// Conversations with unread inbound messages, used to green-highlight their
 	// open tabs. The ACTIVE conversation is excluded — viewing it clears unread,
 	// so its tab should never show the unread highlight. This keeps an unread
@@ -1488,20 +1480,6 @@ export const InboxWorkspace = ({
 		}
 		return ids;
 	}, [localConversations, selectedId]);
-=======
-	// BORD-738: latest GB-Agent connector draft run terminal-state outcome,
-	// pushed from the workspace broadcast subscription down to the trigger so it
-	// retires its in-flight affordance the instant a run resolves. `seq` is a
-	// monotonic counter so repeat outcomes (retry → complete) re-trigger.
-	const [connectorDraftOutcome, setConnectorDraftOutcome] = useState<{
-		readonly seq: number;
-		readonly conversationId: string;
-		readonly status: "completed" | "failed";
-		readonly runId?: string;
-		readonly reason?: string;
-	} | null>(null);
-	const connectorDraftOutcomeSeqRef = useRef(0);
->>>>>>> bord-818-proactive-draft
 	const [copyChatStatus, setCopyChatStatus] = useState<
 		"copied" | "failed" | null
 	>(null);
@@ -2069,24 +2047,18 @@ export const InboxWorkspace = ({
 
 		setCopyChatStatus(null);
 		try {
-<<<<<<< HEAD
 			// Snapshot the GB-Agent "Draft with me" run for this conversation
 			// (status/draft/trace/error) so the export carries draft + debug info.
 			const draftRun =
 				useGbAgentDraftRunsStore.getState().runs[selectedConversation.id] ??
 				null;
-=======
->>>>>>> bord-818-proactive-draft
 			const payload = buildInboxChatClipboardJson({
 				conversation: selectedConversation,
 				messages: threadMessages.map(withLocalMessageMetadata),
 				origin: window.location.origin,
 				workspaceId,
 				pendingDrafts,
-<<<<<<< HEAD
 				draftWithMe: draftRun,
-=======
->>>>>>> bord-818-proactive-draft
 				composer: {
 					text: draft,
 					sendMode,
@@ -3286,26 +3258,11 @@ export const InboxWorkspace = ({
 							? payload.status
 							: null;
 					if (!cid || !status) return;
-<<<<<<< HEAD
 					// BORD-738 connector-draft lifecycle broadcast. The dedicated
 					// inline trigger was retired in favor of the single composer
 					// "Draft with me" button (which owns its own streaming
 					// lifecycle), so we no longer surface an outcomeSignal — we
 					// just refresh the pending-draft review cards + conversation.
-=======
-					connectorDraftOutcomeSeqRef.current += 1;
-					setConnectorDraftOutcome({
-						seq: connectorDraftOutcomeSeqRef.current,
-						conversationId: cid,
-						status,
-						...(typeof payload.runId === "string"
-							? { runId: payload.runId }
-							: {}),
-						...(typeof payload.reason === "string"
-							? { reason: payload.reason }
-							: {}),
-					});
->>>>>>> bord-818-proactive-draft
 					if (status === "completed") {
 						void fetchPendingDraftsRef.current(cid);
 					}
@@ -4742,10 +4699,7 @@ export const InboxWorkspace = ({
 									<ConversationTabs
 										tabs={conversationTabs}
 										activeId={selectedConversation.id}
-<<<<<<< HEAD
 										unreadConversationIds={unreadTabConversationIds}
-=======
->>>>>>> bord-818-proactive-draft
 										labels={{
 											ariaLabel: t("conversationTabs.ariaLabel"),
 											open: (title) => t("conversationTabs.open", { title }),
@@ -4785,7 +4739,6 @@ export const InboxWorkspace = ({
 															}
 															size="md"
 														/>
-<<<<<<< HEAD
 														{/* GB-Agent "Draft with me" generation status for the OPEN
 																			    chat — spinner while generating, then a coloured bot
 																			    icon (green ready / amber handed-off / red failed). */}
@@ -4794,8 +4747,6 @@ export const InboxWorkspace = ({
 															conversationId={selectedConversation.id}
 															title={t("gbAgentDraftWithMeAction")}
 														/>
-=======
->>>>>>> bord-818-proactive-draft
 													</div>
 													<div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
 														{selectedConversationSubtitlePrefix ? (
@@ -5710,7 +5661,6 @@ export const InboxWorkspace = ({
 																	gated.rejected[0].reason === "file_too_large"
 																		? t("attachments.pastedFileTooLarge")
 																		: t("attachments.extraPastedFilesSkipped"),
-<<<<<<< HEAD
 																);
 															}
 														}}
@@ -5727,44 +5677,6 @@ export const InboxWorkspace = ({
 														}
 														data-amber={composerAmber ? "true" : undefined}
 													/>
-=======
-																);
-															}
-														}}
-														placeholder={
-															attachedFile
-																? t("composer.optionalCaptionPlaceholder")
-																: t("composer.placeholder")
-														}
-														value={draft}
-														className={
-															composerAmber
-																? "resize-none border-amber-400 bg-amber-50 focus-visible:ring-amber-400 dark:border-amber-500/60 dark:bg-amber-950/30"
-																: "resize-none"
-														}
-														data-amber={composerAmber ? "true" : undefined}
-													/>
-													{/* BORD-737 (Mode A): manual GB-Agent draft trigger lives on
-															the composer's right edge (desktop only, no autosend).
-															BORD-738 layers lifecycle UX (enqueue ack, Supabase
-															Broadcast completion/failure via outcomeSignal, a 60s
-															client timeout, and a dedupe-safe retry) onto the same
-															trigger. */}
-													<div className="absolute top-2 right-2">
-														<GbAgentDraftRunAction
-															conversationId={selectedConversation.id}
-															messages={threadMessages}
-															pendingDraftCount={pendingDrafts.length}
-															outcomeSignal={connectorDraftOutcome}
-															composerHasText={draft.trim().length > 0}
-															onQueued={() => {
-																void fetchPendingDrafts(
-																	selectedConversation.id,
-																);
-															}}
-														/>
-													</div>
->>>>>>> bord-818-proactive-draft
 												</div>
 												<div className="flex flex-wrap items-start justify-end gap-2">
 													<div className="flex items-center justify-end gap-1">
@@ -5864,12 +5776,6 @@ export const InboxWorkspace = ({
 															>
 																<SendIcon className="size-4" />
 															</Button>
-															<GbAgentDraftWithMeAction
-																compact
-																conversationId={selectedConversation.id}
-																currentDraftText={draft}
-																messages={threadMessages}
-															/>
 															{!isWebsiteWidgetConversation ? (
 																<Button
 																	aria-label={t("composer.template")}
@@ -6080,10 +5986,7 @@ export const InboxWorkspace = ({
 								<ConversationTabs
 									tabs={conversationTabs}
 									activeId={selectedId || null}
-<<<<<<< HEAD
 									unreadConversationIds={unreadTabConversationIds}
-=======
->>>>>>> bord-818-proactive-draft
 									labels={{
 										ariaLabel: t("conversationTabs.ariaLabel"),
 										open: (title) => t("conversationTabs.open", { title }),

@@ -2,7 +2,6 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
-<<<<<<< HEAD
 ## v0.18.38 — 2026-06-22
 
 - **feat(app):** Vercel Speed Insights integration. Adds the `<SpeedInsights />` component to the root layout for automatic performance monitoring (Core Web Vitals, route-level metrics). Data appears in the Vercel dashboard under Speed Insights after deploy.
@@ -96,8 +95,6 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 - **fix(worker/perf):** add hot-path indexes for inbound status-webhook processing under campaign load. Each Meta delivery-status webhook (sent/delivered/read) looked up the outbound message by `(workspace_id, provider_message_id)` and the campaign recipient by `(workspace_id, message_id)` — neither indexed for that access pattern, so on a ~170k-message / ~69k-recipient workspace each lookup was a sequential scan (~3.6s and ~1.6s). During a 25k-send campaign this made webhook jobs take 17–60s, jamming the shared outbox queue (observed `queueLatencyMs` ~650,000 ≈ 11 min) and starving `message.dispatch` and the rest of the app → site-wide sluggishness. New partial indexes `idx_messages_workspace_provider_message_id` and `idx_campaign_recipients_workspace_message_id` turn both into sub-ms index scans (EXPLAIN: 3633ms→2.6ms, 1568ms→0.05ms); the queue drained from ~11 min latency to sub-second. Indexes were applied to prod with `CREATE INDEX CONCURRENTLY` (no write lock); the migration uses `CREATE INDEX IF NOT EXISTS` so it is a no-op where present and applies cleanly elsewhere.
 
-=======
->>>>>>> bord-818-proactive-draft
 ## v0.18.20 — 2026-06-17
 
 - **feat(inbox/gb-agent):** native "Draft with me" parity — belt-and-suspenders fallback, proactive generation, orange tint. The streaming draft path now runs a hardened chain: stream attempt → jittered backoff → stream retry → deterministic non-stream `draft-run` fallback, so an operator always ends with a staged draft or an explicit friendly failure (never a silent empty composer). The proactive draft path and the manual trigger both request playground-style generation (`actionId: "draft.generate"`), and the worker connector timeout is actionId-aware (240s for generation, 30s for the deterministic path) so a long Travio price-sweep is not aborted mid-flight. Conversation rows tint orange when a draft is pending. The panel surfaces fallback-chain progress (retrying / falling back / recovered-via-fallback) inside the minimized status bar from v0.18.17. Pairs with GBCA v0.1.12 (generation path + `GBCA_AUTHORIZED_PII_BOUNDARY`). `WORKER_BUILD_MARKER` → `dwm-parity-fastlane-v01695` (supersedes the fast-lane marker, carrying both the fast-lane reservation and the parity worker changes).

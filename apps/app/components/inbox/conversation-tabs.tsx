@@ -2,10 +2,7 @@
 
 import { cn } from "@repo/design-system/lib/utils";
 import { XIcon } from "lucide-react";
-<<<<<<< HEAD
 import { GbAgentDraftStatusIndicator } from "./gb-agent-draft-status-indicator";
-=======
->>>>>>> bord-818-proactive-draft
 
 export const MAX_INBOX_CONVERSATION_TABS = 8;
 
@@ -39,7 +36,6 @@ export const upsertInboxConversationTab = (
 	return [...tabs, nextTab].slice(-MAX_INBOX_CONVERSATION_TABS);
 };
 
-<<<<<<< HEAD
 // ---------------------------------------------------------------------------
 // Tab persistence (per-workspace, per-browser via localStorage)
 // ---------------------------------------------------------------------------
@@ -111,29 +107,21 @@ export const writePersistedInboxTabs = (
 	}
 };
 
-=======
->>>>>>> bord-818-proactive-draft
 export const ConversationTabs = ({
 	tabs,
 	activeId,
 	labels,
-<<<<<<< HEAD
 	unreadConversationIds,
-=======
->>>>>>> bord-818-proactive-draft
 	onSelect,
 	onClose,
 }: {
 	readonly tabs: readonly InboxConversationTab[];
 	readonly activeId: string | null;
 	readonly labels: ConversationTabLabels;
-<<<<<<< HEAD
 	// Conversation ids with unread inbound messages — their tab gets a green
 	// highlight so an unread chat stays top-of-mind even after it sorts out of
 	// view in the list. The active conversation is never in this set.
 	readonly unreadConversationIds?: ReadonlySet<string>;
-=======
->>>>>>> bord-818-proactive-draft
 	readonly onSelect: (conversationId: string) => void;
 	readonly onClose: (conversationId: string) => void;
 }) => {
@@ -147,17 +135,13 @@ export const ConversationTabs = ({
 			>
 				{tabs.map((tab) => {
 					const active = tab.id === activeId;
-<<<<<<< HEAD
 					const unread = unreadConversationIds?.has(tab.id) ?? false;
-=======
->>>>>>> bord-818-proactive-draft
 					return (
 						<div
 							className={cn(
 								"group relative flex h-10 min-w-0 items-center rounded-t-xl border border-b-0 transition-colors",
 								active
 									? "z-[1] border-border bg-background text-foreground shadow-sm"
-<<<<<<< HEAD
 									: unread
 										? // Match the conversation-pane unread treatment exactly: the
 											// emerald fill (unreadThreadHighlight) + an emerald accent on
@@ -168,19 +152,12 @@ export const ConversationTabs = ({
 							data-active={active ? "true" : "false"}
 							data-testid="inbox-conversation-tab"
 							data-unread={unread ? "true" : undefined}
-=======
-									: "border-border/70 bg-card/55 text-muted-foreground hover:bg-background/80 hover:text-foreground",
-							)}
-							data-active={active ? "true" : "false"}
-							data-testid="inbox-conversation-tab"
->>>>>>> bord-818-proactive-draft
 							key={tab.id}
 							style={{ flex: "1 1 160px", maxWidth: 220 }}
 						>
 							<button
 								aria-current={active ? "page" : undefined}
 								aria-label={labels.open(tab.title)}
-<<<<<<< HEAD
 								className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-3 text-left text-sm focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 								onClick={() => onSelect(tab.id)}
 								type="button"
@@ -199,14 +176,6 @@ export const ConversationTabs = ({
 											unread ? "font-semibold" : "font-medium",
 										)}
 									>
-=======
-								className="flex h-full min-w-0 flex-1 items-center px-3 text-left text-sm focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-								onClick={() => onSelect(tab.id)}
-								type="button"
-							>
-								<span className="min-w-0 flex-1">
-									<span className="block truncate font-medium leading-4">
->>>>>>> bord-818-proactive-draft
 										{tab.title}
 									</span>
 									{tab.subtitle ? (
@@ -215,7 +184,6 @@ export const ConversationTabs = ({
 										</span>
 									) : null}
 								</span>
-<<<<<<< HEAD
 								{/* GB-Agent "Draft with me" generation status for this tab's
 								    chat: purple oscillating while in-flight, then green
 								    (ready) / amber (handoff) / red (failed). Self-hides when
@@ -224,8 +192,6 @@ export const ConversationTabs = ({
 									className="shrink-0"
 									conversationId={tab.id}
 								/>
-=======
->>>>>>> bord-818-proactive-draft
 							</button>
 							<button
 								aria-label={labels.close(tab.title)}
