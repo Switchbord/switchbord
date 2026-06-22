@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.39 — 2026-06-22
+
+- **fix(app):** Operator icon rail is now white (`var(--card)` ≈ `#fbfefc`) instead of soft grey (`#ecf0ef`). The white rail sits flush with the `/inbox` card surface instead of reading as a separate grey panel. This was originally done in v0.18.29 (commit 4e354816) but was overwritten during branch development before merge — the hardcoded `#fbfefc` got replaced with `var(--sidebar)` (which resolves to `#ecf0ef`). Now uses `var(--card)` for theme-awareness.
+
 ## v0.18.38 — 2026-06-22
 
 - **feat(app):** Vercel Speed Insights integration. Adds the `<SpeedInsights />` component to the root layout for automatic performance monitoring (Core Web Vitals, route-level metrics). Data appears in the Vercel dashboard under Speed Insights after deploy.
