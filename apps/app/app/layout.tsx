@@ -17,6 +17,7 @@ import { FingerprintProviderWrapper } from "@/lib/fingerprint-provider";
 import { PostHogProvider } from "@/lib/posthog-provider";
 import "./styles.css";
 import "./journey-editor.css";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
@@ -71,6 +72,7 @@ const RootLayout = async ({ children }: { children: ReactNode }) => {
 						</I18nProvider>
 					</DesignSystemProvider>
 				</AnalyticsProvider>
+				<SpeedInsights />
 			</body>
 		</html>
 	);

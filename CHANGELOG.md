@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.38 — 2026-06-22
+
+- **feat(app):** Vercel Speed Insights integration. Adds the `<SpeedInsights />` component to the root layout for automatic performance monitoring (Core Web Vitals, route-level metrics). Data appears in the Vercel dashboard under Speed Insights after deploy.
+
 ## v0.18.37 — 2026-06-22
 
 - **fix(db):** Singleton Supabase admin client to fix memory leak that crashed the worker every few hours. `createAdminClient()` was creating a new `SupabaseClient` (with its own HTTP connection pool) on every call — 4x per worker cycle across 30 concurrent loops. Connections were never released, causing memory to climb to ~3.4GB and OOM-crash in a classic sawtooth pattern. Now caches a single shared client (stateless, safe for concurrent use).
