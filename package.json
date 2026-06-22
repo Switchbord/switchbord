@@ -49,6 +49,7 @@
 		"linear:sync": "node ./scripts/linear-sync.mjs",
 		"linear:sync:apply": "node ./scripts/linear-sync.mjs --apply",
 		"linear:sync:apply:with-updates": "node ./scripts/linear-sync.mjs --apply --seed-project-updates",
+		"repo:integrity": "node ./scripts/repo-integrity-check.mjs",
 		"release:tag": "pnpm release:hygiene && node ./scripts/tag-release.mjs",
 		"release:tag:push": "pnpm release:hygiene && node ./scripts/tag-release.mjs --push",
 		"worktree:new": "node ./scripts/create-worktree.mjs",
