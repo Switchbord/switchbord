@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.39 — 2026-06-22
+
+- **fix(inbox):** The internal `/inbox` conversation sidebar now uses the white/card surface (`bg-card`) instead of the grey `bg-sidebar` surface. This targets the nested inbox sidebar (`data-slot="inbox-sidebar"`) and its narrow filter icon rail + conversation-list gutter — not the global operator navigation rail.
+- **test(inbox):** Added coverage that locks the internal inbox sidebar, icon rail, and list gutter to the card surface so future sidebar chrome fixes do not accidentally target the wrong left rail.
+
 ## v0.18.38 — 2026-06-22
 
 - **feat(app):** Vercel Speed Insights integration. Adds the `<SpeedInsights />` component to the root layout for automatic performance monitoring (Core Web Vitals, route-level metrics). Data appears in the Vercel dashboard under Speed Insights after deploy.
