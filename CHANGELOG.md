@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.36 — 2026-06-22
+
+- **fix(worker):** Exponential backoff on worker cycle errors to prevent thundering-herd crashes. When `claimNextOutboxJob` throws (transient DB error), all 30 concurrent loops were retrying at 1s intervals — hammering a struggling DB, exhausting the connection pool, and crashing the worker process. Each loop now tracks consecutive errors and backs off exponentially (1s → 2s → 4s → … → 30s max) with ±20% jitter so loops don't retry in lockstep. Resets to normal poll interval on first success.
+- **fix(db):** Contact upsert race condition recovery in `upsertInboundContact`. Two concurrent inbound messages from the same phone (e.g. a customer sending multiple rapid messages) both found no existing contact and both tried to INSERT — one hit the unique constraint violation (`contacts_workspace_id_phone_e164_key`) and crashed the webhook. Now catches the 23505 error, re-fetches the winning contact, and updates it instead of throwing.
+
 ## v0.18.35 — 2026-06-19
 
 - **fix(inbox/gb-agent):** Draft-with-me now produces the same quality drafts as the GBCA playground. Operators proved that pasting a conversation into the playground yields a correct search+quote draft, while Draft-with-me on the SAME conversation prematurely handed off to an operator (e.g. "Cilento Resort Velia, 2 adulti + ragazza 13, dal 20 al 27 luglio" → operator handoff with no Travio search). Root cause was GBCA-side: the connector draft-stream ran heuristic pre-gates that short-circuited before the agent could search, whereas the playground feeds the full chat straight to the full agent loop. The draft-stream proxy now sends `context.fullAgentMode: true`, which (paired with gb-customer-agent#30) makes GBCA skip those heuristic pre-gates and run the full read+search agent directly. Genuine safety gates (prompt-injection / unsafe-context) still apply; the queued worker path is unchanged. Forward-compatible — the flag is a no-op until the GBCA change ships.
