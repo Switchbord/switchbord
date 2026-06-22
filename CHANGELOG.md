@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.37 — 2026-06-22
+
+- **fix(db):** Singleton Supabase admin client to fix memory leak that crashed the worker every few hours. `createAdminClient()` was creating a new `SupabaseClient` (with its own HTTP connection pool) on every call — 4x per worker cycle across 30 concurrent loops. Connections were never released, causing memory to climb to ~3.4GB and OOM-crash in a classic sawtooth pattern. Now caches a single shared client (stateless, safe for concurrent use).
+
 ## v0.18.36 — 2026-06-22
 
 - **fix(worker):** Exponential backoff on worker cycle errors to prevent thundering-herd crashes. When `claimNextOutboxJob` throws (transient DB error), all 30 concurrent loops were retrying at 1s intervals — hammering a struggling DB, exhausting the connection pool, and crashing the worker process. Each loop now tracks consecutive errors and backs off exponentially (1s → 2s → 4s → … → 30s max) with ±20% jitter so loops don't retry in lockstep. Resets to normal poll interval on first success.
