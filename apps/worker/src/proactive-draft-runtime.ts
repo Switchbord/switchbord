@@ -256,11 +256,7 @@ export const buildProactivePayload = (input: {
 	// Map the lean raw rows into the domain shape and run the SAME shared builder
 	// the manual path uses. This gives the proactive payload identical
 	// campaignSummary / activeInquiry / contact.email(+source/opt-out) /
-<<<<<<< HEAD
 	// redaction (redactMessageText) / bounding (<=30 messages, body <=4096,
-=======
-	// redaction (redactMessageText) / bounding (<=200 messages, body <=50000,
->>>>>>> bord-818-proactive-draft
 	// masked phone) — the whole point of BORD-853.
 	const conversation = toDomainConversation({
 		conversationId: input.conversationId,

@@ -1279,13 +1279,10 @@
 			"copyChatJson": "Chat kopieren",
 			"copyChatJsonCopied": "Chat-JSON kopiert",
 			"copyChatJsonError": "Chat-JSON konnte nicht kopiert werden",
-<<<<<<< HEAD
 			"connection": {
 				"reconnecting": "Verbindung wird wiederhergestellt…",
 				"offline": "Du bist offline — Nachrichten werden synchronisiert, sobald du wieder verbunden bist"
 			},
-=======
->>>>>>> bord-818-proactive-draft
 			"archive": {
 				"tab": "Archiv",
 				"openDrawer": "Archiv öffnen",

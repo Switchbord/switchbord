@@ -99,38 +99,24 @@ describe("buildProactivePayload", () => {
 		expect(messages[0]?.body).toContain("[redacted-phone]");
 	});
 
-<<<<<<< HEAD
 	it("bounds the thread to 30 newest visible messages in chronological order", () => {
 		const many = Array.from({ length: 80 }, (_, i) =>
-=======
-	it("bounds the thread to 200 newest visible messages in chronological order", () => {
-		const many = Array.from({ length: 250 }, (_, i) =>
->>>>>>> bord-818-proactive-draft
 			msg(
 				`m${i}`,
 				i % 2 === 0 ? "inbound" : "outbound",
 				`messaggio ${i}`,
-<<<<<<< HEAD
 				new Date(Date.UTC(2026, 5, 12, 8, 0, i)).toISOString(),
-=======
-				new Date(Date.UTC(2026, 5, 12, 0, i)).toISOString(),
->>>>>>> bord-818-proactive-draft
 			),
 		);
 		// Shuffle to prove we re-sort (nested selects carry no order guarantee).
 		const shuffled = [...many].reverse();
 		const payload = buildProactivePayload({
 			...baseInput,
-<<<<<<< HEAD
 			inboundMessageId: "m79",
-=======
-			inboundMessageId: "m249",
->>>>>>> bord-818-proactive-draft
 			messages: shuffled,
 		});
 		expect(payload).not.toBeNull();
 		const messages = payload?.messages ?? [];
-<<<<<<< HEAD
 		expect(messages).toHaveLength(30);
 		expect(messages[0]?.id).toBe("m50");
 		expect(messages[29]?.id).toBe("m79");
@@ -138,24 +124,11 @@ describe("buildProactivePayload", () => {
 
 	it("keeps the target inbound message even when it falls outside the tail", () => {
 		const many = Array.from({ length: 60 }, (_, i) =>
-=======
-		expect(messages).toHaveLength(200);
-		expect(messages[0]?.id).toBe("m50");
-		expect(messages[199]?.id).toBe("m249");
-	});
-
-	it("keeps the target inbound message even when it falls outside the tail", () => {
-		const many = Array.from({ length: 250 }, (_, i) =>
->>>>>>> bord-818-proactive-draft
 			msg(
 				`m${i}`,
 				"inbound",
 				`messaggio ${i}`,
-<<<<<<< HEAD
 				new Date(Date.UTC(2026, 5, 12, 8, 0, i)).toISOString(),
-=======
-				new Date(Date.UTC(2026, 5, 12, 0, i)).toISOString(),
->>>>>>> bord-818-proactive-draft
 			),
 		);
 		const payload = buildProactivePayload({
@@ -165,11 +138,7 @@ describe("buildProactivePayload", () => {
 		});
 		expect(payload).not.toBeNull();
 		const messages = payload?.messages ?? [];
-<<<<<<< HEAD
 		expect(messages.length).toBeLessThanOrEqual(30);
-=======
-		expect(messages.length).toBeLessThanOrEqual(200);
->>>>>>> bord-818-proactive-draft
 		expect(messages.some((m) => m.id === "m0")).toBe(true);
 	});
 
@@ -188,20 +157,12 @@ describe("buildProactivePayload", () => {
 		const payload = buildProactivePayload({
 			...baseInput,
 			messages: [
-<<<<<<< HEAD
 				msg("inbound-1", "inbound", "x".repeat(9000), "2026-06-12T08:00:00Z"),
-=======
-				msg("inbound-1", "inbound", "msg ".repeat(13000), "2026-06-12T08:00:00Z"),
->>>>>>> bord-818-proactive-draft
 			],
 		});
 		expect(payload).not.toBeNull();
 		const messages = payload?.messages ?? [];
-<<<<<<< HEAD
 		expect(messages[0]?.body.length).toBeLessThanOrEqual(4096);
-=======
-		expect(messages[0]?.body.length).toBeLessThanOrEqual(50000);
->>>>>>> bord-818-proactive-draft
 	});
 });
 
