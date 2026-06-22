@@ -38,6 +38,8 @@ import {
 } from "recharts";
 // BORD-852: WhatsApp Billing tab (separate file to minimize merge surface).
 import { BillingTab } from "@/components/insights-billing-tab";
+// BORD-741: GB-Agent rollout + refinement analytics tab.
+import { GbAgentTab } from "@/components/insights-gb-agent-tab";
 // BORD-851: Meta campaign comparison card (rendered inside the Meta ads tab).
 import { MetaCampaignsCard } from "@/components/insights-meta-campaigns";
 // BORD-850: Conversation Sources tab (separate file to minimize merge surface).
@@ -51,6 +53,7 @@ type TabValue =
 	| "ctwa"
 	| "ai-spend"
 	| "sources"
+	| "gb-agent"
 	| "billing";
 
 export interface InsightsChannelOptionView {
@@ -168,6 +171,7 @@ export function InsightsWorkspace({
 					{ label: "Messaging", value: "messaging" },
 					{ label: "Meta ads", value: "ctwa" },
 					{ label: "Sources", value: "sources" },
+					{ label: "GB-Agent", value: "gb-agent" },
 					{ label: "Billing", value: "billing" },
 					{ label: "AI spend", value: "ai-spend" },
 				]}
@@ -197,6 +201,7 @@ export function InsightsWorkspace({
 				/>
 			) : null}
 			{tab === "sources" ? <SourcesTab /> : null}
+			{tab === "gb-agent" ? <GbAgentTab /> : null}
 			{tab === "billing" ? <BillingTab /> : null}
 			{tab === "ai-spend" ? (
 				<AiSpendTab

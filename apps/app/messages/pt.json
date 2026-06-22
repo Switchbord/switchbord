@@ -1276,6 +1276,9 @@
 			"operatorFallback": "Operador",
 			"newMessage": "Nova mensagem",
 			"conversationRegionLabel": "Conversa",
+			"copyChatJson": "Copiar chat",
+			"copyChatJsonCopied": "JSON do chat copiado",
+			"copyChatJsonError": "Não foi possível copiar o JSON do chat",
 			"archive": {
 				"tab": "Arquivo",
 				"openDrawer": "Abrir arquivo",
@@ -1350,13 +1353,19 @@
 				"gbAgentDraftTimeout": "O rascunho do GB-Agent expirou — tente novamente.",
 				"gbAgentDraftNoInbound": "No inbound message",
 				"gbAgentDraftPending": "Draft pending",
+				"gbAgentDraftComposerNotEmpty": "Composer has text — clear it to draft a fresh reply.",
 				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft",
 				"gbAgentDraftWithMeAction": "Redigir comigo",
 				"gbAgentDraftWithMeStreaming": "Redigindo com você…",
 				"gbAgentDraftWithMeReady": "Rascunho pronto no editor",
 				"gbAgentDraftWithMeHandoff": "Encaminhado a um humano para revisão",
 				"gbAgentDraftWithMeFailed": "Falha ao redigir comigo — tente novamente",
-				"gbAgentDraftWithMeReasoning": "Mostrar raciocínio"
+				"gbAgentDraftWithMeReasoning": "Mostrar raciocínio",
+				"gbAgentDraftWithMeClose": "Fechar",
+				"gbAgentDraftWithMeDismiss": "Dispensar",
+				"gbAgentDraftWithMeRetrying": "Primeira tentativa vazia — repetindo…",
+				"gbAgentDraftWithMeFallingBack": "Ainda vazio — tentando o rascunho determinístico…",
+				"gbAgentDraftWithMeFellBack": "Recuperado pelo fallback determinístico"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "Um arquivo solto era grande demais.",
@@ -1419,6 +1428,12 @@
 				"noId": "No group ID",
 				"participantCount": "{count, plural, one {# participant} other {# participants}}",
 				"profile": "Group profile"
+			},
+			"conversationTabs": {
+				"ariaLabel": "Abas de conversas abertas",
+				"open": "Abrir {title}",
+				"close": "Fechar {title}",
+				"fallbackName": "Conversa"
 			}
 		},
 		"assign": {
@@ -1542,6 +1557,10 @@
 				"deleteForMe": "Delete for me"
 			},
 			"reactedToMessage": "Reacted to a message",
+			"unsupportedMessage": {
+				"generic": "Tipo de mensagem não suportado",
+				"withDetails": "Mensagem não suportada: {details}"
+			},
 			"replyingToAMessage": "Replying to a message",
 			"interactive": {
 				"buttonReply": "Resposta de botão",

@@ -401,6 +401,42 @@ export const upsertInboundContact = async (
 		.select("*")
 		.single();
 
+	// Race condition: another concurrent inbound message from the same phone
+	// created the contact between our SELECT and INSERT. Re-fetch and update
+	// instead of throwing — the contact already exists, which is the desired
+	// outcome. Without this, concurrent inbound messages from the same sender
+	// (e.g. a customer sending multiple rapid messages) crash the webhook.
+	if (insertResult.error?.code === "23505") {
+		const retryResult = await admin
+			.from("contacts")
+			.select("*")
+			.eq("workspace_id", workspaceId)
+			.eq("phone_e164", phoneNumber)
+			.single();
+		if (retryResult.data) {
+			const updateResult = await (admin as unknown as SupabaseClient<Database>)
+				.from("contacts")
+				.update({
+					wa_id: input.waId,
+					name: input.profileName ?? retryResult.data.name,
+					last_inbound_at: input.timestamp,
+					last_seen_at: input.timestamp,
+					// biome-ignore lint/suspicious/noExplicitAny: generated types lag migration; repo convention
+				} as any)
+				.eq("id", retryResult.data.id)
+				.select("*")
+				.single();
+			return {
+				contact: expectData(
+					updateResult.data,
+					updateResult.error,
+					"update inbound contact (race recovery)",
+				),
+				isNew: false,
+			};
+		}
+	}
+
 	return {
 		contact: expectData(
 			insertResult.data,

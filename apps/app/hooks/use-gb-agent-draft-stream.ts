@@ -16,6 +16,16 @@ import { useInboxStore } from "@/stores/inbox-store";
 //   - On human_review / no usable draft: set handoffReason, leave composer.
 //   - Abort → status "cancelled", composer untouched.
 //   - The bearer never exists client-side; it stays in the proxy route.
+//
+// BORD-740 belt-and-suspenders fallback chain:
+//   A run is a chain of attempts. When a stream attempt ends with a terminal
+//   `error` frame, an empty/whitespace `final` body, or closes without ever
+//   committing a usable draft, the hook AUTOMATICALLY:
+//     1. retries the stream ONCE, then
+//     2. falls back to a deterministic NON-STREAM draft-run proxy request.
+//   The operator therefore always ends with either a staged draft (status
+//   "final" + usable body) or an explicit, friendly failure (status "error").
+//   The draft is only ever STAGED in the composer, never auto-sent.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export type GbAgentDraftStreamStatus =
@@ -23,6 +33,18 @@ export type GbAgentDraftStreamStatus =
 	| "streaming"
 	| "final"
 	| "error"
+	| "cancelled";
+
+// BORD-740: a finer-grained lifecycle phase the trigger components can render
+// (thinking / retrying / fell-back / ready / failed). `status` stays the stable
+// terminal signal; `phase` describes which leg of the fallback chain we're on.
+export type GbAgentDraftPhase =
+	| "idle"
+	| "thinking"
+	| "retrying"
+	| "falling_back"
+	| "ready"
+	| "failed"
 	| "cancelled";
 
 export type GbAgentTraceEvent = {
@@ -51,6 +73,7 @@ type FinalFrame = {
 	};
 	readonly requiresHumanApproval?: unknown;
 	readonly handoffReason?: unknown;
+	readonly reviewRecommended?: unknown;
 };
 
 type ErrorFrame = {
@@ -107,31 +130,62 @@ export type StartArgs = {
 	readonly operatorInstructions?: string;
 };
 
+// The outcome of a single stream attempt, used to drive the fallback chain.
+//   - "draft": a usable draft body was committed (terminal success).
+//   - "handoff": a final frame asked for human review (terminal, no fallback).
+//   - "empty": stream closed / errored without a usable draft (retry/fallback).
+//   - "cancelled": the operator aborted (terminal, no fallback).
+type StreamAttemptOutcome = "draft" | "handoff" | "empty" | "cancelled";
+
 export const useGbAgentDraftStream = ({
 	conversationId,
+	autoInsert = true,
 }: {
 	readonly conversationId: string;
+	// BORD-740 (Mode B): when false, a draft_created final does NOT auto-write
+	// the composer. The body stays in `finalDraftText` and the caller drops it
+	// into the composer explicitly via `dropIntoComposer()`. Defaults to true so
+	// any existing auto-insert caller keeps its current behaviour.
+	readonly autoInsert?: boolean;
 }) => {
 	const [status, setStatus] = useState<GbAgentDraftStreamStatus>("idle");
+	const [phase, setPhase] = useState<GbAgentDraftPhase>("idle");
 	const [traceEvents, setTraceEvents] = useState<GbAgentTraceEvent[]>([]);
 	const [finalDraftText, setFinalDraftText] = useState("");
 	const [handoffReason, setHandoffReason] = useState<string | null>(null);
+	// BORD-740: surfaced so the panel can show that the deterministic fallback
+	// (non-stream draft-run) ultimately produced the staged draft.
+	const [usedFallback, setUsedFallback] = useState(false);
+	// BORD-740: the inbound message id + a per-run session id, surfaced so the
+	// panel can persist artifacts against the right inbound + dedupe re-posts.
+	const [inboundMessageId, setInboundMessageId] = useState<string | null>(null);
+	const [sessionId, setSessionId] = useState<string | null>(null);
 	const abortRef = useRef<AbortController | null>(null);
 	// Accumulate deltas in a ref so the final handler reads a coherent value
 	// regardless of React state batching.
 	const draftTextRef = useRef("");
 	const cancelledRef = useRef(false);
-	// Tracks whether any trace frame arrived — used to distinguish a mid-flight close
-	// (recoverable → handoff) from a truly empty stream (hard error) on close-without-final.
-	const traceSeenRef = useRef(false);
+	// Whether the final body has already landed in the composer (auto-insert or
+	// an explicit drop) — guards against double-insert.
+	const droppedRef = useRef(false);
+	// Set true the moment a stream attempt commits a usable draft body, so the
+	// orchestrator can tell a "ready" close from an "empty" close.
+	const committedDraftRef = useRef(false);
+	// Set true when a stream `final` frame explicitly requested human review, so
+	// the orchestrator never falls back over an intentional handoff. Read
+	// synchronously within the same attempt (state updates are async).
+	const handoffRequestedRef = useRef(false);
 
 	const reset = useCallback(() => {
 		setTraceEvents([]);
 		setFinalDraftText("");
 		setHandoffReason(null);
+		setUsedFallback(false);
 		draftTextRef.current = "";
 		cancelledRef.current = false;
-		traceSeenRef.current = false;
+		droppedRef.current = false;
+		committedDraftRef.current = false;
+		handoffRequestedRef.current = false;
 	}, []);
 
 	const cancel = useCallback(() => {
@@ -139,27 +193,32 @@ export const useGbAgentDraftStream = ({
 		abortRef.current?.abort();
 	}, []);
 
-	const commitFinal = useCallback(
-		(frame: FinalFrame) => {
-			const draftBody = asString(frame.response?.draft?.body);
-			const usableBody = draftBody ?? asString(draftTextRef.current);
-			if (frame.status === "draft_created" && usableBody) {
-				// COMPOSER ONLY. The authoritative final draft body wins over
-				// any partial/stale deltas and never includes trace text.
-				useInboxStore.getState().setDraft(conversationId, usableBody);
-				setFinalDraftText(usableBody);
-				draftTextRef.current = usableBody;
-				setStatus("final");
-				return;
+	// BORD-740 (Mode B): explicit "Drop into composer". Idempotent — once the
+	// body is in the composer we never write it again. Preserves the BORD-737
+	// composer write path (setDraft) so the amber/never-overwrite invariants the
+	// store enforces still apply.
+	const dropIntoComposer = useCallback(() => {
+		if (droppedRef.current) return false;
+		const body = asString(draftTextRef.current) ?? asString(finalDraftText);
+		if (!body) return false;
+		droppedRef.current = true;
+		useInboxStore.getState().setDraft(conversationId, body);
+		return true;
+	}, [conversationId, finalDraftText]);
+
+	// Commit a usable draft body (from a stream `final` or the non-stream
+	// fallback) into hook state and, when autoInsert is on, the composer.
+	const commitDraftBody = useCallback(
+		(body: string) => {
+			setFinalDraftText(body);
+			draftTextRef.current = body;
+			committedDraftRef.current = true;
+			if (autoInsert) {
+				droppedRef.current = true;
+				useInboxStore.getState().setDraft(conversationId, body);
 			}
-			// human_review / no_reply / error / no usable draft → handoff, no composer.
-			const reason =
-				asString(frame.handoffReason) ??
-				(typeof frame.status === "string" ? frame.status : null);
-			setHandoffReason(reason);
-			setStatus("final");
 		},
-		[conversationId],
+		[autoInsert, conversationId],
 	);
 
 	const handleFrame = useCallback(
@@ -167,10 +226,7 @@ export const useGbAgentDraftStream = ({
 			switch (frame.type) {
 				case "trace": {
 					const trace = normalizeTrace(frame);
-					if (trace) {
-						traceSeenRef.current = true;
-						setTraceEvents((prev) => [...prev, trace]);
-					}
+					if (trace) setTraceEvents((prev) => [...prev, trace]);
 					return false;
 				}
 				case "draft_delta": {
@@ -182,11 +238,49 @@ export const useGbAgentDraftStream = ({
 					return false;
 				}
 				case "final": {
-					commitFinal(frame);
+					const draftBody = asString(frame.response?.draft?.body);
+					const usableBody = draftBody ?? asString(draftTextRef.current);
+					if (frame.status === "draft_created" && usableBody) {
+						// The authoritative final draft body wins over any partial/stale
+						// deltas and never includes trace text.
+						commitDraftBody(usableBody);
+						// Step 6: when the coherence pass flagged reviewRecommended but
+						// safety checks passed (draft_created), surface the advisory flag
+						// WITHOUT blocking the draft. The UI can show a "review
+						// recommended" indicator alongside the populated composer.
+						if (frame.reviewRecommended === true) {
+							setHandoffReason("review_recommended");
+						}
+					} else if (frame.status === "human_review" && draftBody) {
+						// BORD-740 Step 4: when the model returns human_review but DID
+						// generate a draft body (in response.draft.body), commit it to
+						// the composer so the operator has something to edit — but
+						// still set the handoff reason so the UI shows a "review
+						// needed" indicator. The draft is only staged (setDraft),
+						// never auto-sent. We use the explicit response draft body
+						// here (NOT the delta fallback) so partial/stale deltas alone
+						// never trigger a composer write on human_review.
+						commitDraftBody(draftBody);
+						const reason =
+							asString(frame.handoffReason) ??
+							(typeof frame.status === "string" ? frame.status : null);
+						setHandoffReason(reason);
+						handoffRequestedRef.current = true;
+					} else {
+						// no_reply / human_review without a draft body / no usable
+						// draft → record the handoff reason; the orchestrator decides
+						// whether to fall back.
+						const reason =
+							asString(frame.handoffReason) ??
+							(typeof frame.status === "string" ? frame.status : null);
+						setHandoffReason(reason);
+						handoffRequestedRef.current = true;
+					}
 					return false;
 				}
 				case "error": {
-					setStatus("error");
+					// A terminal error frame leaves no usable draft; the orchestrator
+					// will retry / fall back.
 					return false;
 				}
 				case "done": {
@@ -196,13 +290,22 @@ export const useGbAgentDraftStream = ({
 					return false;
 			}
 		},
-		[commitFinal],
+		[commitDraftBody],
 	);
 
-	const start = useCallback(
-		async ({ inboundMessageId, operatorInstructions }: StartArgs) => {
-			reset();
-			setStatus("streaming");
+	// Run a SINGLE stream attempt. Resolves with the attempt outcome so the
+	// orchestrator can drive retry / fallback. Never sets a terminal status
+	// itself (the orchestrator owns that), so partial attempts don't flicker the
+	// composer/UI between legs of the chain.
+	const runStreamAttempt = useCallback(
+		async ({
+			inboundMessageId: inbound,
+			operatorInstructions,
+		}: StartArgs): Promise<StreamAttemptOutcome> => {
+			draftTextRef.current = "";
+			committedDraftRef.current = false;
+			handoffRequestedRef.current = false;
+			setHandoffReason(null);
 			const controller = new AbortController();
 			abortRef.current = controller;
 			try {
@@ -213,7 +316,7 @@ export const useGbAgentDraftStream = ({
 						headers: { "Content-Type": "application/json" },
 						signal: controller.signal,
 						body: JSON.stringify({
-							inboundMessageId,
+							inboundMessageId: inbound,
 							mode: "draft_with_me",
 							...(operatorInstructions ? { operatorInstructions } : {}),
 						}),
@@ -221,8 +324,7 @@ export const useGbAgentDraftStream = ({
 				);
 
 				if (!response.ok || !response.body) {
-					setStatus("error");
-					return;
+					return "empty";
 				}
 
 				const reader = response.body.getReader();
@@ -250,55 +352,199 @@ export const useGbAgentDraftStream = ({
 					const frame = parseFrame(buffer);
 					if (frame) handleFrame(frame);
 				}
-				// The UI may only claim "ready in composer" after an explicit
-				// final/draft_created frame has committed a body. A closed stream with
-				// only trace/delta/done frames is an upstream/proxy failure, not a ready
-				// draft — otherwise operators see "Draft ready in composer" while the
-				// composer stays empty. Defense-in-depth: the proxy now synthesizes a
-				// human_review handoff on close-without-final, so this branch should rarely
-				// fire — but if a stream still closes mid-flight after we saw trace/delta
-				// activity, surface it as a HANDOFF ("routed to you"), not a hard error,
-				// rather than leaving the operator with a bare "failed" on a recoverable
-				// timeout. A truly empty stream (no frames at all) stays an error.
-				setStatus((prev) => {
-					if (prev !== "streaming" && prev !== "idle") return prev;
-					const sawActivity =
-						traceSeenRef.current || draftTextRef.current.length > 0;
-					if (sawActivity) {
-						setHandoffReason((r) => r ?? "draft_stream_incomplete");
-						return "final";
-					}
-					return "error";
-				});
+
+				// BORD-740 Step 4: a final frame that explicitly requested human
+				// review is terminal — we never fall back over an intentional
+				// handoff. This check MUST come before the committedDraftRef check,
+				// because a human_review frame may have committed a draft body to
+				// the composer (for the operator to edit) while still being a
+				// handoff (the UI shows "review needed").
+				if (handoffRequestedRef.current) return "handoff";
+				if (committedDraftRef.current) return "draft";
+				// A closed stream with only trace/delta/done frames (or an `error`
+				// frame) is an upstream/proxy failure, not a ready draft.
+				return "empty";
 			} catch (error) {
 				if (
 					cancelledRef.current ||
 					(error instanceof Error && error.name === "AbortError")
 				) {
-					setStatus("cancelled");
-					return;
+					return "cancelled";
 				}
-				setStatus("error");
+				return "empty";
 			} finally {
 				abortRef.current = null;
 			}
 		},
-		[conversationId, handleFrame, reset],
+		[conversationId, handleFrame],
+	);
+
+	// The deterministic NON-STREAM fallback. Calls the one-shot draft-run proxy
+	// (which calls GBCA's /api/agent/draft-run) and surfaces any usable draft.
+	const runNonStreamFallback = useCallback(
+		async ({
+			inboundMessageId: inbound,
+			operatorInstructions,
+		}: StartArgs): Promise<StreamAttemptOutcome> => {
+			const controller = new AbortController();
+			abortRef.current = controller;
+			try {
+				const response = await fetch(
+					`/api/inbox/conversations/${encodeURIComponent(conversationId)}/gb-agent/draft-run`,
+					{
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						signal: controller.signal,
+						body: JSON.stringify({
+							inboundMessageId: inbound,
+							mode: "draft_with_me",
+							...(operatorInstructions ? { operatorInstructions } : {}),
+						}),
+					},
+				);
+				if (!response.ok) return "empty";
+				const json: unknown = await response.json().catch(() => null);
+				if (!isRecord(json)) return "empty";
+				const draft = isRecord(json.draft) ? json.draft : undefined;
+				const body = draft ? asString(draft.body) : undefined;
+				if (json.status === "draft_created" && body) {
+					commitDraftBody(body);
+					return "draft";
+				}
+				const reason =
+					asString(json.handoffReason) ??
+					(typeof json.status === "string" ? json.status : null);
+				if (json.status === "human_review") {
+					// BORD-740 Step 4: if the non-stream fallback also returns
+					// human_review but has a usable draft body, commit it so the
+					// operator has something to edit while still seeing the review
+					// indicator. The draft is staged only, never auto-sent.
+					if (body) commitDraftBody(body);
+					if (reason) setHandoffReason(reason);
+					return "handoff";
+				}
+				if (reason) setHandoffReason(reason);
+				return "empty";
+			} catch (error) {
+				if (
+					cancelledRef.current ||
+					(error instanceof Error && error.name === "AbortError")
+				) {
+					return "cancelled";
+				}
+				return "empty";
+			} finally {
+				abortRef.current = null;
+			}
+		},
+		[commitDraftBody, conversationId],
+	);
+
+	// Apply a chain outcome to the terminal hook state.
+	const settle = useCallback((outcome: StreamAttemptOutcome) => {
+		switch (outcome) {
+			case "draft":
+				setStatus("final");
+				setPhase("ready");
+				return;
+			case "handoff":
+				setStatus("final");
+				setPhase("failed");
+				return;
+			case "cancelled":
+				setStatus("cancelled");
+				setPhase("cancelled");
+				return;
+			default:
+				setStatus("error");
+				setPhase("failed");
+		}
+	}, []);
+
+	const start = useCallback(
+		async ({ inboundMessageId: inbound, operatorInstructions }: StartArgs) => {
+			reset();
+			setInboundMessageId(inbound);
+			// A fresh per-run session id used to dedupe artifact persistence.
+			setSessionId(
+				typeof crypto !== "undefined" && "randomUUID" in crypto
+					? crypto.randomUUID()
+					: `dwm-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+			);
+			setStatus("streaming");
+			setPhase("thinking");
+
+			const args = { inboundMessageId: inbound, operatorInstructions };
+
+			// Leg 1: first stream attempt.
+			let outcome = await runStreamAttempt(args);
+			if (
+				outcome === "draft" ||
+				outcome === "handoff" ||
+				outcome === "cancelled"
+			) {
+				settle(outcome);
+				return;
+			}
+
+			// Leg 2: retry the stream ONCE, after a short jittered backoff. The most
+			// common transient failure under campaign burst is GBCA's rate limiter
+			// (429) — an immediate retry would likely land in the same 1-minute
+			// window. A 1.5-4.5s jittered wait lets the burst drain and de-syncs many
+			// workers retrying at once (thundering-herd avoidance).
+			setPhase("retrying");
+			setStatus("streaming");
+			await new Promise((resolve) =>
+				setTimeout(resolve, 1500 + Math.floor(Math.random() * 3000)),
+			);
+			if (cancelledRef.current) {
+				settle("cancelled");
+				return;
+			}
+			outcome = await runStreamAttempt(args);
+			if (
+				outcome === "draft" ||
+				outcome === "handoff" ||
+				outcome === "cancelled"
+			) {
+				settle(outcome);
+				return;
+			}
+
+			// Leg 3: deterministic non-stream fallback.
+			setPhase("falling_back");
+			setStatus("streaming");
+			outcome = await runNonStreamFallback(args);
+			if (outcome === "draft") setUsedFallback(true);
+			settle(outcome);
+		},
+		[reset, runNonStreamFallback, runStreamAttempt, settle],
 	);
 
 	// Reset everything when the operator switches conversations; abort in-flight.
 	useEffect(() => {
 		return () => {
+			// Mark cancelled FIRST so the orchestrator's post-backoff guard
+			// (and the attempt loops) bail instead of firing a fresh stream attempt
+			// or the expensive non-stream generation fallback for an abandoned panel.
+			// During the inter-leg backoff sleep abortRef is already null, so abort()
+			// alone would be a no-op and the chain would continue post-unmount.
+			cancelledRef.current = true;
 			abortRef.current?.abort();
 		};
 	}, []);
 
 	return {
 		status,
+		phase,
+		usedFallback,
 		traceEvents,
 		finalDraftText,
 		handoffReason,
+		inboundMessageId,
+		sessionId,
 		start,
 		cancel,
+		dropIntoComposer,
 	};
 };

@@ -1276,6 +1276,9 @@
 			"operatorFallback": "Operador",
 			"newMessage": "Nuevo mensaje",
 			"conversationRegionLabel": "Conversación",
+			"copyChatJson": "Copiar chat",
+			"copyChatJsonCopied": "JSON del chat copiado",
+			"copyChatJsonError": "No se pudo copiar el JSON del chat",
 			"archive": {
 				"tab": "Archivo",
 				"openDrawer": "Abrir archivo",
@@ -1350,13 +1353,19 @@
 				"gbAgentDraftTimeout": "El borrador de GB-Agent expiró — vuelve a intentarlo.",
 				"gbAgentDraftNoInbound": "No inbound message",
 				"gbAgentDraftPending": "Draft pending",
+				"gbAgentDraftComposerNotEmpty": "Composer has text — clear it to draft a fresh reply.",
 				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft",
 				"gbAgentDraftWithMeAction": "Redactar conmigo",
 				"gbAgentDraftWithMeStreaming": "Redactando contigo…",
 				"gbAgentDraftWithMeReady": "Borrador listo en el editor",
 				"gbAgentDraftWithMeHandoff": "Transferido a un humano para revisión",
 				"gbAgentDraftWithMeFailed": "Falló redactar conmigo — inténtalo de nuevo",
-				"gbAgentDraftWithMeReasoning": "Mostrar razonamiento"
+				"gbAgentDraftWithMeReasoning": "Mostrar razonamiento",
+				"gbAgentDraftWithMeClose": "Cerrar",
+				"gbAgentDraftWithMeDismiss": "Descartar",
+				"gbAgentDraftWithMeRetrying": "El primer intento salió vacío — reintentando…",
+				"gbAgentDraftWithMeFallingBack": "Sigue vacío — probando el borrador determinista…",
+				"gbAgentDraftWithMeFellBack": "Recuperado mediante el respaldo determinista"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "Un archivo soltado era demasiado grande.",
@@ -1419,6 +1428,12 @@
 				"noId": "No group ID",
 				"participantCount": "{count, plural, one {# participant} other {# participants}}",
 				"profile": "Group profile"
+			},
+			"conversationTabs": {
+				"ariaLabel": "Pestañas de conversaciones abiertas",
+				"open": "Abrir {title}",
+				"close": "Cerrar {title}",
+				"fallbackName": "Conversación"
 			}
 		},
 		"assign": {
@@ -1542,6 +1557,10 @@
 				"deleteForMe": "Delete for me"
 			},
 			"reactedToMessage": "Reacted to a message",
+			"unsupportedMessage": {
+				"generic": "Tipo de mensaje no compatible",
+				"withDetails": "Mensaje no compatible: {details}"
+			},
 			"replyingToAMessage": "Replying to a message",
 			"interactive": {
 				"buttonReply": "Respuesta de botón",

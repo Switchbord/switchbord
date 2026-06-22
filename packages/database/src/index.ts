@@ -54,6 +54,25 @@ export {
 	rejectDraftInSupabase,
 	runCampaignResponderDraftInSupabase,
 } from "./adapters/campaign-responder-drafts";
+// BORD-701: persisted campaign safety preflight audit evidence + launch-guard verdict.
+export {
+	type CampaignSafetyAuditMode,
+	type CampaignSafetyAuditSummary,
+	type CampaignSafetyFindingInput,
+	type CampaignSafetySeverity,
+	completeCampaignSafetyAuditInSupabase,
+	computeRecipientSetHash,
+	evaluateCampaignLaunchGuard,
+	failCampaignSafetyAuditInSupabase,
+	getLatestCampaignSafetyAuditFromSupabase,
+	recordCampaignSafetyFindingsInSupabase,
+	startCampaignSafetyAuditInSupabase,
+} from "./adapters/campaign-safety-audits";
+// BORD-701 (epic BORD-699): runnable deterministic campaign safety preflight.
+export {
+	type RunCampaignSafetyPreflightInput,
+	runCampaignSafetyPreflightInSupabase,
+} from "./adapters/campaign-safety-preflight";
 // BORD-847: Insights channel selector helpers + default-channel persistence.
 export type { InsightsChannelOption } from "./adapters/channels";
 export {
@@ -62,13 +81,23 @@ export {
 	setWorkspaceDefaultInsightsChannel,
 } from "./adapters/channels";
 export type {
+	ConnectorDraftRunFailureInput,
+	ConnectorDraftRunFailureOutcome,
+	ConnectorDraftRunFailureResult,
 	ConnectorDraftRunRecordInput,
 	ConnectorDraftRunRecordResult,
+	DraftWithMeArtifactInput,
+	DraftWithMeArtifactResult,
+	DraftWithMeTraceArtifact,
 } from "./adapters/connector-draft-runs";
 export {
 	CONNECTOR_DRAFT_RUN_FINALIZER_VERSION,
 	DEFAULT_CONNECTOR_DRAFT_RUN_VERSION,
+	DRAFT_WITH_ME_FINALIZER_VERSION,
+	DRAFT_WITH_ME_TRIGGER_SOURCE,
+	recordConnectorDraftRunFailureInSupabase,
 	recordConnectorDraftRunInSupabase,
+	recordDraftWithMeArtifactsInSupabase,
 } from "./adapters/connector-draft-runs";
 // BORD-353: Contact CSV import processor (used by outbox dispatcher + route handlers).
 export {
@@ -130,6 +159,11 @@ export {
 	findCtwaAttributionForConversation,
 	queueCtwaAttributionEnrichmentJob,
 } from "./adapters/ctwa-attribution-enrichment";
+export type {
+	GbAgentInsightsMetrics,
+	GbAgentOutcome,
+} from "./adapters/gb-agent-insights";
+export { getGbAgentInsightsFromSupabase } from "./adapters/gb-agent-insights";
 export {
 	getDefaultGbAgentWorkspaceSettings,
 	getGbAgentAccessDecisionFromSupabase,
@@ -362,6 +396,8 @@ export {
 export {
 	type BroadcastEventType,
 	CAMPAIGN_UPDATED,
+	CONNECTOR_DRAFT_RUN_COMPLETED,
+	CONNECTOR_DRAFT_RUN_FAILED,
 	CONTACT_UPDATED,
 	CONVERSATION_UPDATED,
 	MESSAGE_CLASSIFIED,

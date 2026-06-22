@@ -29,7 +29,19 @@ import { Sentry } from "./sentry";
 // packages (packages/database, packages/whatsapp, etc.) change code the
 // worker depends on. Railway watches packages/**, but keeping this marker
 // visible in startup logs makes it easy to prove which worker build is live.
-const WORKER_BUILD_MARKER = "bord-818-proactive-draft-v01686" as const;
+const WORKER_BUILD_MARKER = "error-backoff-v01700" as const;
+
+// Slow, loop-occupying job types: LLM generation that holds a dispatch loop for
+// 30-60s each. A reserved subset of loops (WORKER_FAST_LANE_RESERVED) excludes
+// these so the fast critical path (inbound webhook persistence, outbound message
+// dispatch) is never fully starved when proactive drafts flood the queue.
+const SLOW_OUTBOX_JOB_TYPES = [
+	"connector.draft_run",
+	"connector.proactive_draft",
+	"agent.run",
+	"campaign.responder.draft",
+	"audio.transcribe",
+] as const;
 
 type SafeOutboxJobMetrics = {
 	readonly jobId: string;
@@ -122,6 +134,7 @@ export const runWorkerCycle = async (
 	queue?: JobQueue,
 	logger = createLogger("worker-cycle"),
 	env = parseWorkerEnv(),
+	options?: { readonly excludeSlowJobs?: boolean },
 ) => {
 	if (queue) {
 		const job = queue.dequeue();
@@ -144,7 +157,14 @@ export const runWorkerCycle = async (
 
 	await maybeLogBacklogSnapshot(logger, env);
 
-	const job = await claimNextOutboxJob();
+	// Fast-lane reservation: loops marked excludeSlowJobs claim ONLY fast jobs,
+	// skipping the slow 30-60s LLM draft jobs, so the inbound-persistence /
+	// outbound-dispatch fast path always has worker capacity even when proactive
+	// drafts flood the queue during a campaign. See SLOW_OUTBOX_JOB_TYPES.
+	const job = await claimNextOutboxJob(
+		undefined,
+		options?.excludeSlowJobs ? SLOW_OUTBOX_JOB_TYPES : undefined,
+	);
 	if (!job) {
 		logger.debug("No outbox job available");
 		return;
@@ -292,6 +312,13 @@ export const startWorker = (
 	const queue = new JobQueue();
 	const logger = createLogger("worker");
 	const concurrency = Math.max(1, env.WORKER_DISPATCH_CONCURRENCY);
+	// Reserve up to this many loops as a FAST LANE that never claims slow LLM jobs,
+	// guaranteeing inbound-persistence / outbound-dispatch capacity during a draft
+	// flood. Clamped to < concurrency so at least one loop can still run slow jobs.
+	const fastLaneReserved = Math.min(
+		Math.max(0, env.WORKER_FAST_LANE_RESERVED),
+		Math.max(0, concurrency - 1),
+	);
 	logger.info("Worker starting", {
 		buildMarker: WORKER_BUILD_MARKER,
 		entrypoint: "apps/worker/src/index.ts",
@@ -299,33 +326,79 @@ export const startWorker = (
 		outboxObservabilityIntervalMs: env.WORKER_OUTBOX_OBSERVABILITY_INTERVAL_MS,
 		pollIntervalMs: env.WORKER_POLL_INTERVAL_MS,
 		dispatchConcurrency: concurrency,
+		fastLaneReserved,
 	});
 	let stopped = false;
 	const timeouts = new Set<ReturnType<typeof setTimeout>>();
+
+		// Per-loop consecutive-error backoff. When a cycle throws (typically a
+	// transient DB connection error on claimNextOutboxJob), we don't want all
+	// 30 loops retrying at 1s intervals — that creates a thundering herd that
+	// exhausts the connection pool and crashes the process. Instead, each loop
+	// backs off exponentially on consecutive errors and resets on success.
+	const ERROR_BACKOFF_BASE_MS = 1_000;
+	const ERROR_BACKOFF_MAX_MS = 30_000;
+	const errorBackoffFor = (consecutiveErrors: number): number =>
+		consecutiveErrors <= 0
+			? 0
+			: Math.min(
+					ERROR_BACKOFF_BASE_MS * 2 ** (consecutiveErrors - 1),
+					ERROR_BACKOFF_MAX_MS,
+				);
 
 	const scheduleNextCycle = async (loopId: number) => {
 		if (stopped) {
 			return;
 		}
 
-		try {
-			await runWorkerCycle(undefined, logger, env);
-		} catch (error) {
-			// runWorkerCycle is meant to swallow per-job errors via failOutboxJob,
-			// but a thrown error here would silently kill the loop. Log + continue.
-			logger.error("Worker cycle threw — continuing loop", {
-				err: error,
-				loopId,
-			});
-		}
+		let consecutiveErrors = 0;
 
-		if (!stopped) {
-			const handle = setTimeout(() => {
-				timeouts.delete(handle);
-				void scheduleNextCycle(loopId);
-			}, env.WORKER_POLL_INTERVAL_MS);
-			timeouts.add(handle);
-		}
+		const runOnce = async () => {
+			if (stopped) {
+				return;
+			}
+
+			try {
+				// The first `fastLaneReserved` loops claim FAST jobs only; the rest claim
+				// anything (including slow LLM drafts). This bounds slow-job loop occupancy
+				// at (concurrency - fastLaneReserved) and keeps the fast path live.
+				await runWorkerCycle(undefined, logger, env, {
+					excludeSlowJobs: loopId < fastLaneReserved,
+				});
+				consecutiveErrors = 0;
+			} catch (error) {
+				consecutiveErrors += 1;
+				// runWorkerCycle is meant to swallow per-job errors via failOutboxJob,
+				// but a thrown error here would silently kill the loop. Log + continue
+				// with exponential backoff so a transient DB error doesn't cause 30
+				// loops to hammer a struggling DB at 1s intervals.
+				logger.error("Worker cycle threw — continuing loop", {
+					err: error,
+					loopId,
+					consecutiveErrors,
+					backoffMs: errorBackoffFor(consecutiveErrors),
+				});
+			}
+
+			if (!stopped) {
+				const delay =
+					consecutiveErrors > 0
+						? errorBackoffFor(consecutiveErrors)
+						: env.WORKER_POLL_INTERVAL_MS;
+				// Jitter the backoff by ±20% so 30 loops don't all retry in lockstep
+				// after the same transient error clears.
+				const jitter = consecutiveErrors > 0
+					? Math.round(delay * (0.8 + Math.random() * 0.4))
+					: delay;
+				const handle = setTimeout(() => {
+					timeouts.delete(handle);
+					void runOnce();
+				}, jitter);
+				timeouts.add(handle);
+			}
+		};
+
+		void runOnce();
 	};
 
 	for (let loopId = 0; loopId < concurrency; loopId++) {

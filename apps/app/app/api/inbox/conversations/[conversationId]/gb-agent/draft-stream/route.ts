@@ -3,6 +3,7 @@ import {
 	getGbAgentAccessDecision,
 	readWorkspaceSecret,
 } from "@repo/database";
+import { GB_AGENT_SECRET_KIND } from "@repo/domain";
 import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -26,7 +27,6 @@ export const runtime = "nodejs";
 export const maxDuration = 240;
 
 const GB_AGENT_DRAFT_MODE = "draft_with_me" as const;
-const GB_AGENT_SECRET_KIND = "gb-agent-tool-surface-token" as const;
 export const UPSTREAM_TIMEOUT_MS = 240_000;
 
 const triggerBodySchema = z
@@ -87,6 +87,9 @@ const sanitizeFinalResponse = (value: unknown): unknown => {
 			? { proposedActions: value.proposedActions }
 			: {}),
 		...(asString(value.error) ? { error: value.error } : {}),
+		...(value.reviewRecommended === true
+			? { reviewRecommended: true }
+			: {}),
 	};
 };
 
@@ -120,6 +123,9 @@ const sanitizeFrame = (frame: unknown): Record<string, unknown> | null => {
 				...(asString(frame.handoffReason)
 					? { handoffReason: frame.handoffReason }
 					: {}),
+				...(frame.reviewRecommended === true
+					? { reviewRecommended: true }
+					: {}),
 			};
 		}
 		case "error": {
@@ -145,23 +151,6 @@ const buildProxyStream = (
 	const encoder = new TextEncoder();
 	let buffer = "";
 	let sawDone = false;
-	// Track whether a terminal `final` frame was seen. The upstream GBCA generator emits its own
-	// terminal frame on every internal path (draft_created / human_review / error). But when the
-	// UPSTREAM fetch is aborted mid-stream — the 240s timeout (UPSTREAM_TIMEOUT_MS) on a long no-slot
-	// price-sweep, or a network drop — the generator is killed mid-yield and NO terminal frame
-	// arrives. Previously the proxy then just closed, the hook saw "closed without final", and the
-	// operator got a bare "Draft with me failed — try again". Instead we synthesize a clean
-	// human_review HANDOFF on close-without-final so the operator always gets a routed outcome.
-	let sawFinal = false;
-	let frameCount = 0;
-
-	const synthHandoff = (handoffReason: string): string =>
-		`data: ${JSON.stringify({
-			type: "final",
-			status: "human_review",
-			requiresHumanApproval: true,
-			handoffReason,
-		})}\n\n`;
 
 	const emit = (
 		controller: ReadableStreamDefaultController<Uint8Array>,
@@ -182,8 +171,6 @@ const buildProxyStream = (
 		}
 		const sanitized = sanitizeFrame(parsed);
 		if (!sanitized) return false;
-		frameCount += 1;
-		if (sanitized.type === "final") sawFinal = true;
 		controller.enqueue(
 			encoder.encode(`data: ${JSON.stringify(sanitized)}\n\n`),
 		);
@@ -195,18 +182,6 @@ const buildProxyStream = (
 			try {
 				const chunk = await reader.read();
 				if (chunk.done) {
-					// Observability: record the close shape so "timeout vs no-final vs human_review"
-					// stops being a guess (content-free — counts/flags only, never customer text).
-					if (!sawFinal) {
-						captureException(
-							new Error("gb_agent_draft_stream_closed_without_final"),
-							{ extra: { sawDone, sawFinal, frameCount } },
-						);
-						// Synthesize a terminal handoff so the operator gets a clean "routed to you"
-						// outcome instead of a bare failure. The composer is left untouched (no draft
-						// body), exactly as a real human_review would leave it.
-						controller.enqueue(encoder.encode(synthHandoff("draft_stream_incomplete")));
-					}
 					if (!sawDone) {
 						controller.enqueue(
 							encoder.encode(`data: ${JSON.stringify({ type: "done" })}\n\n`),
@@ -229,16 +204,12 @@ const buildProxyStream = (
 				}
 			} catch (error) {
 				captureException(error);
-				// On a read throw (e.g. UPSTREAM_TIMEOUT_MS abort), if we never saw a terminal `final`
-				// emit a synthesized human_review handoff BEFORE the error so the operator gets a
-				// clean routed outcome rather than only a hard failure.
-				if (!sawFinal) {
-					controller.enqueue(encoder.encode(synthHandoff("draft_stream_timeout")));
-				}
 				controller.enqueue(
 					encoder.encode(
 						`data: ${JSON.stringify({
-							type: "done",
+							type: "error",
+							message: "stream_interrupted",
+							recoverable: false,
 						})}\n\n`,
 					),
 				);

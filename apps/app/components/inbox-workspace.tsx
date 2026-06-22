@@ -9,17 +9,6 @@
 import { createBrowserSupabaseClient } from "@repo/auth/client";
 import type { ConversationLabel } from "@repo/database";
 import { EmptyState } from "@repo/design-system/components/empty-state";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-	AlertDialogTrigger,
-} from "@repo/design-system/components/ui/alert-dialog";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
 	Dialog,
@@ -63,6 +52,7 @@ import {
 import {
 	ArchiveIcon,
 	CheckIcon,
+	ClipboardIcon,
 	Clock3Icon,
 	ContactRoundIcon,
 	CornerUpLeftIcon,
@@ -72,7 +62,6 @@ import {
 	KeyboardIcon,
 	MessageSquareIcon,
 	MessageSquarePlusIcon,
-	OctagonAlertIcon,
 	PaperclipIcon,
 	PencilIcon,
 	SendIcon,
@@ -121,6 +110,7 @@ import {
 	type RealtimeCacheBridge,
 	useLiveConversationMessages,
 } from "@/lib/inbox-cache";
+import { buildInboxChatClipboardJson } from "@/lib/inbox-copy-chat-export";
 import { useInboxShortcuts } from "@/lib/inbox-keyboard-shortcuts";
 import {
 	bucketInboxPerformanceCount,
@@ -136,7 +126,6 @@ import {
 } from "@/lib/msn-popup-notifications";
 import { syncNotificationPrefsFromUserSettings } from "@/lib/notification-prefs";
 import type { SavedViewFilters } from "@/lib/saved-views";
-import { formatStopAiResult } from "@/lib/stop-ai";
 import {
 	getTemplateDisplayName,
 	groupTemplatesByCategory,
@@ -158,6 +147,11 @@ import { scheduleIdleAudioWarmup } from "./inbox/audio-warmup-scheduler";
 import { runBatchSend } from "./inbox/batch-send";
 import { CampaignClientContextCard } from "./inbox/campaign-client-context-card";
 import { ConversationActionsMenu } from "./inbox/conversation-actions-menu";
+import {
+	ConversationTabs,
+	type InboxConversationTab,
+	upsertInboxConversationTab,
+} from "./inbox/conversation-tabs";
 import { CtwaAttributionCard } from "./inbox/ctwa-attribution-card";
 import { CtwaInlineAttributionCard } from "./inbox/ctwa-inline-attribution";
 import { DropZoneOverlay } from "./inbox/drop-zone-overlay";
@@ -206,6 +200,7 @@ import {
 	sendPendingMessage,
 } from "./inbox/send-queue";
 import { TypingIndicator } from "./inbox/typing-indicator";
+import { useComposerAmber } from "./inbox/use-composer-amber";
 import { useOperatorTyping } from "./inbox/use-operator-typing";
 import { resolveComposerKeyAction, useSendMode } from "./inbox/use-send-mode";
 import { InboxMobileLayout } from "./inbox-mobile-layout";
@@ -379,6 +374,53 @@ export const resolveInboxSelectedConversation = <
 		null
 	);
 };
+
+type InboxConversationTabCopy = {
+	readonly conversationFallbackName: string;
+	readonly groupFallbackName: string;
+	readonly participantCount: (count: number) => string;
+};
+
+export const getInboxConversationTabTitle = (
+	conversation: Conversation,
+	copy: Pick<
+		InboxConversationTabCopy,
+		"conversationFallbackName" | "groupFallbackName"
+	>,
+) => {
+	if (conversation.isGroup) {
+		return (
+			conversation.group?.name ?? conversation.subject ?? copy.groupFallbackName
+		);
+	}
+	return (
+		conversation.contact.name ||
+		conversation.subject ||
+		copy.conversationFallbackName
+	);
+};
+
+export const getInboxConversationTabSubtitle = (
+	conversation: Conversation,
+	copy: Pick<InboxConversationTabCopy, "participantCount">,
+) => {
+	if (conversation.isGroup) {
+		const participantCount = conversation.group?.participantCount;
+		return typeof participantCount === "number"
+			? copy.participantCount(participantCount)
+			: (conversation.group?.id ?? null);
+	}
+	return conversation.contact.phoneNumber || conversation.subject || null;
+};
+
+export const buildInboxConversationTab = (
+	conversation: Conversation,
+	copy: InboxConversationTabCopy,
+): InboxConversationTab => ({
+	id: conversation.id,
+	title: getInboxConversationTabTitle(conversation, copy),
+	subtitle: getInboxConversationTabSubtitle(conversation, copy),
+});
 
 const mergeMessagesPreservingLocal = (
 	current: readonly Message[],
@@ -1098,6 +1140,15 @@ export const InboxWorkspace = ({
 	const isMobile = mounted && isMobileRaw;
 	const [inboxSidebarWidth, setInboxSidebarWidth] = useState(340);
 	const t = useTranslations("inbox.workspace");
+	const buildConversationTab = useCallback(
+		(conversation: Conversation) =>
+			buildInboxConversationTab(conversation, {
+				conversationFallbackName: t("conversationTabs.fallbackName"),
+				groupFallbackName: t("groups.fallbackName"),
+				participantCount: (count) => t("groups.participantCount", { count }),
+			}),
+		[t],
+	);
 	const handoffPreviewFeatureFlagEnabled = useFeatureFlag(
 		"inbox.gbAgentHandoffPreview",
 	);
@@ -1113,6 +1164,16 @@ export const InboxWorkspace = ({
 			? initialConversationId
 			: (initialConversations[0]?.id ?? ""),
 	);
+	const [conversationTabs, setConversationTabs] = useState<
+		readonly InboxConversationTab[]
+	>(() => {
+		const initialSelected = initialConversationId
+			? initialConversations.find(
+					(conversation) => conversation.id === initialConversationId,
+				)
+			: initialConversations[0];
+		return initialSelected ? [buildConversationTab(initialSelected)] : [];
+	});
 
 	useEffect(() => {
 		let cancelled = false;
@@ -1177,6 +1238,18 @@ export const InboxWorkspace = ({
 	// as a chip above the composer and sent to Meta as `context.message_id` on
 	// the next freeform send. Cleared on send or when switching conversations.
 	const [stagedReply, setStagedReply] = useState<Message | null>(null);
+	// BORD-737 (Mode A): the composer turns amber when a GB-Agent draft_reply is
+	// safely seeded into it (via the never-overwrite pending-draft seed path).
+	// Keyed by conversation id; the first operator edit clears it. See
+	// useComposerAmber for the full model + invariants.
+	const {
+		isAmber: composerAmber,
+		markAmber: markComposerAmber,
+		clearAmber: clearComposerAmber,
+	} = useComposerAmber({
+		conversationId: selectedConversationIdRef.current,
+		draftText: draft,
+	});
 	const withLocalMessageMetadata = useCallback(
 		(message: Message): Message => {
 			const deletedAt = softDeletedMessageIds[message.id];
@@ -1317,10 +1390,6 @@ export const InboxWorkspace = ({
 		null,
 	);
 	const [sendError, setSendError] = useState<string | null>(null);
-	const [stopAiStatus, setStopAiStatus] = useState<{
-		kind: "idle" | "stopping" | "stopped" | "error";
-		message?: string;
-	}>({ kind: "idle" });
 	const [isRefreshingConversation, setIsRefreshingConversation] =
 		useState(false);
 	const [unreadOnly, setUnreadOnly] = useState(false);
@@ -1339,6 +1408,33 @@ export const InboxWorkspace = ({
 	const [pendingDrafts, setPendingDrafts] = useState<readonly PendingDraft[]>(
 		[],
 	);
+	// BORD-740 orange tint: conversation ids that currently carry a pending GB-Agent
+	// draft, so sidebar rows tint orange ("a draft is waiting"). The workspace only
+	// realtime-tracks message_drafts for the SELECTED conversation, so today this
+	// lights the open conversation the instant a proactive / draft-with-me draft
+	// lands. A full cross-list tint needs a server-side has_pending_draft flag on the
+	// conversation list query — tracked as a follow-up; this makes the signal real
+	// now without a risky list-query change.
+	const pendingDraftConversationIds = useMemo(() => {
+		const ids = new Set<string>();
+		if (selectedId && pendingDrafts.length > 0) ids.add(selectedId);
+		return ids;
+	}, [selectedId, pendingDrafts]);
+	// BORD-738: latest GB-Agent connector draft run terminal-state outcome,
+	// pushed from the workspace broadcast subscription down to the trigger so it
+	// retires its in-flight affordance the instant a run resolves. `seq` is a
+	// monotonic counter so repeat outcomes (retry → complete) re-trigger.
+	const [connectorDraftOutcome, setConnectorDraftOutcome] = useState<{
+		readonly seq: number;
+		readonly conversationId: string;
+		readonly status: "completed" | "failed";
+		readonly runId?: string;
+		readonly reason?: string;
+	} | null>(null);
+	const connectorDraftOutcomeSeqRef = useRef(0);
+	const [copyChatStatus, setCopyChatStatus] = useState<
+		"copied" | "failed" | null
+	>(null);
 	const [workspaceLabels, setWorkspaceLabels] = useState<
 		readonly ConversationLabel[]
 	>([]);
@@ -1494,7 +1590,7 @@ export const InboxWorkspace = ({
 	// placeholder only if the page somehow renders outside of an auth'd
 	// session (shouldn't happen in production but keeps the component
 	// self-contained for storybook / tests).
-	const { typers, notifyTyping } = useOperatorTyping({
+	const { typers, notifyTyping, notifyAgentThinking } = useOperatorTyping({
 		conversationId: selectedId || null,
 		self: currentOperator
 			? currentOperator
@@ -1764,6 +1860,14 @@ export const InboxWorkspace = ({
 		[groupsOnly, localConversations, visibleConversations, selectedId],
 	);
 
+	useEffect(() => {
+		if (!selectedConversation) return;
+		const nextTab = buildConversationTab(selectedConversation);
+		setConversationTabs((current) =>
+			upsertInboxConversationTab(current, nextTab),
+		);
+	}, [buildConversationTab, selectedConversation]);
+
 	// BORD-780 P2-A: thread pane subscribes directly to the Dexie cache
 	// via liveQuery (or memory-store notifier in tests). Behind the
 	// `liveQuery` kill switch — when OFF, falls back to
@@ -1875,7 +1979,7 @@ export const InboxWorkspace = ({
 				t("groups.fallbackName"))
 			: selectedConversation.contact.name
 		: "";
-	const selectedConversationSubtitle = selectedConversation
+	const selectedConversationSubtitlePrefix = selectedConversation
 		? isGroupConversation
 			? [
 					selectedConversation.group?.id ?? t("groups.noId"),
@@ -1885,8 +1989,57 @@ export const InboxWorkspace = ({
 				]
 					.filter(Boolean)
 					.join(" · ")
-			: `${selectedConversation.subject} · ${selectedConversation.contact.phoneNumber}`
+			: selectedConversation.contact.phoneNumber || selectedConversation.subject
 		: "";
+	const handleCopyChatJson = useCallback(async () => {
+		if (!selectedConversation || !navigator.clipboard?.writeText) {
+			setCopyChatStatus("failed");
+			return;
+		}
+
+		setCopyChatStatus(null);
+		try {
+			const payload = buildInboxChatClipboardJson({
+				conversation: selectedConversation,
+				messages: threadMessages.map(withLocalMessageMetadata),
+				origin: window.location.origin,
+				workspaceId,
+				pendingDrafts,
+				composer: {
+					text: draft,
+					sendMode,
+					selectedTemplateId:
+						selectedTemplateId === NO_TEMPLATE_VALUE
+							? null
+							: selectedTemplateId,
+					selectedTemplate:
+						selectedTemplateId === NO_TEMPLATE_VALUE
+							? null
+							: (inboxTemplates.find(
+									(template) => template.id === selectedTemplateId,
+								) ?? null),
+					attachedFile,
+					stagedReply,
+				},
+			});
+			await navigator.clipboard.writeText(payload);
+			setCopyChatStatus("copied");
+		} catch {
+			setCopyChatStatus("failed");
+		}
+	}, [
+		attachedFile,
+		draft,
+		inboxTemplates,
+		pendingDrafts,
+		selectedConversation,
+		selectedTemplateId,
+		sendMode,
+		stagedReply,
+		threadMessages,
+		withLocalMessageMetadata,
+		workspaceId,
+	]);
 	const savedReplyContext = useMemo<SavedReplyContext>(
 		() => ({
 			contact:
@@ -1929,6 +2082,10 @@ export const InboxWorkspace = ({
 				: Math.min(current, filteredSlashShortcuts.length - 1),
 		);
 	}, [filteredSlashShortcuts.length]);
+
+	useEffect(() => {
+		setCopyChatStatus(null);
+	}, [selectedConversation?.id]);
 
 	const handleMarkUnread = useCallback(() => {
 		// 1. Optimistically update the selected conversation's unreadCount to 1
@@ -2253,6 +2410,40 @@ export const InboxWorkspace = ({
 		[appendConversationFilterParams],
 	);
 
+	const selectConversationTab = useCallback(
+		(conversationId: string) => {
+			searchSelectedConversationIdRef.current = conversationId;
+			selectedConversationIdRef.current = conversationId;
+			setSelectedId(conversationId);
+			void refreshConversations([conversationId]);
+		},
+		[refreshConversations],
+	);
+
+	const closeConversationTab = useCallback(
+		(conversationId: string) => {
+			const tabIndex = conversationTabs.findIndex(
+				(tab) => tab.id === conversationId,
+			);
+			if (tabIndex < 0) return;
+			const nextTabs = conversationTabs.filter(
+				(tab) => tab.id !== conversationId,
+			);
+			setConversationTabs(nextTabs);
+			if (selectedConversationIdRef.current === conversationId) {
+				const fallbackTab = nextTabs[Math.max(0, tabIndex - 1)] ?? nextTabs[0];
+				const fallbackId = fallbackTab?.id ?? "";
+				searchSelectedConversationIdRef.current = fallbackId || null;
+				selectedConversationIdRef.current = fallbackId;
+				setSelectedId(fallbackId);
+				if (fallbackId) {
+					void refreshConversations([fallbackId]);
+				}
+			}
+		},
+		[conversationTabs, refreshConversations],
+	);
+
 	const handleRequestReview = useCallback(async () => {
 		if (!selectedConversation || isReviewActionSubmitting) return;
 		setIsReviewActionSubmitting(true);
@@ -2393,39 +2584,6 @@ export const InboxWorkspace = ({
 
 	// When the Archive section is activated, load archived conversations into
 	// localConversations so filterConversations can split them client-side.
-	const stopAiResponses = useCallback(async () => {
-		if (stopAiStatus.kind === "stopping") return;
-		setStopAiStatus({ kind: "stopping" });
-		try {
-			const response = await fetch("/api/ai/stop", {
-				method: "POST",
-				cache: "no-store",
-			});
-			const payload = (await response.json().catch(() => null)) as
-				| Parameters<typeof formatStopAiResult>[0]
-				| { error?: string }
-				| null;
-			if (!response.ok || !payload || !("ok" in payload)) {
-				setStopAiStatus({
-					kind: "error",
-					message: "Unable to stop AI responses.",
-				});
-				return;
-			}
-			const message = formatStopAiResult(payload);
-			setStopAiStatus({ kind: "stopped", message });
-			void refreshConversations();
-		} catch (error) {
-			setStopAiStatus({
-				kind: "error",
-				message:
-					error instanceof Error
-						? error.message
-						: "Unable to stop AI responses.",
-			});
-		}
-	}, [refreshConversations, stopAiStatus.kind]);
-
 	const [archivedLoaded, setArchivedLoaded] = useState(false);
 	const handleShowArchivedChange = useCallback(
 		async (showArchived: boolean) => {
@@ -2985,6 +3143,37 @@ export const InboxWorkspace = ({
 								? payload.id
 								: null,
 					);
+				},
+				onConnectorDraftRunOutcome: (payload) => {
+					// BORD-738: a GB-Agent connector draft run reached a terminal
+					// state. Forward it to the trigger so it stops spinning, and on
+					// completion refresh pending drafts so a freshly-created draft
+					// surfaces without waiting on the next poll.
+					const cid =
+						typeof payload.conversationId === "string"
+							? payload.conversationId
+							: null;
+					const status =
+						payload.status === "completed" || payload.status === "failed"
+							? payload.status
+							: null;
+					if (!cid || !status) return;
+					connectorDraftOutcomeSeqRef.current += 1;
+					setConnectorDraftOutcome({
+						seq: connectorDraftOutcomeSeqRef.current,
+						conversationId: cid,
+						status,
+						...(typeof payload.runId === "string"
+							? { runId: payload.runId }
+							: {}),
+						...(typeof payload.reason === "string"
+							? { reason: payload.reason }
+							: {}),
+					});
+					if (status === "completed") {
+						void fetchPendingDraftsRef.current(cid);
+					}
+					queueConversationRefresh(cid);
 				},
 				onTypingStart: () => {
 					// Typing indicators — not yet displayed in inbox UI.
@@ -3735,13 +3924,25 @@ export const InboxWorkspace = ({
 				if (firstPendingDraft && !getDraft(conversationId).trim()) {
 					storeDraft(conversationId, firstPendingDraft.content);
 					editSeededDraftIdRef.current = firstPendingDraft.id;
+					// BORD-737 (Mode A): the generated answer was inserted into an
+					// empty composer through this safe, never-overwrite transition —
+					// mark the composer amber until the operator edits it.
+					markComposerAmber(conversationId);
 				}
 			} catch {
 				// Ignore network errors; realtime will re-trigger.
 			}
 		},
-		[draftsEndpointMissing, getDraft, storeDraft],
+		[draftsEndpointMissing, getDraft, storeDraft, markComposerAmber],
 	);
+
+	// BORD-738: mirror fetchPendingDrafts into a ref so the workspace broadcast
+	// effect (keyed on workspaceId, callbacks read via refs) can refresh pending
+	// drafts on a connector-draft-run completion without re-subscribing.
+	const fetchPendingDraftsRef = useRef(fetchPendingDrafts);
+	useEffect(() => {
+		fetchPendingDraftsRef.current = fetchPendingDrafts;
+	}, [fetchPendingDrafts]);
 
 	// Fetch drafts on conversation selection.
 	useEffect(() => {
@@ -4057,53 +4258,6 @@ export const InboxWorkspace = ({
 				</span>
 			</div>
 			<div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-				{stopAiStatus.message ? (
-					<span
-						className={cn(
-							"max-w-sm rounded-full border px-3 py-1.5 text-xs font-medium",
-							stopAiStatus.kind === "error"
-								? "border-destructive/30 bg-destructive/10 text-destructive"
-								: "border-amber-500/30 bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300",
-						)}
-					>
-						{stopAiStatus.message}
-					</span>
-				) : null}
-				<AlertDialog>
-					<AlertDialogTrigger asChild>
-						<Button
-							size="sm"
-							variant="destructive"
-							className="h-9 px-5 font-bold tracking-wide"
-							disabled={stopAiStatus.kind === "stopping"}
-						>
-							<OctagonAlertIcon data-icon="inline-start" />
-							{stopAiStatus.kind === "stopping" ? "STOPPING AI" : "STOP AI"}
-						</Button>
-					</AlertDialogTrigger>
-					<AlertDialogContent>
-						<AlertDialogHeader>
-							<AlertDialogTitle>
-								Disabilita tutta l'automazione AI
-							</AlertDialogTitle>
-							<AlertDialogDescription>
-								Questa azione disattiva immediatamente l'auto-reply AI per tutti
-								i canali del workspace. È un'operazione distruttiva e a livello
-								di workspace: per riattivare l'AI dovrai abilitare manualmente
-								l'auto-reply su ciascun canale.
-							</AlertDialogDescription>
-						</AlertDialogHeader>
-						<AlertDialogFooter>
-							<AlertDialogCancel>Annulla</AlertDialogCancel>
-							<AlertDialogAction
-								onClick={() => void stopAiResponses()}
-								className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-							>
-								Sì, ferma l'AI
-							</AlertDialogAction>
-						</AlertDialogFooter>
-					</AlertDialogContent>
-				</AlertDialog>
 				{notificationPermissionPrompt}
 				<Button size="sm" onClick={() => setNewConversationOpen(true)}>
 					<MessageSquarePlusIcon data-icon="inline-start" />
@@ -4207,53 +4361,6 @@ export const InboxWorkspace = ({
 				/>
 				<div className="flex h-full w-full flex-col pb-14">
 					<div className="flex flex-wrap items-center justify-end gap-2 border-b border-border/70 bg-background px-4 py-2">
-						{stopAiStatus.message ? (
-							<span
-								className={cn(
-									"rounded-full border px-3 py-1.5 text-xs font-medium",
-									stopAiStatus.kind === "error"
-										? "border-destructive/30 bg-destructive/10 text-destructive"
-										: "border-amber-500/30 bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300",
-								)}
-							>
-								{stopAiStatus.message}
-							</span>
-						) : null}
-						<AlertDialog>
-							<AlertDialogTrigger asChild>
-								<Button
-									size="sm"
-									variant="destructive"
-									className="font-bold tracking-wide"
-									disabled={stopAiStatus.kind === "stopping"}
-								>
-									<OctagonAlertIcon data-icon="inline-start" />
-									{stopAiStatus.kind === "stopping" ? "STOPPING AI" : "STOP AI"}
-								</Button>
-							</AlertDialogTrigger>
-							<AlertDialogContent>
-								<AlertDialogHeader>
-									<AlertDialogTitle>
-										Disabilita tutta l'automazione AI
-									</AlertDialogTitle>
-									<AlertDialogDescription>
-										Questa azione disattiva immediatamente l'auto-reply AI per
-										tutti i canali del workspace. È un'operazione distruttiva e
-										a livello di workspace: per riattivare l'AI dovrai abilitare
-										manualmente l'auto-reply su ciascun canale.
-									</AlertDialogDescription>
-								</AlertDialogHeader>
-								<AlertDialogFooter>
-									<AlertDialogCancel>Annulla</AlertDialogCancel>
-									<AlertDialogAction
-										onClick={() => void stopAiResponses()}
-										className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-									>
-										Sì, ferma l'AI
-									</AlertDialogAction>
-								</AlertDialogFooter>
-							</AlertDialogContent>
-						</AlertDialog>
 						<Button size="sm" onClick={() => setNewConversationOpen(true)}>
 							<MessageSquarePlusIcon data-icon="inline-start" />
 							{t("newMessage")}
@@ -4339,6 +4446,7 @@ export const InboxWorkspace = ({
 				<InboxSidebar
 					conversations={visibleConversations}
 					selectedId={selectedId}
+					pendingDraftConversationIds={pendingDraftConversationIds}
 					onSelect={selectConversation}
 					onSearchSelectConversation={(conversationId) => {
 						searchSelectedConversationIdRef.current = conversationId;
@@ -4471,6 +4579,17 @@ export const InboxWorkspace = ({
 									}}
 								>
 									<DropZoneOverlay active={isDragOver} />
+									<ConversationTabs
+										tabs={conversationTabs}
+										activeId={selectedConversation.id}
+										labels={{
+											ariaLabel: t("conversationTabs.ariaLabel"),
+											open: (title) => t("conversationTabs.open", { title }),
+											close: (title) => t("conversationTabs.close", { title }),
+										}}
+										onSelect={selectConversationTab}
+										onClose={closeConversationTab}
+									/>
 									<div className="flex-none border-b border-border/70 bg-card/60 px-5 py-4 backdrop-blur supports-[backdrop-filter]:bg-card/50">
 										<div className="flex flex-row items-start justify-between gap-4">
 											<div className="flex items-start gap-3">
@@ -4503,20 +4622,52 @@ export const InboxWorkspace = ({
 															size="md"
 														/>
 													</div>
-													<p className="text-sm text-muted-foreground">
-														{selectedConversationSubtitle}
-													</p>
-													{/* BORD-347: presence indicator */}
-													{!isGroupConversation ? (
-														<PresenceIndicator
-															lastSeenAt={
-																selectedConversation.contact.lastSeenAt
-															}
-														/>
-													) : null}
+													<div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+														{selectedConversationSubtitlePrefix ? (
+															<span>{selectedConversationSubtitlePrefix}</span>
+														) : null}
+														{/* BORD-347: presence indicator */}
+														{!isGroupConversation ? (
+															<PresenceIndicator
+																className="text-sm"
+																lastSeenAt={
+																	selectedConversation.contact.lastSeenAt
+																}
+																showDot={false}
+																variant="text-only"
+															/>
+														) : null}
+													</div>
 												</div>
 											</div>
 											<div className="flex flex-wrap items-center gap-2">
+												<Button
+													className="gap-1.5"
+													onClick={() => void handleCopyChatJson()}
+													size="sm"
+													type="button"
+													variant="outline"
+												>
+													<ClipboardIcon className="size-3.5" />
+													{t("copyChatJson")}
+												</Button>
+												{copyChatStatus ? (
+													<span
+														aria-live="polite"
+														className={cn(
+															"text-xs",
+															copyChatStatus === "copied"
+																? "text-emerald-700 dark:text-emerald-300"
+																: "text-destructive",
+														)}
+													>
+														{t(
+															copyChatStatus === "copied"
+																? "copyChatJsonCopied"
+																: "copyChatJsonError",
+														)}
+													</span>
+												) : null}
 												<ConversationAssign
 													conversationId={selectedConversation.id}
 													workspaceId={workspaceId}
@@ -5254,7 +5405,7 @@ export const InboxWorkspace = ({
 												</Button>
 											</div>
 										) : null}
-										<div className="grid gap-3 md:grid-cols-[1fr_220px]">
+										<div className="grid gap-2 md:grid-cols-[1fr_auto]">
 											<div className="space-y-1.5">
 												<div className="relative flex items-center gap-1">
 													{workspaceId && (
@@ -5288,115 +5439,131 @@ export const InboxWorkspace = ({
 													conversationId={selectedConversation.id}
 													currentDraftText={draft}
 													messages={threadMessages}
+													onPresence={notifyAgentThinking}
 												/>
-												<Textarea
-													id="inbox-message-composer"
-													name="inbox-message-composer"
-													ref={composeRef}
-													onFocus={deferComposerAudioWarmup}
-													onChange={(event) => {
-														setDraft(event.target.value);
-														// BORD-347: broadcast typing (debounced at 1.5s).
-														notifyTyping();
-													}}
-													onKeyDown={(e) => {
-														if (slashMenuOpen) {
-															const slashAction = resolveSlashShortcutKeyAction(
-																{
-																	activeIndex: slashActiveIndex,
-																	key: e.key,
-																	shortcuts: filteredSlashShortcuts,
-																},
-															);
-															if (slashAction) {
-																e.preventDefault();
-																e.stopPropagation();
-																e.nativeEvent.stopImmediatePropagation();
-																if (slashAction.type === "highlight") {
-																	setSlashActiveIndex(slashAction.index);
-																} else if (slashAction.type === "select") {
-																	replaceDraftWithSlashShortcut(
-																		renderSlashShortcutBody(
-																			slashAction.shortcut.body,
-																			savedReplyContext,
-																		),
-																	);
-																} else if (slashAction.type === "dismiss") {
-																	setDraft("");
+												<div className="relative">
+													<Textarea
+														id="inbox-message-composer"
+														name="inbox-message-composer"
+														ref={composeRef}
+														onFocus={deferComposerAudioWarmup}
+														onChange={(event) => {
+															setDraft(event.target.value);
+															// BORD-737 (Mode A): the first operator modification
+															// clears the amber GB-Agent draft state back to standard.
+															clearComposerAmber();
+															// BORD-347: broadcast typing (debounced at 1.5s).
+															notifyTyping();
+														}}
+														onKeyDown={(e) => {
+															if (slashMenuOpen) {
+																const slashAction =
+																	resolveSlashShortcutKeyAction({
+																		activeIndex: slashActiveIndex,
+																		key: e.key,
+																		shortcuts: filteredSlashShortcuts,
+																	});
+																if (slashAction) {
+																	e.preventDefault();
+																	e.stopPropagation();
+																	e.nativeEvent.stopImmediatePropagation();
+																	if (slashAction.type === "highlight") {
+																		setSlashActiveIndex(slashAction.index);
+																	} else if (slashAction.type === "select") {
+																		replaceDraftWithSlashShortcut(
+																			renderSlashShortcutBody(
+																				slashAction.shortcut.body,
+																				savedReplyContext,
+																			),
+																		);
+																	} else if (slashAction.type === "dismiss") {
+																		setDraft("");
+																	}
+																	return;
 																}
+															}
+															const action = resolveComposerKeyAction(
+																{
+																	key: e.key,
+																	shiftKey: e.shiftKey,
+																	ctrlKey: e.ctrlKey,
+																	metaKey: e.metaKey,
+																},
+																sendMode,
+															);
+															if (action === "send") {
+																e.preventDefault();
+																// Prefer sending attachment if present; else freeform text.
+																if (attachedFile) {
+																	void sendAttachment();
+																} else {
+																	void sendDraft("freeform");
+																}
+															}
+															// action === "newline" falls through with preventDefault
+															// suppressed — browsers insert a newline naturally on
+															// Enter without our intervention.
+														}}
+														onPaste={(e) => {
+															// BORD-345: clipboard paste (incl. screenshot)
+															const items = e.clipboardData?.items;
+															if (!items) return;
+															const files = extractFilesFromClipboard(items);
+															if (files.length === 0) return;
+															if (isWebsiteWidgetConversation) return;
+															const gated = gateAttachmentFiles(
+																files,
+																attachedFile ? 1 : 0,
+															);
+															if (gated.accepted.length === 0) return;
+															e.preventDefault();
+															// BORD-349: multi-file batch path. If the paste has
+															// more than one accepted file (and the user hasn't
+															// already queued a single file with caption), fire
+															// the batch-send orchestration — text becomes its
+															// own freeform message, each file a bare media
+															// call, 150 ms spacing to respect Meta rate limits.
+															if (!attachedFile && gated.accepted.length > 1) {
+																void sendBatchFiles(gated.accepted);
 																return;
 															}
-														}
-														const action = resolveComposerKeyAction(
-															{
-																key: e.key,
-																shiftKey: e.shiftKey,
-																ctrlKey: e.ctrlKey,
-																metaKey: e.metaKey,
-															},
-															sendMode,
-														);
-														if (action === "send") {
-															e.preventDefault();
-															// Prefer sending attachment if present; else freeform text.
-															if (attachedFile) {
-																void sendAttachment();
-															} else {
-																void sendDraft("freeform");
+															// Single-file model (legacy path, keeps caption UX):
+															// take the first accepted file.
+															setAttachedFile(gated.accepted[0]);
+															if (gated.rejected.length > 0) {
+																setAttachmentWarning(
+																	gated.rejected[0].reason === "file_too_large"
+																		? t("attachments.pastedFileTooLarge")
+																		: t("attachments.extraPastedFilesSkipped"),
+																);
 															}
+														}}
+														placeholder={
+															attachedFile
+																? t("composer.optionalCaptionPlaceholder")
+																: t("composer.placeholder")
 														}
-														// action === "newline" falls through with preventDefault
-														// suppressed — browsers insert a newline naturally on
-														// Enter without our intervention.
-													}}
-													onPaste={(e) => {
-														// BORD-345: clipboard paste (incl. screenshot)
-														const items = e.clipboardData?.items;
-														if (!items) return;
-														const files = extractFilesFromClipboard(items);
-														if (files.length === 0) return;
-														if (isWebsiteWidgetConversation) return;
-														const gated = gateAttachmentFiles(
-															files,
-															attachedFile ? 1 : 0,
-														);
-														if (gated.accepted.length === 0) return;
-														e.preventDefault();
-														// BORD-349: multi-file batch path. If the paste has
-														// more than one accepted file (and the user hasn't
-														// already queued a single file with caption), fire
-														// the batch-send orchestration — text becomes its
-														// own freeform message, each file a bare media
-														// call, 150 ms spacing to respect Meta rate limits.
-														if (!attachedFile && gated.accepted.length > 1) {
-															void sendBatchFiles(gated.accepted);
-															return;
+														value={draft}
+														className={
+															composerAmber
+																? "resize-none border-amber-400 bg-amber-50 focus-visible:ring-amber-400 dark:border-amber-500/60 dark:bg-amber-950/30"
+																: "resize-none"
 														}
-														// Single-file model (legacy path, keeps caption UX):
-														// take the first accepted file.
-														setAttachedFile(gated.accepted[0]);
-														if (gated.rejected.length > 0) {
-															setAttachmentWarning(
-																gated.rejected[0].reason === "file_too_large"
-																	? t("attachments.pastedFileTooLarge")
-																	: t("attachments.extraPastedFilesSkipped"),
-															);
-														}
-													}}
-													placeholder={
-														attachedFile
-															? t("composer.optionalCaptionPlaceholder")
-															: t("composer.placeholder")
-													}
-													value={draft}
-													className="resize-none"
-												/>
-												<div className="flex flex-wrap items-start justify-between gap-2">
-													<div className="flex min-w-0 flex-wrap items-center gap-2">
+														data-amber={composerAmber ? "true" : undefined}
+													/>
+													{/* BORD-737 (Mode A): manual GB-Agent draft trigger lives on
+															the composer's right edge (desktop only, no autosend).
+															BORD-738 layers lifecycle UX (enqueue ack, Supabase
+															Broadcast completion/failure via outcomeSignal, a 60s
+															client timeout, and a dedupe-safe retry) onto the same
+															trigger. */}
+													<div className="absolute top-2 right-2">
 														<GbAgentDraftRunAction
 															conversationId={selectedConversation.id}
 															messages={threadMessages}
 															pendingDraftCount={pendingDrafts.length}
+															outcomeSignal={connectorDraftOutcome}
+															composerHasText={draft.trim().length > 0}
 															onQueued={() => {
 																void fetchPendingDrafts(
 																	selectedConversation.id,
@@ -5404,6 +5571,8 @@ export const InboxWorkspace = ({
 															}}
 														/>
 													</div>
+												</div>
+												<div className="flex flex-wrap items-start justify-end gap-2">
 													<div className="flex items-center justify-end gap-1">
 														<SendModeHint
 															mode={sendMode}
@@ -5428,7 +5597,7 @@ export const InboxWorkspace = ({
 													</div>
 												</div>
 											</div>
-											<div className="space-y-3">
+											<div className="w-full space-y-2 md:w-44">
 												{!isWebsiteWidgetConversation ? (
 													<Select
 														onValueChange={setSelectedTemplateId}
@@ -5474,10 +5643,11 @@ export const InboxWorkspace = ({
 														</SelectContent>
 													</Select>
 												) : null}
-												<div className="grid grid-cols-2 gap-2">
+
+												<div className="flex justify-end gap-1">
 													{attachedFile ? (
 														<Button
-															className="col-span-2 gap-2"
+															className="gap-2"
 															disabled={isUploading}
 															onClick={() => void sendAttachment()}
 															type="button"
@@ -5490,25 +5660,35 @@ export const InboxWorkspace = ({
 													) : (
 														<>
 															<Button
-																className="gap-2"
+																aria-label={t("composer.freeform")}
+																className="size-9"
 																onClick={() => void sendDraft("freeform")}
+																size="icon"
+																title={t("composer.freeform")}
 																type="button"
 																variant="outline"
 															>
 																<SendIcon className="size-4" />
-																{t("composer.freeform")}
 															</Button>
+															<GbAgentDraftWithMeAction
+																compact
+																conversationId={selectedConversation.id}
+																currentDraftText={draft}
+																messages={threadMessages}
+															/>
 															{!isWebsiteWidgetConversation ? (
 																<Button
-																	className="gap-2"
+																	aria-label={t("composer.template")}
+																	className="size-9"
 																	disabled={
 																		selectedTemplateId === NO_TEMPLATE_VALUE
 																	}
 																	onClick={() => setTemplateDialogOpen(true)}
+																	size="icon"
+																	title={t("composer.template")}
 																	type="button"
 																>
 																	<ShieldCheckIcon className="size-4" />
-																	{t("composer.template")}
 																</Button>
 															) : null}
 														</>
@@ -5702,16 +5882,29 @@ export const InboxWorkspace = ({
 								</div>
 							</div>
 						) : (
-							<EmptyState
-								icon={InboxIcon}
-								title={t("empty.title")}
-								description={t("empty.description")}
-								action={{
-									label: t("newMessage"),
-									onClick: () => setNewConversationOpen(true),
-								}}
-								className="flex-1"
-							/>
+							<div className={INBOX_THREAD_COLUMN_CLASS}>
+								<ConversationTabs
+									tabs={conversationTabs}
+									activeId={selectedId || null}
+									labels={{
+										ariaLabel: t("conversationTabs.ariaLabel"),
+										open: (title) => t("conversationTabs.open", { title }),
+										close: (title) => t("conversationTabs.close", { title }),
+									}}
+									onSelect={selectConversationTab}
+									onClose={closeConversationTab}
+								/>
+								<EmptyState
+									icon={InboxIcon}
+									title={t("empty.title")}
+									description={t("empty.description")}
+									action={{
+										label: t("newMessage"),
+										onClick: () => setNewConversationOpen(true),
+									}}
+									className="flex-1"
+								/>
+							</div>
 						)}
 					</div>
 				</InboxSidebar>

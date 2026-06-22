@@ -11,8 +11,8 @@ import {
 import type { Route } from "next";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useTranslations } from "next-intl";
 import { Component, type ReactNode } from "react";
+import { useSafeTranslations } from "@/hooks/use-safe-translations";
 
 interface TabItem {
 	href: Route;
@@ -58,7 +58,8 @@ export const MobileBottomBar = ({
 	inboxUnreadCount = 0,
 }: MobileBottomBarProps) => {
 	const pathname = usePathname();
-	const t = useTranslations("sidebar");
+	// BORD-462: degrade gracefully if rendered outside NextIntlClientProvider.
+	const { t } = useSafeTranslations("sidebar");
 
 	return (
 		<nav

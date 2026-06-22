@@ -21,6 +21,10 @@ import type {
 import { OUTBOX_PRIORITY } from "../outbox-priorities";
 import type { MessageStatus } from "../status-reconciliation";
 import { shouldProgressStatus } from "../status-reconciliation";
+import {
+	evaluateCampaignLaunchGuard,
+	getLatestCampaignSafetyAuditFromSupabase,
+} from "./campaign-safety-audits";
 import { recordConsentEventInSupabase } from "./consent";
 import {
 	appendOutboundMessageInSupabase,
@@ -89,6 +93,12 @@ type CampaignLaunchPreflightResult = {
 export type CampaignLaunchOptions = {
 	readonly expectedQueuedRecipientCount?: number;
 	readonly source?: "operator" | "system";
+	// BORD-700: when true, refuse launch unless the latest completed campaign
+	// safety preflight audit (BORD-701) for this campaign passes — zero hard
+	// blocks AND a recipient_set_hash matching the live queued set. Opt-in so
+	// existing non-GB flows are unaffected; GB campaigns set this (or it is
+	// derived from campaign metadata launchSafety.requireSafetyPreflight).
+	readonly requireSafetyPreflight?: boolean;
 };
 
 export type CampaignMaterializationPreviewSample = {
@@ -2734,6 +2744,96 @@ const preflightCampaignLaunch = async (
 			);
 		}
 
+		// BORD-700: campaign safety launch guard. Enabled per-call
+		// (options.requireSafetyPreflight) or per-campaign via metadata
+		// launchSafety.requireSafetyPreflight. When on, refuse launch unless the
+		// latest completed safety preflight audit (BORD-701) has zero hard blocks
+		// AND its recipient_set_hash matches the live queued recipient set (i.e.
+		// recipients have not changed since the audit ran). Resolves the audit by
+		// batchKey when present, else by campaign id.
+		//
+		// FAIL-CLOSED: the enable flag is read from RAW metadata JSON, NOT from
+		// the parsed-schema result. If we keyed off parsedMetadata.success a
+		// campaign that requests the guard but also has any unrelated malformed
+		// metadata field would silently launch UNGUARDED — the exact failure the
+		// gate exists to prevent (adversarial review blocker #1).
+		const rawLaunchSafety =
+			isJsonRecord(campaign.metadata) &&
+			isJsonRecord(campaign.metadata.launchSafety)
+				? campaign.metadata.launchSafety
+				: null;
+		const requireSafetyPreflight =
+			options.requireSafetyPreflight === true ||
+			rawLaunchSafety?.requireSafetyPreflight === true;
+		if (requireSafetyPreflight) {
+			const batchKey =
+				isJsonRecord(campaign.metadata) &&
+				typeof campaign.metadata.batchKey === "string" &&
+				campaign.metadata.batchKey.trim().length > 0
+					? campaign.metadata.batchKey
+					: null;
+
+			// The audit's recipient_set_hash covers the SAME population the audit
+			// ran over. A batchKey audit hashes the union of all queued recipients
+			// across the batch family; a campaign-id audit hashes a single
+			// campaign. The live hash MUST be computed over the matching population
+			// or it can never match (adversarial review blocker #2).
+			let liveRecipientQuery = admin
+				.from("campaign_recipients")
+				.select("id")
+				.eq("workspace_id", workspaceId)
+				.eq("status", "queued");
+			if (batchKey) {
+				const { data: batchCampaigns, error: batchError } = await admin
+					.from("campaigns")
+					.select("id")
+					.eq("workspace_id", workspaceId)
+					.eq("metadata->>batchKey", batchKey);
+				if (batchError) {
+					throw new Error(
+						`launchCampaign: load batch campaigns for safety guard: ${batchError.message}`,
+					);
+				}
+				const batchCampaignIds = (batchCampaigns ?? []).map((row) =>
+					String(row.id),
+				);
+				// Guard against an empty resolve (batchKey typo / metadata drift)
+				// leaving an unbounded query — fail closed.
+				if (batchCampaignIds.length === 0) {
+					throw new Error(
+						`launchCampaign: safety guard found no campaigns for batchKey '${batchKey}'`,
+					);
+				}
+				liveRecipientQuery = admin
+					.from("campaign_recipients")
+					.select("id")
+					.eq("workspace_id", workspaceId)
+					.eq("status", "queued")
+					.in("campaign_id", batchCampaignIds);
+			} else {
+				liveRecipientQuery = liveRecipientQuery.eq("campaign_id", campaignId);
+			}
+			const { data: queuedRows, error: queuedRowsError } =
+				await liveRecipientQuery;
+			if (queuedRowsError) {
+				throw new Error(
+					`launchCampaign: load queued recipient ids for safety guard: ${queuedRowsError.message}`,
+				);
+			}
+			const liveQueuedIds = (queuedRows ?? []).map((row) => String(row.id));
+			const audit = await getLatestCampaignSafetyAuditFromSupabase(admin, {
+				workspaceId,
+				batchKey,
+				campaignId,
+			});
+			const verdict = evaluateCampaignLaunchGuard(audit, liveQueuedIds);
+			if (!verdict.ok) {
+				throw new Error(
+					`launchCampaign: blocked by safety preflight guard: ${verdict.reason}`,
+				);
+			}
+		}
+
 		return {
 			queuedRecipientCount: queuedCount,
 			dispatchScheduledAt: campaign.send_start_at ?? undefined,
@@ -3586,6 +3686,99 @@ export const materializeCampaignRecipientsInSupabase = async (
 	return result;
 };
 
+// BORD-856: read launchConversationLabels from campaign metadata and resolve
+// them to conversation_labels ids (creating workspace-scoped rows on demand).
+// Returns [] when the metadata carries no labels; failures here must not
+// break dispatch (caller treats labels as best-effort, errors logged).
+const resolveLaunchConversationLabelIds = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	metadata: unknown,
+): Promise<readonly string[]> => {
+	const names = (() => {
+		if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
+			return [];
+		}
+		const raw = (metadata as Record<string, unknown>).launchConversationLabels;
+		if (!Array.isArray(raw)) return [];
+		return raw
+			.filter((value): value is string => typeof value === "string")
+			.map((value) => value.trim())
+			.filter((value) => value.length > 0)
+			.slice(0, 10);
+	})();
+	if (names.length === 0) return [];
+
+	const ids: string[] = [];
+	for (const name of names) {
+		try {
+			// biome-ignore lint/suspicious/noExplicitAny: conversation_labels generated types may lag in deployments.
+			const upsertResult = await (admin as any)
+				.from("conversation_labels")
+				.upsert([{ workspace_id: workspaceId, name, color: "#6366f1" }], {
+					onConflict: "workspace_id,name",
+					ignoreDuplicates: true,
+				});
+			if (upsertResult.error) {
+				console.warn(
+					`[dispatchCampaign] launch label ensure failed for "${name}": ${upsertResult.error.message}`,
+				);
+				continue;
+			}
+			// biome-ignore lint/suspicious/noExplicitAny: conversation_labels generated types may lag in deployments.
+			const labelResult = await (admin as any)
+				.from("conversation_labels")
+				.select("id")
+				.eq("workspace_id", workspaceId)
+				.eq("name", name)
+				.maybeSingle();
+			const labelId =
+				typeof labelResult.data?.id === "string" ? labelResult.data.id : null;
+			if (labelId) ids.push(labelId);
+		} catch (labelError) {
+			console.warn(
+				`[dispatchCampaign] launch label resolve failed for "${name}": ${
+					labelError instanceof Error ? labelError.message : String(labelError)
+				}`,
+			);
+		}
+	}
+	return ids;
+};
+
+// BORD-856: link resolved launch labels to a conversation (idempotent;
+// best-effort — label failures never break dispatch).
+const linkLaunchLabelsToConversation = async (
+	admin: SupabaseClient<Database>,
+	conversationId: string,
+	labelIds: readonly string[],
+): Promise<void> => {
+	if (labelIds.length === 0) return;
+	try {
+		// biome-ignore lint/suspicious/noExplicitAny: conversation_label_links generated types may lag in deployments.
+		const linkResult = await (admin as any)
+			.from("conversation_label_links")
+			.upsert(
+				labelIds.map((labelId) => ({
+					conversation_id: conversationId,
+					label_id: labelId,
+				})),
+				{ onConflict: "conversation_id,label_id", ignoreDuplicates: true },
+			);
+		if (linkResult.error) {
+			console.warn(
+				`[dispatchCampaign] launch label link failed for conversation ${conversationId}: ${linkResult.error.message}`,
+			);
+		}
+	} catch (linkError) {
+		console.warn(
+			`[dispatchCampaign] launch label link failed for conversation ${conversationId}: ${
+				linkError instanceof Error ? linkError.message : String(linkError)
+			}`,
+		);
+	}
+};
+
 export const dispatchCampaignInSupabase = async (
 	admin: SupabaseClient<Database>,
 	campaignId: string,
@@ -3649,6 +3842,15 @@ export const dispatchCampaignInSupabase = async (
 			})
 		: null;
 	const templateVersionId = templateVersion?.id ?? null;
+
+	// BORD-856: resolve launch conversation labels once per dispatch batch.
+	// Label names come from campaign metadata; rows are created on demand and
+	// linked idempotently to every conversation the dispatch touches below.
+	const launchLabelIds = await resolveLaunchConversationLabelIds(
+		admin,
+		campaign.workspace_id,
+		campaign.metadata,
+	);
 
 	// 3. Atomically claim a bounded batch of queued recipients before side
 	// effects. The claim helper intentionally uses a guarded queued->accepted
@@ -3810,6 +4012,14 @@ export const dispatchCampaignInSupabase = async (
 				}
 				conversationId = newConv.id;
 			}
+
+			// BORD-856: apply launch conversation labels to every conversation the
+			// dispatch touches (existing or just created). Idempotent, best-effort.
+			await linkLaunchLabelsToConversation(
+				admin,
+				conversationId,
+				launchLabelIds,
+			);
 
 			// Insert message record
 			const clientMessageId = CAMPAIGN_RECIPIENT_MESSAGE_CLIENT_ID(

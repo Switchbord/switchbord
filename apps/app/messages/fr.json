@@ -1276,6 +1276,9 @@
 			"operatorFallback": "Opérateur",
 			"newMessage": "Nouveau message",
 			"conversationRegionLabel": "Conversation",
+			"copyChatJson": "Copier le chat",
+			"copyChatJsonCopied": "JSON du chat copié",
+			"copyChatJsonError": "Impossible de copier le JSON du chat",
 			"archive": {
 				"tab": "Archive",
 				"openDrawer": "Ouvrir l'archive",
@@ -1350,13 +1353,19 @@
 				"gbAgentDraftTimeout": "Le brouillon GB-Agent a expiré — réessayez.",
 				"gbAgentDraftNoInbound": "No inbound message",
 				"gbAgentDraftPending": "Draft pending",
+				"gbAgentDraftComposerNotEmpty": "Composer has text — clear it to draft a fresh reply.",
 				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft",
 				"gbAgentDraftWithMeAction": "Rédiger avec moi",
 				"gbAgentDraftWithMeStreaming": "Rédaction avec vous…",
 				"gbAgentDraftWithMeReady": "Brouillon prêt dans l'éditeur",
 				"gbAgentDraftWithMeHandoff": "Transmis à un humain pour révision",
 				"gbAgentDraftWithMeFailed": "Échec de la rédaction — réessayez",
-				"gbAgentDraftWithMeReasoning": "Afficher le raisonnement"
+				"gbAgentDraftWithMeReasoning": "Afficher le raisonnement",
+				"gbAgentDraftWithMeClose": "Fermer",
+				"gbAgentDraftWithMeDismiss": "Ignorer",
+				"gbAgentDraftWithMeRetrying": "Premier essai vide — nouvelle tentative…",
+				"gbAgentDraftWithMeFallingBack": "Toujours vide — essai du brouillon déterministe…",
+				"gbAgentDraftWithMeFellBack": "Récupéré via le repli déterministe"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "Un fichier déposé était trop volumineux.",
@@ -1419,6 +1428,12 @@
 				"noId": "No group ID",
 				"participantCount": "{count, plural, one {# participant} other {# participants}}",
 				"profile": "Group profile"
+			},
+			"conversationTabs": {
+				"ariaLabel": "Onglets de conversations ouverts",
+				"open": "Ouvrir {title}",
+				"close": "Fermer {title}",
+				"fallbackName": "Conversation"
 			}
 		},
 		"assign": {
@@ -1542,6 +1557,10 @@
 				"deleteForMe": "Delete for me"
 			},
 			"reactedToMessage": "Reacted to a message",
+			"unsupportedMessage": {
+				"generic": "Type de message non pris en charge",
+				"withDetails": "Message non pris en charge : {details}"
+			},
 			"replyingToAMessage": "Replying to a message",
 			"interactive": {
 				"buttonReply": "Réponse bouton",

@@ -816,6 +816,30 @@ describe("acceptDraftForDispatchInSupabase", () => {
 		});
 	});
 
+	it("surfaces the BORD-792 DB-level human_review guard as send_blocked", async () => {
+		const rpc = vi.fn().mockResolvedValue({
+			data: {
+				action: "send_blocked",
+				draft_id: "draft-1",
+				reason: "human_review_not_sendable",
+			},
+			error: null,
+		});
+
+		const result = await acceptDraftForDispatchInSupabase({ rpc } as never, {
+			workspaceId: "ws-1",
+			conversationId: "conversation-1",
+			draftId: "draft-1",
+			userId: "user-1",
+		});
+
+		expect(result).toEqual({
+			action: "send_blocked",
+			draftId: "draft-1",
+			reason: "human_review_not_sendable",
+		});
+	});
+
 	it("forwards p_final_content when finalContent is present", async () => {
 		const rpc = vi.fn().mockResolvedValue({
 			data: {

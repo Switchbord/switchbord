@@ -11,10 +11,25 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { keys, resolveSupabaseServerKey } from "../keys";
 import type { Database } from "../types";
 
+/**
+ * Singleton admin client. The Supabase JS client maintains an internal
+ * HTTP connection pool (fetch + keepalive). Creating a new client on every
+ * call leaks connections — under the worker's 30 concurrent loops, this
+ * caused a memory leak that climbed to ~3.4GB and crashed the process
+ * every few hours (classic sawtooth OOM pattern).
+ *
+ * The client is stateless (it reads env vars at construction and makes
+ * stateless HTTP calls), so a single shared instance is safe across
+ * concurrent callers.
+ */
+let cachedClient: SupabaseClient<Database> | null = null;
+
 export const createAdminClient = (): SupabaseClient<Database> => {
+	if (cachedClient) return cachedClient;
 	const env = keys();
-	return createClient<Database>(
+	cachedClient = createClient<Database>(
 		env.NEXT_PUBLIC_SUPABASE_URL,
 		resolveSupabaseServerKey(env),
 	);
+	return cachedClient;
 };

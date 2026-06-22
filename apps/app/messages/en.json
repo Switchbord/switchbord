@@ -1277,6 +1277,9 @@
 			"newMessage": "New message",
 			"resizeConversationList": "Resize conversation list",
 			"conversationRegionLabel": "Conversation",
+			"copyChatJson": "Copy chat",
+			"copyChatJsonCopied": "Chat JSON copied",
+			"copyChatJsonError": "Unable to copy chat JSON",
 			"archive": {
 				"tab": "Archive",
 				"openDrawer": "Open archive",
@@ -1355,13 +1358,29 @@
 				"gbAgentDraftTimeout": "GB-Agent draft timed out — try again.",
 				"gbAgentDraftNoInbound": "No inbound message",
 				"gbAgentDraftPending": "Draft pending",
+				"gbAgentDraftComposerNotEmpty": "Composer has text — clear it to draft a fresh reply.",
 				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft",
+				"gbAgentDraftAcknowledged": "Request received…",
+				"gbAgentDraftFailed": "GB-Agent draft failed — try again.",
+				"gbAgentDraftRetry": "Retry",
 				"gbAgentDraftWithMeAction": "Draft with me",
 				"gbAgentDraftWithMeStreaming": "Drafting with you…",
 				"gbAgentDraftWithMeReady": "Draft ready in composer",
 				"gbAgentDraftWithMeHandoff": "Handed to a human for review",
 				"gbAgentDraftWithMeFailed": "Draft with me failed — try again",
-				"gbAgentDraftWithMeReasoning": "Show reasoning"
+				"gbAgentDraftWithMeReasoning": "Show reasoning",
+				"gbAgentDraftWithMePanelTitle": "Draft with me",
+				"gbAgentDraftWithMeAck": "Reading the conversation…",
+				"gbAgentDraftWithMeAnswerLabel": "Suggested reply",
+				"gbAgentDraftWithMeDropIntoComposer": "Drop into composer",
+				"gbAgentDraftWithMeDropped": "Added to composer — review before sending",
+				"gbAgentDraftWithMeStaleContext": "A new message arrived while drafting — this reply may be out of date.",
+				"gbAgentDraftWithMeStop": "Stop",
+				"gbAgentDraftWithMeDismiss": "Dismiss",
+				"gbAgentDraftWithMeClose": "Close",
+				"gbAgentDraftWithMeRetrying": "First try came up empty — retrying…",
+				"gbAgentDraftWithMeFallingBack": "Still empty — trying the deterministic draft…",
+				"gbAgentDraftWithMeFellBack": "Recovered via the deterministic fallback"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "A dropped file was too large.",
@@ -1419,6 +1438,12 @@
 				"noId": "No group ID",
 				"participantCount": "{count, plural, one {# participant} other {# participants}}",
 				"profile": "Group profile"
+			},
+			"conversationTabs": {
+				"ariaLabel": "Open conversation tabs",
+				"open": "Open {title}",
+				"close": "Close {title}",
+				"fallbackName": "Conversation"
 			}
 		},
 		"assign": {
@@ -1534,6 +1559,10 @@
 			},
 			"deleted": "Message deleted",
 			"reactedToMessage": "Reacted to a message",
+			"unsupportedMessage": {
+				"generic": "Unsupported message type",
+				"withDetails": "Unsupported message: {details}"
+			},
 			"replyingToAMessage": "Replying to a message",
 			"interactive": {
 				"buttonReply": "Button reply",

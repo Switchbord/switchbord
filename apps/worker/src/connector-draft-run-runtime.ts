@@ -2,8 +2,12 @@ import { lookup } from "node:dns/promises";
 import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 import {
+	broadcastEvent,
+	CONNECTOR_DRAFT_RUN_COMPLETED,
+	CONNECTOR_DRAFT_RUN_FAILED,
 	type createAdminClient,
 	readWorkspaceSecret,
+	recordConnectorDraftRunFailureInSupabase,
 	recordConnectorDraftRunInSupabase,
 } from "@repo/database";
 import {
@@ -11,11 +15,11 @@ import {
 	type ConnectorDraftRunRequestV1,
 	connectorDraftRunRequestV1Schema,
 	connectorDraftRunResponseV1Schema,
+	GB_AGENT_SECRET_KIND,
 	type OutboxJob,
 } from "@repo/domain";
 
 const DEFAULT_CONNECTOR_DRAFT_RUN_VERSION = "connector:draft-run:v1" as const;
-const GB_AGENT_SECRET_KIND = "gb-agent-tool-surface-token" as const;
 
 type AdminClient = ReturnType<typeof createAdminClient>;
 
@@ -696,6 +700,7 @@ const fetchConnectorDraftRun = async (input: {
 	readonly token: string;
 	readonly request: ConnectorDraftRunRequestV1;
 	readonly signal: AbortSignal;
+	readonly timeoutMs: number;
 }): Promise<SafeConnectorFetchResult> => {
 	const url = new URL(input.endpointUrl);
 	const useNativeFetch = process.env.NODE_ENV === "test";
@@ -733,7 +738,7 @@ const fetchConnectorDraftRun = async (input: {
 					Host: url.host,
 				},
 				servername: url.hostname,
-				timeout: 30_000,
+				timeout: input.timeoutMs,
 			},
 			(response) => {
 				let responseBody = "";
@@ -793,6 +798,44 @@ const buildRequest = (
 		},
 	});
 
+/**
+ * BORD-738: terminal-state broadcast payload shape. The inbox subscribes to
+ * these on the workspace :conversations channel and retires its in-flight
+ * "thinking" affordance the instant a run resolves — completion OR failure —
+ * instead of leaning on the 60s client timeout or the pending-draft banner.
+ */
+export type ConnectorDraftRunOutcomeBroadcast = {
+	readonly runId: string;
+	readonly conversationId: string;
+	readonly status: "completed" | "failed";
+	readonly reason?: string;
+};
+
+/**
+ * Best-effort broadcast of a connector draft run terminal state. Failures to
+ * publish are swallowed by broadcastEvent() itself, so this never blocks or
+ * fails the worker job. The `reason` is redacted to keep PII/secret material
+ * out of the realtime channel.
+ */
+const broadcastConnectorDraftRunOutcome = async (
+	workspaceId: string,
+	outcome: ConnectorDraftRunOutcomeBroadcast,
+): Promise<void> => {
+	const event =
+		outcome.status === "completed"
+			? CONNECTOR_DRAFT_RUN_COMPLETED
+			: CONNECTOR_DRAFT_RUN_FAILED;
+	const payload: ConnectorDraftRunOutcomeBroadcast = {
+		runId: outcome.runId,
+		conversationId: outcome.conversationId,
+		status: outcome.status,
+		...(outcome.reason
+			? { reason: redactConnectorText(outcome.reason).slice(0, 300) }
+			: {}),
+	};
+	await broadcastEvent(workspaceId, event, payload);
+};
+
 export const runConnectorDraftRunJob = async (input: {
 	readonly admin: AdminClient;
 	readonly job: OutboxJob;
@@ -806,6 +849,58 @@ export const runConnectorDraftRunJob = async (input: {
 			summary: `connector.draft_run disabled for job ${job.id}`,
 		};
 	}
+
+	// BORD-738: from here on a connector run is genuinely in flight, so any
+	// thrown failure must (a) record a failure outcome row for telemetry and
+	// (b) broadcast a terminal FAILED event so the inbox stops spinning. We
+	// rethrow afterward so the worker's existing retry/backoff is unchanged.
+	const onFailure = async (error: unknown, latencyMs: number | null) => {
+		const reason =
+			error instanceof Error ? error.message : "connector draft run failed";
+		try {
+			await recordConnectorDraftRunFailureInSupabase(admin, {
+				workspaceId: job.workspaceId,
+				conversationId: payload.conversationId,
+				inboundMessageId: payload.inboundMessageId,
+				connectorId: payload.connectorId,
+				connectorRunId: payload.connectorRunId,
+				connectorVersion: DEFAULT_CONNECTOR_DRAFT_RUN_VERSION,
+				outcome: "failed",
+				reason,
+				latencyMs,
+			});
+		} catch {
+			// Telemetry is best-effort; never mask the original failure.
+		}
+		await broadcastConnectorDraftRunOutcome(job.workspaceId, {
+			runId: payload.connectorRunId,
+			conversationId: payload.conversationId,
+			status: "failed",
+			reason,
+		});
+	};
+
+	const started = Date.now();
+	try {
+		return await executeConnectorDraftRunJob({
+			admin,
+			job,
+			payload,
+			signal: input.signal,
+		});
+	} catch (error) {
+		await onFailure(error, Date.now() - started);
+		throw error;
+	}
+};
+
+const executeConnectorDraftRunJob = async (input: {
+	readonly admin: AdminClient;
+	readonly job: OutboxJob;
+	readonly payload: ConnectorDraftRunJobPayload;
+	readonly signal?: AbortSignal;
+}): Promise<{ readonly jobType: string; readonly summary: string }> => {
+	const { admin, job, payload } = input;
 	const { endpointAddress, endpointUrl } =
 		await validatePayloadBeforeSecretRead(payload);
 	const token = await readWorkspaceSecret({
@@ -820,8 +915,15 @@ export const runConnectorDraftRunJob = async (input: {
 
 	const request = buildRequest(job, payload);
 	const started = Date.now();
+	// Playground-style generation (actionId "draft.generate") runs a multi-step
+	// Travio price-sweep that legitimately takes 30-60s; the deterministic path
+	// (default actionId) stays on the tight 30s bound. A 30s cap on the generate
+	// path would abort mid-sweep -> throw -> retry -> abort again (cost + reliability
+	// blow-up on a 25k campaign). 240s matches the app draft-run proxy UPSTREAM_TIMEOUT_MS.
+	const connectorTimeoutMs =
+		payload.actionId === "draft.generate" ? 240_000 : 30_000;
 	const controller = new AbortController();
-	const timeout = setTimeout(() => controller.abort(), 30_000);
+	const timeout = setTimeout(() => controller.abort(), connectorTimeoutMs);
 	input.signal?.addEventListener("abort", () => controller.abort(), {
 		once: true,
 	});
@@ -835,6 +937,7 @@ export const runConnectorDraftRunJob = async (input: {
 			token,
 			request,
 			signal: controller.signal,
+			timeoutMs: connectorTimeoutMs,
 		});
 		if (!response.ok) {
 			throw new Error(
@@ -873,6 +976,14 @@ export const runConnectorDraftRunJob = async (input: {
 		connectorVersion: DEFAULT_CONNECTOR_DRAFT_RUN_VERSION,
 		response: connectorResponse,
 		latencyMs: Date.now() - started,
+	});
+
+	// BORD-738: the run reached a successful terminal state — tell the inbox so
+	// it can retire the in-flight affordance immediately. Best-effort.
+	await broadcastConnectorDraftRunOutcome(job.workspaceId, {
+		runId: payload.connectorRunId,
+		conversationId: payload.conversationId,
+		status: "completed",
 	});
 
 	return {

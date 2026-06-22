@@ -1,4 +1,4 @@
-import { analytics } from "@repo/analytics/server";
+import { analytics, flushAnalyticsBackground } from "@repo/analytics/server";
 import { auth } from "@repo/auth/server";
 import {
 	appendOutboundMessage,
@@ -527,7 +527,9 @@ export const POST = async (request: Request, context: RouteContext) => {
 				hasTemplate: !!payload.data.templateName,
 			},
 		});
-		await analytics?.shutdown();
+		// Fire-and-forget: never block the operator's send response on a PostHog
+		// network flush (a slow sink would surface as a false "failed" send).
+		flushAnalyticsBackground();
 
 		return NextResponse.json({ accepted: true, message }, { status: 201 });
 	} catch (error) {

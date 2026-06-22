@@ -7,15 +7,14 @@ import {
 	updateDeveloperIntegrations,
 	updateWorkspaceSecrets,
 } from "@repo/database";
+import { GB_AGENT_CONNECTOR_ID, GB_AGENT_SECRET_KIND } from "@repo/domain";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireDeveloperConfigAccess } from "@/lib/settings-auth";
 
 export const runtime = "nodejs";
 
-const GB_AGENT_CONNECTOR_ID = "gb-customer-agent" as const;
 const GB_AGENT_CONNECTOR_NAME = "GB customer agent" as const;
-const GB_AGENT_SECRET_KIND = "gb-agent-tool-surface-token" as const;
 const GB_AGENT_NOTES = "Draft-only external agent connector" as const;
 const GB_AGENT_DRAFT_RUN_PATH = "/api/agent/draft-run" as const;
 

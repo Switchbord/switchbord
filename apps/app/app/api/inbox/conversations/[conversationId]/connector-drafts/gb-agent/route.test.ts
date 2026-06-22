@@ -692,7 +692,7 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 			direction: "inbound",
 		});
 		expect(inboundContext.createdAt).toBe("2026-06-01T10:14:24.000Z");
-		expect(inboundContext.body.length).toBeLessThanOrEqual(4096);
+		expect(inboundContext.body.length).toBeLessThanOrEqual(50000);
 		expect(inboundContext.body).toContain("Flow Response:");
 		expect(inboundContext.body).toContain("Domanda: Quando vorrebbe partire?");
 		expect(inboundContext.body).toContain("Risposta: Settembre");

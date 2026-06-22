@@ -1281,6 +1281,12 @@ export const upsertInboundMessage = async (
 		readonly flowResponseParseError?: string;
 		readonly quotedProviderMessageId?: string;
 		readonly referral?: NormalizedWebhookReferral;
+		// BORD-414: error info for `unsupported` message types (Cloud API
+		// code 131051) so the inbox can render a descriptive placeholder.
+		readonly unsupported?: {
+			readonly code?: number;
+			readonly details?: string;
+		};
 		// BORD-342: inbound media columns (all optional — best-effort).
 		readonly reaction?: NormalizedWebhookReaction;
 		readonly media?: {
@@ -1452,6 +1458,18 @@ export const upsertInboundMessage = async (
 					? { flowResponse: undefined }
 					: {}),
 				...replyPayload,
+				...(input.unsupported
+					? {
+							unsupported: {
+								...(input.unsupported.code !== undefined
+									? { code: input.unsupported.code }
+									: {}),
+								...(input.unsupported.details
+									? { details: input.unsupported.details }
+									: {}),
+							},
+						}
+					: {}),
 				messageType: input.type,
 				webhookTimestamp: input.timestamp,
 			},

@@ -1,0 +1,217 @@
+import type { Conversation, Message } from "@repo/domain";
+import { describe, expect, it } from "vitest";
+import { buildInboxChatClipboardJson } from "./inbox-copy-chat-export";
+
+const baseMessage = (overrides: Partial<Message> = {}): Message => ({
+	id: "msg-1",
+	direction: "inbound",
+	deliveryStatus: "delivered",
+	authorLabel: "Ari Rossi",
+	body: "Vorrei un preventivo per agosto",
+	createdAt: "2026-06-12T10:00:00.000Z",
+	...overrides,
+});
+
+const baseConversation = (
+	overrides: Partial<Conversation> = {},
+): Conversation => ({
+	id: "conv-1",
+	contact: {
+		id: "contact-1",
+		externalReferenceId: "wa-390000000000",
+		name: "Ari Rossi",
+		phoneNumber: "+390000000000",
+		email: "ari@example.com",
+		locale: "it",
+		subscriberStatus: "subscribed",
+		totalOrders: 2,
+		lifetimeValue: 1250,
+		notes: [],
+		tags: [{ id: "vip", label: "VIP", tone: "neutral" }],
+	},
+	channel: {
+		id: "channel-1",
+		provider: "meta_whatsapp_cloud",
+		displayName: "GB WhatsApp",
+	},
+	subject: "WhatsApp +390000000000",
+	assignmentStatus: "assigned",
+	status: "open",
+	assignee: {
+		id: "operator-1",
+		name: "Max",
+		email: "max@example.com",
+		role: "admin",
+	},
+	assignees: [
+		{
+			id: "operator-1",
+			name: "Max",
+			email: "max@example.com",
+			role: "admin",
+		},
+	],
+	queue: "sales",
+	unreadCount: 0,
+	lastMessageAt: "2026-06-12T10:02:00.000Z",
+	campaign: { id: "campaign-1", name: "Estate 2026" },
+	attribution: {
+		provider: "meta_whatsapp_cloud",
+		sourceType: "ad",
+		sourceId: "ad-1",
+		headline: "Vacanze agosto",
+		adBodyPreview: "Prenota la tua vacanza",
+		ctwaClid: "ctwa-1",
+		metaAdId: "meta-ad-1",
+		metaAdName: "Ferragosto creative",
+	},
+	review: null,
+	clientContext: {
+		provider: "travio",
+		contactId: "contact-1",
+		practices: [
+			{ travioPraticaId: "P-1", travioUrl: "https://travio.test/P-1" },
+		],
+		source: "udb_travel_context",
+		snapshotAt: "2026-06-12T09:59:00.000Z",
+		travel: {
+			version: "gb_travel_context_v1",
+			preferences: { flowDestinations: ["Sardegna"] },
+			operatorHighlights: ["Viaggia con due bambini"],
+		},
+	},
+	isGroup: true,
+	group: {
+		id: "group-1",
+		name: "Famiglia Rossi",
+		participantCount: 4,
+		inviteLink: "https://chat.whatsapp.com/secret-invite",
+	},
+	serviceWindowClosesAt: "2026-06-13T10:00:00.000Z",
+	serviceWindowState: "open",
+	tags: [{ id: "flow", label: "flow:quote", tone: "neutral" }],
+	notes: [],
+	quickActions: [],
+	messages: [],
+	...overrides,
+});
+
+describe("buildInboxChatClipboardJson", () => {
+	it("copies a JSON chat export with link, client, ad context, messages, form fill, and composer draft", () => {
+		const messages = [
+			baseMessage({
+				id: "msg-flow",
+				body: "Sent",
+				meta: {
+					replyKind: "interactive_flow",
+					flowResponseRedacted: {
+						destination: "Sardegna",
+						children_ages: [4, 7],
+						flow_token: "secret-token",
+					},
+				},
+			}),
+			baseMessage({
+				id: "msg-ad",
+				body: "Ciao, arrivo dall'annuncio",
+				meta: {
+					ctwaReferral: {
+						sourceType: "ad",
+						sourceId: "ad-2",
+						headline: "Rientro da ad",
+					},
+				},
+			}),
+		];
+
+		const json = buildInboxChatClipboardJson({
+			conversation: baseConversation(),
+			messages,
+			origin: "https://app.switchbord.ai",
+			workspaceId: "workspace-1",
+			generatedAt: "2026-06-12T10:05:00.000Z",
+			pendingDrafts: [
+				{
+					id: "draft-1",
+					source: "ai_agent",
+					agent_id: "agent-secret-ish",
+					content: "Pending draft visible to the operator",
+					proposed_at: "2026-06-12T10:03:00.000Z",
+					status: "pending",
+					route: "human_review",
+					intent: "quote",
+					confidence: 0.92,
+					handoff_reason: "handoff internals",
+				},
+			],
+			composer: {
+				text: "Bozza corrente nel composer",
+				sendMode: "enter",
+				attachedFile: {
+					name: "quote.pdf",
+					type: "application/pdf",
+					size: 42_000,
+					lastModified: 1_780_000_000,
+				},
+				stagedReply: messages[0],
+			},
+		});
+
+		const parsed = JSON.parse(json);
+		expect(parsed.schema).toBe("switchbord.inbox.chat_export.v1");
+		expect(parsed.generatedAt).toBe("2026-06-12T10:05:00.000Z");
+		expect(parsed.workspaceId).toBe("workspace-1");
+		expect(parsed.conversation.id).toBe("conv-1");
+		expect(parsed.conversation.uuid).toBe("conv-1");
+		expect(parsed.conversation.link).toBe(
+			"https://app.switchbord.ai/inbox?conversation=conv-1",
+		);
+		expect(parsed.client.name).toBe("Ari Rossi");
+		expect(parsed.client.phoneNumber).toBe("+390000000000");
+		expect(parsed.adContext.conversation.headline).toBe("Vacanze agosto");
+		expect(parsed.messages).toHaveLength(2);
+		expect(parsed.messages[0].flowResponse.entries).toEqual([
+			{
+				key: "destination",
+				label: "Dove vorrebbe andare?",
+				value: "Sardegna",
+			},
+			{
+				key: "children_ages",
+				label: "Età dei bambini",
+				value: "4, 7",
+			},
+		]);
+		expect(parsed.messages[1].adContext.headline).toBe("Rientro da ad");
+		expect(parsed.composer.text).toBe("Bozza corrente nel composer");
+		expect(parsed.composer.attachedFile.name).toBe("quote.pdf");
+		expect(parsed.composer.stagedReply.messageId).toBe("msg-flow");
+		expect(parsed.pendingDrafts).toEqual([
+			{
+				id: "draft-1",
+				content: "Pending draft visible to the operator",
+				proposedAt: "2026-06-12T10:03:00.000Z",
+				status: "pending",
+			},
+		]);
+		expect(json).not.toContain("secret-token");
+		expect(json).not.toContain("secret-invite");
+		expect(json).not.toContain("agent-secret-ish");
+		expect(json).not.toContain("handoff internals");
+	});
+
+	it("keeps required empty-array containers when no messages or ads are loaded", () => {
+		const json = buildInboxChatClipboardJson({
+			conversation: baseConversation({ attribution: null }),
+			messages: [],
+			origin: "https://app.switchbord.ai",
+			composer: { text: "", sendMode: "ctrl-enter" },
+			generatedAt: "2026-06-12T10:05:00.000Z",
+		});
+
+		const parsed = JSON.parse(json);
+		expect(parsed.messages).toEqual([]);
+		expect(parsed.adContext).toEqual({ conversation: null, messages: [] });
+		expect(parsed.pendingDrafts).toEqual([]);
+	});
+});

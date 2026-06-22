@@ -4,6 +4,7 @@ import {
 	getGbAgentAccessDecision,
 	queueOutboxJob,
 } from "@repo/database";
+import { CONNECTOR_DRAFT_RUN_JOB_TYPE } from "@repo/domain";
 import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -23,7 +24,6 @@ import {
 
 export const runtime = "nodejs";
 
-const CONNECTOR_DRAFT_RUN_JOB_TYPE = "connector.draft_run" as const;
 const CONNECTOR_DRAFT_RUN_PRIORITY = 50;
 const CONNECTOR_DRAFT_RUN_MAX_ATTEMPTS = 3;
 const GB_AGENT_DRAFT_MODE = "draft_reply" as const;

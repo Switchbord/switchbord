@@ -50,11 +50,30 @@ const write = (
 
 export const log = {
 	debug: (message: string, payload?: LogPayload) =>
-		write("debug", "security", message, payload),
+		write("debug", "app", message, payload),
 	info: (message: string, payload?: LogPayload) =>
-		write("info", "security", message, payload),
+		write("info", "app", message, payload),
 	warn: (message: string, payload?: LogPayload) =>
-		write("warn", "security", message, payload),
+		write("warn", "app", message, payload),
 	error: (message: string, payload?: LogPayload) =>
-		write("error", "security", message, payload),
+		write("error", "app", message, payload),
 };
+
+/**
+ * Service-tagged logger factory. Mirrors src/logger.ts createLogger but lives
+ * on the "./log" subpath, which is the only @repo/observability entry point
+ * that Next.js (apps/app, apps/api) can bundle — the root "." export maps to
+ * src/index.ts whose `export * from "./logger.js"` does not resolve under
+ * the Next webpack build (module appears to have no exports). Worker code
+ * (tsx runtime) may keep importing createLogger from the root.
+ */
+export const createLogger = (service: string) => ({
+	debug: (message: string, payload?: LogPayload) =>
+		write("debug", service, message, payload),
+	info: (message: string, payload?: LogPayload) =>
+		write("info", service, message, payload),
+	warn: (message: string, payload?: LogPayload) =>
+		write("warn", service, message, payload),
+	error: (message: string, payload?: LogPayload) =>
+		write("error", service, message, payload),
+});
