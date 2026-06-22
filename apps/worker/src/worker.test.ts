@@ -554,11 +554,14 @@ describe("worker cycle", () => {
 			WORKER_DISPATCH_CONCURRENCY: "1",
 		});
 
-		await vi.advanceTimersByTimeAsync(250);
+		// Advance past the initial delay + first throw. The backoff after the
+		// error is ~1000ms (±20% jitter), so we need to advance well past that
+		// to reach the follow-up call.
+		await vi.advanceTimersByTimeAsync(2000);
 		worker.stop();
 
 		// We expect at least the throwing call + 1 follow-up call (the loop survived
-		// the throw and went around again).
+		// the throw and went around again after backoff).
 		expect(mockClaimNextOutboxJob.mock.calls.length).toBeGreaterThanOrEqual(2);
 
 		// Loop-level error was logged but not re-thrown.

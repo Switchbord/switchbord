@@ -67,6 +67,14 @@ export interface WorkspaceEventCallbacks {
 	 * affordance immediately instead of waiting on the 60s client timeout.
 	 */
 	onConnectorDraftRunOutcome?: (payload: Record<string, unknown>) => void;
+	/**
+	 * BORD: Called whenever a channel's subscribe status changes. Lets the
+	 * host surface connection health (e.g. a "reconnecting…" banner) instead
+	 * of silently appearing live while the socket is dead. `status` is the
+	 * Supabase subscribe status string (SUBSCRIBED / CHANNEL_ERROR /
+	 * TIMED_OUT / CLOSED). `channel` is the channel name that changed.
+	 */
+	onConnectionStatus?: (status: string, channel: string) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -112,6 +120,7 @@ const createBroadcastChannel = (
 	client: SupabaseClient,
 	channelName: string,
 	onEvent: (event: string, payload: unknown) => void,
+	onStatus?: (status: string, channel: string) => void,
 ): RealtimeChannel => {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	const channel = client.channel(channelName, {
@@ -130,11 +139,13 @@ const createBroadcastChannel = (
 	});
 
 	channel.subscribe((status: string) => {
-		if (status === "SUBSCRIBED") {
-			// Channel is ready
-		} else if (status === "CHANNEL_ERROR") {
+		if (status === "CHANNEL_ERROR") {
 			console.error(`[realtime] Channel ${channelName} error`);
 		}
+		// Surface every status transition (SUBSCRIBED / CHANNEL_ERROR /
+		// TIMED_OUT / CLOSED) so the host can track connection health and
+		// drive a reconnect + catch-up refetch instead of silently going stale.
+		onStatus?.(status, channelName);
 	});
 
 	return channel;
@@ -159,7 +170,7 @@ export function subscribeToWorkspace(
 	client: SupabaseClient,
 	workspaceId: string,
 	callbacks: WorkspaceEventCallbacks,
-): { unsubscribe: () => void } {
+): { unsubscribe: () => void; reconnect: () => void } {
 	const channels: RealtimeChannel[] = [];
 
 	const openChannels = () => {
@@ -187,6 +198,7 @@ export function subscribeToWorkspace(
 						callbacks.onMessageUpdated(payload as Record<string, unknown>);
 					}
 				},
+				callbacks.onConnectionStatus,
 			),
 		);
 
@@ -219,6 +231,7 @@ export function subscribeToWorkspace(
 						);
 					}
 				},
+				callbacks.onConnectionStatus,
 			),
 		);
 
@@ -240,6 +253,7 @@ export function subscribeToWorkspace(
 						callbacks.onTypingStop(payload as Record<string, unknown>);
 					}
 				},
+				callbacks.onConnectionStatus,
 			),
 		);
 	};
@@ -274,6 +288,44 @@ export function subscribeToWorkspace(
 			for (const ch of channels) {
 				client.removeChannel(ch);
 			}
+		},
+		// BORD: force a fresh connection + channel re-subscribe. Used by the
+		// keepalive when the tab wakes from sleep/background and the websocket
+		// died silently. Tears down the current channels, re-primes the
+		// realtime auth, kicks the socket, and re-opens the channels. Safe to
+		// call repeatedly; a no-op-ish reconnect just rebuilds healthy channels.
+		reconnect: () => {
+			if (cancelled) return;
+			// Drop the existing channels so we don't leak duplicates.
+			while (channels.length > 0) {
+				const ch = channels.pop();
+				if (ch) client.removeChannel(ch);
+			}
+			void ensureRealtimeAuth(client).then(() => {
+				if (cancelled) return;
+				// Kick the underlying socket if it's not already open. Supabase's
+				// own backoff will also retry, but an explicit connect() shortens
+				// the wake-from-sleep gap. `connect()` is a no-op when connected.
+				const realtime = (
+					client as unknown as {
+						realtime?: { connect?: () => void; isConnected?: () => boolean };
+					}
+				).realtime;
+				try {
+					if (
+						realtime &&
+						typeof realtime.connect === "function" &&
+						!(typeof realtime.isConnected === "function"
+							? realtime.isConnected()
+							: false)
+					) {
+						realtime.connect();
+					}
+				} catch {
+					// Defensive: never let a connect() throw break the reconnect.
+				}
+				openChannels();
+			});
 		},
 	};
 }

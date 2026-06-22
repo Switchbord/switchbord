@@ -36,6 +36,34 @@ type PendingDraftSnapshot = {
 	readonly handoff_reason?: string | null;
 };
 
+// A snapshot of the GB-Agent "Draft with me" run for this conversation,
+// sourced from the conversation-keyed runs store. Captured into the clipboard
+// export so operators can grab the generated draft AND its debug trail (status,
+// phase, fallback usage, handoff reason, reasoning trace, and any error code/
+// message) for on-the-fly issue review without opening devtools.
+type DraftWithMeTraceEvent = {
+	readonly label: string;
+	readonly detailType: "event" | "decision";
+	readonly status?: "ok" | "warn";
+};
+
+type DraftWithMeSnapshot = {
+	readonly status: string;
+	readonly phase: string;
+	readonly usedFallback: boolean;
+	readonly finalDraftText: string;
+	readonly handoffReason: string | null;
+	readonly inboundMessageId: string | null;
+	readonly sessionId: string | null;
+	readonly traceEvents?: readonly DraftWithMeTraceEvent[];
+	readonly lastError?: {
+		readonly message: string;
+		readonly recoverable?: boolean;
+		readonly detail?: string;
+		readonly at: string;
+	} | null;
+};
+
 type InboxChatClipboardJsonInput = {
 	readonly conversation: Conversation;
 	readonly messages: readonly Message[];
@@ -44,6 +72,7 @@ type InboxChatClipboardJsonInput = {
 	readonly generatedAt?: string;
 	readonly composer: ComposerSnapshot;
 	readonly pendingDrafts?: readonly PendingDraftSnapshot[];
+	readonly draftWithMe?: DraftWithMeSnapshot | null;
 };
 
 const isEmptyObject = (value: unknown): boolean =>
@@ -120,6 +149,7 @@ export const buildInboxChatClipboardJson = ({
 	generatedAt = new Date().toISOString(),
 	composer,
 	pendingDrafts = [],
+	draftWithMe = null,
 }: InboxChatClipboardJsonInput): string => {
 	const link = buildConversationHandoffUrl(conversation.id, origin);
 	const exportPayload = compactObject({
@@ -196,6 +226,43 @@ export const buildInboxChatClipboardJson = ({
 				status: draft.status,
 			}),
 		),
+		// GB-Agent "Draft with me" run for THIS conversation, including its debug
+		// trail. Only emitted when a run actually happened (status !== idle), so
+		// conversations the operator never drafted for stay clean. Carries the
+		// generated text, lifecycle (status/phase), whether the deterministic
+		// fallback was used, the handoff reason, the reasoning trace, and any
+		// captured error (message / recoverable / timestamp) so issues can be
+		// reviewed straight off the clipboard.
+		draftWithMe:
+			draftWithMe && draftWithMe.status !== "idle"
+				? compactObject({
+						status: draftWithMe.status,
+						phase: draftWithMe.phase,
+						usedFallback: draftWithMe.usedFallback,
+						finalDraftText: draftWithMe.finalDraftText || undefined,
+						handoffReason: draftWithMe.handoffReason,
+						inboundMessageId: draftWithMe.inboundMessageId,
+						sessionId: draftWithMe.sessionId,
+						traceEvents:
+							draftWithMe.traceEvents && draftWithMe.traceEvents.length > 0
+								? draftWithMe.traceEvents.map((event) =>
+										compactObject({
+											label: event.label,
+											detailType: event.detailType,
+											status: event.status,
+										}),
+									)
+								: undefined,
+						lastError: draftWithMe.lastError
+							? compactObject({
+									message: draftWithMe.lastError.message,
+									recoverable: draftWithMe.lastError.recoverable,
+									detail: draftWithMe.lastError.detail,
+									at: draftWithMe.lastError.at,
+								})
+							: undefined,
+					})
+				: undefined,
 		composer: compactObject({
 			text: composer.text,
 			sendMode: composer.sendMode,

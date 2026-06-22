@@ -70,4 +70,87 @@ describe("subscribeToWorkspace", () => {
 		expect(authUnsubscribe).toHaveBeenCalled();
 		expect(client.removeChannel).toHaveBeenCalledTimes(3);
 	});
+
+	it("forwards channel subscribe status to onConnectionStatus", async () => {
+		const statuses: Array<{ status: string; channel: string }> = [];
+		const client = {
+			removeChannel: vi.fn(),
+			auth: {
+				getSession: vi.fn().mockResolvedValue({
+					data: { session: { access_token: "jwt" } },
+				}),
+				onAuthStateChange: vi.fn(() => ({
+					data: { subscription: { unsubscribe: vi.fn() } },
+				})),
+			},
+			realtime: { setAuth: vi.fn() },
+			channel: vi.fn((name: string) => {
+				const channel = {
+					name,
+					on: vi.fn(() => channel),
+					// Invoke the subscribe status callback synchronously with a
+					// SUBSCRIBED then a CHANNEL_ERROR to exercise both branches.
+					subscribe: vi.fn((cb: (status: string) => void) => {
+						cb("SUBSCRIBED");
+						cb("CHANNEL_ERROR");
+						return channel;
+					}),
+				};
+				return channel;
+			}),
+		} as unknown as SupabaseClient;
+
+		subscribeToWorkspace(client, "ws-1", {
+			onConnectionStatus: (status, channel) => {
+				statuses.push({ status, channel });
+			},
+		});
+		await vi.waitFor(() =>
+			expect(statuses.some((s) => s.status === "SUBSCRIBED")).toBe(true),
+		);
+		expect(statuses.some((s) => s.status === "CHANNEL_ERROR")).toBe(true);
+		// Status carries the channel name so the host can tell which dropped.
+		expect(statuses[0].channel).toContain("workspace:ws-1");
+	});
+
+	it("reconnect() tears down channels and re-opens them", async () => {
+		let opened = 0;
+		const client = {
+			removeChannel: vi.fn(),
+			auth: {
+				getSession: vi.fn().mockResolvedValue({
+					data: { session: { access_token: "jwt" } },
+				}),
+				onAuthStateChange: vi.fn(() => ({
+					data: { subscription: { unsubscribe: vi.fn() } },
+				})),
+			},
+			realtime: {
+				setAuth: vi.fn(),
+				connect: vi.fn(),
+				isConnected: () => false,
+			},
+			channel: vi.fn((name: string) => {
+				opened += 1;
+				const channel = {
+					name,
+					on: vi.fn(() => channel),
+					subscribe: vi.fn(() => channel),
+				};
+				return channel;
+			}),
+		} as unknown as SupabaseClient;
+
+		const subscription = subscribeToWorkspace(client, "ws-1", {});
+		await vi.waitFor(() => expect(opened).toBe(3));
+
+		subscription.reconnect();
+		// Old 3 channels removed, socket kicked, 3 fresh channels opened.
+		await vi.waitFor(() => expect(opened).toBe(6));
+		expect(client.removeChannel).toHaveBeenCalledTimes(3);
+		expect(
+			(client as unknown as { realtime: { connect: () => void } }).realtime
+				.connect,
+		).toHaveBeenCalled();
+	});
 });

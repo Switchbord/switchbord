@@ -88,6 +88,10 @@ import { useInboxIdleRefresh } from "@/components/inbox/use-inbox-idle-refresh";
 import { useInboxNotifications } from "@/hooks/use-inbox-notifications";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
 import {
+	type RealtimeConnectionStatus,
+	useRealtimeKeepalive,
+} from "@/hooks/use-realtime-keepalive";
+import {
 	type BrowserNotificationPermission,
 	getBrowserMessageNotificationPermission,
 	hasGrantedBrowserNotificationDeviceRecord,
@@ -136,6 +140,7 @@ import {
 } from "@/lib/template-organization";
 import { useIsMobile } from "@/lib/use-media-query";
 import { useInboxStore } from "@/stores";
+import { useGbAgentDraftRunsStore } from "@/stores/gb-agent-draft-runs-store";
 import { ContactAvatarEditor } from "./contact-avatar-editor";
 import { ConversationAssign } from "./conversation-assign";
 import { ConversationNotes } from "./conversation-notes";
@@ -158,10 +163,11 @@ import { CtwaAttributionCard } from "./inbox/ctwa-attribution-card";
 import { CtwaInlineAttributionCard } from "./inbox/ctwa-inline-attribution";
 import { DropZoneOverlay } from "./inbox/drop-zone-overlay";
 import { EmojiPicker } from "./inbox/emoji-picker";
-import { GbAgentDraftRunAction } from "./inbox/gb-agent-draft-run-action";
+import { GbAgentDraftStatusIndicator } from "./inbox/gb-agent-draft-status-indicator";
 import { GbAgentDraftWithMeAction } from "./inbox/gb-agent-draft-with-me-action";
 import { GbAgentHandoffPreviewCard } from "./inbox/gb-agent-handoff-preview-card";
 import { ImageLightbox } from "./inbox/image-lightbox";
+import { InboxConnectionBanner } from "./inbox/inbox-connection-banner";
 import {
 	INBOX_COMPOSER_CLASS,
 	INBOX_CONTACT_PANE_CLASS,
@@ -1258,9 +1264,16 @@ export const InboxWorkspace = ({
 		softDeletedMessageIds,
 		softDeleteMessage,
 	} = useInboxStore();
-	const draft = selectedConversationIdRef.current
-		? getDraft(selectedConversationIdRef.current)
-		: "";
+	// Per-conversation composer draft. MUST be a reactive Zustand selector keyed
+	// on the reactive `selectedId` (not `selectedConversationIdRef.current`):
+	// reading via the imperative `getDraft(ref)` does NOT subscribe to the
+	// store, so switching conversations left the textarea showing the PREVIOUS
+	// chat's text until an unrelated re-render recomputed it ("dragging"). The
+	// selector re-renders both on conversation switch (selectedId changes) and
+	// when this conversation's stored draft changes.
+	const draft = useInboxStore((state) =>
+		selectedId ? (state.drafts[selectedId] ?? "") : "",
+	);
 	const setDraft = (text: string) => {
 		const cid = selectedConversationIdRef.current;
 		if (cid) storeDraft(cid, text);
@@ -1451,18 +1464,22 @@ export const InboxWorkspace = ({
 		if (selectedId && pendingDrafts.length > 0) ids.add(selectedId);
 		return ids;
 	}, [selectedId, pendingDrafts]);
-	// BORD-738: latest GB-Agent connector draft run terminal-state outcome,
-	// pushed from the workspace broadcast subscription down to the trigger so it
-	// retires its in-flight affordance the instant a run resolves. `seq` is a
-	// monotonic counter so repeat outcomes (retry → complete) re-trigger.
-	const [connectorDraftOutcome, setConnectorDraftOutcome] = useState<{
-		readonly seq: number;
-		readonly conversationId: string;
-		readonly status: "completed" | "failed";
-		readonly runId?: string;
-		readonly reason?: string;
-	} | null>(null);
-	const connectorDraftOutcomeSeqRef = useRef(0);
+	// Conversations with unread inbound messages, used to green-highlight their
+	// open tabs. The ACTIVE conversation is excluded — viewing it clears unread,
+	// so its tab should never show the unread highlight. This keeps an unread
+	// chat top-of-mind via its tab even after it sorts out of view in the list.
+	const unreadTabConversationIds = useMemo(() => {
+		const ids = new Set<string>();
+		for (const conversation of localConversations) {
+			if (
+				conversation.id !== selectedId &&
+				(conversation.unreadCount ?? 0) > 0
+			) {
+				ids.add(conversation.id);
+			}
+		}
+		return ids;
+	}, [localConversations, selectedId]);
 	const [copyChatStatus, setCopyChatStatus] = useState<
 		"copied" | "failed" | null
 	>(null);
@@ -2030,12 +2047,18 @@ export const InboxWorkspace = ({
 
 		setCopyChatStatus(null);
 		try {
+			// Snapshot the GB-Agent "Draft with me" run for this conversation
+			// (status/draft/trace/error) so the export carries draft + debug info.
+			const draftRun =
+				useGbAgentDraftRunsStore.getState().runs[selectedConversation.id] ??
+				null;
 			const payload = buildInboxChatClipboardJson({
 				conversation: selectedConversation,
 				messages: threadMessages.map(withLocalMessageMetadata),
 				origin: window.location.origin,
 				workspaceId,
 				pendingDrafts,
+				draftWithMe: draftRun,
 				composer: {
 					text: draft,
 					sendMode,
@@ -3005,6 +3028,51 @@ export const InboxWorkspace = ({
 		buildNotificationForRealtimePayload,
 	]);
 
+	// BORD: realtime keepalive plumbing. The realtime effect (keyed on
+	// workspaceId) stashes the live Supabase client + the workspace broadcast
+	// subscription handle here so the keepalive hook can probe connection
+	// health and force a reconnect + catch-up refetch when the tab wakes from
+	// sleep/background — without re-running the subscription effect.
+	const keepaliveClientRef = useRef<ReturnType<
+		typeof createBrowserSupabaseClient
+	> | null>(null);
+	const workspaceBroadcastRef = useRef<{
+		readonly unsubscribe: () => void;
+		readonly reconnect: () => void;
+	} | null>(null);
+	// Connection-status state driven by BOTH the channel subscribe-status
+	// callback (immediate transitions) and the keepalive heartbeat (periodic
+	// truth). Surfaced as a non-silent banner so a dead socket is visible.
+	const [realtimeConnectionStatus, setRealtimeConnectionStatus] =
+		useState<RealtimeConnectionStatus>("connected");
+	const { connectionStatus: keepaliveStatus } = useRealtimeKeepalive({
+		enabled: Boolean(workspaceId),
+		getClient: () => keepaliveClientRef.current,
+		reconnect: () => {
+			workspaceBroadcastRef.current?.reconnect();
+		},
+		onReconnected: () => {
+			// Catch up on anything missed while the tab was asleep/offline:
+			// full conversation-list refresh + the open thread.
+			void refreshConversationsRef.current();
+			const selectedId = selectedConversationIdRef.current;
+			if (selectedId) {
+				void refreshConversationsRef.current([selectedId]);
+			}
+		},
+	});
+	// The effective banner status is the worse of the two signals: a
+	// heartbeat-detected reconnecting/offline wins over a stale "connected"
+	// from the last SUBSCRIBED, and vice-versa a fresh CHANNEL_ERROR wins over
+	// an optimistic heartbeat. Offline is the strongest signal.
+	const effectiveConnectionStatus: RealtimeConnectionStatus =
+		keepaliveStatus === "offline" || realtimeConnectionStatus === "offline"
+			? "offline"
+			: keepaliveStatus === "reconnecting" ||
+					realtimeConnectionStatus === "reconnecting"
+				? "reconnecting"
+				: "connected";
+
 	// Realtime subscription: Broadcast primary plus postgres_changes fallback.
 	//
 	// PR #905 moved inbox realtime to workspace Broadcast channels, but production
@@ -3027,6 +3095,7 @@ export const InboxWorkspace = ({
 		}
 
 		const supabase = createBrowserSupabaseClient();
+		keepaliveClientRef.current = supabase;
 
 		const dispatchToCacheBridge = (
 			event: InboxRealtimeMessageEnvelope | string | null,
@@ -3110,7 +3179,7 @@ export const InboxWorkspace = ({
 		};
 
 		// ── Broadcast subscription via @repo/realtime ───────────────────────
-		const { unsubscribe } = subscribeToWorkspaceBroadcast(
+		const workspaceBroadcast = subscribeToWorkspaceBroadcast(
 			supabase,
 			workspaceId,
 			{
@@ -3189,18 +3258,11 @@ export const InboxWorkspace = ({
 							? payload.status
 							: null;
 					if (!cid || !status) return;
-					connectorDraftOutcomeSeqRef.current += 1;
-					setConnectorDraftOutcome({
-						seq: connectorDraftOutcomeSeqRef.current,
-						conversationId: cid,
-						status,
-						...(typeof payload.runId === "string"
-							? { runId: payload.runId }
-							: {}),
-						...(typeof payload.reason === "string"
-							? { reason: payload.reason }
-							: {}),
-					});
+					// BORD-738 connector-draft lifecycle broadcast. The dedicated
+					// inline trigger was retired in favor of the single composer
+					// "Draft with me" button (which owns its own streaming
+					// lifecycle), so we no longer surface an outcomeSignal — we
+					// just refresh the pending-draft review cards + conversation.
 					if (status === "completed") {
 						void fetchPendingDraftsRef.current(cid);
 					}
@@ -3212,8 +3274,24 @@ export const InboxWorkspace = ({
 				onTypingStop: () => {
 					// Typing indicators — not yet displayed in inbox UI.
 				},
+				onConnectionStatus: (status) => {
+					// Mirror channel subscribe status into the keepalive banner so
+					// a dead/recovering socket is visible instead of silent. The
+					// heartbeat in useRealtimeKeepalive is the periodic safety net;
+					// this gives an immediate signal on transitions.
+					if (status === "SUBSCRIBED") {
+						setRealtimeConnectionStatus("connected");
+					} else if (
+						status === "CHANNEL_ERROR" ||
+						status === "TIMED_OUT" ||
+						status === "CLOSED"
+					) {
+						setRealtimeConnectionStatus("reconnecting");
+					}
+				},
 			},
 		);
+		workspaceBroadcastRef.current = workspaceBroadcast;
 
 		// Legacy broadcast events arriving on :conversations channel
 		// (message_received, message_status_updated from @repo/database broadcastEvent).
@@ -3230,7 +3308,10 @@ export const InboxWorkspace = ({
 				refreshDebounceRef.current = null;
 			}
 			pendingConversationRefreshIdsRef.current.clear();
-			unsubscribe();
+			workspaceBroadcast.unsubscribe();
+			if (workspaceBroadcastRef.current === workspaceBroadcast) {
+				workspaceBroadcastRef.current = null;
+			}
 		};
 		// Intentionally keyed on workspaceId alone: the realtime callbacks are
 		// read through refs (see refreshConversationsRef et al. above) so a
@@ -4470,6 +4551,11 @@ export const InboxWorkspace = ({
 				}}
 			>
 				{statsBar}
+				<InboxConnectionBanner
+					status={effectiveConnectionStatus}
+					reconnectingLabel={t("connection.reconnecting")}
+					offlineLabel={t("connection.offline")}
+				/>
 				<ShortcutHelp
 					open={shortcutsHelpOpen}
 					onOpenChange={setShortcutsHelpOpen}
@@ -4613,6 +4699,7 @@ export const InboxWorkspace = ({
 									<ConversationTabs
 										tabs={conversationTabs}
 										activeId={selectedConversation.id}
+										unreadConversationIds={unreadTabConversationIds}
 										labels={{
 											ariaLabel: t("conversationTabs.ariaLabel"),
 											open: (title) => t("conversationTabs.open", { title }),
@@ -4651,6 +4738,14 @@ export const InboxWorkspace = ({
 																selectedConversation.slaFirstResponseAt
 															}
 															size="md"
+														/>
+														{/* GB-Agent "Draft with me" generation status for the OPEN
+																			    chat — spinner while generating, then a coloured bot
+																			    icon (green ready / amber handed-off / red failed). */}
+														<GbAgentDraftStatusIndicator
+															className="[&_svg]:size-4"
+															conversationId={selectedConversation.id}
+															title={t("gbAgentDraftWithMeAction")}
 														/>
 													</div>
 													<div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
@@ -5582,26 +5677,6 @@ export const InboxWorkspace = ({
 														}
 														data-amber={composerAmber ? "true" : undefined}
 													/>
-													{/* BORD-737 (Mode A): manual GB-Agent draft trigger lives on
-															the composer's right edge (desktop only, no autosend).
-															BORD-738 layers lifecycle UX (enqueue ack, Supabase
-															Broadcast completion/failure via outcomeSignal, a 60s
-															client timeout, and a dedupe-safe retry) onto the same
-															trigger. */}
-													<div className="absolute top-2 right-2">
-														<GbAgentDraftRunAction
-															conversationId={selectedConversation.id}
-															messages={threadMessages}
-															pendingDraftCount={pendingDrafts.length}
-															outcomeSignal={connectorDraftOutcome}
-															composerHasText={draft.trim().length > 0}
-															onQueued={() => {
-																void fetchPendingDrafts(
-																	selectedConversation.id,
-																);
-															}}
-														/>
-													</div>
 												</div>
 												<div className="flex flex-wrap items-start justify-end gap-2">
 													<div className="flex items-center justify-end gap-1">
@@ -5701,12 +5776,6 @@ export const InboxWorkspace = ({
 															>
 																<SendIcon className="size-4" />
 															</Button>
-															<GbAgentDraftWithMeAction
-																compact
-																conversationId={selectedConversation.id}
-																currentDraftText={draft}
-																messages={threadMessages}
-															/>
 															{!isWebsiteWidgetConversation ? (
 																<Button
 																	aria-label={t("composer.template")}
@@ -5917,6 +5986,7 @@ export const InboxWorkspace = ({
 								<ConversationTabs
 									tabs={conversationTabs}
 									activeId={selectedId || null}
+									unreadConversationIds={unreadTabConversationIds}
 									labels={{
 										ariaLabel: t("conversationTabs.ariaLabel"),
 										open: (title) => t("conversationTabs.open", { title }),

@@ -1279,6 +1279,10 @@
 			"copyChatJson": "Chat kopieren",
 			"copyChatJsonCopied": "Chat-JSON kopiert",
 			"copyChatJsonError": "Chat-JSON konnte nicht kopiert werden",
+			"connection": {
+				"reconnecting": "Verbindung wird wiederhergestellt…",
+				"offline": "Du bist offline — Nachrichten werden synchronisiert, sobald du wieder verbunden bist"
+			},
 			"archive": {
 				"tab": "Archiv",
 				"openDrawer": "Archiv öffnen",
@@ -1712,6 +1716,7 @@
 		},
 		"triggerTypes": {
 			"webhook": "Webhook",
+			"call_missed": "Missed call",
 			"button": "Button",
 			"message_event": "Message event",
 			"schedule": "Schedule",

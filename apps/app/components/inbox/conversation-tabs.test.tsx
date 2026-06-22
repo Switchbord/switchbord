@@ -109,6 +109,55 @@ describe("ConversationTabs", () => {
 		expect(onSelect).toHaveBeenCalledWith("b");
 		expect(onClose).toHaveBeenCalledWith("a");
 	});
+
+	it("green-highlights tabs with unread messages and marks them on the row", () => {
+		render(
+			<ConversationTabs
+				tabs={[tab("a", "Ada Lovelace"), tab("b", "Grace Hopper")]}
+				activeId="a"
+				labels={labels}
+				unreadConversationIds={new Set(["b"])}
+				onSelect={() => {}}
+				onClose={() => {}}
+			/>,
+		);
+
+		const rows = screen.getAllByTestId("inbox-conversation-tab");
+		// Tab "a" is active → never unread-highlighted.
+		expect(rows[0]?.getAttribute("data-unread")).toBeNull();
+		// Tab "b" is unread → flagged + emerald accent rendered.
+		expect(rows[1]?.getAttribute("data-unread")).toBe("true");
+		expect(rows[1]?.className).toContain("emerald");
+		expect(screen.getByTestId("inbox-conversation-tab-unread")).toBeTruthy();
+	});
+
+	it("renders the GB-Agent generation status icon on a tab with an active run", async () => {
+		const { useGbAgentDraftRunsStore } = await import(
+			"@/stores/gb-agent-draft-runs-store"
+		);
+		useGbAgentDraftRunsStore.setState({ runs: {} });
+		useGbAgentDraftRunsStore
+			.getState()
+			.setRun("b", { status: "streaming", phase: "thinking" });
+
+		render(
+			<ConversationTabs
+				tabs={[tab("a", "Ada Lovelace"), tab("b", "Grace Hopper")]}
+				activeId="a"
+				labels={labels}
+				onSelect={() => {}}
+				onClose={() => {}}
+			/>,
+		);
+
+		// Tab "b" has an in-flight run → the bot indicator is present (pulsing
+		// violet). Tab "a" has no run → no indicator.
+		const indicators = screen.getAllByTestId("gb-agent-draft-status-indicator");
+		expect(indicators).toHaveLength(1);
+		expect(indicators[0]?.getAttribute("data-status")).toBe("streaming");
+
+		useGbAgentDraftRunsStore.setState({ runs: {} });
+	});
 });
 
 describe("inbox tab persistence", () => {

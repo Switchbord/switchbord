@@ -142,6 +142,7 @@ export {
 	createInboundWebhookConfigInSupabase,
 	deleteInboundWebhookConfigFromSupabase,
 	getInboundWebhookConfigBySlugFromSupabase,
+	type InboundWebhookActionType,
 	type InboundWebhookConfig,
 	type InboundWebhookConfigCreateResult,
 	type InboundWebhookExecutionResult,
@@ -391,6 +392,7 @@ export {
 } from "./adapters/whatsapp-flows";
 // ─── Workflows ───
 export {
+	type CallMissedWorkflowRunInput,
 	createDraftWorkflowDefinitionInSupabase,
 	listWorkflowDefinitionsFromSupabase,
 	runWebhookWorkflowDryRunInSupabase,

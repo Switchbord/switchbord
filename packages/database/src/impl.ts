@@ -39,6 +39,7 @@ import type {
 	ConversationCursor,
 	ListConversationsOptions,
 } from "./adapters/conversations";
+import type { InboundWebhookActionType } from "./adapters/inbound-webhooks";
 import {
 	importWorkspaceMetaPhoneNumber,
 	listWorkspaceMetaPhoneNumbers,
@@ -2269,6 +2270,7 @@ export const createInboundWebhookConfig = async (input: {
 	readonly dryRun?: boolean;
 	readonly isEnabled?: boolean;
 	readonly workflowId?: string | null;
+	readonly actionType?: InboundWebhookActionType;
 }): Promise<InboundWebhookConfigCreateResult> => {
 	return createInboundWebhookConfigInSupabase(createAdminClient(), input);
 };
@@ -2295,6 +2297,7 @@ export const updateInboundWebhookConfig = async (
 		readonly allowedTemplateNames?: readonly string[];
 		readonly dryRun?: boolean;
 		readonly workflowId?: string | null;
+		readonly actionType?: InboundWebhookActionType;
 	},
 ): Promise<InboundWebhookConfig> => {
 	return updateInboundWebhookConfigInSupabase(

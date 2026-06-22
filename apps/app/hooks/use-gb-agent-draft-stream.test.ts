@@ -9,6 +9,7 @@ vi.mock("@/stores/inbox-store", () => ({
 }));
 
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { useGbAgentDraftRunsStore } from "@/stores/gb-agent-draft-runs-store";
 import { useGbAgentDraftStream } from "./use-gb-agent-draft-stream";
 
 // Build a ReadableStream that emits the given SSE text chunks then closes.
@@ -95,6 +96,7 @@ describe("useGbAgentDraftStream", () => {
 	beforeEach(() => {
 		setDraftMock.mockReset();
 		vi.unstubAllGlobals();
+		useGbAgentDraftRunsStore.setState({ runs: {} });
 	});
 
 	it("appends draft deltas and sets the composer only on a draft_created final", async () => {
@@ -344,6 +346,12 @@ describe("useGbAgentDraftStream", () => {
 		expect(result.current.phase).toBe("failed");
 		expect(result.current.usedFallback).toBe(false);
 		expect(setDraftMock).not.toHaveBeenCalled();
+		// The error frame's message is captured into the run store so the
+		// Copy-chat export can carry it for on-the-fly debugging.
+		const run = useGbAgentDraftRunsStore.getState().runs["conv-1"];
+		expect(run?.lastError?.message).toBe("empty");
+		expect(run?.lastError?.recoverable).toBe(true);
+		expect(typeof run?.lastError?.at).toBe("string");
 	});
 
 	it("does not fall back over an explicit human_review handoff (no retry/fallback)", async () => {

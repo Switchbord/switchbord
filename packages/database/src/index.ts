@@ -385,6 +385,7 @@ export {
 	type WhatsappFlowValidationIssue,
 } from "./adapters/whatsapp-flows";
 export type {
+	CallMissedWorkflowRunInput,
 	WebhookWorkflowDryRunInput,
 	WorkflowDefinition,
 	WorkflowDefinitionActionSummary,

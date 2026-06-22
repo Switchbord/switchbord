@@ -1,0 +1,46 @@
+{
+  "name": "missed_call_recovery_basic",
+  "status": "draft",
+  "trigger_type": "call_missed",
+  "trigger_config": {
+    "source": "inbound_webhook",
+    "action_type": "missed_call_recovery"
+  },
+  "definition": {
+    "actions": [
+      {
+        "type": "send_template",
+        "label": "Send warm follow-up",
+        "mapping": {
+          "templateName": "literal:gbv_switch_warmfollow_v1",
+          "templateLocale": "literal:it",
+          "to": "path:caller_phone",
+          "parameters.customer_name": "path:customer_name",
+          "parameters.intent_topic": "path:intent_topic"
+        }
+      },
+      {
+        "type": "wait_for_reply",
+        "label": "Wait for customer reply",
+        "config": {
+          "timeout_hours": 24
+        }
+      },
+      {
+        "type": "branch",
+        "label": "Reply decision",
+        "config": {
+          "if_replied": {
+            "type": "enroll_journey",
+            "journey_slug": "booking_follow_up"
+          },
+          "if_timeout": {
+            "type": "set_state",
+            "state": "closed_no_reply"
+          }
+        }
+      }
+    ]
+  },
+  "notes": "Fixture for PR2/PR3 docs. Intended for dry-run compatible workflow representation before full runtime activation."
+}

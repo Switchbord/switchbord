@@ -127,6 +127,12 @@ const sanitizeFrame = (frame: unknown): Record<string, unknown> | null => {
 				type: "error",
 				message: asString(frame.message) ?? "stream_error",
 				recoverable: frame.recoverable === true,
+				// Forward GBCA's content-free failure class (error name + HTTP
+				// status, never the raw message body) so the operator's Copy-chat
+				// export carries a debuggable error code. Bounded defensively.
+				...(asString(frame.detail)
+					? { detail: (frame.detail as string).slice(0, 200) }
+					: {}),
 			};
 		}
 		case "done": {
@@ -315,6 +321,10 @@ export const POST = async (request: Request, context: RouteContext) => {
 		});
 		const connectorRequest = buildConnectorDraftRunRequest(payload, {
 			workspaceId,
+			// Draft-with-me runs the full playground-style agent (search + quote)
+			// instead of GBCA's heuristic pre-gates, which were prematurely handing
+			// complete quote requests off to an operator. Safety gates still apply.
+			fullAgentMode: true,
 		});
 
 		const upstreamController = new AbortController();
