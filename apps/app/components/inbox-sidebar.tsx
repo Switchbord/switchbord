@@ -766,12 +766,12 @@ const InnerSidebar = ({
 		<div
 			data-slot="inbox-sidebar"
 			className={cn(
-				"flex h-full shrink-0 flex-row overflow-hidden border-r border-sidebar-border bg-sidebar transition-[width] duration-200 ease-linear",
+				"flex h-full shrink-0 flex-row overflow-hidden border-r border-sidebar-border bg-card transition-[width] duration-200 ease-linear",
 				open ? "w-[var(--inbox-sidebar-width,340px)]" : "w-12",
 			)}
 		>
 			{/* Left narrow icon-nav */}
-			<div className="flex flex-col gap-1 border-r border-sidebar-border/60 p-2 w-12 shrink-0">
+			<div className="flex flex-col gap-1 border-r border-sidebar-border/60 bg-card p-2 w-12 shrink-0">
 				{sections.map((section) => {
 					const Icon = section.icon;
 					const isActive = section.id === activeSection;
@@ -938,7 +938,7 @@ const InnerSidebar = ({
 
 					{/* Conversation list */}
 					<SidebarGroup className="flex-1 min-h-0 overflow-hidden !p-0">
-						<SidebarGroupContent className="h-full overflow-y-auto bg-sidebar px-[3px] py-[3px]">
+						<SidebarGroupContent className="h-full overflow-y-auto bg-card px-[3px] py-[3px]">
 							{filtered.length === 0 ? (
 								<EmptyState
 									icon={MessageSquareIcon}

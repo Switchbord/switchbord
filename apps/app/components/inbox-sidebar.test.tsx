@@ -66,6 +66,38 @@ const makeConversation = (
 };
 
 describe("InboxSidebar", () => {
+	it("uses the card surface for the internal inbox sidebar, icon rail, and list gutter", () => {
+		const { container } = renderWithIntl(
+			<InboxSidebar
+				conversations={[
+					makeConversation({
+						id: "surface",
+						lastMessageAt: "2026-04-26T10:00:00Z",
+					}),
+				]}
+				onSelect={() => {}}
+				onUnreadToggle={() => {}}
+				onUnrespondedToggle={() => {}}
+				selectedId={null}
+				unreadOnly={false}
+				unrespondedOnly={false}
+			>
+				<div />
+			</InboxSidebar>,
+		);
+
+		const sidebar = container.querySelector('[data-slot="inbox-sidebar"]');
+		expect(sidebar?.className).toContain("bg-card");
+		expect(sidebar?.className).not.toContain("bg-sidebar");
+		expect(sidebar?.firstElementChild?.className).toContain("bg-card");
+
+		const listGutter = container.querySelector(
+			'[data-sidebar="group-content"]',
+		);
+		expect(listGutter?.className).toContain("bg-card");
+		expect(listGutter?.className).not.toContain("bg-sidebar");
+	});
+
 	it("filters the sidebar down to group conversations", () => {
 		renderWithIntl(
 			<InboxSidebar
