@@ -1279,10 +1279,13 @@
 			"copyChatJson": "复制聊天",
 			"copyChatJsonCopied": "聊天 JSON 已复制",
 			"copyChatJsonError": "无法复制聊天 JSON",
+<<<<<<< HEAD
 			"connection": {
 				"reconnecting": "重新连接中…",
 				"offline": "你当前处于离线状态 — 重新连接后消息将同步"
 			},
+=======
+>>>>>>> bord-818-proactive-draft
 			"archive": {
 				"tab": "存档",
 				"openDrawer": "打开存档",

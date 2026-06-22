@@ -3,12 +3,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
 	ConversationTabs,
+<<<<<<< HEAD
 	INBOX_TABS_STORAGE_PREFIX,
 	type InboxConversationTab,
 	MAX_INBOX_CONVERSATION_TABS,
 	readPersistedInboxTabs,
 	upsertInboxConversationTab,
 	writePersistedInboxTabs,
+=======
+	type InboxConversationTab,
+	MAX_INBOX_CONVERSATION_TABS,
+	upsertInboxConversationTab,
+>>>>>>> bord-818-proactive-draft
 } from "./conversation-tabs";
 
 const tab = (id: string, title = `Contact ${id}`): InboxConversationTab => ({
@@ -109,6 +115,7 @@ describe("ConversationTabs", () => {
 		expect(onSelect).toHaveBeenCalledWith("b");
 		expect(onClose).toHaveBeenCalledWith("a");
 	});
+<<<<<<< HEAD
 
 	it("green-highlights tabs with unread messages and marks them on the row", () => {
 		render(
@@ -223,4 +230,6 @@ describe("inbox tab persistence", () => {
 		// missing workspaceId → no-op
 		expect(readPersistedInboxTabs("", storage)).toEqual([]);
 	});
+=======
+>>>>>>> bord-818-proactive-draft
 });

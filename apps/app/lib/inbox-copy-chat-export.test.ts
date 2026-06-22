@@ -214,6 +214,7 @@ describe("buildInboxChatClipboardJson", () => {
 		expect(parsed.adContext).toEqual({ conversation: null, messages: [] });
 		expect(parsed.pendingDrafts).toEqual([]);
 	});
+<<<<<<< HEAD
 
 	it("includes the Draft-with-me run with its trace and error debug info", () => {
 		const json = buildInboxChatClipboardJson({
@@ -322,4 +323,6 @@ describe("buildInboxChatClipboardJson", () => {
 		);
 		expect(none.draftWithMe).toBeUndefined();
 	});
+=======
+>>>>>>> bord-818-proactive-draft
 });

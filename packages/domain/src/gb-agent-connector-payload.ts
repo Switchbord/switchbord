@@ -17,8 +17,8 @@
 // Redaction / bounding contract (mirrors connectorDraftRunRequestV1Schema):
 //  - phone always masked (phoneE164Redacted)
 //  - message bodies redacted via redactMessageText (email/phone/token tokens)
-//  - body <= MAX_MESSAGE_BODY_LENGTH (4096)
-//  - bounded thread <= MAX_CONTEXT_MESSAGES (30)
+//  - body <= MAX_MESSAGE_BODY_LENGTH (50000)
+//  - bounded thread <= MAX_CONTEXT_MESSAGES (200)
 //  - active-inquiry thread <= MAX_ACTIVE_INQUIRY_MESSAGES (200)
 //  - active-inquiry source cards <= MAX_ACTIVE_INQUIRY_SOURCE_CARDS (20)
 //  - contact.email omitted under opt-out
@@ -26,10 +26,10 @@
 
 import type { Conversation, CustomerTravelContext, Message } from "./types";
 
-export const MAX_MESSAGE_BODY_LENGTH = 4096;
-export const MAX_CONTEXT_MESSAGES = 30;
+export const MAX_MESSAGE_BODY_LENGTH = 50_000;
+export const MAX_CONTEXT_MESSAGES = 200;
 export const MAX_ACTIVE_INQUIRY_MESSAGES = 200;
-export const MAX_ACTIVE_INQUIRY_TRANSCRIPT_LENGTH = 60_000;
+export const MAX_ACTIVE_INQUIRY_TRANSCRIPT_LENGTH = 120_000;
 export const MAX_ACTIVE_INQUIRY_SOURCE_CARDS = 20;
 
 // The Flow-inquiry anchor may only TRIM context clearly older than the live
@@ -409,17 +409,37 @@ const summarizeMedia = (message: Message) => {
 	return summary || undefined;
 };
 
-const SENSITIVE_URL_OR_TEXT_PATTERN =
-	/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|\+?\d[\d\s().-]{7,}\d|\b(?:access[_-]?token|api[_-]?key|client[_-]?secret|flow[_-]?token|secret|password|passwd)\s*[=:]\s*[^\s&]+/gi;
+// Redaction patterns for emails, phone numbers, and secret/token assignments.
+// Phone numbers are matched ONLY when NOT preceded/followed by URL-path characters
+// (hyphens, slashes, dots) so that digit sequences inside gbviaggi.it/book/<slug>
+// URLs (e.g. "baia-santa-barbara-16-23-8-26-3ad-2604") are never mangled.
+// The slug "16-23-8-26-3" matches the old phone pattern \+?\d[\d\s().-]{7,}\d —
+// that destroyed checkout links in operator replies, causing every subsequent
+// Draft-with-me to fail with unsafe_active_inquiry_context (the mangled URL is
+// non-canonical → trips the safety gate). Same class as the timestamp trap in
+// the delta-replay corpus redaction.
+const EMAIL_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+const PHONE_PATTERN = /(?<![a-z0-9:/_=@.-])\+?\d[\d\s().-]{7,}\d(?![a-z0-9-])/gi;
+const TOKEN_PATTERN = /\b(?:access[_-]?token|api[_-]?key|client[_-]?secret|flow[_-]?token|secret|password|passwd)\s*[=:]\s*[^\s&]+/gi;
 
 export const redactMessageText = (value: string) =>
-	value.replace(SENSITIVE_URL_OR_TEXT_PATTERN, (match) =>
-		/[=:]/.test(match)
-			? "[redacted-token]"
-			: match.includes("@")
-				? "[redacted-email]"
-				: "[redacted-phone]",
-	);
+	value
+		.replace(EMAIL_PATTERN, "[redacted-email]")
+		.replace(PHONE_PATTERN, "[redacted-phone]")
+		.replace(TOKEN_PATTERN, "[redacted-token]");
+
+/** Test whether a string contains any sensitive (email/phone/token) pattern.
+ * Used by safePublicUrl to reject URLs that carry sensitive material. */
+const containsSensitivePattern = (value: string) => {
+	const result =
+		EMAIL_PATTERN.test(value) ||
+		PHONE_PATTERN.test(value) ||
+		TOKEN_PATTERN.test(value);
+	EMAIL_PATTERN.lastIndex = 0;
+	PHONE_PATTERN.lastIndex = 0;
+	TOKEN_PATTERN.lastIndex = 0;
+	return result;
+};
 
 const buildFlowResponseText = (message: Message) => {
 	const entries = getFlowResponseEntries(message);
@@ -449,11 +469,9 @@ const safeSummaryText = (value: unknown, maxLength: number) =>
 
 const safePublicUrl = (value: unknown) => {
 	const candidate = optionalTrimmedString(value, 1000);
-	if (!candidate || SENSITIVE_URL_OR_TEXT_PATTERN.test(candidate)) {
-		SENSITIVE_URL_OR_TEXT_PATTERN.lastIndex = 0;
+	if (!candidate || containsSensitivePattern(candidate)) {
 		return undefined;
 	}
-	SENSITIVE_URL_OR_TEXT_PATTERN.lastIndex = 0;
 	try {
 		const url = new URL(candidate);
 		if (

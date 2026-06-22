@@ -20,6 +20,7 @@ describe("compact inbox chat pane source contracts", () => {
 		);
 	});
 
+<<<<<<< HEAD
 	it("collapses the composer AI triggers to a single Draft with me button (no inline run action, no compact duplicate)", () => {
 		// The composer used to mount THREE AI triggers: the full
 		// GbAgentDraftWithMeAction pill, the inline GbAgentDraftRunAction
@@ -46,6 +47,25 @@ describe("compact inbox chat pane source contracts", () => {
 		const text = source();
 		expect(text).toContain('aria-label={t("composer.freeform")}');
 		expect(text).toContain("<GbAgentDraftWithMeAction");
+=======
+	it("renders the GB-Agent draft run action in the composer with BORD-737 Mode A placement and BORD-738 lifecycle wiring", () => {
+		// BORD-737 reinstated the manual draft trigger on the composer's right
+		// edge as the BotMessageSquare button. BORD-738 layered client-side
+		// lifecycle UX onto that same trigger (enqueue ack, Supabase Broadcast
+		// completion/failure subscription via outcomeSignal, a 60s client timeout,
+		// and a dedupe-safe retry affordance). Both must survive: the trigger is
+		// mounted in the composer AND wired with the outcome signal.
+		const text = source();
+		expect(text).toContain("<GbAgentDraftRunAction");
+		expect(text).toContain("outcomeSignal={connectorDraftOutcome}");
+	});
+
+	it("uses icon-only composer send-mode buttons for freeform, draft-with-me, and template", () => {
+		const text = source();
+		expect(text).toContain('aria-label={t("composer.freeform")}');
+		expect(text).toContain("<GbAgentDraftWithMeAction");
+		expect(text).toContain("compact");
+>>>>>>> bord-818-proactive-draft
 		expect(text).toContain('aria-label={t("composer.template")}');
 		expect(text).not.toMatch(/>\s*\{t\("composer\.freeform"\)\}\s*<\/Button>/);
 		expect(text).not.toMatch(/>\s*\{t\("composer\.template"\)\}\s*<\/Button>/);

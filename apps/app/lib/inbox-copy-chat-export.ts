@@ -36,6 +36,7 @@ type PendingDraftSnapshot = {
 	readonly handoff_reason?: string | null;
 };
 
+<<<<<<< HEAD
 // A snapshot of the GB-Agent "Draft with me" run for this conversation,
 // sourced from the conversation-keyed runs store. Captured into the clipboard
 // export so operators can grab the generated draft AND its debug trail (status,
@@ -64,6 +65,8 @@ type DraftWithMeSnapshot = {
 	} | null;
 };
 
+=======
+>>>>>>> bord-818-proactive-draft
 type InboxChatClipboardJsonInput = {
 	readonly conversation: Conversation;
 	readonly messages: readonly Message[];
@@ -72,7 +75,10 @@ type InboxChatClipboardJsonInput = {
 	readonly generatedAt?: string;
 	readonly composer: ComposerSnapshot;
 	readonly pendingDrafts?: readonly PendingDraftSnapshot[];
+<<<<<<< HEAD
 	readonly draftWithMe?: DraftWithMeSnapshot | null;
+=======
+>>>>>>> bord-818-proactive-draft
 };
 
 const isEmptyObject = (value: unknown): boolean =>
@@ -149,7 +155,10 @@ export const buildInboxChatClipboardJson = ({
 	generatedAt = new Date().toISOString(),
 	composer,
 	pendingDrafts = [],
+<<<<<<< HEAD
 	draftWithMe = null,
+=======
+>>>>>>> bord-818-proactive-draft
 }: InboxChatClipboardJsonInput): string => {
 	const link = buildConversationHandoffUrl(conversation.id, origin);
 	const exportPayload = compactObject({
@@ -226,6 +235,7 @@ export const buildInboxChatClipboardJson = ({
 				status: draft.status,
 			}),
 		),
+<<<<<<< HEAD
 		// GB-Agent "Draft with me" run for THIS conversation, including its debug
 		// trail. Only emitted when a run actually happened (status !== idle), so
 		// conversations the operator never drafted for stay clean. Carries the
@@ -263,6 +273,8 @@ export const buildInboxChatClipboardJson = ({
 							: undefined,
 					})
 				: undefined,
+=======
+>>>>>>> bord-818-proactive-draft
 		composer: compactObject({
 			text: composer.text,
 			sendMode: composer.sendMode,

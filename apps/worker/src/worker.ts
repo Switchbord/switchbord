@@ -29,7 +29,11 @@ import { Sentry } from "./sentry";
 // packages (packages/database, packages/whatsapp, etc.) change code the
 // worker depends on. Railway watches packages/**, but keeping this marker
 // visible in startup logs makes it easy to prove which worker build is live.
+<<<<<<< HEAD
 const WORKER_BUILD_MARKER = "error-backoff-v01701" as const;
+=======
+const WORKER_BUILD_MARKER = "error-backoff-v01700" as const;
+>>>>>>> bord-818-proactive-draft
 
 // Slow, loop-occupying job types: LLM generation that holds a dispatch loop for
 // 30-60s each. A reserved subset of loops (WORKER_FAST_LANE_RESERVED) excludes
@@ -331,7 +335,11 @@ export const startWorker = (
 	let stopped = false;
 	const timeouts = new Set<ReturnType<typeof setTimeout>>();
 
+<<<<<<< HEAD
 	// Per-loop consecutive-error backoff. When a cycle throws (typically a
+=======
+		// Per-loop consecutive-error backoff. When a cycle throws (typically a
+>>>>>>> bord-818-proactive-draft
 	// transient DB connection error on claimNextOutboxJob), we don't want all
 	// 30 loops retrying at 1s intervals — that creates a thundering herd that
 	// exhausts the connection pool and crashes the process. Instead, each loop
@@ -387,10 +395,16 @@ export const startWorker = (
 						: env.WORKER_POLL_INTERVAL_MS;
 				// Jitter the backoff by ±20% so 30 loops don't all retry in lockstep
 				// after the same transient error clears.
+<<<<<<< HEAD
 				const jitter =
 					consecutiveErrors > 0
 						? Math.round(delay * (0.8 + Math.random() * 0.4))
 						: delay;
+=======
+				const jitter = consecutiveErrors > 0
+					? Math.round(delay * (0.8 + Math.random() * 0.4))
+					: delay;
+>>>>>>> bord-818-proactive-draft
 				const handle = setTimeout(() => {
 					timeouts.delete(handle);
 					void runOnce();

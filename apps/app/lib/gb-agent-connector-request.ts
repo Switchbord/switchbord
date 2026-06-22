@@ -47,11 +47,11 @@ export const DRAFT_RUN_ENDPOINT_PATH = "/api/agent/draft-run" as const;
 export const DRAFT_STREAM_ENDPOINT_PATH = "/api/agent/draft-stream" as const;
 
 export const MAX_IDENTIFIER_LENGTH = 200;
-export const MAX_MESSAGE_BODY_LENGTH = 4096;
+export const MAX_MESSAGE_BODY_LENGTH = 50_000;
 export const MAX_OPERATOR_INSTRUCTIONS_LENGTH = 2000;
-export const MAX_CONTEXT_MESSAGES = 30;
+export const MAX_CONTEXT_MESSAGES = 200;
 export const MAX_ACTIVE_INQUIRY_MESSAGES = 200;
-export const MAX_ACTIVE_INQUIRY_TRANSCRIPT_LENGTH = 60_000;
+export const MAX_ACTIVE_INQUIRY_TRANSCRIPT_LENGTH = 120_000;
 export const MAX_ACTIVE_INQUIRY_SOURCE_CARDS = 20;
 
 // The Flow-inquiry anchor (below) may only TRIM context that is clearly older
