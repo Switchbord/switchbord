@@ -89,6 +89,22 @@ afterEach(() => {
 });
 
 describe("OperatorSidebar", () => {
+	it("keeps the global operator nav rail grey, not the inbox card white", async () => {
+		const { readFileSync } = await import("node:fs");
+		const { resolve } = await import("node:path");
+		const globalsCss = readFileSync(
+			resolve(process.cwd(), "../../packages/design-system/styles/globals.css"),
+			"utf8",
+		);
+		const operatorRailBlock = globalsCss.match(
+			/\.operator-sidebar-shell \[data-sidebar='sidebar'\] \{[\s\S]*?\n\s*\}/,
+		)?.[0];
+
+		expect(operatorRailBlock).toContain("background: #ecf0ef;");
+		expect(operatorRailBlock).not.toContain("background: #fbfefc;");
+		expect(operatorRailBlock).not.toContain("background: var(--card);");
+	});
+
 	it("renders the expanded wordmark 15 percent larger", () => {
 		pathnameRef.current = "/inbox";
 		renderSidebar();

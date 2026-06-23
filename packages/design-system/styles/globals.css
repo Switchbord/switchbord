@@ -305,12 +305,10 @@
     overflow: visible;
     border-right: none;
     border-radius: 0;
-    /* Off-white operator rail (#fbfefc) so the icon rail matches the white
-       `/inbox` card surface (the top-left "Inbox" header corner, `var(--card)`,
-       resolves to ~#fbfefc). The grey gutter is supplied by `.public-beta-shell`
-       (#ecf0ef) around the inset card; the rail itself now reads as white to
-       sit flush with the card rather than as a separate grey panel. */
-    background: #fbfefc;
+    /* Soft neutral grey for the global operator nav rail. Keep this rail
+       distinct from the white/card `/inbox` conversation sidebar; the inbox
+       surface itself is controlled in apps/app/components/inbox-sidebar.tsx. */
+    background: #ecf0ef;
     box-shadow: none;
   }
 
