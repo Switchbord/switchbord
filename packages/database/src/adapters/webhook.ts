@@ -156,6 +156,11 @@ type ScopedInboundMessageBroadcastPayload = {
 	readonly createdAt: string;
 	readonly authorLabel: string;
 	readonly status: string;
+	readonly messageType?: string | null;
+	readonly unsupported?: {
+		readonly code?: number;
+		readonly details?: string;
+	} | null;
 	readonly mediaType?: string | null;
 	readonly mediaUrl?: string | null;
 	readonly mediaMimeType?: string | null;
@@ -199,6 +204,17 @@ const buildScopedInboundMessagePayload = (
 		createdAt: message.created_at,
 		authorLabel: message.author_label,
 		status: message.status,
+		messageType:
+			typeof payload.messageType === "string" ? payload.messageType : null,
+		unsupported:
+			payload.unsupported &&
+			typeof payload.unsupported === "object" &&
+			!Array.isArray(payload.unsupported)
+				? (payload.unsupported as {
+						readonly code?: number;
+						readonly details?: string;
+					})
+				: null,
 		mediaType:
 			typeof rawMessage.media_type === "string" ? rawMessage.media_type : null,
 		mediaUrl:

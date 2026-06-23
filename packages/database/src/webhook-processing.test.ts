@@ -892,6 +892,14 @@ describe("executeOutboxJobInSupabase scoped webhook broadcasts", () => {
 				updatedAt: "2024-03-22T12:38:53.000Z",
 			}),
 		);
+		expect(broadcastEventMock).toHaveBeenCalledWith(
+			"ws-1",
+			MESSAGE_RECEIVED,
+			expect.objectContaining({
+				messageType: "text",
+				unsupported: null,
+			}),
+		);
 
 		const inboundCall = broadcastEventMock.mock.calls.find(
 			([, event]) => event === MESSAGE_RECEIVED,

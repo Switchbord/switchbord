@@ -235,6 +235,10 @@ const META_FIELDS = [
 	// Per-message CTWA referral must survive the cache round-trip, otherwise the
 	// inline return-ad orange boxes never render on the liveQuery feed path.
 	"ctwaReferral",
+	// Unsupported-message error info must survive the cache round-trip so
+	// liveQuery thread rendering shows the descriptive placeholder after
+	// realtime/direct payloads, not the raw "[unsupported message]" body.
+	"unsupported",
 ] as const;
 
 const FLOW_RESPONSE_HIDDEN_KEYS = new Set([

@@ -749,6 +749,28 @@ describe("extractMetaWebhookSignals", () => {
 		expect(signals.messages[0].quotedProviderMessageId).toBeUndefined();
 	});
 
+	it("surfaces Cloud API unsupported-message error details in the normalized body", () => {
+		const signals = extractMetaWebhookSignals(
+			envelopeWithMessage({
+				type: "unsupported",
+				errors: [
+					{
+						code: 131051,
+						title: "Message type unknown",
+						error_data: {
+							details: "Message type is currently not supported.",
+						},
+					},
+				],
+			}),
+		);
+
+		expect(signals.messages[0]).toMatchObject({
+			type: "unsupported",
+			body: "[unsupported] Message type is currently not supported.",
+		});
+	});
+
 	it("normalizes CTWA referral payloads and future URL params", () => {
 		const signals = extractMetaWebhookSignals(
 			envelopeWithMessage({

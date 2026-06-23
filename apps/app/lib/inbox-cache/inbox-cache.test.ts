@@ -244,6 +244,42 @@ describe("inbox local cache primitives", () => {
 		});
 	});
 
+	it("preserves unsupported-message metadata for cached chat rendering", async () => {
+		const store = createMemoryInboxCacheStore();
+		const scope = {
+			store,
+			workspaceId: "workspace-a",
+			cacheOwnerId: "owner-a",
+			conversationId: "conversation-1",
+		};
+
+		await upsertMessages({
+			...scope,
+			messages: [
+				message({
+					body: "[unsupported] Message type is currently not supported.",
+					meta: {
+						mediaType: "unsupported",
+						unsupported: {
+							code: 131051,
+							details: "Message type is currently not supported.",
+						},
+					},
+				}),
+			],
+		});
+
+		const [cached] = await getConversationMessagesFromCache(scope);
+
+		expect(cached?.raw.meta).toEqual({
+			mediaType: "unsupported",
+			unsupported: {
+				code: 131051,
+				details: "Message type is currently not supported.",
+			},
+		});
+	});
+
 	it("preserves Flow response metadata for cached chat rendering", async () => {
 		const store = createMemoryInboxCacheStore();
 		const scope = {
