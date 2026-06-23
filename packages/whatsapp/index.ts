@@ -939,7 +939,9 @@ const getMessageBody = (message: Record<string, unknown>): string => {
 	if (type === "unsupported") {
 		const errors = asArray(message.errors);
 		const firstError = asRecord(errors[0]);
-		const details = asString(firstError?.details);
+		const errorData = asRecord(firstError?.error_data);
+		const details =
+			asString(errorData?.details) ?? asString(firstError?.details);
 		return details ? `[unsupported] ${details}` : "[unsupported message]";
 	}
 

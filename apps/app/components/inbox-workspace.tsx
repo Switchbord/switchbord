@@ -848,6 +848,26 @@ export const buildMessageFromRealtimeRecord = (
 			"interactiveReplyDescription",
 			"interactive_reply_description",
 		) ?? getStringField(record, "buttonDescription", "button_description");
+	const messageType = getStringField(record, "messageType", "message_type");
+	const unsupportedRecord =
+		record.unsupported &&
+		typeof record.unsupported === "object" &&
+		!Array.isArray(record.unsupported)
+			? (record.unsupported as Record<string, unknown>)
+			: null;
+	const unsupportedInfo =
+		unsupportedRecord || messageType === "unsupported"
+			? {
+					code:
+						typeof unsupportedRecord?.code === "number"
+							? unsupportedRecord.code
+							: undefined,
+					details:
+						typeof unsupportedRecord?.details === "string"
+							? unsupportedRecord.details
+							: undefined,
+				}
+			: undefined;
 	const metaDraft: {
 		-readonly [K in keyof NonNullable<Message["meta"]>]?: NonNullable<
 			Message["meta"]
@@ -884,6 +904,12 @@ export const buildMessageFromRealtimeRecord = (
 	}
 	if (interactiveReplyDescription) {
 		metaDraft.interactiveReplyDescription = interactiveReplyDescription;
+	}
+	if (messageType) {
+		metaDraft.mediaType = messageType;
+	}
+	if (unsupportedInfo) {
+		metaDraft.unsupported = unsupportedInfo;
 	}
 	const meta =
 		Object.keys(metaDraft).length > 0

@@ -620,6 +620,35 @@ describe("scoped realtime broadcast payloads", () => {
 		});
 	});
 
+	it("builds unsupported-message metadata from scoped broadcast payloads", () => {
+		const conversation = makeConversation({
+			id: "thread",
+			lastMessageAt: "2026-05-02T12:00:00Z",
+		});
+		const message = buildMessageFromRealtimeRecord(
+			{
+				messageId: "unsupported-1",
+				conversationId: "thread",
+				direction: "inbound",
+				body: "[unsupported] Message type is currently not supported.",
+				createdAt: "2026-05-02T12:03:00Z",
+				providerMessageId: "wamid.unsupported.1",
+				messageType: "unsupported",
+				unsupported: {
+					code: 131051,
+					details: "Message type is currently not supported.",
+				},
+			},
+			conversation,
+		);
+
+		expect(message?.meta?.mediaType).toBe("unsupported");
+		expect(message?.meta?.unsupported).toEqual({
+			code: 131051,
+			details: "Message type is currently not supported.",
+		});
+	});
+
 	it("replaces optimistic outbound messages when scoped broadcasts include client ids", () => {
 		const current = makeConversation({
 			id: "thread",

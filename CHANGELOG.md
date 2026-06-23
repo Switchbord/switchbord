@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.41 — 2026-06-23
+
+- **fix(inbox):** Unsupported WhatsApp messages now retain and surface Meta's Cloud API error detail (`Message type is currently not supported.`) across webhook normalization, scoped realtime broadcasts, direct local-cache writes, and cached thread rendering. This fixes the live-session path that showed only raw `[unsupported message]` even though the stored DB payload had `unsupported.code=131051` and details.
+- **test(inbox):** Added regression coverage for unsupported-message normalization, scoped broadcast reconstruction, cache persistence, and existing message-bubble rendering.
+
 ## v0.18.40 — 2026-06-22
 
 - **fix(app):** Restore the global/operator navigation rail to the soft neutral grey (`#ecf0ef`) and explicitly keep it separate from the white/card internal `/inbox` conversation sidebar fixed in v0.18.39. This reverts the accidental white styling on the product nav rail without changing the nested inbox sidebar.
