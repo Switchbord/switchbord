@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.40 — 2026-06-22
+
+- **fix(app):** Restore the global/operator navigation rail to the soft neutral grey (`#ecf0ef`) and explicitly keep it separate from the white/card internal `/inbox` conversation sidebar fixed in v0.18.39. This reverts the accidental white styling on the product nav rail without changing the nested inbox sidebar.
+- **test(app):** Added coverage that locks `.operator-sidebar-shell [data-sidebar='sidebar']` to grey and prevents future inbox-sidebar fixes from targeting the global nav rail again.
+
 ## v0.18.39 — 2026-06-22
 
 - **fix(inbox):** The internal `/inbox` conversation sidebar now uses the white/card surface (`bg-card`) instead of the grey `bg-sidebar` surface. This targets the nested inbox sidebar (`data-slot="inbox-sidebar"`) and its narrow filter icon rail + conversation-list gutter — not the global operator navigation rail.
