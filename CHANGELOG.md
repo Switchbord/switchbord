@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.42 — 2026-06-24
+
+- **fix(db):** The operator opt-out override RPC now casts `contacts.subscriber_status` to text before checking the defensive hard-block branch. Production's `opt_in_status` enum has `subscribed`/`unsubscribed`/`pending` but no `blocked`, so the previous enum comparison raised `invalid input value for enum opt_in_status: "blocked"` and prevented normal soft opt-out overrides. The production migration was applied and verified against an affected opted-out contact: consent is now restored, subscriber status is re-enabled, and the consent audit trail records the operator and reason metadata without exposing customer details.
+- **test(db):** Added migration regression coverage documenting the original enum-comparison bug and locking the follow-up migration to the `subscriber_status::text = 'blocked'` fix.
+
 ## v0.18.41 — 2026-06-23
 
 - **fix(inbox):** Unsupported WhatsApp messages now retain and surface Meta's Cloud API error detail (`Message type is currently not supported.`) across webhook normalization, scoped realtime broadcasts, direct local-cache writes, and cached thread rendering. This fixes the live-session path that showed only raw `[unsupported message]` even though the stored DB payload had `unsupported.code=131051` and details.
