@@ -1443,7 +1443,9 @@
 				"ariaLabel": "Pestañas de conversaciones abiertas",
 				"open": "Abrir {title}",
 				"close": "Cerrar {title}",
-				"fallbackName": "Conversación"
+				"fallbackName": "Conversación",
+				"previous": "Pestañas anteriores",
+				"next": "Pestañas siguientes"
 			}
 		},
 		"assign": {
