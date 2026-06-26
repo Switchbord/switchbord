@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.43 — 2026-06-26
+
+- **feat(inbox):** Unified the inbox search box into one server-backed “search all inbox” path instead of making operators choose between Messages and Conversations. Searches now blend contact name, phone, email, and message-content signals, so mixed queries like a customer name plus a remembered budget/value term can surface the right conversation. Relevance is scored first across matched fields and token coverage, with most recent conversation activity as the deterministic tie-breaker.
+- **test(inbox):** Added regression coverage for the unified `/api/search` default and the simplified search component, while preserving adapter coverage for contact/content combined search.
+
 ## v0.18.42 — 2026-06-24
 
 - **fix(db):** The operator opt-out override RPC now casts `contacts.subscriber_status` to text before checking the defensive hard-block branch. Production's `opt_in_status` enum has `subscribed`/`unsubscribed`/`pending` but no `blocked`, so the previous enum comparison raised `invalid input value for enum opt_in_status: "blocked"` and prevented normal soft opt-out overrides. The production migration was applied and verified against an affected opted-out contact: consent is now restored, subscriber status is re-enabled, and the consent audit trail records the operator and reason metadata without exposing customer details.

@@ -70,16 +70,17 @@ describe("/api/search", () => {
 		expect(searchConversationsMock).not.toHaveBeenCalled();
 	});
 
-	it("delegates to searchMessages by default", async () => {
-		searchMessagesMock.mockResolvedValue({
+	it("delegates to unified conversation search by default", async () => {
+		searchConversationsMock.mockResolvedValue({
 			results: [
 				{
-					id: "m-1",
-					conversationId: "c-1",
-					body: "hello world",
-					senderType: "inbound",
-					createdAt: "now",
-					rank: 0,
+					conversationId: "conv-1",
+					contactName: "Alice",
+					lastMessageAt: "2026-05-01T00:00:00Z",
+					matchCount: 2,
+					topMatch: "hello world",
+					matchedFields: ["name", "message"],
+					score: 120,
 				},
 			],
 			total: 1,
@@ -90,16 +91,16 @@ describe("/api/search", () => {
 		);
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toMatchObject({
-			results: [{ id: "m-1" }],
+			results: [{ conversationId: "conv-1" }],
 			total: 1,
 		});
-		expect(searchMessagesMock).toHaveBeenCalledWith(
+		expect(searchConversationsMock).toHaveBeenCalledWith(
 			expect.anything(),
 			"ws-1",
 			"hello",
 			expect.objectContaining({ limit: 20, offset: 0 }),
 		);
-		expect(searchConversationsMock).not.toHaveBeenCalled();
+		expect(searchMessagesMock).not.toHaveBeenCalled();
 	});
 
 	it("delegates to searchConversations and surfaces unioned contact+message hits", async () => {
@@ -145,7 +146,7 @@ describe("/api/search", () => {
 	});
 
 	it("returns 500 when adapter throws", async () => {
-		searchMessagesMock.mockRejectedValue(new Error("boom"));
+		searchConversationsMock.mockRejectedValue(new Error("boom"));
 		const { GET } = await import("./route");
 		const response = await GET(
 			new Request("http://localhost/api/search?q=hello"),

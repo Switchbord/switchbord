@@ -90,7 +90,7 @@ describe("MessageSearch", () => {
 		global.fetch = originalFetch;
 	});
 
-	it("auto-routes email-like query to conversation search", async () => {
+	it("searches the unified conversation path by default", async () => {
 		const { container } = render(
 			<MessageSearch onSelectConversation={() => {}} />,
 		);
@@ -98,7 +98,7 @@ describe("MessageSearch", () => {
 		const input = within(container).getByPlaceholderText(
 			"Search messages or contacts",
 		);
-		fireEvent.change(input, { target: { value: "alice@example.com" } });
+		fireEvent.change(input, { target: { value: "alice" } });
 
 		await waitFor(() => {
 			expect(global.fetch).toHaveBeenCalled();
@@ -107,33 +107,7 @@ describe("MessageSearch", () => {
 		const firstCall = (global.fetch as unknown as ReturnType<typeof vi.fn>).mock
 			.calls[0]?.[0];
 		expect(String(firstCall)).toContain("type=conversations");
-		expect(String(firstCall)).toContain("q=alice%40example.com");
-	});
-
-	it("auto-routes intranet/dotless email-like queries to conversation search", async () => {
-		// BORD-405 v0.15.66 alignment: the frontend regex used to require a
-		// dot in the domain (`@[^\s@]+\.[^\s@]+$`), but the backend's
-		// `shouldSearchEmail` gate is just `trimmed.includes("@")`. Mismatch
-		// meant `alice@localhost` triggered backend email search but the UI
-		// did not auto-route. Verify both branches now agree on dotless
-		// domains.
-		const { container } = render(
-			<MessageSearch onSelectConversation={() => {}} />,
-		);
-
-		const input = within(container).getByPlaceholderText(
-			"Search messages or contacts",
-		);
-		fireEvent.change(input, { target: { value: "alice@localhost" } });
-
-		await waitFor(() => {
-			expect(global.fetch).toHaveBeenCalled();
-		});
-
-		const firstCall = (global.fetch as unknown as ReturnType<typeof vi.fn>).mock
-			.calls[0]?.[0];
-		expect(String(firstCall)).toContain("type=conversations");
-		expect(String(firstCall)).toContain("q=alice%40localhost");
+		expect(String(firstCall)).toContain("q=alice");
 	});
 
 	it("shows helper hint for no results on email-like query", async () => {
