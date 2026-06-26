@@ -156,6 +156,7 @@ import {
 	ConversationTabs,
 	type InboxConversationTab,
 	readPersistedInboxTabs,
+	removeInboxConversationTab,
 	upsertInboxConversationTab,
 	writePersistedInboxTabs,
 } from "./inbox/conversation-tabs";
@@ -2502,16 +2503,13 @@ export const InboxWorkspace = ({
 
 	const closeConversationTab = useCallback(
 		(conversationId: string) => {
-			const tabIndex = conversationTabs.findIndex(
-				(tab) => tab.id === conversationId,
+			const { removed, nextTabs, fallbackTab } = removeInboxConversationTab(
+				conversationTabs,
+				conversationId,
 			);
-			if (tabIndex < 0) return;
-			const nextTabs = conversationTabs.filter(
-				(tab) => tab.id !== conversationId,
-			);
+			if (!removed) return;
 			setConversationTabs(nextTabs);
 			if (selectedConversationIdRef.current === conversationId) {
-				const fallbackTab = nextTabs[Math.max(0, tabIndex - 1)] ?? nextTabs[0];
 				const fallbackId = fallbackTab?.id ?? "";
 				searchSelectedConversationIdRef.current = fallbackId || null;
 				selectedConversationIdRef.current = fallbackId;
@@ -4730,6 +4728,8 @@ export const InboxWorkspace = ({
 											ariaLabel: t("conversationTabs.ariaLabel"),
 											open: (title) => t("conversationTabs.open", { title }),
 											close: (title) => t("conversationTabs.close", { title }),
+											previous: t("conversationTabs.previous"),
+											next: t("conversationTabs.next"),
 										}}
 										onSelect={selectConversationTab}
 										onClose={closeConversationTab}
@@ -6017,6 +6017,8 @@ export const InboxWorkspace = ({
 										ariaLabel: t("conversationTabs.ariaLabel"),
 										open: (title) => t("conversationTabs.open", { title }),
 										close: (title) => t("conversationTabs.close", { title }),
+										previous: t("conversationTabs.previous"),
+										next: t("conversationTabs.next"),
 									}}
 									onSelect={selectConversationTab}
 									onClose={closeConversationTab}

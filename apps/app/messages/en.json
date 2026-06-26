@@ -1453,7 +1453,9 @@
 				"ariaLabel": "Open conversation tabs",
 				"open": "Open {title}",
 				"close": "Close {title}",
-				"fallbackName": "Conversation"
+				"fallbackName": "Conversation",
+				"previous": "Previous tabs",
+				"next": "Next tabs"
 			}
 		},
 		"assign": {

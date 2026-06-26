@@ -1443,7 +1443,9 @@
 				"ariaLabel": "Onglets de conversations ouverts",
 				"open": "Ouvrir {title}",
 				"close": "Fermer {title}",
-				"fallbackName": "Conversation"
+				"fallbackName": "Conversation",
+				"previous": "Onglets précédents",
+				"next": "Onglets suivants"
 			}
 		},
 		"assign": {

@@ -1443,7 +1443,9 @@
 				"ariaLabel": "Schede conversazioni aperte",
 				"open": "Apri {title}",
 				"close": "Chiudi {title}",
-				"fallbackName": "Conversazione"
+				"fallbackName": "Conversazione",
+				"previous": "Tab precedenti",
+				"next": "Tab successive"
 			}
 		},
 		"assign": {

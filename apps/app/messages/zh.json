@@ -1443,7 +1443,9 @@
 				"ariaLabel": "已打开的对话标签页",
 				"open": "打开 {title}",
 				"close": "关闭 {title}",
-				"fallbackName": "对话"
+				"fallbackName": "对话",
+				"previous": "上一组标签",
+				"next": "下一组标签"
 			}
 		},
 		"assign": {

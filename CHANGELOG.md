@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.44 — 2026-06-26
+
+- **feat(inbox):** Open conversation tabs are no longer capped at eight. The tab strip now compresses tabs across the available width up to ten open conversations, then preserves additional tabs behind compact left/right arrow navigation instead of dropping older work.
+- **fix(inbox):** Closing the active conversation tab now selects the tab immediately to its right, falling left only when the closed tab was already the rightmost tab.
+- **test(inbox):** Conversation-tabs coverage now locks unlimited tab persistence, overflow navigation affordances, and right-neighbor close fallback behavior.
+
 ## v0.18.43 — 2026-06-26
 
 - **feat(inbox):** Unified the inbox search box into one server-backed “search all inbox” path instead of making operators choose between Messages and Conversations. Searches now blend contact name, phone, email, and message-content signals, so mixed queries like a customer name plus a remembered budget/value term can surface the right conversation. Relevance is scored first across matched fields and token coverage, with most recent conversation activity as the deterministic tie-breaker.

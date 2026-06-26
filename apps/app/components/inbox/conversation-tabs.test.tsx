@@ -2,11 +2,12 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+	COMPRESSED_INBOX_CONVERSATION_TAB_COUNT,
 	ConversationTabs,
 	INBOX_TABS_STORAGE_PREFIX,
 	type InboxConversationTab,
-	MAX_INBOX_CONVERSATION_TABS,
 	readPersistedInboxTabs,
+	removeInboxConversationTab,
 	upsertInboxConversationTab,
 	writePersistedInboxTabs,
 } from "./conversation-tabs";
@@ -14,13 +15,15 @@ import {
 const tab = (id: string, title = `Contact ${id}`): InboxConversationTab => ({
 	id,
 	title,
-	subtitle: `+1555000${id}`,
+	subtitle: `+1****00${id}`,
 });
 
 const labels = {
 	ariaLabel: "Open conversation tabs",
 	open: (title: string) => `Open ${title}`,
 	close: (title: string) => `Close ${title}`,
+	previous: "Previous tabs",
+	next: "Next tabs",
 };
 
 afterEach(() => {
@@ -28,25 +31,17 @@ afterEach(() => {
 });
 
 describe("upsertInboxConversationTab", () => {
-	it("appends newly selected conversations and keeps only the newest tab slots", () => {
+	it("appends newly selected conversations without dropping older tabs", () => {
 		const existing = Array.from(
-			{ length: MAX_INBOX_CONVERSATION_TABS },
+			{ length: COMPRESSED_INBOX_CONVERSATION_TAB_COUNT + 4 },
 			(_, i) => tab(String(i + 1)),
 		);
 
 		const next = upsertInboxConversationTab(existing, tab("new"));
 
-		expect(next).toHaveLength(MAX_INBOX_CONVERSATION_TABS);
-		expect(next.map((item) => item.id)).toEqual([
-			"2",
-			"3",
-			"4",
-			"5",
-			"6",
-			"7",
-			"8",
-			"new",
-		]);
+		expect(next).toHaveLength(COMPRESSED_INBOX_CONVERSATION_TAB_COUNT + 5);
+		expect(next[0]?.id).toBe("1");
+		expect(next[next.length - 1]?.id).toBe("new");
 	});
 
 	it("updates an existing tab display name without changing its position", () => {
@@ -57,6 +52,29 @@ describe("upsertInboxConversationTab", () => {
 
 		expect(next.map((item) => item.id)).toEqual(["a", "b", "c"]);
 		expect(next[1]?.title).toBe("Grace Hopper");
+	});
+});
+
+describe("removeInboxConversationTab", () => {
+	it("falls through to the right-hand tab when the active tab closes", () => {
+		const result = removeInboxConversationTab(
+			[tab("a"), tab("b"), tab("c")],
+			"b",
+		);
+
+		expect(result.removed).toBe(true);
+		expect(result.nextTabs.map((item) => item.id)).toEqual(["a", "c"]);
+		expect(result.fallbackTab?.id).toBe("c");
+	});
+
+	it("falls left only when closing the rightmost tab", () => {
+		const result = removeInboxConversationTab(
+			[tab("a"), tab("b"), tab("c")],
+			"c",
+		);
+
+		expect(result.nextTabs.map((item) => item.id)).toEqual(["a", "b"]);
+		expect(result.fallbackTab?.id).toBe("b");
 	});
 });
 
@@ -78,7 +96,9 @@ describe("ConversationTabs", () => {
 		expect(tabList).toBeTruthy();
 		expect(renderedTabs).toHaveLength(2);
 		expect(renderedTabs[0]?.className).toContain("min-w-0");
-		expect(renderedTabs[0]?.style.flex).toBe("1 1 160px");
+		expect(renderedTabs[0]?.style.flexGrow).toBe("1");
+		expect(renderedTabs[0]?.style.flexShrink).toBe("1");
+		expect(renderedTabs[0]?.style.flexBasis).toBe("0px");
 		expect(renderedTabs[0]?.style.maxWidth).toBe("220px");
 		expect(
 			screen.getByRole("button", { name: "Open Ada Lovelace" }),
@@ -88,6 +108,45 @@ describe("ConversationTabs", () => {
 				.getByRole("button", { name: "Open Grace Hopper" })
 				.getAttribute("aria-current"),
 		).toBe("page");
+	});
+
+	it("compresses up to ten tabs before showing arrow navigation for overflow", () => {
+		const tenTabs = Array.from(
+			{ length: COMPRESSED_INBOX_CONVERSATION_TAB_COUNT },
+			(_, i) => tab(`t${i}`),
+		);
+		const { rerender } = render(
+			<ConversationTabs
+				tabs={tenTabs}
+				activeId="t0"
+				labels={labels}
+				onSelect={() => {}}
+				onClose={() => {}}
+			/>,
+		);
+
+		expect(screen.queryByRole("button", { name: labels.previous })).toBeNull();
+		expect(
+			screen.getByLabelText(labels.ariaLabel).getAttribute("data-scrollable"),
+		).toBeNull();
+		expect(screen.getAllByTestId("inbox-conversation-tab")).toHaveLength(10);
+
+		rerender(
+			<ConversationTabs
+				tabs={[...tenTabs, tab("overflow")]}
+				activeId="overflow"
+				labels={labels}
+				onSelect={() => {}}
+				onClose={() => {}}
+			/>,
+		);
+
+		expect(screen.getByRole("button", { name: labels.previous })).toBeTruthy();
+		expect(screen.getByRole("button", { name: labels.next })).toBeTruthy();
+		expect(
+			screen.getByLabelText(labels.ariaLabel).getAttribute("data-scrollable"),
+		).toBe("true");
+		expect(screen.getAllByTestId("inbox-conversation-tab")).toHaveLength(11);
 	});
 
 	it("lets operators switch to and close a remembered tab", () => {
@@ -190,18 +249,18 @@ describe("inbox tab persistence", () => {
 		expect(readPersistedInboxTabs("ws-2", storage)).toEqual([]);
 	});
 
-	it("caps persisted tabs at the max slot count", () => {
+	it("persists all open tabs without capping", () => {
 		const storage = makeStorage();
 		const many = Array.from(
-			{ length: MAX_INBOX_CONVERSATION_TABS + 3 },
+			{ length: COMPRESSED_INBOX_CONVERSATION_TAB_COUNT + 3 },
 			(_, i) => tab(`c${i}`),
 		);
 		writePersistedInboxTabs("ws", many, storage);
 		const read = readPersistedInboxTabs("ws", storage);
-		expect(read).toHaveLength(MAX_INBOX_CONVERSATION_TABS);
-		// keeps the newest slots
+		expect(read).toHaveLength(COMPRESSED_INBOX_CONVERSATION_TAB_COUNT + 3);
+		expect(read[0]?.id).toBe("c0");
 		expect(read[read.length - 1]?.id).toBe(
-			`c${MAX_INBOX_CONVERSATION_TABS + 2}`,
+			`c${COMPRESSED_INBOX_CONVERSATION_TAB_COUNT + 2}`,
 		);
 	});
 
