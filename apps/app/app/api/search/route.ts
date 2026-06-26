@@ -49,7 +49,7 @@ export const GET = async (request: Request) => {
 		const url = new URL(request.url);
 
 		const query = url.searchParams.get("q") ?? "";
-		const type = url.searchParams.get("type") ?? "messages";
+		const type = url.searchParams.get("type") ?? "conversations";
 		const limit = parseBoundedInteger(
 			url.searchParams.get("limit"),
 			20,
@@ -79,8 +79,8 @@ export const GET = async (request: Request) => {
 			endDate,
 		};
 
-		if (type === "conversations") {
-			const { results, total } = await searchConversations(
+		if (type === "messages") {
+			const { results, total } = await searchMessages(
 				admin,
 				workspaceId,
 				query,
@@ -89,7 +89,7 @@ export const GET = async (request: Request) => {
 			return NextResponse.json({ results, total });
 		}
 
-		const { results, total } = await searchMessages(
+		const { results, total } = await searchConversations(
 			admin,
 			workspaceId,
 			query,

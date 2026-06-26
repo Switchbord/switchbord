@@ -8,24 +8,17 @@ import { formatDate } from "@/lib/format-date";
 
 // ─── Types ────────────────────────────────────────────────────────────────
 
-interface MessageSearchResultItem {
-	readonly id: string;
-	readonly conversationId: string;
-	readonly body: string;
-	readonly senderType: string;
-	readonly createdAt: string;
-	readonly rank: number;
-}
-
 interface ConversationSearchResultItem {
 	readonly conversationId: string;
 	readonly contactName: string;
 	readonly lastMessageAt: string;
 	readonly matchCount: number;
 	readonly topMatch: string;
+	readonly score?: number;
+	readonly matchedFields?: ReadonlyArray<
+		"message" | "name" | "phone" | "email"
+	>;
 }
-
-type SearchType = "messages" | "conversations";
 
 // ─── Phoneish query detection (mirrors server-side adapter) ────────────────
 
@@ -43,12 +36,6 @@ const isEmailishQuery = (value: string): boolean => {
 	const trimmed = value.trim();
 	if (!trimmed) return false;
 	if (!trimmed.includes("@")) return false;
-	// Lightweight operator-intent heuristic for inbox search. We keep the
-	// front-end check loose (mirroring the backend's `trimmed.includes("@")`
-	// gate in message-search.ts) so internal/intranet email-like queries
-	// (`alice@localhost`, `bob@intranet`) auto-route the same way as
-	// fully-qualified ones. Require non-empty local AND domain segments to
-	// avoid auto-routing typos like `@`, `foo@`, or `@bar`.
 	return /^[^\s@]+@[^\s@]+$/.test(trimmed);
 };
 
@@ -63,7 +50,6 @@ const highlightMatches = (text: string, query: string): React.ReactNode => {
 		.filter((t) => t.length > 0);
 	if (terms.length === 0) return text;
 
-	// Build a regex that matches any of the search terms (case-insensitive)
 	const pattern = terms
 		.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
 		.join("|");
@@ -117,6 +103,21 @@ const formatRelativeTime = (
 	return formatDate(dateStr);
 };
 
+const fieldLabelKey = (
+	field: NonNullable<ConversationSearchResultItem["matchedFields"]>[number],
+) => {
+	switch (field) {
+		case "name":
+			return "fieldName";
+		case "phone":
+			return "fieldPhone";
+		case "email":
+			return "fieldEmail";
+		case "message":
+			return "fieldMessage";
+	}
+};
+
 // ─── Props ────────────────────────────────────────────────────────────────
 
 interface MessageSearchProps {
@@ -142,71 +143,65 @@ export const MessageSearch = ({
 		[locale],
 	);
 	const [query, setQuery] = useState("");
-	const [searchType, setSearchType] = useState<SearchType>("messages");
-	// Tracks whether the operator explicitly toggled the type. When false,
-	// phoneish queries auto-route to "conversations" (contact-name/phone match).
-	const [userPickedType, setUserPickedType] = useState(false);
-	const [messageResults, setMessageResults] = useState<
-		MessageSearchResultItem[]
-	>([]);
-	const [conversationResults, setConversationResults] = useState<
-		ConversationSearchResultItem[]
-	>([]);
+	const [results, setResults] = useState<ConversationSearchResultItem[]>([]);
 	const [total, setTotal] = useState(0);
 	const [isSearching, setIsSearching] = useState(false);
 	const [isExpanded, setIsExpanded] = useState(false);
+	const [hasError, setHasError] = useState(false);
 	const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const requestSeqRef = useRef(0);
+	const abortRef = useRef<AbortController | null>(null);
 	const internalInputRef = useRef<HTMLInputElement | null>(null);
 
 	// Merge external ref
 	const inputRef = searchInputRef ?? internalInputRef;
 
-	const performSearch = useCallback(
-		async (searchQuery: string, type: SearchType) => {
-			if (!searchQuery.trim()) {
-				setMessageResults([]);
-				setConversationResults([]);
-				setTotal(0);
+	const performSearch = useCallback(async (searchQuery: string) => {
+		if (!searchQuery.trim()) {
+			setResults([]);
+			setTotal(0);
+			setHasError(false);
+			return;
+		}
+
+		const seq = requestSeqRef.current + 1;
+		requestSeqRef.current = seq;
+		abortRef.current?.abort();
+		const controller = new AbortController();
+		abortRef.current = controller;
+		setIsSearching(true);
+		setHasError(false);
+		try {
+			const params = new URLSearchParams({
+				q: searchQuery,
+				type: "conversations",
+				limit: "50",
+				offset: "0",
+			});
+
+			const response = await fetch(`/api/search?${params.toString()}`, {
+				signal: controller.signal,
+			});
+			if (!response.ok) {
+				if (requestSeqRef.current === seq) setHasError(true);
 				return;
 			}
 
-			setIsSearching(true);
-			try {
-				const params = new URLSearchParams({
-					q: searchQuery,
-					type,
-					limit: type === "conversations" ? "50" : "20",
-					offset: "0",
-				});
+			const data = (await response.json()) as {
+				results: ConversationSearchResultItem[];
+				total: number;
+			};
 
-				const response = await fetch(`/api/search?${params.toString()}`);
-				if (!response.ok) {
-					return;
-				}
-
-				const data = (await response.json()) as {
-					results: MessageSearchResultItem[] | ConversationSearchResultItem[];
-					total: number;
-				};
-
-				if (type === "messages") {
-					setMessageResults(data.results as MessageSearchResultItem[]);
-					setConversationResults([]);
-				} else {
-					setConversationResults(
-						data.results as ConversationSearchResultItem[],
-					);
-					setMessageResults([]);
-				}
-				setTotal(data.total);
-			} catch {
-				// Silently ignore search failures
-			} finally {
-				setIsSearching(false);
-			}
-		},
-		[],
-	);
+			if (requestSeqRef.current !== seq) return;
+			setResults(data.results ?? []);
+			setTotal(data.total ?? 0);
+		} catch (error) {
+			if (error instanceof DOMException && error.name === "AbortError") return;
+			if (requestSeqRef.current === seq) setHasError(true);
+		} finally {
+			if (requestSeqRef.current === seq) setIsSearching(false);
+		}
+	}, []);
 
 	// Debounced search trigger
 	useEffect(() => {
@@ -215,31 +210,16 @@ export const MessageSearch = ({
 		}
 
 		if (!query.trim()) {
-			setMessageResults([]);
-			setConversationResults([]);
+			abortRef.current?.abort();
+			setResults([]);
 			setTotal(0);
-			return;
-		}
-
-		// Auto-route phone-like, email-like, OR multi-word queries to the
-		// conversations path (contact + message-body + combined contact-token /
-		// message-token search) unless the operator manually picked a type. A
-		// multi-word query like "Maria invoice" is the combined-search case:
-		// part matches a contact, part matches a message in that conversation.
-		const isMultiWord = query.trim().split(/\s+/).filter(Boolean).length > 1;
-		const effectiveType: SearchType =
-			!userPickedType &&
-			(isPhoneishQuery(query) || isEmailishQuery(query) || isMultiWord)
-				? "conversations"
-				: searchType;
-		if (effectiveType !== searchType) {
-			setSearchType(effectiveType);
-			// Let the next effect tick handle the search with the new type.
+			setHasError(false);
+			setIsSearching(false);
 			return;
 		}
 
 		debounceRef.current = setTimeout(() => {
-			void performSearch(query, searchType);
+			void performSearch(query);
 		}, 300);
 
 		return () => {
@@ -247,7 +227,14 @@ export const MessageSearch = ({
 				clearTimeout(debounceRef.current);
 			}
 		};
-	}, [query, searchType, userPickedType, performSearch]);
+	}, [query, performSearch]);
+
+	useEffect(
+		() => () => {
+			abortRef.current?.abort();
+		},
+		[],
+	);
 
 	const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
 		setQuery(e.target.value);
@@ -257,12 +244,12 @@ export const MessageSearch = ({
 	};
 
 	const handleClear = () => {
+		abortRef.current?.abort();
 		setQuery("");
-		setMessageResults([]);
-		setConversationResults([]);
+		setResults([]);
 		setTotal(0);
 		setIsExpanded(false);
-		setUserPickedType(false);
+		setHasError(false);
 		inputRef.current?.focus();
 	};
 
@@ -271,15 +258,8 @@ export const MessageSearch = ({
 		handleClear();
 	};
 
-	const handleToggleType = () => {
-		setUserPickedType(true);
-		setSearchType((prev) =>
-			prev === "messages" ? "conversations" : "messages",
-		);
-	};
-
-	const hasResults =
-		messageResults.length > 0 || conversationResults.length > 0;
+	const hasResults = results.length > 0;
+	const showNoMatchHint = isPhoneishQuery(query) || isEmailishQuery(query);
 
 	return (
 		<div className={cn("flex flex-col", className)}>
@@ -313,87 +293,38 @@ export const MessageSearch = ({
 			{/* Search results panel */}
 			{isExpanded && query.trim() && (
 				<div className="mt-1 max-h-72 overflow-y-auto rounded-md border border-sidebar-border/60 bg-sidebar">
-					{/* Toggle between message and conversation results */}
-					<div className="flex items-center gap-1 border-b border-sidebar-border/60 px-2 py-1.5">
-						<button
-							type="button"
-							onClick={() => handleToggleType()}
-							className={cn(
-								"rounded px-2 py-0.5 text-[10px] font-medium transition-colors",
-								searchType === "messages"
-									? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400"
-									: "text-sidebar-foreground/50 hover:text-sidebar-foreground",
-							)}
-						>
-							{t("messages")}
-						</button>
-						<button
-							type="button"
-							onClick={() => handleToggleType()}
-							className={cn(
-								"rounded px-2 py-0.5 text-[10px] font-medium transition-colors",
-								searchType === "conversations"
-									? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400"
-									: "text-sidebar-foreground/50 hover:text-sidebar-foreground",
-							)}
-						>
-							{t("conversations")}
-						</button>
+					<div className="flex items-center gap-2 border-b border-sidebar-border/60 px-2 py-1.5">
+						<span className="text-[10px] font-medium text-sidebar-foreground/60">
+							{t("allInbox")}
+						</span>
 						<span className="ml-auto text-[10px] text-sidebar-foreground/40">
 							{isSearching
 								? t("searching")
-								: total > 0
-									? t("resultCount", {
-											count: total,
-											formattedCount: numberFormatter.format(total),
-										})
-									: t("noResults")}
+								: hasError
+									? t("searchError")
+									: total > 0
+										? t("resultCount", {
+												count: total,
+												formattedCount: numberFormatter.format(total),
+											})
+										: t("noResults")}
 						</span>
 					</div>
 
-					{/* Message results */}
-					{searchType === "messages" && messageResults.length > 0 && (
+					{results.length > 0 && (
 						<div className="flex flex-col">
-							{messageResults.map((result) => (
-								<button
-									key={result.id}
-									type="button"
-									onClick={() => handleSelectMessage(result.conversationId)}
-									className="flex flex-col gap-0.5 px-3 py-2 text-left transition-colors hover:bg-sidebar-accent/60 border-b border-sidebar-border/30 last:border-b-0"
-								>
-									<div className="flex items-center justify-between gap-2">
-										<span className="text-[10px] font-medium text-sidebar-foreground/50">
-											{result.senderType === "inbound"
-												? t("inbound")
-												: t("outbound")}
-										</span>
-										<time className="text-[10px] text-sidebar-foreground/40">
-											{formatRelativeTime(result.createdAt, t, numberFormatter)}
-										</time>
-									</div>
-									<span className="line-clamp-2 text-xs text-sidebar-foreground/80">
-										{highlightMatches(result.body, query)}
-									</span>
-								</button>
-							))}
-						</div>
-					)}
-
-					{/* Conversation results */}
-					{searchType === "conversations" && conversationResults.length > 0 && (
-						<div className="flex flex-col">
-							{conversationResults.map((result) => (
+							{results.map((result) => (
 								<button
 									key={result.conversationId}
 									type="button"
 									onClick={() => handleSelectMessage(result.conversationId)}
-									className="flex flex-col gap-0.5 px-3 py-2 text-left transition-colors hover:bg-sidebar-accent/60 border-b border-sidebar-border/30 last:border-b-0"
+									className="flex flex-col gap-1 px-3 py-2 text-left transition-colors hover:bg-sidebar-accent/60 border-b border-sidebar-border/30 last:border-b-0"
 								>
 									<div className="flex items-center justify-between gap-2">
-										<span className="text-xs font-medium text-sidebar-foreground">
+										<span className="truncate text-xs font-medium text-sidebar-foreground">
 											{result.contactName}
 										</span>
-										<span className="text-[10px] text-sidebar-foreground/40">
+										<span className="shrink-0 text-[10px] text-sidebar-foreground/40">
 											{t("matchCount", {
 												count: result.matchCount,
 												formattedCount: numberFormatter.format(
@@ -402,7 +333,19 @@ export const MessageSearch = ({
 											})}
 										</span>
 									</div>
-									<span className="line-clamp-1 text-xs text-sidebar-foreground/60">
+									{result.matchedFields && result.matchedFields.length > 0 ? (
+										<div className="flex flex-wrap gap-1">
+											{result.matchedFields.map((field) => (
+												<span
+													key={field}
+													className="rounded-full border border-sidebar-border/70 px-1.5 py-0 text-[9px] uppercase tracking-wide text-sidebar-foreground/45"
+												>
+													{t(fieldLabelKey(field))}
+												</span>
+											))}
+										</div>
+									) : null}
+									<span className="line-clamp-2 text-xs text-sidebar-foreground/70">
 										{highlightMatches(result.topMatch, query)}
 									</span>
 									<time className="text-[10px] text-sidebar-foreground/40">
@@ -418,11 +361,11 @@ export const MessageSearch = ({
 					)}
 
 					{/* Empty state */}
-					{!isSearching && !hasResults && query.trim() && (
+					{!isSearching && !hasResults && query.trim() && !hasError && (
 						<div className="flex flex-col items-center gap-1 px-3 py-4 text-sidebar-foreground/40">
 							<MessageSquareIcon className="size-4" />
 							<span className="text-xs">{t("noMessagesFound")}</span>
-							{(isPhoneishQuery(query) || isEmailishQuery(query)) && (
+							{showNoMatchHint && (
 								<span className="text-[10px]">{t("noPhoneMatch")}</span>
 							)}
 						</div>

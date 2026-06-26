@@ -741,6 +741,17 @@ describe("searchConversationsCombined (contact token + message token)", () => {
 		expect(total).toBe(0);
 	});
 
+	it("treats websearch operator punctuation as separators, not operators", async () => {
+		const { admin } = createFakeAdmin(seed);
+		const { results, total } = await searchConversationsCombined(
+			admin,
+			"ws-1",
+			"maria -spaceship",
+		);
+		expect(results).toEqual([]);
+		expect(total).toBe(0);
+	});
+
 	it("tolerates PostgREST or-grammar punctuation in tokens without erroring", async () => {
 		const { admin } = createFakeAdmin(seed);
 		// A query with a comma / parens must not break the .or() expression.
