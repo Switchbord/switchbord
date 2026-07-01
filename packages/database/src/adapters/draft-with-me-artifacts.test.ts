@@ -45,6 +45,43 @@ const createFakeAdmin = (db: FakeDb) => {
 			this.pendingInsert = row;
 			return this;
 		}
+		// Mirrors the real Postgres ON CONFLICT DO NOTHING semantics used by
+		// recordDraftWithMeArtifactsInSupabase: on a (workspace_id,
+		// idempotency_key) conflict, ignoreDuplicates makes the write a no-op
+		// and PostgREST returns an EMPTY array (no error) instead of raising
+		// 23505 — the whole point of the upsert fix.
+		upsert(
+			row: Row,
+			_options?: { onConflict?: string; ignoreDuplicates?: boolean },
+		) {
+			const duplicate = db[this.table].find(
+				(existing) =>
+					existing.workspace_id === row.workspace_id &&
+					existing.idempotency_key === row.idempotency_key,
+			);
+			if (duplicate) {
+				return {
+					select: () => Promise.resolve({ data: [], error: null }),
+				};
+			}
+			this.pendingInsert = row;
+			return {
+				select: () => {
+					const inserted = {
+						id:
+							this.pendingInsert?.id ??
+							`${String(this.table)}-${db[this.table].length + 1}`,
+						...this.pendingInsert,
+					};
+					db[this.table].push(inserted);
+					this.pendingInsert = null;
+					return Promise.resolve({
+						data: [this.project([inserted])[0]],
+						error: null,
+					});
+				},
+			};
+		}
 		maybeSingle() {
 			return Promise.resolve({
 				data: this.project(this.rows())[0] ?? null,
