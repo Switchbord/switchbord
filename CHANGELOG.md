@@ -2,6 +2,13 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.47 — 2026-07-01
+
+- **fix(db):** Draft-with-me (Mode B) artifact persistence now upserts `responder_runs` with `ON CONFLICT (workspace_id, idempotency_key) DO NOTHING` instead of a plain `INSERT`. A double-submit of the same session (React effect firing twice, a fast re-render, or a retry) is an expected, already-handled race — the app already returned `duplicate_skipped` — but Postgres was still logging an ERROR-severity `23505` for the losing insert before the app-level catch ran, showing up as a false-positive production error on healthy traffic. Same log-noise class already fixed for `conversation_label_links` / `outbox_jobs` / `webhook_events`, applied to this newer BORD-740 path.
+- **test(db):** Updated the in-memory `responder_runs` test double to model real PostgREST upsert/ignoreDuplicates semantics (empty result on conflict, not an error); all existing create/idempotent/error-status assertions pass unchanged.
+- **fix(inbox):** Fixed a `MISSING_MESSAGE` console error logged on every open-conversation render. The conversation header's Draft-with-me status-indicator tooltip used a bare i18n key (`gbAgentDraftWithMeAction`) against the file's `inbox.workspace`-scoped translator, but that key only resolves under `inbox.workspace.drafts.*`. The visible "Draft with me" composer button was unaffected — only the status-indicator tooltip's lookup was wrong.
+- **test(inbox):** Added a source-contract regression test that scans every literal `t("...")` call site in `inbox-workspace.tsx` and asserts it resolves against `en.json`, so a future wrong-namespace key regresses in CI instead of silently in the browser console.
+
 ## v0.18.46 — 2026-07-01
 
 - **fix(inbox/gb-agent):** Draft-with-me now sends the visible conversation context to GBCA without message-body redaction, matching the operator workaround of Copy-chat JSON pasted into the GBCA playground. The queued/proactive `draft_reply` path keeps its redacted payload behavior.
