@@ -4771,7 +4771,7 @@ export const InboxWorkspace = ({
 														<GbAgentDraftStatusIndicator
 															className="[&_svg]:size-4"
 															conversationId={selectedConversation.id}
-															title={t("gbAgentDraftWithMeAction")}
+															title={t("drafts.gbAgentDraftWithMeAction")}
 														/>
 													</div>
 													<div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">

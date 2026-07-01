@@ -50,4 +50,47 @@ describe("compact inbox chat pane source contracts", () => {
 		expect(text).not.toMatch(/>\s*\{t\("composer\.freeform"\)\}\s*<\/Button>/);
 		expect(text).not.toMatch(/>\s*\{t\("composer\.template"\)\}\s*<\/Button>/);
 	});
+
+	it("resolves every literal inbox.workspace-scoped t(...) call against en.json (regression: gbAgentDraftWithMeAction MISSING_MESSAGE)", () => {
+		// inbox-workspace.tsx binds `const t = useTranslations("inbox.workspace")`
+		// at the top of the component. Every literal `t("key")` / `t("a.b.key")`
+		// call site must resolve under messages.inbox.workspace in en.json, or
+		// next-intl throws MISSING_MESSAGE at render time (silent in prod builds,
+		// visible only as a console error — e.g. the BORD-740 status-indicator
+		// title regressed to a wrong-namespace bare key `gbAgentDraftWithMeAction`
+		// instead of `drafts.gbAgentDraftWithMeAction` in #1472).
+		const text = source();
+		const callSitePattern = /\bt\(\s*"([a-zA-Z0-9_.]+)"/g;
+		const keys = new Set<string>();
+		for (const match of text.matchAll(callSitePattern)) {
+			keys.add(match[1]);
+		}
+		expect(keys.size).toBeGreaterThan(50); // sanity: we actually scanned the file
+
+		const messages = JSON.parse(
+			readFileSync(join(__dirname, "..", "messages", "en.json"), "utf8"),
+		) as Record<string, unknown>;
+		const workspaceMessages = (
+			messages as { inbox?: { workspace?: Record<string, unknown> } }
+		).inbox?.workspace;
+		expect(workspaceMessages).toBeTruthy();
+
+		const resolves = (key: string): boolean => {
+			let node: unknown = workspaceMessages;
+			for (const segment of key.split(".")) {
+				if (
+					typeof node !== "object" ||
+					node === null ||
+					!(segment in (node as Record<string, unknown>))
+				) {
+					return false;
+				}
+				node = (node as Record<string, unknown>)[segment];
+			}
+			return typeof node === "string";
+		};
+
+		const unresolved = [...keys].filter((key) => !resolves(key));
+		expect(unresolved).toEqual([]);
+	});
 });
