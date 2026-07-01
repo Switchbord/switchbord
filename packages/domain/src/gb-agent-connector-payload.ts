@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Shared GB-Agent connector payload builders (BORD-853).
 //
-// SINGLE source of truth for the redacted/bounded connector CONTEXT that gets
+// SINGLE source of truth for the bounded connector CONTEXT that gets
 // sent to GBCA. Both the manual app path (apps/app/lib/gb-agent-connector-request
 // buildPayload) and the proactive worker path (apps/worker/src/proactive-draft-
 // runtime buildProactivePayload) import from here so the two can never diverge —
@@ -12,11 +12,15 @@
 // types and Node-free string/URL primitives. No apps/app-only imports
 // (auth, database, operator-access) and no apps/worker-only imports (Supabase
 // admin client). The app/worker layers do the data hydration; this module does
-// the redaction + bounding + shaping.
+// the redaction (when requested) + bounding + shaping.
 //
 // Redaction / bounding contract (mirrors connectorDraftRunRequestV1Schema):
-//  - phone always masked (phoneE164Redacted)
-//  - message bodies redacted via redactMessageText (email/phone/token tokens)
+//  - default queued/proactive paths redact message bodies via redactMessageText
+//    (email/phone/token tokens)
+//  - Draft-with-me passes message bodies through unredacted so it matches the
+//    Copy-chat JSON → GBCA playground workflow operators use for debugging
+//  - phone is always available as phoneE164Redacted; Draft-with-me may also pass
+//    raw phoneE164 when the domain contact exposes it
 //  - body <= MAX_MESSAGE_BODY_LENGTH (4096)
 //  - bounded thread <= MAX_CONTEXT_MESSAGES (30)
 //  - active-inquiry thread <= MAX_ACTIVE_INQUIRY_MESSAGES (200)
@@ -31,6 +35,16 @@ export const MAX_CONTEXT_MESSAGES = 30;
 export const MAX_ACTIVE_INQUIRY_MESSAGES = 200;
 export const MAX_ACTIVE_INQUIRY_TRANSCRIPT_LENGTH = 60_000;
 export const MAX_ACTIVE_INQUIRY_SOURCE_CARDS = 20;
+
+export type ConnectorPayloadRedactionMode = "redacted" | "passthrough";
+
+export type ConnectorContextBuildOptions = {
+	readonly redactionMode?: ConnectorPayloadRedactionMode;
+};
+
+const resolveRedactionMode = (
+	options: ConnectorContextBuildOptions | undefined,
+): ConnectorPayloadRedactionMode => options?.redactionMode ?? "redacted";
 
 // The Flow-inquiry anchor may only TRIM context clearly older than the live
 // engagement. It must never starve the agent: WhatsApp customers fragment a
@@ -49,6 +63,7 @@ export const MIN_VISIBLE_CONTEXT_MESSAGES = 12;
 export type ConnectorContactContext = {
 	id: string;
 	displayName?: string;
+	phoneE164?: string;
 	phoneE164Redacted?: string;
 	email?: string;
 	emailSource?: string;
@@ -293,17 +308,32 @@ const redactPhoneE164 = (value: string | undefined) => {
 	return `+${digits.slice(0, 2)}******${digits.slice(-3)}`.slice(0, 32);
 };
 
-const pickRedactedPhone = (contact: Conversation["contact"]) => {
+const contactPhoneCandidates = (contact: Conversation["contact"]) => {
 	const rawContact = contact as unknown as Record<string, unknown>;
-	for (const candidate of [
-		rawContact.phoneE164Redacted,
-		rawContact.phoneNumber,
+	return [
 		rawContact.phoneE164,
 		rawContact.phone_e164,
+		rawContact.phoneNumber,
 		rawContact.phone,
-	]) {
+		rawContact.phoneE164Redacted,
+	];
+};
+
+const pickRedactedPhone = (contact: Conversation["contact"]) => {
+	for (const candidate of contactPhoneCandidates(contact)) {
 		const value = redactPhoneE164(optionalTrimmedString(candidate, 64));
 		if (value) return value;
+	}
+	return undefined;
+};
+
+const pickRawPhoneE164 = (contact: Conversation["contact"]) => {
+	for (const candidate of contactPhoneCandidates(contact)) {
+		const value = optionalTrimmedString(candidate, 64);
+		if (!value || /[*•xX]/.test(value)) continue;
+		const digits = value.replace(/\D/g, "");
+		if (digits.length < 7 || digits.length > 15) continue;
+		return `+${digits}`;
 	}
 	return undefined;
 };
@@ -350,7 +380,9 @@ const isPhoneLikeDisplayValue = (value: string | undefined) => {
 export const buildContactContext = (
 	conversation: Conversation,
 	inboundMessage: Message,
+	options?: ConnectorContextBuildOptions,
 ): ConnectorContactContext => {
+	const redactionMode = resolveRedactionMode(options);
 	const contact = conversation.contact;
 	const displayNameCandidate =
 		optionalTrimmedString(contact.name, 200) ??
@@ -362,6 +394,8 @@ export const buildContactContext = (
 		? undefined
 		: displayNameCandidate;
 	const locale = optionalTrimmedString(contact.locale, 20);
+	const phoneE164 =
+		redactionMode === "passthrough" ? pickRawPhoneE164(contact) : undefined;
 	const phoneE164Redacted = pickRedactedPhone(contact);
 	const emailOptOut = hasContactEmailOptOut(contact);
 	const contactEmail = pickContactEmail(contact);
@@ -378,6 +412,7 @@ export const buildContactContext = (
 	return {
 		id: contact.id,
 		...(displayName ? { displayName } : {}),
+		...(phoneE164 ? { phoneE164 } : {}),
 		...(phoneE164Redacted ? { phoneE164Redacted } : {}),
 		...(email && emailSource ? { email, emailSource } : {}),
 		...(emailOptOut ? { emailOptOut: true } : {}),
@@ -450,17 +485,32 @@ const buildFlowResponseText = (message: Message) => {
 	].join("\n");
 };
 
-const buildConnectorMessageBody = (message: Message) => {
-	const baseBody = redactMessageText(message.body).trim();
+const maybeRedactText = (
+	value: string,
+	redactionMode: ConnectorPayloadRedactionMode,
+) => (redactionMode === "passthrough" ? value : redactMessageText(value));
+
+const buildConnectorMessageBody = (
+	message: Message,
+	redactionMode: ConnectorPayloadRedactionMode,
+) => {
+	const baseBody = maybeRedactText(message.body, redactionMode).trim();
 	const flowText = buildFlowResponseText(message);
 	const combined = flowText
 		? `${baseBody && baseBody !== "Sent" ? `${baseBody}\n\n` : ""}${flowText}`
 		: baseBody;
-	return redactMessageText(combined).slice(0, MAX_MESSAGE_BODY_LENGTH);
+	return maybeRedactText(combined, redactionMode).slice(
+		0,
+		MAX_MESSAGE_BODY_LENGTH,
+	);
 };
 
-const safeSummaryText = (value: unknown, maxLength: number) =>
-	redactMessageText(optionalTrimmedString(value, maxLength) ?? "")
+const safeSummaryText = (
+	value: unknown,
+	maxLength: number,
+	redactionMode: ConnectorPayloadRedactionMode = "redacted",
+) =>
+	maybeRedactText(optionalTrimmedString(value, maxLength) ?? "", redactionMode)
 		.trim()
 		.slice(0, maxLength) || undefined;
 
@@ -570,7 +620,9 @@ const latestReferralSummary = (
 export const buildCampaignSummary = (
 	conversation: Conversation,
 	inboundMessage: Message,
+	options?: ConnectorContextBuildOptions,
 ): ConnectorCampaignSummary | undefined => {
+	const redactionMode = resolveRedactionMode(options);
 	const attribution = conversation.attribution;
 	const referral = latestReferralSummary(conversation, inboundMessage);
 	const campaign = conversation.campaign;
@@ -618,22 +670,27 @@ export const buildCampaignSummary = (
 		...(connectorCampaignSource(source?.sourceType, campaign)
 			? { source: connectorCampaignSource(source?.sourceType, campaign) }
 			: {}),
-		...(safeSummaryText(source?.metaCampaignName ?? campaign?.name, 200)
+		...(safeSummaryText(
+			source?.metaCampaignName ?? campaign?.name,
+			200,
+			redactionMode,
+		)
 			? {
 					campaignName: safeSummaryText(
 						source?.metaCampaignName ?? campaign?.name,
 						200,
+						redactionMode,
 					),
 				}
 			: {}),
-		...(safeSummaryText(source?.metaAdName, 200)
-			? { adName: safeSummaryText(source?.metaAdName, 200) }
+		...(safeSummaryText(source?.metaAdName, 200, redactionMode)
+			? { adName: safeSummaryText(source?.metaAdName, 200, redactionMode) }
 			: {}),
-		...(safeSummaryText(source?.headline, 300)
-			? { headline: safeSummaryText(source?.headline, 300) }
+		...(safeSummaryText(source?.headline, 300, redactionMode)
+			? { headline: safeSummaryText(source?.headline, 300, redactionMode) }
 			: {}),
-		...(safeSummaryText(sourceBodyText(source), 1000)
-			? { body: safeSummaryText(sourceBodyText(source), 1000) }
+		...(safeSummaryText(sourceBodyText(source), 1000, redactionMode)
+			? { body: safeSummaryText(sourceBodyText(source), 1000, redactionMode) }
 			: {}),
 		...(safePublicUrl(source?.sourceUrl)
 			? { sourceUrl: safePublicUrl(source?.sourceUrl) }
@@ -642,18 +699,26 @@ export const buildCampaignSummary = (
 	return Object.keys(summary).length > 0 ? summary : undefined;
 };
 
-const buildMessageContext = (message: Message): ConnectorMessageContext => {
+const buildMessageContext = (
+	message: Message,
+	redactionMode: ConnectorPayloadRedactionMode,
+): ConnectorMessageContext => {
 	const mediaSummary = summarizeMedia(message);
 	return {
 		id: message.id,
 		direction: message.direction,
-		body: buildConnectorMessageBody(message),
+		body: buildConnectorMessageBody(message, redactionMode),
 		createdAt: normalizeMessageCreatedAt(message),
 		...(optionalTrimmedString(message.templateName, 200)
 			? { templateName: optionalTrimmedString(message.templateName, 200) }
 			: {}),
 		...(mediaSummary
-			? { mediaSummary: redactMessageText(mediaSummary).slice(0, 1000) }
+			? {
+					mediaSummary: maybeRedactText(mediaSummary, redactionMode).slice(
+						0,
+						1000,
+					),
+				}
 			: {}),
 	};
 };
@@ -687,47 +752,70 @@ const activeInquirySourceType = (
 const activeInquirySourceCard = (
 	source: SourceSummary | undefined,
 	fallback: "campaign" | "unknown" = "unknown",
+	redactionMode: ConnectorPayloadRedactionMode = "redacted",
 ) => {
 	if (!source) return undefined;
 	const card = {
 		...(source.sourceType
 			? { type: activeInquirySourceType(source.sourceType, fallback) }
 			: { type: fallback }),
-		...(safeSummaryText(source.headline, 300)
-			? { headline: safeSummaryText(source.headline, 300) }
+		...(safeSummaryText(source.headline, 300, redactionMode)
+			? { headline: safeSummaryText(source.headline, 300, redactionMode) }
 			: {}),
-		...(safeSummaryText(sourceBodyText(source), 4000)
-			? { body: safeSummaryText(sourceBodyText(source), 4000) }
+		...(safeSummaryText(sourceBodyText(source), 4000, redactionMode)
+			? {
+					body: safeSummaryText(sourceBodyText(source), 4000, redactionMode),
+				}
 			: {}),
 		...(safePublicUrl(source.sourceUrl)
 			? { sourceUrl: safePublicUrl(source.sourceUrl) }
 			: {}),
-		...(safeSummaryText(source.sourceId, 200)
-			? { sourceId: safeSummaryText(source.sourceId, 200) }
+		...(safeSummaryText(source.sourceId, 200, redactionMode)
+			? { sourceId: safeSummaryText(source.sourceId, 200, redactionMode) }
 			: {}),
-		...(safeSummaryText(source.sourceType, 120)
-			? { sourceTypeRaw: safeSummaryText(source.sourceType, 120) }
+		...(safeSummaryText(source.sourceType, 120, redactionMode)
+			? {
+					sourceTypeRaw: safeSummaryText(source.sourceType, 120, redactionMode),
+				}
 			: {}),
-		...(safeSummaryText(source.metaCampaignName, 200)
-			? { campaignName: safeSummaryText(source.metaCampaignName, 200) }
+		...(safeSummaryText(source.metaCampaignName, 200, redactionMode)
+			? {
+					campaignName: safeSummaryText(
+						source.metaCampaignName,
+						200,
+						redactionMode,
+					),
+				}
 			: {}),
-		...(safeSummaryText(source.metaAdName, 200)
-			? { adName: safeSummaryText(source.metaAdName, 200) }
+		...(safeSummaryText(source.metaAdName, 200, redactionMode)
+			? { adName: safeSummaryText(source.metaAdName, 200, redactionMode) }
 			: {}),
-		...(safeSummaryText(source.metaAdsetName, 200)
-			? { adsetName: safeSummaryText(source.metaAdsetName, 200) }
+		...(safeSummaryText(source.metaAdsetName, 200, redactionMode)
+			? { adsetName: safeSummaryText(source.metaAdsetName, 200, redactionMode) }
 			: {}),
-		...(safeSummaryText(source.creativeName, 200)
-			? { creativeName: safeSummaryText(source.creativeName, 200) }
+		...(safeSummaryText(source.creativeName, 200, redactionMode)
+			? {
+					creativeName: safeSummaryText(
+						source.creativeName,
+						200,
+						redactionMode,
+					),
+				}
 			: {}),
-		...(safeSummaryText(source.utmCampaign, 200)
-			? { utmCampaign: safeSummaryText(source.utmCampaign, 200) }
+		...(safeSummaryText(source.utmCampaign, 200, redactionMode)
+			? { utmCampaign: safeSummaryText(source.utmCampaign, 200, redactionMode) }
 			: {}),
-		...(safeSummaryText(source.utmContent, 200)
-			? { utmContent: safeSummaryText(source.utmContent, 200) }
+		...(safeSummaryText(source.utmContent, 200, redactionMode)
+			? { utmContent: safeSummaryText(source.utmContent, 200, redactionMode) }
 			: {}),
-		...(safeSummaryText(source.enrichmentError, 200)
-			? { enrichmentError: safeSummaryText(source.enrichmentError, 200) }
+		...(safeSummaryText(source.enrichmentError, 200, redactionMode)
+			? {
+					enrichmentError: safeSummaryText(
+						source.enrichmentError,
+						200,
+						redactionMode,
+					),
+				}
 			: {}),
 		...(optionalIsoTimestamp(source.firstSeenAt)
 			? { firstSeenAt: optionalIsoTimestamp(source.firstSeenAt) }
@@ -740,6 +828,7 @@ const activeInquirySourceCards = (
 	conversation: Conversation,
 	inboundMessage: Message,
 	campaignSummary: ConnectorCampaignSummary | undefined,
+	redactionMode: ConnectorPayloadRedactionMode = "redacted",
 ) => {
 	const attribution = conversation.attribution;
 	const referral = latestReferralSummary(conversation, inboundMessage);
@@ -774,15 +863,18 @@ const activeInquirySourceCards = (
 			? { metaCampaignName: conversation.campaign.name }
 			: undefined;
 	const cards = [
-		activeInquirySourceCard(attributionSource),
-		activeInquirySourceCard(referral),
-		activeInquirySourceCard(campaignSource, "campaign"),
+		activeInquirySourceCard(attributionSource, "unknown", redactionMode),
+		activeInquirySourceCard(referral, "unknown", redactionMode),
+		activeInquirySourceCard(campaignSource, "campaign", redactionMode),
 	].filter((card): card is NonNullable<typeof card> => Boolean(card));
 	return cards.slice(0, MAX_ACTIVE_INQUIRY_SOURCE_CARDS);
 };
 
-const buildActiveInquiryMessageContext = (message: Message) => {
-	const base = buildMessageContext(message);
+const buildActiveInquiryMessageContext = (
+	message: Message,
+	redactionMode: ConnectorPayloadRedactionMode,
+) => {
+	const base = buildMessageContext(message, redactionMode);
 	const senderLabel = optionalTrimmedString(message.authorLabel, 120);
 	const flowResponseText = buildFlowResponseText(message);
 	return {
@@ -791,7 +883,12 @@ const buildActiveInquiryMessageContext = (message: Message) => {
 			? { senderLabel }
 			: {}),
 		...(flowResponseText
-			? { flowResponseText: redactMessageText(flowResponseText).slice(0, 2000) }
+			? {
+					flowResponseText: maybeRedactText(
+						flowResponseText,
+						redactionMode,
+					).slice(0, 2000),
+				}
 			: {}),
 	};
 };
@@ -799,6 +896,7 @@ const buildActiveInquiryMessageContext = (message: Message) => {
 const buildFullVisibleThreadContext = (
 	conversation: Conversation,
 	inboundMessage: Message,
+	redactionMode: ConnectorPayloadRedactionMode,
 ) => {
 	const inboundIndex = conversation.messages.findIndex(
 		(message) => message.id === inboundMessage.id,
@@ -810,9 +908,8 @@ const buildFullVisibleThreadContext = (
 	return messages
 		.filter((message) => message.direction !== "internal")
 		.slice(-MAX_ACTIVE_INQUIRY_MESSAGES)
-		.map(buildActiveInquiryMessageContext);
+		.map((message) => buildActiveInquiryMessageContext(message, redactionMode));
 };
-
 const activeInquiryTranscript = (
 	messages: ReturnType<typeof buildFullVisibleThreadContext>,
 	sourceCards: ReturnType<typeof activeInquirySourceCards>,
@@ -848,12 +945,19 @@ export const buildActiveInquiryContext = (
 	conversation: Conversation,
 	inboundMessage: Message,
 	campaignSummary: ConnectorCampaignSummary | undefined,
+	options?: ConnectorContextBuildOptions,
 ): ConnectorActiveInquiry => {
-	const messages = buildFullVisibleThreadContext(conversation, inboundMessage);
+	const redactionMode = resolveRedactionMode(options);
+	const messages = buildFullVisibleThreadContext(
+		conversation,
+		inboundMessage,
+		redactionMode,
+	);
 	const sourceCards = activeInquirySourceCards(
 		conversation,
 		inboundMessage,
 		campaignSummary,
+		redactionMode,
 	);
 	const transcriptText = activeInquiryTranscript(messages, sourceCards);
 	return {
@@ -895,12 +999,14 @@ const activeInquiryStartIndex = (
 export const buildBoundedThreadContext = (
 	conversation: Conversation,
 	inboundMessage: Message,
+	options?: ConnectorContextBuildOptions,
 ): ConnectorMessageContext[] => {
+	const redactionMode = resolveRedactionMode(options);
 	const inboundIndex = conversation.messages.findIndex(
 		(message) => message.id === inboundMessage.id,
 	);
 	if (inboundIndex < 0) {
-		return [inboundMessage].map(buildMessageContext);
+		return [buildMessageContext(inboundMessage, redactionMode)];
 	}
 
 	// Everything up to and including the selected inbound, visible only.
@@ -933,7 +1039,9 @@ export const buildBoundedThreadContext = (
 	)
 		? scopedVisible
 		: [...scopedVisible, inboundMessage];
-	return withInbound.slice(-MAX_CONTEXT_MESSAGES).map(buildMessageContext);
+	return withInbound
+		.slice(-MAX_CONTEXT_MESSAGES)
+		.map((message) => buildMessageContext(message, redactionMode));
 };
 
 // ── Top-level shared context builder ─────────────────────────────────────────
@@ -950,21 +1058,29 @@ export type SharedConnectorContext = {
 	readonly activeInquiry: ConnectorActiveInquiry;
 };
 
-export const buildSharedConnectorContext = (input: {
-	readonly conversation: Conversation;
-	readonly inboundMessage: Message;
-}): SharedConnectorContext => {
+export const buildSharedConnectorContext = (
+	input: {
+		readonly conversation: Conversation;
+		readonly inboundMessage: Message;
+	},
+	options?: ConnectorContextBuildOptions,
+): SharedConnectorContext => {
 	const { conversation, inboundMessage } = input;
 	const locale = optionalTrimmedString(conversation.contact.locale, 20);
-	const campaignSummary = buildCampaignSummary(conversation, inboundMessage);
+	const campaignSummary = buildCampaignSummary(
+		conversation,
+		inboundMessage,
+		options,
+	);
 	const activeInquiry = buildActiveInquiryContext(
 		conversation,
 		inboundMessage,
 		campaignSummary,
+		options,
 	);
 	return {
-		contact: buildContactContext(conversation, inboundMessage),
-		messages: buildBoundedThreadContext(conversation, inboundMessage),
+		contact: buildContactContext(conversation, inboundMessage, options),
+		messages: buildBoundedThreadContext(conversation, inboundMessage, options),
 		...(locale ? { locale } : {}),
 		...(campaignSummary ? { campaignSummary } : {}),
 		activeInquiry,

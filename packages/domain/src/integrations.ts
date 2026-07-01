@@ -305,6 +305,7 @@ const connectorContactContextSchema = z
 	.object({
 		id: z.string().trim().min(1).max(200),
 		displayName: z.string().trim().min(1).max(200).optional(),
+		phoneE164: z.string().trim().min(5).max(32).optional(),
 		phoneE164Redacted: z
 			.string()
 			.trim()

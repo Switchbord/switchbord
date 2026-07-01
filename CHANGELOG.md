@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.46 — 2026-07-01
+
+- **fix(inbox/gb-agent):** Draft-with-me now sends the visible conversation context to GBCA without message-body redaction, matching the operator workaround of Copy-chat JSON pasted into the GBCA playground. The queued/proactive `draft_reply` path keeps its redacted payload behavior.
+- **test(inbox/gb-agent):** Added coverage that Draft-with-me preserves canonical `/book` URLs and raw message context while the legacy queued draft path still redacts message bodies.
+
 ## v0.18.45 — 2026-07-01
 
 - **fix(inbox/gb-agent):** GBCA connector payload redaction now preserves previously sent GB Viaggi `/book/...` checkout-link slugs in bounded message and active-inquiry context. The phone-number redactor no longer rewrites hyphenated date/occupancy tokens inside checkout slugs to `[redacted-phone]`, preventing malformed historical links from tripping GBCA's `unsafe_active_inquiry_context` safety gate before draft generation.
