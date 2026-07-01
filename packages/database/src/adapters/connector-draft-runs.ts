@@ -544,47 +544,60 @@ export const recordDraftWithMeArtifactsInSupabase = async (
 			? input.handoffReason
 			: null;
 
+	// Use upsert(ignoreDuplicates) on the (workspace_id, idempotency_key)
+	// unique constraint instead of a plain INSERT. A double-submit (e.g. the
+	// persistence effect firing twice — StrictMode double-invoke, a fast
+	// re-render, or two tabs on the same session) is an expected, harmless
+	// race here: both requests carry the identical idempotency key, so we
+	// only ever want the FIRST one to create a row. A plain INSERT makes
+	// Postgres log an ERROR-severity 23505 for the loser before our
+	// try/catch below can swallow it — the same class of noisy-but-healthy
+	// log line fixed for conversation_label_links / outbox_jobs /
+	// webhook_events in #1370. ON CONFLICT DO NOTHING keeps the outcome
+	// identical (duplicate_skipped) with zero Postgres-level ERROR log.
 	// biome-ignore lint/suspicious/noExplicitAny: responder_runs columns pending generated types refresh.
-	const insertResult = await (admin as any)
+	const upsertResult = await (admin as any)
 		.from("responder_runs")
-		.insert({
-			workspace_id: input.workspaceId,
-			conversation_id: input.conversationId,
-			inbound_message_id: input.inboundMessageId,
-			idempotency_key: idempotencyKey,
-			responder_type: "response_ai",
-			trigger_source: DRAFT_WITH_ME_TRIGGER_SOURCE,
-			finalizer_version: DRAFT_WITH_ME_FINALIZER_VERSION,
-			provider: "connector",
-			run_status: input.status === "error" ? "failed" : "completed",
-			// Mode B never manufactures a customer-visible draft row.
-			finalizer_action: "skipped_no_draft",
-			route: "no_reply",
-			intent: `draft_with_me.${input.status}`,
-			// Operator-private: only the initiating operator is recorded as the
-			// reviewer/owner of these reasoning artifacts.
-			reviewed_by: input.operatorUserId,
-			handoff_required: Boolean(handoffReason),
-			handoff_reason: handoffReason,
-			latency_ms: input.latencyMs ?? null,
-			metadata: {
-				draftWithMe: {
-					mode: "draft_with_me",
-					status: input.status,
-					operatorUserId: input.operatorUserId,
-					sessionId: input.sessionId,
-					trace: input.trace,
-					finalDraft: trimmedFinal,
-					handoffReason,
-				},
-			} as unknown as Json,
-			completed_at: new Date().toISOString(),
-		})
-		.select("id")
-		.single();
+		.upsert(
+			{
+				workspace_id: input.workspaceId,
+				conversation_id: input.conversationId,
+				inbound_message_id: input.inboundMessageId,
+				idempotency_key: idempotencyKey,
+				responder_type: "response_ai",
+				trigger_source: DRAFT_WITH_ME_TRIGGER_SOURCE,
+				finalizer_version: DRAFT_WITH_ME_FINALIZER_VERSION,
+				provider: "connector",
+				run_status: input.status === "error" ? "failed" : "completed",
+				// Mode B never manufactures a customer-visible draft row.
+				finalizer_action: "skipped_no_draft",
+				route: "no_reply",
+				intent: `draft_with_me.${input.status}`,
+				// Operator-private: only the initiating operator is recorded as the
+				// reviewer/owner of these reasoning artifacts.
+				reviewed_by: input.operatorUserId,
+				handoff_required: Boolean(handoffReason),
+				handoff_reason: handoffReason,
+				latency_ms: input.latencyMs ?? null,
+				metadata: {
+					draftWithMe: {
+						mode: "draft_with_me",
+						status: input.status,
+						operatorUserId: input.operatorUserId,
+						sessionId: input.sessionId,
+						trace: input.trace,
+						finalDraft: trimmedFinal,
+						handoffReason,
+					},
+				} as unknown as Json,
+				completed_at: new Date().toISOString(),
+			},
+			{ onConflict: "workspace_id,idempotency_key", ignoreDuplicates: true },
+		)
+		.select("id");
 
-	if (insertResult.error) {
-		if (isUniqueConstraintViolation(insertResult.error)) {
+	if (upsertResult.error) {
+		if (isUniqueConstraintViolation(upsertResult.error)) {
 			const existing = await findExistingResponderRunByIdempotencyKey(admin, {
 				workspaceId: input.workspaceId,
 				idempotencyKey,
@@ -596,13 +609,31 @@ export const recordDraftWithMeArtifactsInSupabase = async (
 			};
 		}
 		throw new Error(
-			`draft-with-me: persist artifacts: ${insertResult.error.message}`,
+			`draft-with-me: persist artifacts: ${upsertResult.error.message}`,
 		);
 	}
 
+	const insertedRow = (upsertResult.data ?? [])[0] as
+		| { id?: string }
+		| undefined;
+	if (insertedRow) {
+		return {
+			action: "created",
+			runId: insertedRow.id ?? null,
+			idempotencyKey,
+		};
+	}
+
+	// ignoreDuplicates hit a conflict: the row exists (this call, or the
+	// concurrent one that won the race) but PostgREST's upsert-with-
+	// ignoreDuplicates returns an empty body on conflict, so load it back.
+	const existing = await findExistingResponderRunByIdempotencyKey(admin, {
+		workspaceId: input.workspaceId,
+		idempotencyKey,
+	});
 	return {
-		action: "created",
-		runId: (insertResult.data?.id as string | undefined) ?? null,
+		action: "duplicate_skipped",
+		runId: existing?.id ?? null,
 		idempotencyKey,
 	};
 };
