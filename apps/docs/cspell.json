@@ -216,5 +216,17 @@
     "node_modules",
     ".next",
     "api-reference/openapi.json"
+  ],
+  "overrides": [
+    {
+      "filename": "it/**/*.{md,mdx}",
+      "language": "it",
+      "enabled": false
+    },
+    {
+      "filename": "pt-BR/**/*.{md,mdx}",
+      "language": "pt-BR",
+      "enabled": false
+    }
   ]
 }
