@@ -371,7 +371,7 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 			campaignName: "Estate Calabria",
 			adName: "Porto Rhoca family ad",
 			headline: "Vacanze in Calabria per famiglie",
-			body: "Porto Rhoca a giugno. Scrivi a [redacted-email] o [redacted-phone]",
+			body: "Porto Rhoca a giugno. Scrivi a ads@example.com o +39 333 123 4635",
 		});
 		expect(upstreamBody).not.toHaveProperty("endpointUrl");
 		expect(upstreamBody).not.toHaveProperty("expectedEndpointHost");
@@ -379,10 +379,10 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 		expect(JSON.stringify(upstreamBody)).not.toContain("+393331234635");
 		expect(upstreamBody.contact.email).toBe("maria.rossi@example.com");
 		expect(JSON.stringify(upstreamBody)).not.toContain("cliente@example.com");
-		expect(JSON.stringify(upstreamBody)).not.toContain("ads@example.com");
+		expect(JSON.stringify(upstreamBody)).toContain("ads@example.com");
 		expect(JSON.stringify(upstreamBody)).not.toContain("access_token");
 		expect(JSON.stringify(upstreamBody)).not.toContain("secret#frag");
-		expect(JSON.stringify(upstreamBody)).not.toContain("+39 333 123 4635");
+		expect(JSON.stringify(upstreamBody)).toContain("+39 333 123 4635");
 		expect(JSON.stringify(upstreamBody)).not.toContain(
 			"FUTURE MESSAGE SHOULD NOT BE SENT",
 		);
@@ -556,8 +556,8 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 		expect(serializedMessages).toContain("4 e 9 anni");
 		expect(serializedMessages).toContain("All inclusive");
 		expect(serializedMessages).toContain("Mi scrivi la tua mail");
-		expect(serializedMessages).toContain("[redacted-email]");
-		expect(serializedMessages).not.toContain("giovanna.facchino@libero.it");
+		expect(serializedMessages).toContain("giovanna.facchino@libero.it");
+		expect(serializedMessages).not.toContain("[redacted-email]");
 		expect(JSON.stringify(upstreamBody)).not.toContain("future@example.com");
 		expect(JSON.stringify(upstreamBody)).not.toContain(
 			"FUTURE MESSAGE SHOULD NOT BE SENT",
@@ -583,6 +583,9 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 			"Nicotera beach village",
 		);
 		expect(upstreamBody.context.activeInquiry.transcriptText).toContain(
+			"giovanna.facchino@libero.it",
+		);
+		expect(upstreamBody.context.activeInquiry.transcriptText).not.toContain(
 			"[redacted-email]",
 		);
 	});

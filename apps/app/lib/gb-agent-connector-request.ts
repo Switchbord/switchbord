@@ -92,6 +92,7 @@ export type ConnectorDraftRunPayload = {
 	contact?: {
 		id: string;
 		displayName?: string;
+		phoneE164?: string;
 		phoneE164Redacted?: string;
 		email?: string;
 		emailSource?: string;
@@ -695,10 +696,14 @@ export const buildPayload = (input: {
 		clientContext?.campaignRecipientId,
 		200,
 	);
-	// Shared redacted/bounded context — the SINGLE source of truth (@repo/domain)
+	// Shared bounded context — the SINGLE source of truth (@repo/domain)
 	// that the proactive worker path also consumes, so the manual and proactive
-	// payloads can never diverge (BORD-853).
-	const shared = buildSharedConnectorContext({ conversation, inboundMessage });
+	// payloads can never diverge (BORD-853). Draft-with-me deliberately uses
+	// raw/passthrough message bodies to match Copy-chat → GBCA playground input.
+	const shared = buildSharedConnectorContext(
+		{ conversation, inboundMessage },
+		{ redactionMode: mode === "draft_with_me" ? "passthrough" : "redacted" },
+	);
 	const customerTravelContext = buildCustomerTravelContext(
 		isRecord(clientContext?.travel)
 			? (clientContext.travel as CustomerTravelContext)

@@ -65,22 +65,108 @@ const baseConversation = (
 		...overrides,
 	}) as Conversation;
 
-const build = (conversation: Conversation, inboundMessage: Message) => {
+const build = (
+	conversation: Conversation,
+	inboundMessage: Message,
+	mode: "draft_reply" | "draft_with_me" = "draft_reply",
+) => {
 	const payload = buildPayload({
 		conversation,
 		inboundMessage,
 		endpointUrl,
-		mode: "draft_with_me",
+		mode,
 	});
 	return {
 		payload,
 		request: buildConnectorDraftRunRequest(payload, {
 			workspaceId: "workspace-1",
+			fullAgentMode: mode === "draft_with_me",
 		}),
 	};
 };
 
 describe("GB-Agent connector request payload convergence", () => {
+	it("sends Draft-with-me context without message redaction so it matches copy-chat playground input", () => {
+		const quoteUrl =
+			"https://www.gbviaggi.it/book/porto-rhoca-19-26-7-26-2ad-1chd-10-4531";
+		const messages = [
+			message({
+				id: "m-request",
+				body: "Settimana 19-26 luglio per 2 adulti e una bimba di 10 anni",
+			}),
+			message({
+				id: "m-quote",
+				direction: "outbound",
+				body: `Preventivo Porto Rhoca: ${quoteUrl}`,
+			}),
+			message({
+				id: "m-followup",
+				body: "O Le Castella? Puoi rispondermi a jacopo@example.com o +393461234567",
+			}),
+		];
+		const conversation = baseConversation({ messages });
+
+		const { request } = build(
+			conversation,
+			messages[2] as Message,
+			"draft_with_me",
+		);
+		const serializedMessages = JSON.stringify(request.messages);
+		const serializedActiveInquiry = JSON.stringify(
+			request.context.activeInquiry,
+		);
+
+		expect(request.context.fullAgentMode).toBe(true);
+		expect(serializedMessages).toContain(quoteUrl);
+		expect(serializedActiveInquiry).toContain(quoteUrl);
+		expect(serializedMessages).toContain("jacopo@example.com");
+		expect(serializedActiveInquiry).toContain("+393461234567");
+		expect(serializedMessages).not.toContain("[redacted-phone]");
+		expect(serializedMessages).not.toContain("[redacted-email]");
+		expect(serializedActiveInquiry).not.toContain("[redacted-phone]");
+		expect(serializedActiveInquiry).not.toContain("[redacted-email]");
+	});
+
+	it("continues to redact queued draft_reply context", () => {
+		const quoteUrl =
+			"https://www.gbviaggi.it/book/porto-rhoca-19-26-7-26-2ad-1chd-10-4531";
+		const messages = [
+			message({ id: "m-request", body: "Preventivo 19-26 luglio" }),
+			message({
+				id: "m-quote",
+				direction: "outbound",
+				body: `Preventivo Porto Rhoca: ${quoteUrl}`,
+			}),
+			message({
+				id: "m-followup",
+				body: "Scrivimi a jacopo@example.com o +393461234567",
+			}),
+		];
+		const conversation = baseConversation({ messages });
+
+		const { request } = build(
+			conversation,
+			messages[2] as Message,
+			"draft_reply",
+		);
+		const serialized = JSON.stringify(request);
+
+		expect(request.context.fullAgentMode).toBeUndefined();
+		expect(serialized).toContain("[redacted-phone]");
+		expect(serialized).toContain("[redacted-email]");
+		expect(request.contact?.email).toBe("jacopo@example.com");
+		expect(JSON.stringify(request.messages)).not.toContain(
+			"jacopo@example.com",
+		);
+		expect(JSON.stringify(request.messages)).not.toContain("+393461234567");
+		expect(JSON.stringify(request.context.activeInquiry)).not.toContain(
+			"jacopo@example.com",
+		);
+		expect(JSON.stringify(request.context.activeInquiry)).not.toContain(
+			"+393461234567",
+		);
+	});
+
 	it("extracts contact.email from latest inbound email-only follow-up while preserving prior active quote context", () => {
 		const messages = [
 			message({
