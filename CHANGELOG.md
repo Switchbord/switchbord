@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.45 — 2026-07-01
+
+- **fix(inbox/gb-agent):** GBCA connector payload redaction now preserves previously sent GB Viaggi `/book/...` checkout-link slugs in bounded message and active-inquiry context. The phone-number redactor no longer rewrites hyphenated date/occupancy tokens inside checkout slugs to `[redacted-phone]`, preventing malformed historical links from tripping GBCA's `unsafe_active_inquiry_context` safety gate before draft generation.
+- **test(domain):** Added regression coverage for checkout-link slug preservation in GBCA payloads while keeping standalone customer phone-number redaction intact.
+
 ## v0.18.44 — 2026-06-26
 
 - **feat(inbox):** Open conversation tabs are no longer capped at eight. The tab strip now compresses tabs across the available width up to ten open conversations, then preserves additional tabs behind compact left/right arrow navigation instead of dropping older work.
