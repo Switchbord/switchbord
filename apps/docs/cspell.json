@@ -207,7 +207,10 @@
     "healthcheck",
     "CTWA",
     "ctwa",
-    "clid"
+    "clid",
+    "Backgrounded",
+    "appsecret",
+    "rollups"
   ],
   "ignorePaths": [
     "node_modules",

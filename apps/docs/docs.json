@@ -31,10 +31,18 @@
               "features/margaret",
               "features/knowledge-base",
               "features/elevenlabs-kb",
+              "features/inbox",
               "features/inbox-advanced",
               "features/navigation",
+              "features/contacts",
               "features/contact-avatars",
-              "features/contacts-import"
+              "features/contacts-import",
+              "features/templates",
+              "features/campaigns",
+              "features/journeys",
+              "features/automations",
+              "features/webhooks",
+              "features/api-keys"
             ]
           },
           {
@@ -82,6 +90,7 @@
               "platform/data-model",
               "platform/onboarding",
               "platform/connect-whatsapp",
+              "platform/embedded-signup",
               "platform/webhook-setup",
               "platform/gb-agent-connector",
               "platform/customization-and-builder",
@@ -96,6 +105,7 @@
             "pages": [
               "operations/webhooks",
               "operations/broadcasts",
+              "operations/campaign-safety-preflight",
               "operations/meta-usage-cost-monitor",
               "operations/meta-credential-setup",
               "operations/vault-configuration",
