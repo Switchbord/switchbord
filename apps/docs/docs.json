@@ -29,6 +29,9 @@
             "group": "Features",
             "pages": [
               "features/margaret",
+              "features/knowledge-base",
+              "features/elevenlabs-kb",
+              "features/inbox-advanced",
               "features/navigation",
               "features/contact-avatars",
               "features/contacts-import"
@@ -39,6 +42,8 @@
             "pages": [
               "whatsapp/template-rules",
               "whatsapp/marketing-templates",
+              "whatsapp/visual-builder",
+              "whatsapp/journey-editor",
               "whatsapp/carousel-templates",
               "whatsapp/marketing-messages-api",
               "whatsapp/business-messaging-capi",
@@ -77,6 +82,8 @@
               "platform/data-model",
               "platform/onboarding",
               "platform/connect-whatsapp",
+              "platform/webhook-setup",
+              "platform/gb-agent-connector",
               "platform/customization-and-builder",
               "platform/feature-matrix",
               "like-for-like",
@@ -88,13 +95,16 @@
             "group": "Operations",
             "pages": [
               "operations/webhooks",
+              "operations/broadcasts",
               "operations/meta-usage-cost-monitor",
               "operations/meta-credential-setup",
+              "operations/vault-configuration",
               "operations/linear-planning",
               "operations/feature-flags",
               "operations/futura-campaign-testing",
               "operations/repo-fit",
               "operations/runbook",
+              "operations/supabase-migration-reliability",
               "operations/cicd",
               "operations/adversarial-review",
               "operations/pending-doc-updates"
@@ -104,10 +114,12 @@
             "group": "Security & Compliance",
             "pages": [
               "security/overview",
+              "security/workspace-management",
               "security/multi-tenancy",
               "security/authentication",
               "security/data-protection",
               "security/secrets-and-encryption",
+              "security/vault-architecture",
               "security/audit-and-monitoring",
               "security/compliance-matrix"
             ]
