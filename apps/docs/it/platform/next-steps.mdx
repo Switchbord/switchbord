@@ -1,0 +1,62 @@
+---
+title: Prossimi Passi
+description: Priorità attuali della roadmap e deliverable aperti.
+---
+
+# Prossimi Passi
+
+<Warning>
+  La versione precedente di questo documento descriveva la sequenza di implementazione v0.1.0. Tutti gli elementi di quella sequenza sono stati completati o superati. Questa pagina riflette ora la **roadmap attuale**. Per il backlog completo, consulta la board del progetto Linear.
+</Warning>
+
+## Priorità Attuali
+
+I seguenti elementi sono attivamente monitorati e rappresentano il focus di consegna a breve termine. Sono ordinati per dipendenza e impatto sul business, non per calendario.
+
+### BORD-88 — Webhook Click-to-Chat
+
+Il flusso click-to-chat necessita di un handler webhook di produzione per ricevere le ricevute di consegna e gli eventi di lettura da Meta. Attualmente, i messaggi click-to-chat vengono inviati ma gli aggiornamenti di stato non vengono catturati. Questo blocca lo stato accurato dei messaggi nell'inbox per le conversazioni avviate tramite click-to-chat.
+
+**Ambito:** registrazione della route del webhook, riconciliazione dello stato dei messaggi, aggiornamento dello stato dell'inbox.
+
+### BORD-97 — Parità con l'MVP dell'Inbox
+
+L'inbox deve raggiungere la parità di funzionalità con l'MVP originale prima che l'interfaccia legacy possa essere dismessa. Le lacune rimanenti includono la ricerca a livello di thread, il supporto alle azioni bulk e la completezza del pannello laterale del contatto.
+
+**Ambito:** ricerca dei thread, letto/non letto/archiviazione bulk, pannello dettagli contatto, invio di template dall'inbox.
+
+### BORD-99 — Costruttore di Flows
+
+Un costruttore visivo di flussi per creare flussi di conversazione WhatsApp (menu, logica di ramificazione, instradamento condizionale). Questo è il differenziatore di prodotto a più alto valore nell'attuale roadmap.
+
+**Ambito:** canvas drag-and-drop, tipi di nodo (messaggio, condizione, azione, attesa), persistenza dei flussi, motore di esecuzione dei flussi.
+
+### BORD-118 — Responsività Mobile
+
+La dashboard e l'inbox devono essere completamente utilizzabili su viewport mobile. I layout attuali si rompono sotto i 768px. Questo è richiesto per gli operatori che monitorano le conversazioni da dispositivi mobili.
+
+**Ambito:** breakpoint responsive, sidebar collassabile, azioni dell'inbox touch-friendly, navigazione mobile.
+
+### BORD-112 — Monitoraggio Meta API
+
+Monitoraggio continuo dello stato di salute della Meta WhatsApp Business API, inclusa l'affidabilità di consegna dei webhook, il tracciamento dei rate-limit e l'alerting sui tassi di errore. Si collega al sistema di alert degli account (BORD-189).
+
+**Ambito:** dashboard di salute della Meta API, tracciamento dell'utilizzo del rate-limit, metriche di consegna dei webhook, integrazione degli alert.
+
+## Completati dalla Sequenza Precedente
+
+I seguenti elementi della sequenza v0.1.0 sono completati:
+
+- ~~Allineamento del modello canonico~~ — completato
+- ~~Decisione su ingress/runtime unico~~ — completato
+- ~~Porzione durevole di webhook e compatibilità basata su Supabase~~ — completato
+- ~~Sistema coerente di feature-flag e controllo della migrazione~~ — completato
+- ~~Hardening del percorso di lettura dell'inbox e un vero percorso di invio template~~ — completato
+- ~~Auth/RBAC e scoping del workspace~~ — completato (vedi [Autenticazione](/it/security/authentication))
+
+## Leggi anche
+
+- [Requisiti di Prodotto](/it/platform/prd)
+- [Piano di Migrazione](/it/platform/migration)
+- [Feature Flag](/it/operations/feature-flags)
+- [Panoramica sulla Sicurezza](/it/security/overview)

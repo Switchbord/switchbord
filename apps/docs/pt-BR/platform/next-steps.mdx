@@ -1,0 +1,62 @@
+---
+title: Próximos Passos
+description: Prioridades atuais do roteiro e entregas em aberto.
+---
+
+# Próximos Passos
+
+<Warning>
+  A versão anterior deste documento descrevia a sequência de implementação da v0.1.0. Todos os itens dessa sequência foram concluídos ou substituídos. Esta página agora reflete o **roteiro atual**. Para o backlog completo, veja o board do projeto no Linear.
+</Warning>
+
+## Prioridades Atuais
+
+Os itens a seguir estão sendo ativamente acompanhados e representam o foco de entrega de curto prazo. Estão ordenados por dependência e impacto no negócio, não por calendário.
+
+### BORD-88 — Webhook de Click-to-Chat
+
+O fluxo de click-to-chat precisa de um handler de webhook em produção para receber recibos de entrega e eventos de leitura da Meta. Atualmente, as mensagens de click-to-chat são enviadas, mas as atualizações de status não são capturadas. Isso bloqueia o estado preciso das mensagens na caixa de entrada para conversas iniciadas via click-to-chat.
+
+**Escopo:** registro da rota de webhook, reconciliação de status de mensagem, atualização de estado da caixa de entrada.
+
+### BORD-97 — Paridade do MVP da Caixa de Entrada
+
+A caixa de entrada precisa atingir paridade de funcionalidades com o MVP original antes que a interface legada possa ser desativada. As lacunas remanescentes incluem busca em nível de thread, suporte a ações em massa e completude do painel lateral de contato.
+
+**Escopo:** busca de thread, leitura/não leitura/arquivamento em massa, painel de detalhes de contato, envio de template a partir da caixa de entrada.
+
+### BORD-99 — Construtor de Flows
+
+Um construtor visual de flows para criar fluxos de conversa de WhatsApp (menus, lógica de ramificação, roteamento condicional). Este é o diferencial de maior valor no roteiro atual.
+
+**Escopo:** canvas de arrastar e soltar, tipos de node (mensagem, condição, ação, espera), persistência de flow, motor de execução de flow.
+
+### BORD-118 — Responsividade Mobile
+
+O dashboard e a caixa de entrada precisam estar totalmente usáveis em viewports mobile. Os layouts atuais quebram abaixo de 768px. Isso é necessário para operadores que monitoram conversas em dispositivos móveis.
+
+**Escopo:** breakpoints responsivos, barra lateral recolhível, ações de caixa de entrada otimizadas para toque, navegação mobile.
+
+### BORD-112 — Monitoramento da Meta API
+
+Monitoramento contínuo da saúde da Meta WhatsApp Business API, incluindo confiabilidade de entrega de webhook, rastreamento de rate-limit e alertas de taxa de erro. Integra-se ao sistema de alertas de conta (BORD-189).
+
+**Escopo:** dashboard de saúde da Meta API, rastreamento de utilização de rate-limit, métricas de entrega de webhook, integração de alertas.
+
+## Concluído da Sequência Anterior
+
+Os itens a seguir da sequência v0.1.0 estão concluídos:
+
+- ~~Alinhamento do modelo canônico~~ — concluído
+- ~~Decisão de ingestão/runtime único~~ — concluído
+- ~~Fatia durável de webhook e compatibilidade baseada no Supabase~~ — concluído
+- ~~Sistema coerente de feature-flag e controle de migração~~ — concluído
+- ~~Hardening do caminho de leitura da caixa de entrada e um caminho real de envio de template~~ — concluído
+- ~~Auth/RBAC e escopo por workspace~~ — concluído (veja [Autenticação](/pt-BR/security/authentication))
+
+## Leia a seguir
+
+- [Requisitos do Produto](/pt-BR/platform/prd)
+- [Plano de Migração](/pt-BR/platform/migration)
+- [Feature Flags](/pt-BR/operations/feature-flags)
+- [Visão Geral de Segurança](/pt-BR/security/overview)
