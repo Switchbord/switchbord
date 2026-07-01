@@ -54,8 +54,15 @@ The setup checklist is complete when:
 - Once a workspace-managed Vault secret exists, it takes precedence over the environment fallback for that workspace.
 - Settings writes are owner/admin/developer restricted.
 
+## Onboarding an additional WhatsApp Business Account
+
+The steps above describe the first WABA a workspace connects. A workspace is no longer limited to one WABA — the `/welcome` flow can also present a **three-path chooser** (bring your own token, onboard with us via Meta Embedded Signup, or migrate an existing WhatsApp account) when the Embedded Signup feature flag is enabled. Each additional WABA gets its own isolated access-token slot, so a second onboarded number never overwrites the first WABA's credentials.
+
+See [Meta Embedded Signup & Multi-WABA](/platform/embedded-signup) for the full flow, the feature-flag prerequisites, and how per-WABA token resolution works at send time.
+
 ## Read next
 
+- [Meta Embedded Signup & Multi-WABA](/platform/embedded-signup)
 - [Connect WhatsApp](/platform/connect-whatsapp)
 - [Migration Plan](/platform/migration)
 - [Webhook Operations](/operations/webhooks)

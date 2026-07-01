@@ -9,123 +9,445 @@
   },
   "favicon": "/favicon.ico",
   "navigation": {
-    "tabs": [
+    "languages": [
       {
-        "tab": "Documentation",
-        "groups": [
+        "language": "en",
+        "default": true,
+        "tabs": [
           {
-            "group": "Get Started",
-            "pages": [
-              "introduction",
-              "quickstart",
-              "environment",
-              "i18n",
-              "getting-started/meta-credentials",
-              "getting-started/first-template",
-              "getting-started/configure-marketing"
+            "tab": "Documentation",
+            "groups": [
+              {
+                "group": "Get Started",
+                "pages": [
+                  "introduction",
+                  "quickstart",
+                  "environment",
+                  "i18n",
+                  "getting-started/meta-credentials",
+                  "getting-started/first-template",
+                  "getting-started/configure-marketing"
+                ]
+              },
+              {
+                "group": "Features",
+                "pages": [
+                  "features/margaret",
+                  "features/knowledge-base",
+                  "features/elevenlabs-kb",
+                  "features/inbox",
+                  "features/inbox-advanced",
+                  "features/navigation",
+                  "features/contacts",
+                  "features/contact-avatars",
+                  "features/contacts-import",
+                  "features/templates",
+                  "features/campaigns",
+                  "features/journeys",
+                  "features/automations",
+                  "features/webhooks",
+                  "features/api-keys"
+                ]
+              },
+              {
+                "group": "WhatsApp",
+                "pages": [
+                  "whatsapp/template-rules",
+                  "whatsapp/marketing-templates",
+                  "whatsapp/visual-builder",
+                  "whatsapp/journey-editor",
+                  "whatsapp/carousel-templates",
+                  "whatsapp/marketing-messages-api",
+                  "whatsapp/business-messaging-capi",
+                  "whatsapp/groups"
+                ]
+              },
+              {
+                "group": "Guides",
+                "pages": [
+                  "guides/receipt-link-webhook",
+                  "guides/pdf-receipt-webhook",
+                  "guides/webhook-dry-run-rollout"
+                ]
+              },
+              {
+                "group": "Contributing",
+                "pages": [
+                  "contributing",
+                  "contributing/architecture",
+                  "contributing/persistence",
+                  "development",
+                  "contributing/workflow",
+                  "contributing/skills",
+                  "contributing/worktrees",
+                  "contributing/issue-pr-etiquette",
+                  "contributing/versioning",
+                  "contributing/release-process"
+                ]
+              },
+              {
+                "group": "Platform",
+                "pages": [
+                  "platform/prd",
+                  "platform/next-steps",
+                  "platform/architecture",
+                  "platform/data-model",
+                  "platform/onboarding",
+                  "platform/connect-whatsapp",
+                  "platform/embedded-signup",
+                  "platform/webhook-setup",
+                  "platform/gb-agent-connector",
+                  "platform/customization-and-builder",
+                  "platform/feature-matrix",
+                  "like-for-like",
+                  "roadmap",
+                  "platform/migration"
+                ]
+              },
+              {
+                "group": "Operations",
+                "pages": [
+                  "operations/webhooks",
+                  "operations/broadcasts",
+                  "operations/campaign-safety-preflight",
+                  "operations/meta-usage-cost-monitor",
+                  "operations/meta-credential-setup",
+                  "operations/vault-configuration",
+                  "operations/linear-planning",
+                  "operations/feature-flags",
+                  "operations/futura-campaign-testing",
+                  "operations/repo-fit",
+                  "operations/runbook",
+                  "operations/supabase-migration-reliability",
+                  "operations/cicd",
+                  "operations/adversarial-review",
+                  "operations/pending-doc-updates"
+                ]
+              },
+              {
+                "group": "Security & Compliance",
+                "pages": [
+                  "security/overview",
+                  "security/workspace-management",
+                  "security/multi-tenancy",
+                  "security/authentication",
+                  "security/data-protection",
+                  "security/secrets-and-encryption",
+                  "security/vault-architecture",
+                  "security/audit-and-monitoring",
+                  "security/compliance-matrix"
+                ]
+              }
             ]
           },
           {
-            "group": "Features",
-            "pages": [
-              "features/margaret",
-              "features/navigation",
-              "features/contact-avatars",
-              "features/contacts-import"
-            ]
-          },
-          {
-            "group": "WhatsApp",
-            "pages": [
-              "whatsapp/template-rules",
-              "whatsapp/marketing-templates",
-              "whatsapp/carousel-templates",
-              "whatsapp/marketing-messages-api",
-              "whatsapp/business-messaging-capi",
-              "whatsapp/groups"
-            ]
-          },
-          {
-            "group": "Guides",
-            "pages": [
-              "guides/receipt-link-webhook",
-              "guides/pdf-receipt-webhook",
-              "guides/webhook-dry-run-rollout"
-            ]
-          },
-          {
-            "group": "Contributing",
-            "pages": [
-              "contributing",
-              "contributing/architecture",
-              "contributing/persistence",
-              "development",
-              "contributing/workflow",
-              "contributing/skills",
-              "contributing/worktrees",
-              "contributing/issue-pr-etiquette",
-              "contributing/versioning",
-              "contributing/release-process"
-            ]
-          },
-          {
-            "group": "Platform",
-            "pages": [
-              "platform/prd",
-              "platform/next-steps",
-              "platform/architecture",
-              "platform/data-model",
-              "platform/onboarding",
-              "platform/connect-whatsapp",
-              "platform/customization-and-builder",
-              "platform/feature-matrix",
-              "like-for-like",
-              "roadmap",
-              "platform/migration"
-            ]
-          },
-          {
-            "group": "Operations",
-            "pages": [
-              "operations/webhooks",
-              "operations/meta-usage-cost-monitor",
-              "operations/meta-credential-setup",
-              "operations/linear-planning",
-              "operations/feature-flags",
-              "operations/futura-campaign-testing",
-              "operations/repo-fit",
-              "operations/runbook",
-              "operations/cicd",
-              "operations/adversarial-review",
-              "operations/pending-doc-updates"
-            ]
-          },
-          {
-            "group": "Security & Compliance",
-            "pages": [
-              "security/overview",
-              "security/multi-tenancy",
-              "security/authentication",
-              "security/data-protection",
-              "security/secrets-and-encryption",
-              "security/audit-and-monitoring",
-              "security/compliance-matrix"
+            "tab": "API Reference",
+            "groups": [
+              {
+                "group": "API Reference",
+                "pages": [
+                  "api-reference/introduction",
+                  "api-reference/compatibility",
+                  "api-reference/internal-spec",
+                  "api-reference/template-endpoints",
+                  "api-reference/transactional-template-sends",
+                  "api-reference/inbound-webhooks"
+                ]
+              }
             ]
           }
         ]
       },
       {
-        "tab": "API Reference",
-        "groups": [
+        "language": "it",
+        "tabs": [
           {
-            "group": "API Reference",
-            "pages": [
-              "api-reference/introduction",
-              "api-reference/compatibility",
-              "api-reference/internal-spec",
-              "api-reference/template-endpoints",
-              "api-reference/transactional-template-sends",
-              "api-reference/inbound-webhooks"
+            "tab": "Documentazione",
+            "groups": [
+              {
+                "group": "Per iniziare",
+                "pages": [
+                  "it/introduction",
+                  "it/quickstart",
+                  "it/environment",
+                  "it/i18n",
+                  "it/getting-started/meta-credentials",
+                  "it/getting-started/first-template",
+                  "it/getting-started/configure-marketing"
+                ]
+              },
+              {
+                "group": "Funzionalità",
+                "pages": [
+                  "it/features/margaret",
+                  "it/features/knowledge-base",
+                  "it/features/elevenlabs-kb",
+                  "it/features/inbox",
+                  "it/features/inbox-advanced",
+                  "it/features/navigation",
+                  "it/features/contacts",
+                  "it/features/contact-avatars",
+                  "it/features/contacts-import",
+                  "it/features/templates",
+                  "it/features/campaigns",
+                  "it/features/journeys",
+                  "it/features/automations",
+                  "it/features/webhooks",
+                  "it/features/api-keys"
+                ]
+              },
+              {
+                "group": "WhatsApp",
+                "pages": [
+                  "it/whatsapp/template-rules",
+                  "it/whatsapp/marketing-templates",
+                  "it/whatsapp/visual-builder",
+                  "it/whatsapp/journey-editor",
+                  "it/whatsapp/carousel-templates",
+                  "it/whatsapp/marketing-messages-api",
+                  "it/whatsapp/business-messaging-capi",
+                  "it/whatsapp/groups"
+                ]
+              },
+              {
+                "group": "Guide",
+                "pages": [
+                  "it/guides/receipt-link-webhook",
+                  "it/guides/pdf-receipt-webhook",
+                  "it/guides/webhook-dry-run-rollout"
+                ]
+              },
+              {
+                "group": "Contribuire",
+                "pages": [
+                  "it/contributing",
+                  "it/contributing/architecture",
+                  "it/contributing/persistence",
+                  "it/development",
+                  "it/contributing/workflow",
+                  "it/contributing/skills",
+                  "it/contributing/worktrees",
+                  "it/contributing/issue-pr-etiquette",
+                  "it/contributing/versioning",
+                  "it/contributing/release-process"
+                ]
+              },
+              {
+                "group": "Piattaforma",
+                "pages": [
+                  "it/platform/prd",
+                  "it/platform/next-steps",
+                  "it/platform/architecture",
+                  "it/platform/data-model",
+                  "it/platform/onboarding",
+                  "it/platform/connect-whatsapp",
+                  "it/platform/embedded-signup",
+                  "it/platform/webhook-setup",
+                  "it/platform/gb-agent-connector",
+                  "it/platform/customization-and-builder",
+                  "it/platform/feature-matrix",
+                  "it/like-for-like",
+                  "it/roadmap",
+                  "it/platform/migration"
+                ]
+              },
+              {
+                "group": "Operazioni",
+                "pages": [
+                  "it/operations/webhooks",
+                  "it/operations/broadcasts",
+                  "it/operations/campaign-safety-preflight",
+                  "it/operations/meta-usage-cost-monitor",
+                  "it/operations/meta-credential-setup",
+                  "it/operations/vault-configuration",
+                  "it/operations/linear-planning",
+                  "it/operations/feature-flags",
+                  "it/operations/futura-campaign-testing",
+                  "it/operations/repo-fit",
+                  "it/operations/runbook",
+                  "it/operations/supabase-migration-reliability",
+                  "it/operations/cicd",
+                  "it/operations/adversarial-review",
+                  "it/operations/pending-doc-updates"
+                ]
+              },
+              {
+                "group": "Sicurezza e Conformità",
+                "pages": [
+                  "it/security/overview",
+                  "it/security/workspace-management",
+                  "it/security/multi-tenancy",
+                  "it/security/authentication",
+                  "it/security/data-protection",
+                  "it/security/secrets-and-encryption",
+                  "it/security/vault-architecture",
+                  "it/security/audit-and-monitoring",
+                  "it/security/compliance-matrix"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Riferimento API",
+            "groups": [
+              {
+                "group": "Riferimento API",
+                "pages": [
+                  "it/api-reference/introduction",
+                  "it/api-reference/compatibility",
+                  "it/api-reference/internal-spec",
+                  "it/api-reference/template-endpoints",
+                  "it/api-reference/transactional-template-sends",
+                  "it/api-reference/inbound-webhooks"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "language": "pt-BR",
+        "tabs": [
+          {
+            "tab": "Documentação",
+            "groups": [
+              {
+                "group": "Primeiros passos",
+                "pages": [
+                  "pt-BR/introduction",
+                  "pt-BR/quickstart",
+                  "pt-BR/environment",
+                  "pt-BR/i18n",
+                  "pt-BR/getting-started/meta-credentials",
+                  "pt-BR/getting-started/first-template",
+                  "pt-BR/getting-started/configure-marketing"
+                ]
+              },
+              {
+                "group": "Funcionalidades",
+                "pages": [
+                  "pt-BR/features/margaret",
+                  "pt-BR/features/knowledge-base",
+                  "pt-BR/features/elevenlabs-kb",
+                  "pt-BR/features/inbox",
+                  "pt-BR/features/inbox-advanced",
+                  "pt-BR/features/navigation",
+                  "pt-BR/features/contacts",
+                  "pt-BR/features/contact-avatars",
+                  "pt-BR/features/contacts-import",
+                  "pt-BR/features/templates",
+                  "pt-BR/features/campaigns",
+                  "pt-BR/features/journeys",
+                  "pt-BR/features/automations",
+                  "pt-BR/features/webhooks",
+                  "pt-BR/features/api-keys"
+                ]
+              },
+              {
+                "group": "WhatsApp",
+                "pages": [
+                  "pt-BR/whatsapp/template-rules",
+                  "pt-BR/whatsapp/marketing-templates",
+                  "pt-BR/whatsapp/visual-builder",
+                  "pt-BR/whatsapp/journey-editor",
+                  "pt-BR/whatsapp/carousel-templates",
+                  "pt-BR/whatsapp/marketing-messages-api",
+                  "pt-BR/whatsapp/business-messaging-capi",
+                  "pt-BR/whatsapp/groups"
+                ]
+              },
+              {
+                "group": "Guias",
+                "pages": [
+                  "pt-BR/guides/receipt-link-webhook",
+                  "pt-BR/guides/pdf-receipt-webhook",
+                  "pt-BR/guides/webhook-dry-run-rollout"
+                ]
+              },
+              {
+                "group": "Contribuindo",
+                "pages": [
+                  "pt-BR/contributing",
+                  "pt-BR/contributing/architecture",
+                  "pt-BR/contributing/persistence",
+                  "pt-BR/development",
+                  "pt-BR/contributing/workflow",
+                  "pt-BR/contributing/skills",
+                  "pt-BR/contributing/worktrees",
+                  "pt-BR/contributing/issue-pr-etiquette",
+                  "pt-BR/contributing/versioning",
+                  "pt-BR/contributing/release-process"
+                ]
+              },
+              {
+                "group": "Plataforma",
+                "pages": [
+                  "pt-BR/platform/prd",
+                  "pt-BR/platform/next-steps",
+                  "pt-BR/platform/architecture",
+                  "pt-BR/platform/data-model",
+                  "pt-BR/platform/onboarding",
+                  "pt-BR/platform/connect-whatsapp",
+                  "pt-BR/platform/embedded-signup",
+                  "pt-BR/platform/webhook-setup",
+                  "pt-BR/platform/gb-agent-connector",
+                  "pt-BR/platform/customization-and-builder",
+                  "pt-BR/platform/feature-matrix",
+                  "pt-BR/like-for-like",
+                  "pt-BR/roadmap",
+                  "pt-BR/platform/migration"
+                ]
+              },
+              {
+                "group": "Operações",
+                "pages": [
+                  "pt-BR/operations/webhooks",
+                  "pt-BR/operations/broadcasts",
+                  "pt-BR/operations/campaign-safety-preflight",
+                  "pt-BR/operations/meta-usage-cost-monitor",
+                  "pt-BR/operations/meta-credential-setup",
+                  "pt-BR/operations/vault-configuration",
+                  "pt-BR/operations/linear-planning",
+                  "pt-BR/operations/feature-flags",
+                  "pt-BR/operations/futura-campaign-testing",
+                  "pt-BR/operations/repo-fit",
+                  "pt-BR/operations/runbook",
+                  "pt-BR/operations/supabase-migration-reliability",
+                  "pt-BR/operations/cicd",
+                  "pt-BR/operations/adversarial-review",
+                  "pt-BR/operations/pending-doc-updates"
+                ]
+              },
+              {
+                "group": "Segurança e Conformidade",
+                "pages": [
+                  "pt-BR/security/overview",
+                  "pt-BR/security/workspace-management",
+                  "pt-BR/security/multi-tenancy",
+                  "pt-BR/security/authentication",
+                  "pt-BR/security/data-protection",
+                  "pt-BR/security/secrets-and-encryption",
+                  "pt-BR/security/vault-architecture",
+                  "pt-BR/security/audit-and-monitoring",
+                  "pt-BR/security/compliance-matrix"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Referência da API",
+            "groups": [
+              {
+                "group": "Referência da API",
+                "pages": [
+                  "pt-BR/api-reference/introduction",
+                  "pt-BR/api-reference/compatibility",
+                  "pt-BR/api-reference/internal-spec",
+                  "pt-BR/api-reference/template-endpoints",
+                  "pt-BR/api-reference/transactional-template-sends",
+                  "pt-BR/api-reference/inbound-webhooks"
+                ]
+              }
             ]
           }
         ]

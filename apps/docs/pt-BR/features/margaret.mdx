@@ -1,0 +1,196 @@
+---
+title: Margaret — sua assistente de IA
+description: Margaret ajuda você a gerenciar conversas do WhatsApp, contatos, templates, jornadas e campanhas dentro do Switchbord. Ela se baseia no que você está vendo na tela, responde perguntas e cria rascunhos que você confirma.
+---
+
+Margaret é a assistente de IA integrada ao Switchbord. Abra-a pelo ícone na barra lateral (ou pelo atalho de teclado exibido na barra superior) e pergunte qualquer coisa, de "resuma esta conversa" a "crie um template para minha campanha de reconquista".
+
+## O que a Margaret já faz hoje
+
+<CardGroup cols={2}>
+  <Card title="Responder perguntas" icon="comments">
+    Explica qualquer funcionalidade do Switchbord, o que uma configuração faz, ou como realizar um workflow.
+  </Card>
+  <Card title="Consultar dados do CRM" icon="address-book">
+    Encontra um contato por nome, telefone ou e-mail. Mostra suas conversas recentes, valor vitalício (lifetime value) e notas.
+  </Card>
+  <Card title="Rascunhar respostas" icon="pencil">
+    Quando você está em uma conversa da caixa de entrada, peça "responda perguntando sobre as datas preferidas dele" — a Margaret rascunha a resposta com o contexto em mãos.
+  </Card>
+  <Card title="Criar templates" icon="file-lines">
+    "Crie um template de felicitações de aniversário com o nome do cliente" — a Margaret propõe um rascunho para você revisar.
+  </Card>
+  <Card title="Desenhar jornadas" icon="diagram-project">
+    Descreva um fluxo em linguagem natural e a Margaret rascunha um grafo de jornada.
+  </Card>
+  <Card title="Pesquisar sua base de conhecimento" icon="magnifying-glass">
+    Consulta entradas de FAQ e notas internas do workspace.
+  </Card>
+</CardGroup>
+
+## Contexto ciente da página
+
+A Margaret sabe em qual página você está e o que você selecionou. Em uma conversa da caixa de entrada, ela vê o perfil do contato, as últimas seis mensagens e o responsável designado — sem necessidade de colar contexto. No editor de templates, ela vê o corpo do rascunho atual. No editor de jornadas, ela vê a forma do grafo e o nó selecionado.
+
+<Tip>
+Quando você pede "responda a este cliente" em uma conversa da caixa de entrada, a Margaret escolhe automaticamente a conversa correta. Você não precisa colar um ID.
+</Tip>
+
+Páginas que publicam contexto:
+
+- **Inbox** — conversa selecionada, contato, últimas mensagens, responsável
+- **Templates** — rascunho atual, categoria, idioma
+- **Jornadas** — status do grafo, nó selecionado, gatilhos/ações
+- **Campanhas** — rascunho em composição, nome do template, tamanho da audiência
+- **Contacts** — contato selecionado, filtros, tamanho da lista
+- **Settings** — aba atual
+
+As respostas das ferramentas também recebem esse contexto, então as respostas da Margaret permanecem restritas ao seu workspace e ao artefato em exibição.
+
+## Comandos de barra (slash commands)
+
+Digite `/` como primeiro caractere no campo de mensagem da Margaret para abrir um menu rápido de ações comuns do operador. O popover é navegável pelo teclado: use <kbd>↑</kbd> / <kbd>↓</kbd> para mover entre os comandos, <kbd>Enter</kbd> ou <kbd>Tab</kbd> para escolher um, e <kbd>Esc</kbd> para fechar.
+
+| Comando | O que faz |
+| --- | --- |
+| `/new-template` | Preenche o campo de mensagem com *"Crie um novo template chamado …"* para que você possa nomear o template inline. |
+| `/find-contact` | Preenche *"Encontre o contato …"* — digite o nome, telefone ou e-mail. |
+| `/draft-journey` | Preenche *"Rascunhe uma jornada para …"* para estruturar uma automação de várias etapas a partir de uma descrição. |
+| `/help` | Pergunta à Margaret com o que ela pode ajudar — bom para novos integrantes da equipe. |
+| `/clear` | Inicia uma nova conversa (o mesmo que o botão "nova conversa"). |
+
+Os comandos de barra são um atalho, não uma restrição — você sempre pode digitar o prompt completo por conta própria. No momento em que você digita um espaço após a `/`, o popover se fecha e o campo de mensagem trata sua entrada como uma mensagem normal.
+
+## Memória do workspace
+
+A Margaret tem memória durável em nível de workspace. Conte um fato a ela uma vez e ela poderá lembrá-lo em qualquer conversa futura.
+
+<CardGroup cols={2}>
+  <Card title="Salvar um fato" icon="floppy-disk">
+    *"Margaret, lembre-se de que nosso limite VIP é 5.000 EUR de gasto vitalício."*
+
+    A Margaret propõe um card de aprovação com um título e um corpo. Clique em **Aprovar** para salvar.
+  </Card>
+  <Card title="Recuperar um fato" icon="brain">
+    *"Você lembra qual é o nosso limite VIP?"*
+
+    A Margaret pesquisa a base de conhecimento do workspace e cita a nota salva na resposta.
+  </Card>
+</CardGroup>
+
+As entradas de memória vivem na mesma tabela `workspace_knowledge_entries` que suas notas de FAQ/política (a partir de Settings → AI). As entradas escritas pela Margaret recebem a tag `memory`, para que você possa distingui-las rapidamente.
+
+<Info>
+Escrever na memória do workspace é uma ação **restrita a administradores** e sempre passa por aprovação. A Margaret descreve o que está prestes a salvar antes que o card de aprovação apareça, para que você possa revisar o texto.
+</Info>
+
+Boas coisas para memorizar:
+
+- Fatos estáveis que importarão em conversas futuras (limites de preço, nomes de filiais, números de política).
+- Preferências de texto ou diretrizes de tom (*"sempre se refira à filial de Florença como FI"*).
+- Convenções em nível de contato ou segmento que não estão no seu CRM.
+
+Não use a memória para estado transitório de tarefas (por exemplo, *"o usuário me pediu para enviar uma campanha amanhã"*). É para isso que servem as conversas (threads).
+
+## Seleção de modelo
+
+Clique no menu de seleção de modelo no cabeçalho da Margaret para alternar entre os modelos suportados. Cada provider tem seus pontos fortes:
+
+- **Claude Sonnet / Opus** — melhor para redação criativa e raciocínio longo
+- **GPT-5 / série o** — melhor para planejamento complexo
+- **Gemini 2.5** — contexto amplo, rápido
+- **DeepSeek R1** — aberto, raciocínio forte
+- **Claude Haiku / GPT-4o** — mais rápido, sem raciocínio estendido
+
+Sua seleção persiste entre sessões (localStorage).
+
+## Controles de raciocínio (Thinking)
+
+Ao lado do menu de seleção de modelo, o seletor **Thinking** permite decidir o quanto a Margaret deve "pensar" antes de responder:
+
+- **Auto** — deixa o padrão do próprio modelo se aplicar. (Recomendado para o uso diário.)
+- **Off** — desativa o raciocínio. Mais rápido, custo mais baixo.
+- **Fast** — esforço baixo. Bom para consultas rápidas.
+- **Balanced** — esforço médio. Padrão para a maioria dos modelos com capacidade de raciocínio.
+- **Deep** — esforço alto. Use para análises complexas, planos com várias etapas, redações mais delicadas.
+
+O menu fica desabilitado (com uma dica exibida ao passar o mouse) quando o modelo selecionado não suporta raciocínio estendido.
+
+<Info>
+Quando a Margaret está raciocinando, você verá um bloco "Thinking…" recolhível no histórico da conversa, transmitido em tempo real. Ele se recolhe automaticamente quando a resposta final começa. Clique nele para expandir e revisar o raciocínio.
+</Info>
+
+O raciocínio estendido usa mais tokens e demora mais — os tokens de raciocínio são cobrados como tokens de saída. A configuração "Deep" pode custar aproximadamente de 2 a 5 vezes mais do que uma resposta normal. Use-a com critério.
+
+## Rascunhos e aprovações
+
+Quando você pede à Margaret para criar, atualizar ou enviar algo, ela nunca confirma silenciosamente. O fluxo é:
+
+1. A Margaret explica, em uma frase, o que está prestes a fazer.
+2. Ela propõe um rascunho — o corpo de um template, um grafo de jornada, uma resposta de mensagem.
+3. Você revisa o rascunho diretamente na conversa.
+4. Você clica em **Aprovar** para confirmar ou em **Rejeitar** para descartar.
+
+Isso se aplica a templates, jornadas, campanhas, notas de contato, mensagens enviadas e qualquer outra coisa que altere dados.
+
+<Warning>
+A Margaret nunca enviará uma mensagem de WhatsApp nem confirmará uma alteração no banco de dados sem sua aprovação explícita. Se uma chamada de ferramenta puder ter uma consequência inesperada, ela pedirá esclarecimentos antes.
+</Warning>
+
+## Boas sugestões de prompts para experimentar
+
+- "Quem é este contato e sobre o que já conversamos?" (em uma conversa da caixa de entrada)
+- "Rascunhe uma resposta em italiano perguntando sobre a data de partida preferida dele."
+- "Crie um template utilitário chamado `document_reminder` que solicite um documento pendente, usando o nome do cliente e o tipo de documento como variáveis."
+- "Desenhe uma jornada de captura de leads que dispara com a palavra-chave 'preventivo' e coleta nome, telefone e e-mail."
+- "Qual é a nossa política de cancelamento?" (busca na base de conhecimento do workspace)
+- "Encontre contatos marcados com a tag `vip` que não têm mensagens recebidas nos últimos 60 dias."
+
+### Pesquisa na Knowledge Base
+
+A Margaret pode pesquisar em uma base de conhecimento por workspace, composta de entradas de FAQ com títulos, corpos e tags. Essas entradas são gerenciadas em **Settings → AI → Knowledge Base**.
+
+Quando um usuário faz uma pergunta que não é sobre os dados específicos da conta (por exemplo, "Qual é a política de cancelamento?"), a Margaret usa pesquisa semântica para encontrar as entradas mais relevantes e as usa para fundamentar a resposta.
+
+### Ferramentas de CRM
+
+A Margaret tem acesso direto aos seus dados de clientes. Ela pode:
+
+- **Encontrar contatos** por nome, número de telefone ou e-mail.
+- **Obter detalhes de contatos**, incluindo conversas recentes, campos personalizados e tags.
+- **Atualizar informações de contato**, como nomes ou valores de campos personalizados (requer aprovação).
+- **Adicionar/remover tags de contatos** para segmentação (requer aprovação).
+
+### Sincronização com a Knowledge Base do ElevenLabs
+
+Se você usa o ElevenLabs para agentes de voz, a Margaret pode ajudar a manter o conhecimento deles sincronizado com o Switchbord. Você pode pedir a ela para "enviar nossa base de conhecimento para o ElevenLabs" para iniciar uma sincronização (veja o [guia da Knowledge Base do ElevenLabs](/pt-BR/features/elevenlabs-kb) para detalhes).
+
+## Contexto do workspace — base de conhecimento
+
+A Margaret pode pesquisar uma base de conhecimento por workspace: entradas de FAQ com título, corpo e tags. Essa base é populada durante a configuração inicial; os operadores adicionam entradas em Settings → AI. A assistente usa essas entradas para fundamentar as respostas nas políticas reais da sua organização. As entradas de [memória do workspace](#memória-do-workspace) da própria Margaret compartilham a mesma tabela, com a tag `memory`.
+
+## Limitações
+
+- A memória entre conversas da Margaret é opt-in via `writeWorkspaceMemory` — ela ainda não lembra *automaticamente* tudo o que foi discutido em uma conversa anterior. A condensação automática completa está no roadmap.
+- Upload de arquivos e recursos multimodais (imagens) ainda não são suportados.
+- O modo de voz não está disponível.
+- O conjunto de avaliações está em desenvolvimento — alucinações ocasionais são possíveis; sempre revise os rascunhos antes de aprovar.
+
+## Observabilidade
+
+Cada interação da Margaret é registrada em `llm_usage` (provider, modelo, tokens, latência). Um dashboard dedicado em `/settings/ai-observability` está previsto como próximo passo (BORD-328b). Aprovações e mutações já geram registros de auditoria vinculados ao seu ID de usuário.
+
+## Roadmap
+
+Veja o épico do Linear **BORD-323** (Margaret v2). Já entregue até agora:
+
+- **BORD-324** — correções de base (seletor de modelo, acessibilidade, exibição de erros) ✅
+- **BORD-325** — controles de raciocínio via OpenRouter ✅
+- **BORD-326** — contexto de página / fundamentação ✅
+- **BORD-327** — artefatos de rascunho + aprovações HITL nativas ✅
+- **BORD-328** — comandos de barra, memória de workspace, suíte de avaliação ✅
+
+Em andamento ou planejado:
+
+- **BORD-328b** — dashboard `/settings/ai-observability` (adiado do 328)
+- **BORD-322** — integração da base de conhecimento com o ElevenLabs (uploads)

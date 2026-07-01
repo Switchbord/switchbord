@@ -63,6 +63,78 @@ The gb-agent connector is restricted to **proposing** — never **acting**. This
 
 All effects are manual operator actions inside Switchbord. If you ever see the inbox act on its own as a result of a connector response, that is a bug — please file it.
 
+## "Draft with me" (per-conversation streaming assist)
+
+Separately from the two card variants above, the composer has a **"Draft with me"** trigger — a single violet pill (`SparklesIcon`) on the composer's right edge, gated behind the same `draft_with_me` access mode as the rest of the connector surface (`/api/inbox/gb-agent/access`). Clicking it streams a full-context draft for the open conversation and stages it in a minimized status bar above the composer; nothing is ever auto-sent.
+
+<Info>
+As of v0.18.29, Draft with me is the **only** AI trigger in the composer — the older inline `BotMessageSquare` run-action and its compact duplicate were retired so operators have a single, unambiguous entry point.
+</Info>
+
+### Per-conversation, background runs
+
+Since v0.18.30, a Draft with me run is keyed to its **conversation**, not to the composer's mounted component. Run state (status, phase, trace, final draft text, handoff reason) lives in a module-level store (`gb-agent-draft-runs-store`) indexed by conversation id. Practically, this means:
+
+- Switching to a different chat while a draft is generating does **not** cancel it — the run keeps streaming in the background and is still there (finished, handed off, or failed) when the operator switches back.
+- Every conversation row, the open chat's header, and the tab strip (see [Advanced Inbox Features](/features/inbox-advanced#persisted-conversation-tabs)) show a live `BotMessageSquare` status badge tinted by that conversation's own run — violet/pulsing while streaming, green when a draft is ready, amber on a human-review handoff, red on failure, and hidden when idle.
+- Only the explicit ✕ / Stop control cancels a run. Unmounting the composer (by navigating away) no longer aborts it.
+- Starting a new run for the same conversation supersedes whatever was running before.
+
+### Minimized status bar
+
+The panel (v0.18.17) never covers the chat — it renders as a thin bar with a color-coded status dot and a click-to-expand disclosure:
+
+| Dot color | Meaning |
+| --- | --- |
+| Violet, pulsing | Drafting in progress |
+| Green | Draft ready — click to expand and **Drop into composer** |
+| Amber | Handed off to human review (no usable draft) |
+| Red | Generation failed |
+
+Expanding the bar reveals the streaming answer text, a collapsible reasoning/tool trace, and (while active) a **Stop** control plus the always-visible ✕ that dismisses the bar entirely (cancelling a still-streaming run). `panelDismissed` and `panelExpanded` both reset on conversation switch and on every new run, so a stale bar never bleeds across chats. If a new inbound message arrives mid-run, a dismissible amber "stale context" banner warns the operator the in-flight draft may be answering an outdated message — the run is **not** cancelled automatically.
+
+### Fallback chain
+
+Since v0.18.20, a Draft with me run is a chain of attempts, not a single request: **stream → jittered-backoff retry of the stream → deterministic non-stream `draft-run` fallback**. The operator always ends with either a staged, usable draft or an explicit, friendly failure — never a silently empty composer. While the chain is working through retries or the deterministic fallback, the expanded bar shows a "retrying…" / "falling back…" hint so the wait is explained rather than silent.
+
+### Copy chat → draft debug trail
+
+The chat pane's **Copy chat** button (top-right, clipboard icon) writes a structured JSON export to the clipboard containing the full conversation context (v0.18.13). Since v0.18.33, if a Draft with me run has ever executed for that conversation, the export also carries a `draftWithMe` block — omitted entirely when no run has happened (status is `idle`), so conversations that were never drafted for stay clean:
+
+- `finalDraftText` and lifecycle (`status` / `phase`, whether the deterministic fallback was used)
+- `handoffReason` when the run routed to human review
+- `traceEvents` (labels, decision/event type, ok/warn status) — the same reasoning trace shown in the expanded bar
+- `sessionId` and `inboundMessageId` for correlating with server-side logs
+- `lastError` (message, `recoverable` flag, and — since v0.18.34 — a content-free upstream `detail` such as `AI_APICallError status=429 cause=RateLimitError`, bounded to 200 characters) when the run's terminal state was a failure
+
+This lets an operator grab a draft plus everything needed to triage an issue without opening devtools.
+
+### Proactive (auto-generated) drafts
+
+Independent of the manual "Draft with me" trigger, a workspace can opt in to **proactive** draft generation (v0.18.12, BORD-818): a GB-Agent draft is automatically generated and staged before the operator even opens the conversation, on every new inbound WhatsApp message.
+
+- Configurable per workspace: `proactive_draft_enabled` (default off), `proactive_draft_delay_seconds` (0–300, default 10), `proactive_draft_label_filters` (empty = all conversations).
+- A follow-up inbound message cancels the still-pending proactive job and restarts the delay against the newest message — the draft is never generated against a stale message.
+- The proactive path inherits every no-auto-send safety gate from the manual path (`safeToAutoSend=false`, `requiresHumanApproval=true`, the `human_review` 409 block, SSRF endpoint validation before the Vault token read) and shares the same context-building code as the manual trigger (BORD-853) — proactive drafts are not thinner on context than a manually-triggered one.
+
+<Warning>
+Proactive drafts are still dry-run-only: they stage a draft for operator review, they never send. The dry-run boundary in the table below applies identically to proactive and manual runs.
+</Warning>
+
+## GB-Agent Insights
+
+`/insights` has a **GB-Agent** tab (v0.18.16, BORD-741) — read-only, workspace-scoped rollout and refinement analytics over `responder_runs` (the same telemetry table Draft with me and proactive drafts write to). There is no cost-control gate here; the tab exists purely to make GB-Agent usage visible.
+
+The tab surfaces:
+
+- **Summary tiles** — requests, completions, timeouts, failures, plus completion/timeout/failure rates.
+- **Outcome breakdown** — `sent_unmodified`, `sent_modified`, `rejected`, `abandoned`, `timeout`, `failed`, with the derived modification rate (`sent_modified / (sent_unmodified + sent_modified)`) and rejection rate.
+- **Edit-distance distribution** — a bucketed histogram (0–10%, 10–25%, 25–50%, 50–75%, 75%+) of how much of a `sent_modified` draft's text an operator changed before sending, plus the average ratio.
+- **Time-to-send percentiles** — p50 / p90 / p99 / average operator decision latency (`time_to_action_ms`).
+- **By mode** and **by operator/agent** rollups — the same aggregate breakdown grouped by `responder_type` (Response AI vs. campaign) or by `agent_id`.
+
+The tab reads `GET /api/insights/gb-agent`, which accepts `sinceDays` (default 30, clamped 1–365) or explicit `from`/`to` and shares the SSR channel/date-range selectors with the rest of `/insights`. Access is gated the same way as the rest of `/insights` (`requireOperationsAccess`).
+
 ## Configuring the connector
 
 Operator setup is done in **Settings → Integrations → gb-agent**. (When this surface ships in full, in-product help will cover the steps in detail; this page is the current source of truth.)
@@ -90,3 +162,4 @@ When the inbox trigger is disabled, the badge tells you why:
 - [Operations → Feature Flags](/operations/feature-flags) — flag catalogue
 - [Security → Vault Architecture](/security/vault-architecture) — workspace secrets
 - [Platform → Data Model](/platform/data-model) — `message_drafts` and `responder_runs` shape
+- [Features → Advanced Inbox Features](/features/inbox-advanced) — connection banner and conversation tabs that surface Draft with me status

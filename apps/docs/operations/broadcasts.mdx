@@ -51,3 +51,4 @@ See [Meta Usage & Cost Monitor](/operations/meta-usage-cost-monitor) for the est
 
 - **Deduplication**: Automatically prevents sending the same broadcast to a contact multiple times within a 12-hour window.
 - **Opt-out Handling**: Automatically excludes contacts who have used the "Opt-out" button on previous marketing messages.
+- **Safety Preflight (opt-in)**: A workspace can require a passing `campaign_safety_audits` preflight before a campaign is allowed to launch — a hard-block severity ladder gates launch, and a recipient-set hash check refuses a launch if recipients changed since the audit ran. See [Campaign Safety Preflight](/operations/campaign-safety-preflight) for the full gate model and data shape.
