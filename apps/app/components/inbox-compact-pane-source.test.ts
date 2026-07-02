@@ -72,10 +72,13 @@ describe("compact inbox chat pane source contracts", () => {
 		// The old separate freeform / template send buttons are gone.
 		expect(text).not.toContain('aria-label={t("composer.freeform")}');
 		expect(text).not.toContain('aria-label={t("composer.template")}');
-		// SendModeHint is preserved (just relocated to a caption row below
-		// the textarea) — the v0.18.51 redesign kept it because the toggle
-		// is operator-facing discoverable behavior, not just an Easter egg.
-		expect(text).toContain("<SendModeHint");
+		// The SendModeHint caption row was retired from the composer — the
+		// send-mode affordance now lives in the keyboard-shortcuts dialog
+		// (ShortcutHelp receives sendMode + onSendModeToggle), and the
+		// recovered vertical space went to a taller textarea.
+		expect(text).not.toContain("<SendModeHint");
+		expect(text).toContain("onSendModeToggle={toggleSendMode}");
+		expect(text).toContain("sendMode={sendMode}");
 	});
 
 	it("resolves every literal inbox.workspace-scoped t(...) call against en.json (regression: gbAgentDraftWithMeAction MISSING_MESSAGE)", () => {

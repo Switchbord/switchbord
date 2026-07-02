@@ -185,7 +185,7 @@ import {
 	resolveVirtualizedScrollCommand,
 	shouldRenderVirtualizedThread,
 } from "./inbox/scroll-helpers";
-import { SendModeHint } from "./inbox/send-mode-hint";
+
 import {
 	buildOptimisticMessage,
 	createLocalMessageId,
@@ -3050,17 +3050,18 @@ export const InboxWorkspace = ({
 	}, [realtimeCacheBridge]);
 
 	// v0.18.51 floating-bubble composer: auto-resize the textarea between
-	// 4 rows (default) and 6 rows (max). Past 6 rows, the textarea stops
+	// 5 rows (default) and 7 rows (max). Past 7 rows, the textarea stops
 	// growing and shows an internal scrollbar so a long draft can never
 	// dominate the chat pane. The Textarea element also carries the
-	// `max-h-[9rem] overflow-y-auto resize-none` CSS classes as a safety net
-	// (matches the spec) and `min-h-[6rem]` for the 4-row default height.
+	// `max-h-[10.5rem] overflow-y-auto resize-none` CSS classes as a safety
+	// net (matches the spec) and `min-h-[7.5rem]` for the 5-row default
+	// height (the row reclaimed from the retired SendModeHint caption).
 	// Reuses the existing `composeRef` already attached to the Textarea.
 	// useLayoutEffect (not useEffect) so the height is applied before the
 	// browser paints — otherwise the user sees a one-frame flash at the
 	// old height on every keystroke.
-	const COMPOSER_MIN_HEIGHT_PX = 96; // 6rem = 4 rows × 1.5rem × 16px
-	const COMPOSER_MAX_HEIGHT_PX = 144; // 9rem = 6 rows × 1.5rem × 16px
+	const COMPOSER_MIN_HEIGHT_PX = 120; // 7.5rem = 5 rows × 1.5rem × 16px
+	const COMPOSER_MAX_HEIGHT_PX = 168; // 10.5rem = 7 rows × 1.5rem × 16px
 	useLayoutEffect(() => {
 		const el = composeRef.current;
 		if (!el) return;
@@ -4538,6 +4539,8 @@ export const InboxWorkspace = ({
 				<ShortcutHelp
 					open={shortcutsHelpOpen}
 					onOpenChange={setShortcutsHelpOpen}
+					sendMode={sendMode}
+					onSendModeToggle={toggleSendMode}
 				/>
 				<InboxSidebar
 					conversations={visibleConversations}
@@ -4587,7 +4590,15 @@ export const InboxWorkspace = ({
 							onPointerDown={startPaneResize}
 							onKeyDown={handlePaneResizeKeyDown}
 						>
-							<span className="h-10 w-1 rounded-full bg-border/80 transition-colors group-hover:bg-foreground/30" />
+							{/* Invisible 10px drag hit area centred on the divider line —
+							  the button itself is w-0 so it consumes no layout width. */}
+							<span className="absolute inset-y-0 -left-[5px] w-[10px] cursor-col-resize" />
+							{/* Textured grip handle floating above the divider. */}
+							<span className="z-10 flex h-12 w-[7px] flex-col items-center justify-center gap-[3px] rounded-full border border-border bg-card shadow-sm transition-colors group-hover:border-foreground/30">
+								<span className="size-[3px] rounded-full bg-muted-foreground/60 transition-colors group-hover:bg-muted-foreground" />
+								<span className="size-[3px] rounded-full bg-muted-foreground/60 transition-colors group-hover:bg-muted-foreground" />
+								<span className="size-[3px] rounded-full bg-muted-foreground/60 transition-colors group-hover:bg-muted-foreground" />
+							</span>
 						</button>
 						{/* Conversation detail + contact drawer */}
 						{selectedConversation ? (
@@ -5138,14 +5149,13 @@ export const InboxWorkspace = ({
 														/>
 													) : (
 														<ScrollArea className="h-full">
-															{/* v0.18.51 review-pass: bottom padding bumped from
-															  py-5 (20px) to pt-5 pb-64 (20px top, 256px bottom)
-															  so the last message can scroll fully above the new
-															  floating bubble (max ~232px tall: 144px textarea +
-															  24px caption + 48px icon row + 16px mb-4) with a
-															  little breathing room. The Virtuoso path above
-															  already provides equivalent slack via its
-															  increaseViewportBy. */}
+															{/* v0.18.54: pt-5 pb-64 (20px top, 256px bottom) so the
+															  last message can scroll fully above the floating bubble
+															  (max ~232px tall: 168px textarea + 48px icon row +
+															  16px mb-4 — the send-mode caption row moved into the
+															  shortcuts dialog) with a little breathing room. The
+															  Virtuoso path above already provides equivalent slack
+															  via its increaseViewportBy. */}
 															<div className="space-y-1 pt-5 pb-64">
 																{renderItems.map((item) => {
 																	const key =
@@ -5520,14 +5530,15 @@ export const InboxWorkspace = ({
 											/>
 										) : null}
 										{/* The floating bubble: rounded, border, shadow. Houses the
-										  textarea on top, a thin SendModeHint caption row, and a
-										  bottom row with 3 icons-left + draft-icon + send-button-right.
+										  textarea on top and a bottom row with 3 icons-left +
+										  draft-icon + send-button-right. (The send-mode affordance
+										  now lives in the keyboard-shortcuts dialog.)
 										  The slash-shortcut popover lives inside the icon row (next to
 										  the ReplyPicker) so its `absolute left-0` aligns with the
 										  trigger that opened it. */}
 										<div
 											className={cn(
-												"relative rounded-2xl border border-border/70 bg-card shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.25),0_-2px_6px_-3px_rgba(15,23,42,0.15)] transition-colors",
+												"relative rounded-2xl border border-border/70 bg-card shadow-[0_10px_32px_-12px_rgba(15,23,42,0.28),0_2px_8px_-3px_rgba(15,23,42,0.14),0_0_0_1px_rgba(15,23,42,0.02)] transition-colors",
 												// GB-Agent generated text is tinted on the textarea only;
 												// the opaque composer bubble itself stays card-white.
 												composerAmber &&
@@ -5638,22 +5649,12 @@ export const InboxWorkspace = ({
 												}
 												value={draft}
 												className={cn(
-													"min-h-[6rem] max-h-[9rem] resize-none overflow-y-auto rounded-t-2xl rounded-b-none border-0 bg-background shadow-none focus-visible:ring-0",
+													"min-h-[7.5rem] max-h-[10.5rem] resize-none overflow-y-auto rounded-t-2xl rounded-b-none border-0 bg-background shadow-none focus-visible:ring-0",
 													composerAmber &&
 														"bg-violet-50 focus-visible:ring-violet-400 dark:bg-violet-950/30",
 												)}
 												data-amber={composerAmber ? "true" : undefined}
 											/>
-											{/* v0.18.51 review-pass: SendModeHint is a text caption, not
-												an interactive control — move it OUT of the 32×32 icon
-												row and into a thin caption line just below the textarea
-												so the icons all read at the same height. */}
-											<div className="px-3 pb-1.5">
-												<SendModeHint
-													mode={sendMode}
-													onToggle={toggleSendMode}
-												/>
-											</div>
 											<div className="flex items-center justify-between gap-2 px-3 pb-3 pt-1">
 												{/* Left: 3 icons (saved-reply, attachment, emoji) + util shortcuts.
 												  The slash-shortcut popover is absolutely positioned to its

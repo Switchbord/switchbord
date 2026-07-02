@@ -20,6 +20,12 @@ const LATER_REMINDER_DELAY_MS = 30 * 60 * 1000; // 30 minutes
 // a pinned-but-idle tab from running an outdated bundle forever.
 const IDLE_AUTO_REFRESH_MS = 10 * 60 * 1000; // 10 minutes
 
+// When the idle window expires while the tab is VISIBLE we don't reload out
+// from under the user (they'd come back to — or be staring at — a white
+// hard-reload). Instead we re-arm this short grace window and only reload if
+// the tab stays inactive (or goes hidden, via onVisibilityHidden).
+const VISIBLE_GRACE_REFRESH_MS = 60 * 1000; // 60 seconds
+
 const TOAST_ID = "switchbord-update-available";
 const BANNER_ID = "switchbord-update-reminder";
 
@@ -96,6 +102,14 @@ export const createUpdateNotifier = ({
 	let toastShownForVersion: string | null = null;
 	let bannerTimer: ReturnType<typeof setTimeout> | null = null;
 	let idleTimer: ReturnType<typeof setTimeout> | null = null;
+	// Short follow-up timer armed when the idle window expires while the tab
+	// is visible — we give the user a grace period instead of hard-reloading
+	// the page they are looking at.
+	let graceTimer: ReturnType<typeof setTimeout> | null = null;
+	// True once the idle window has fully elapsed without a reload (because
+	// the tab was visible and/or the user was typing). While set, the next
+	// visibilitychange→hidden performs the reload invisibly in the background.
+	let idleWindowExpired = false;
 
 	const clearBannerTimer = () => {
 		if (bannerTimer) {
@@ -111,16 +125,66 @@ export const createUpdateNotifier = ({
 		}
 	};
 
+	const clearGraceTimer = () => {
+		if (graceTimer) {
+			clearTimeout(graceTimer);
+			graceTimer = null;
+		}
+	};
+
+	const reloadNow = () => {
+		clearGraceTimer();
+		clearIdleTimer();
+		onReload();
+	};
+
+	const armGraceTimer = () => {
+		clearGraceTimer();
+		graceTimer = setTimeout(() => {
+			graceTimer = null;
+			if (!pendingVersion) return;
+			// Never reload while someone is typing in the composer (or any
+			// other editable element) — re-check again after another grace
+			// window instead.
+			if (isEditableElement(document.activeElement)) {
+				armGraceTimer();
+				return;
+			}
+			// The tab stayed inactive through the grace window (any user
+			// activity would have cleared this timer) — safe to reload even
+			// if visible: nobody is interacting with it.
+			reloadNow();
+		}, VISIBLE_GRACE_REFRESH_MS);
+	};
+
+	const handleIdleExpiry = () => {
+		idleTimer = null;
+		if (!pendingVersion) return;
+		idleWindowExpired = true;
+		// Guard every reload path: never yank the page out from under someone
+		// mid-keystroke.
+		if (isEditableElement(document.activeElement)) {
+			armGraceTimer();
+			return;
+		}
+		if (document.visibilityState === "hidden") {
+			// Invisible to the user — the tab reloads in the background and is
+			// fresh (new bundle, no white flash) when they come back to it.
+			reloadNow();
+			return;
+		}
+		// Tab is visible: don't hard-reload the page the user is looking at.
+		// Re-arm a short grace window; onVisibilityHidden() or grace expiry
+		// (with continued inactivity) completes the reload.
+		armGraceTimer();
+	};
+
 	const resetIdleTimer = () => {
 		clearIdleTimer();
+		clearGraceTimer();
+		idleWindowExpired = false;
 		if (!pendingVersion) return;
-		idleTimer = setTimeout(() => {
-			// Fresh no-activity window after an update was pending — safe to
-			// reload without user input.
-			if (pendingVersion && !isEditableElement(document.activeElement)) {
-				onReload();
-			}
-		}, IDLE_AUTO_REFRESH_MS);
+		idleTimer = setTimeout(handleIdleExpiry, IDLE_AUTO_REFRESH_MS);
 	};
 
 	const showBanner = () => {
@@ -162,6 +226,7 @@ export const createUpdateNotifier = ({
 					clearDismissedVersion();
 					clearBannerTimer();
 					clearIdleTimer();
+					clearGraceTimer();
 					onReload();
 				},
 			},
@@ -199,9 +264,22 @@ export const createUpdateNotifier = ({
 		onUserActivity: () => {
 			if (pendingVersion) resetIdleTimer();
 		},
+		// Called by the visibilitychange listener when the tab goes hidden.
+		// If the idle window already expired (we deferred the reload because
+		// the tab was visible), reload NOW — the user just looked away, so the
+		// hard refresh happens invisibly in the background and the tab is
+		// fresh when they return. This converts almost every forced reload
+		// into a background one.
+		onVisibilityHidden: () => {
+			if (!pendingVersion) return;
+			if (!idleWindowExpired) return;
+			if (isEditableElement(document.activeElement)) return;
+			reloadNow();
+		},
 		cleanup: () => {
 			clearBannerTimer();
 			clearIdleTimer();
+			clearGraceTimer();
 		},
 		// Test helpers
 		_getState: () => ({
@@ -209,6 +287,8 @@ export const createUpdateNotifier = ({
 			toastShownForVersion,
 			hasBannerTimer: bannerTimer !== null,
 			hasIdleTimer: idleTimer !== null,
+			hasGraceTimer: graceTimer !== null,
+			idleWindowExpired,
 		}),
 	};
 };
@@ -244,7 +324,15 @@ export const VersionRefreshBoundary = ({
 		const interval = window.setInterval(() => void poll(), POLL_INTERVAL_MS);
 		const handleFocus = () => void poll();
 		const handleVisibilityChange = () => {
-			if (document.visibilityState === "visible") void poll();
+			if (document.visibilityState === "visible") {
+				void poll();
+				return;
+			}
+			// Tab just went hidden: if an update is pending and the idle
+			// window already expired, reload now — invisibly, in the
+			// background — so the tab is fresh when the operator returns
+			// instead of hard-reloading in their face.
+			notifierRef.current?.onVisibilityHidden();
 		};
 		const handleActivity = () => notifierRef.current?.onUserActivity();
 

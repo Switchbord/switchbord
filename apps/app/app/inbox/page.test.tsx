@@ -105,6 +105,13 @@ describe("InboxPage conversation handoff links", () => {
 		);
 
 		expect(screen.getByTestId("inbox-workspace")).toBeDefined();
+		// Perf guard (FCP 4.13s / LCP 4.35s regression fix): the initial SSR
+		// payload is capped at 60 conversations and 100 templates; the client
+		// keyset load-more (re-armed by the mount-time broad refresh, which
+		// derives hasMoreConversations from the server nextCursor) pages in
+		// the rest on demand.
+		expect(listConversationsMock).toHaveBeenCalledWith(60, 0, "ws-1");
+		expect(listTemplatesMock).toHaveBeenCalledWith(100, 0, "ws-1");
 		expect(getConversationByIdMock).toHaveBeenCalledWith(
 			"2c366a3f-8f13-4fd7-a7a9-44f0af4a8c8e",
 			"ws-1",

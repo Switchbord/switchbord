@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@repo/design-system/components/ui/button";
 import {
 	Dialog,
 	DialogContent,
@@ -36,6 +37,15 @@ interface ShortcutHelpProps {
 	open: boolean;
 	/** Callback when the dialog should close */
 	onOpenChange: (open: boolean) => void;
+	/**
+	 * Current composer send mode. When provided (together with
+	 * `onSendModeToggle`) the dialog renders a "Composer" section at the top
+	 * with the send/new-line key rows and a toggle button — this replaced the
+	 * old SendModeHint caption inside the composer bubble.
+	 */
+	sendMode?: "enter" | "ctrl-enter";
+	/** Toggles between Enter-to-send and Ctrl+Enter-to-send. */
+	onSendModeToggle?: () => void;
 }
 
 /**
@@ -44,7 +54,12 @@ interface ShortcutHelpProps {
  *
  * Triggered by pressing `?` or clicking the keyboard icon in the toolbar.
  */
-export function ShortcutHelp({ open, onOpenChange }: ShortcutHelpProps) {
+export function ShortcutHelp({
+	open,
+	onOpenChange,
+	sendMode,
+	onSendModeToggle,
+}: ShortcutHelpProps) {
 	// Group shortcuts by category in a stable order.
 	// Deduplicate entries that share the same label across keys
 	// (e.g. "Next conversation" appears for both `j` and `↓`).
@@ -67,6 +82,9 @@ export function ShortcutHelp({ open, onOpenChange }: ShortcutHelpProps) {
 		};
 	}).filter((group) => group.shortcuts.length > 0);
 
+	const showComposerSection = sendMode !== undefined && !!onSendModeToggle;
+	const isEnterMode = sendMode === "enter";
+
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="sm:max-w-md">
@@ -77,6 +95,47 @@ export function ShortcutHelp({ open, onOpenChange }: ShortcutHelpProps) {
 					</DialogDescription>
 				</DialogHeader>
 				<div className="space-y-5">
+					{showComposerSection ? (
+						<div>
+							<div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+								Composer
+							</div>
+							<div className="space-y-1.5">
+								<div className="flex items-center justify-between rounded-md px-2 py-1.5 text-sm">
+									<span className="text-foreground">Send message</span>
+									<KbdGroup>
+										{isEnterMode ? (
+											<Kbd>Enter</Kbd>
+										) : (
+											<>
+												<Kbd>Ctrl</Kbd>
+												<Kbd>Enter</Kbd>
+											</>
+										)}
+									</KbdGroup>
+								</div>
+								<div className="flex items-center justify-between rounded-md px-2 py-1.5 text-sm">
+									<span className="text-foreground">New line</span>
+									<KbdGroup>
+										<Kbd>Shift</Kbd>
+										<Kbd>Enter</Kbd>
+									</KbdGroup>
+								</div>
+								<div className="px-2 pt-1">
+									<Button
+										type="button"
+										variant="outline"
+										size="sm"
+										onClick={onSendModeToggle}
+									>
+										{isEnterMode
+											? "Switch to Ctrl+Enter to send"
+											: "Switch to Enter to send"}
+									</Button>
+								</div>
+							</div>
+						</div>
+					) : null}
 					{grouped.map((group) => (
 						<div key={group.category}>
 							<div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">

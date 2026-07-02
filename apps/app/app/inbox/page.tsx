@@ -81,11 +81,17 @@ const InboxPage = async ({
 		runtimeStatus,
 		settingsOverview,
 	] = await Promise.all([
-		listConversations(250, 0, access.workspace.id),
+		// Perf (Speed Insights: FCP 4.13s / LCP 4.35s): first paint was gated
+		// on serializing a 250-conversation SSR payload. 60 rows more than
+		// fill the visible list; the client's keyset "load more" pages in the
+		// rest on demand.
+		listConversations(60, 0, access.workspace.id),
 		initialConversationId
 			? getConversationById(initialConversationId, access.workspace.id)
 			: Promise.resolve(null),
-		listTemplates(200, 0, access.workspace.id),
+		// Templates stay SSR'd (the composer template menu needs them at first
+		// render) but 100 is plenty for the initial payload — halved from 200.
+		listTemplates(100, 0, access.workspace.id),
 		getRuntimeStatus(access.workspace.id),
 		// SECURITY (BORD-152): pass the resolved caller workspace id —
 		// never call getSettingsOverview with no argument. The adapter
