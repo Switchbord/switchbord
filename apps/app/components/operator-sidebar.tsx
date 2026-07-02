@@ -234,8 +234,8 @@ function SidebarLogo({
 					<Image
 						src="/switchbord_icon_transparent.png"
 						alt="Switchbord"
-						width={48}
-						height={48}
+						width={20}
+						height={20}
 						className="shrink-0"
 					/>
 				) : (

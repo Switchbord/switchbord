@@ -114,13 +114,13 @@ describe("OperatorSidebar", () => {
 		expect(brand.getAttribute("data-height")).toBe("55");
 	});
 
-	it("renders the collapsed brand icon 50 percent larger (42x42)", () => {
+	it("renders the collapsed brand icon at 20x20 (revert the v0.18.49 +50% and v0.18.50 +14% bumps and underexpand below the original 28)", () => {
 		pathnameRef.current = "/inbox";
 		renderSidebar(false);
 
 		const brand = screen.getByTestId("brand-Switchbord");
-		expect(brand.getAttribute("data-width")).toBe("48");
-		expect(brand.getAttribute("data-height")).toBe("48");
+		expect(brand.getAttribute("data-width")).toBe("20");
+		expect(brand.getAttribute("data-height")).toBe("20");
 	});
 
 	it("does not mark index submenu items active on sibling subroutes", () => {
