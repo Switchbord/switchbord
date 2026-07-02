@@ -1,7 +1,10 @@
+import { matchesProactiveTriggerKeyword } from "@repo/domain";
 import { describe, expect, it } from "vitest";
 import {
+	getGbAgentWorkspaceSettingsFromSupabase,
 	queueProactiveDraftInSupabase,
 	replaceProactiveDraftInSupabase,
+	resolveProactiveTriggerReason,
 } from "./gb-agent-settings";
 
 // BORD-855: coverage for the proactive-draft queue/replace adapters.
@@ -16,11 +19,15 @@ type Row = Record<string, unknown>;
 type FakeDb = {
 	outbox_jobs: Row[];
 	conversation_label_links: Row[];
+	gb_agent_workspace_settings: Row[];
+	gb_agent_user_access: Row[];
 };
 
 const createDb = (overrides: Partial<FakeDb> = {}): FakeDb => ({
 	outbox_jobs: [],
 	conversation_label_links: [],
+	gb_agent_workspace_settings: [],
+	gb_agent_user_access: [],
 	...overrides,
 });
 
@@ -55,6 +62,21 @@ const createFakeAdmin = (db: FakeDb) => {
 			);
 			this.filters.push((row) => regex.test(String(row[column] ?? "")));
 			return this;
+		}
+
+		order(_column: string, _options?: { ascending?: boolean }) {
+			return this;
+		}
+
+		limit(_count: number) {
+			return this;
+		}
+
+		maybeSingle() {
+			const rows = db[this.table].filter((row) =>
+				this.filters.every((filter) => filter(row)),
+			);
+			return Promise.resolve({ data: rows[0] ?? null, error: null });
 		}
 
 		upsert(
@@ -185,8 +207,33 @@ describe("queueProactiveDraftInSupabase", () => {
 			job_type: "connector.proactive_draft",
 			status: "pending",
 			dedupe_key: "gb-agent-proactive:conv-1:msg-1",
-			payload: { conversationId: "conv-1", inboundMessageId: "msg-1" },
+			payload: {
+				conversationId: "conv-1",
+				inboundMessageId: "msg-1",
+				// Flow-completion trigger + auto-send-first: defaults to
+				// "all_inbound" when the caller passes no triggerReason.
+				triggerReason: "all_inbound",
+			},
 		});
+	});
+
+	// Flow-completion trigger + auto-send-first (BORD-818 follow-up)
+	it("carries the caller-provided triggerReason in the job payload", async () => {
+		const db = createDb();
+		await queueProactiveDraftInSupabase(createFakeAdmin(db), {
+			...baseInput,
+			settings: settings(),
+			triggerReason: "flow_completion",
+		});
+		expect(db.outbox_jobs[0]?.payload).toMatchObject({
+			conversationId: "conv-1",
+			inboundMessageId: "msg-1",
+			triggerReason: "flow_completion",
+		});
+		// The dedupe key format is unchanged by the new payload field.
+		expect(db.outbox_jobs[0]?.dedupe_key).toBe(
+			"gb-agent-proactive:conv-1:msg-1",
+		);
 	});
 
 	it("queues when an attached label matches the filter (case-insensitive)", async () => {
@@ -321,5 +368,169 @@ describe("replaceProactiveDraftInSupabase", () => {
 		// The stale job is still cancelled (replace is cancel-then-queue).
 		expect(db.outbox_jobs[0]?.status).toBe("cancelled");
 		expect(db.outbox_jobs).toHaveLength(1);
+	});
+
+	// Flow-completion trigger + auto-send-first (BORD-818 follow-up)
+	it("forwards triggerReason into the replacement job payload", async () => {
+		const db = createDb({
+			outbox_jobs: [pendingJob("gb-agent-proactive:conv-1:msg-old")],
+		});
+		const result = await replaceProactiveDraftInSupabase(createFakeAdmin(db), {
+			...baseInput,
+			inboundMessageId: "msg-new",
+			supersededMessageId: "msg-old",
+			settings: settings(),
+			triggerReason: "keyword",
+		});
+		expect(result?.jobId).toBeTruthy();
+		const newJob = db.outbox_jobs.find(
+			(j) => j.dedupe_key === "gb-agent-proactive:conv-1:msg-new",
+		);
+		expect(newJob?.payload).toMatchObject({ triggerReason: "keyword" });
+	});
+});
+
+// ─── Flow-completion trigger + auto-send-first (BORD-818 follow-up) ─────────
+
+describe("gb-agent workspace settings trigger-mode round-trip", () => {
+	const settingsRow = (overrides: Row = {}): Row => ({
+		workspace_id: "ws-1",
+		enabled: true,
+		mode_draft_reply_enabled: true,
+		mode_draft_with_me_enabled: false,
+		mode_human_review_preview_enabled: false,
+		access_mode: "all_members",
+		proactive_draft_enabled: true,
+		proactive_draft_delay_seconds: 10,
+		proactive_draft_label_filters: [],
+		...overrides,
+	});
+
+	it("maps the new trigger columns through rowToSettings", async () => {
+		const db = createDb({
+			gb_agent_workspace_settings: [
+				settingsRow({
+					proactive_draft_trigger_mode: "flow_completion",
+					proactive_draft_trigger_keywords: ["Sent", "  CONFIRMED  ", ""],
+					proactive_draft_auto_send_first: true,
+				}),
+			],
+		});
+		const loaded = await getGbAgentWorkspaceSettingsFromSupabase(
+			createFakeAdmin(db),
+			"ws-1",
+		);
+		expect(loaded.proactiveDraftTriggerMode).toBe("flow_completion");
+		// Keywords are trimmed, lowercased, and empties dropped.
+		expect(loaded.proactiveDraftTriggerKeywords).toEqual(["sent", "confirmed"]);
+		expect(loaded.proactiveDraftAutoSendFirst).toBe(true);
+	});
+
+	it("falls back to all_inbound defaults for legacy rows without the new columns", async () => {
+		const db = createDb({
+			gb_agent_workspace_settings: [settingsRow()],
+		});
+		const loaded = await getGbAgentWorkspaceSettingsFromSupabase(
+			createFakeAdmin(db),
+			"ws-1",
+		);
+		expect(loaded.proactiveDraftTriggerMode).toBe("all_inbound");
+		expect(loaded.proactiveDraftTriggerKeywords).toEqual([]);
+		expect(loaded.proactiveDraftAutoSendFirst).toBe(false);
+	});
+
+	it("rejects an unknown trigger mode value by falling back to all_inbound", async () => {
+		const db = createDb({
+			gb_agent_workspace_settings: [
+				settingsRow({ proactive_draft_trigger_mode: "bogus" }),
+			],
+		});
+		const loaded = await getGbAgentWorkspaceSettingsFromSupabase(
+			createFakeAdmin(db),
+			"ws-1",
+		);
+		expect(loaded.proactiveDraftTriggerMode).toBe("all_inbound");
+	});
+});
+
+describe("matchesProactiveTriggerKeyword", () => {
+	it("matches case-insensitively and ignores surrounding whitespace", () => {
+		expect(matchesProactiveTriggerKeyword("Sent", ["sent"])).toBe(true);
+		expect(matchesProactiveTriggerKeyword("sent ", ["sent"])).toBe(true);
+		expect(matchesProactiveTriggerKeyword("SENT", ["sent"])).toBe(true);
+	});
+
+	it("requires an exact match — multi-word bodies do not match", () => {
+		expect(matchesProactiveTriggerKeyword("sent it already", ["sent"])).toBe(
+			false,
+		);
+	});
+
+	it("never matches with empty keywords or an empty/absent body", () => {
+		expect(matchesProactiveTriggerKeyword("sent", [])).toBe(false);
+		expect(matchesProactiveTriggerKeyword("", ["sent"])).toBe(false);
+		expect(matchesProactiveTriggerKeyword("   ", ["sent"])).toBe(false);
+		expect(matchesProactiveTriggerKeyword(null, ["sent"])).toBe(false);
+		expect(matchesProactiveTriggerKeyword(undefined, ["sent"])).toBe(false);
+	});
+});
+
+describe("resolveProactiveTriggerReason", () => {
+	const triggerSettings = (
+		mode: "all_inbound" | "flow_completion",
+		keywords: readonly string[] = [],
+	) => ({
+		proactiveDraftTriggerMode: mode,
+		proactiveDraftTriggerKeywords: keywords,
+	});
+
+	it("always fires in all_inbound mode (BORD-818 behaviour preserved)", () => {
+		expect(
+			resolveProactiveTriggerReason({
+				settings: triggerSettings("all_inbound"),
+				replyKind: null,
+				body: "hello",
+			}),
+		).toBe("all_inbound");
+	});
+
+	it("skips plain text in flow_completion mode", () => {
+		expect(
+			resolveProactiveTriggerReason({
+				settings: triggerSettings("flow_completion"),
+				replyKind: null,
+				body: "hello there",
+			}),
+		).toBeNull();
+	});
+
+	it("fires for a WhatsApp Flow completion (replyKind interactive_flow)", () => {
+		expect(
+			resolveProactiveTriggerReason({
+				settings: triggerSettings("flow_completion"),
+				replyKind: "interactive_flow",
+				body: "Sent",
+			}),
+		).toBe("flow_completion");
+	});
+
+	it("fires for a keyword match when not a flow completion", () => {
+		expect(
+			resolveProactiveTriggerReason({
+				settings: triggerSettings("flow_completion", ["sent"]),
+				replyKind: null,
+				body: "Sent",
+			}),
+		).toBe("keyword");
+	});
+
+	it("does not fire for other interactive reply kinds", () => {
+		expect(
+			resolveProactiveTriggerReason({
+				settings: triggerSettings("flow_completion", ["sent"]),
+				replyKind: "interactive_list",
+				body: "Option A",
+			}),
+		).toBeNull();
 	});
 });

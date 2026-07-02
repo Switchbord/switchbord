@@ -944,7 +944,16 @@
 				"delayDescription": "Wait this many seconds before starting generation. Range 0-300.",
 				"labelFiltersLabel": "Label filters (comma-separated)",
 				"labelFiltersDescription": "Only trigger for conversations with these labels. Leave blank for all.",
-				"labelFiltersPlaceholder": "e.g. meta, campaign"
+				"labelFiltersPlaceholder": "e.g. meta, campaign",
+				"triggerModeLabel": "Mode de déclenchement",
+				"triggerModeDescription": "Choisissez quand les brouillons proactifs sont générés.",
+				"triggerModeAllInbound": "Tous les messages entrants",
+				"triggerModeFlowCompletion": "Complétion de flow / mot-clé uniquement",
+				"triggerKeywordsLabel": "Mots-clés de déclenchement (séparés par des virgules)",
+				"triggerKeywordsDescription": "Se déclenche lorsque le client complète un formulaire WhatsApp Flow (p. ex. la réponse du flow de campagne affichée comme « Sent ») ou envoie un message correspondant exactement à l'un de ces mots-clés.",
+				"triggerKeywordsPlaceholder": "ex. sent",
+				"autoSendFirstLabel": "Envoi automatique de la première réponse",
+				"autoSendFirstDescription": "Attention : lorsque cette option est activée, le premier brouillon d'agent réussi après la complétion d'un flow est envoyé automatiquement au client sans validation de l'opérateur. Toutes les réponses suivantes de la conversation restent des brouillons à valider."
 			},
 			"roles": {
 				"owner": "Owner",

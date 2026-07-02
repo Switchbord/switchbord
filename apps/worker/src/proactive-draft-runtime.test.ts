@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const getSettingsMock = vi.hoisted(() => vi.fn());
 const runConnectorDraftRunJobMock = vi.hoisted(() => vi.fn());
+const acceptAutoSendMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@repo/database", () => ({
 	getGbAgentWorkspaceSettingsFromSupabase: getSettingsMock,
+	acceptProactiveDraftForAutoSendInSupabase: acceptAutoSendMock,
 }));
 
 vi.mock("./connector-draft-run-runtime", () => ({
@@ -17,6 +19,7 @@ vi.mock("./connector-draft-run-runtime", () => ({
 import type { OutboxJob } from "@repo/domain";
 import {
 	buildProactivePayload,
+	isProactiveAutoSendEnabled,
 	parseProactiveDraftJobPayload,
 	runProactiveDraftJob,
 } from "./proactive-draft-runtime";
@@ -51,6 +54,10 @@ describe("parseProactiveDraftJobPayload", () => {
 		expect(parseProactiveDraftJobPayload(job)).toEqual({
 			conversationId: "conv",
 			inboundMessageId: "msg",
+			// Legacy jobs (queued before the flow-completion trigger shipped)
+			// carry no triggerReason — parser defaults to all_inbound, which
+			// never auto-sends.
+			triggerReason: "all_inbound",
 		});
 	});
 
@@ -362,5 +369,304 @@ describe("runProactiveDraftJob", () => {
 		expect(result.summary).toBe(
 			"connector.proactive_draft → created_draft connector=gb-customer-agent",
 		);
+	});
+});
+
+// ── Auto-send-first gates ────────────────────────────────────────────────────
+
+describe("isProactiveAutoSendEnabled", () => {
+	it("is enabled when the env var is absent (ships active)", () => {
+		expect(isProactiveAutoSendEnabled({})).toBe(true);
+	});
+
+	it("is enabled for any value other than the literal 'false'", () => {
+		expect(
+			isProactiveAutoSendEnabled({
+				GB_AGENT_PROACTIVE_AUTO_SEND_ENABLED: "1",
+			}),
+		).toBe(true);
+		expect(
+			isProactiveAutoSendEnabled({
+				GB_AGENT_PROACTIVE_AUTO_SEND_ENABLED: "",
+			}),
+		).toBe(true);
+	});
+
+	it("is disabled only by the literal string 'false'", () => {
+		expect(
+			isProactiveAutoSendEnabled({
+				GB_AGENT_PROACTIVE_AUTO_SEND_ENABLED: "false",
+			}),
+		).toBe(false);
+	});
+});
+
+describe("auto-send-first via runProactiveDraftJob", () => {
+	// Richer fake admin: per-table override queues let the gate queries
+	// (message_drafts / messages) return scripted rows in call order while the
+	// conversation load keeps working. The chain resolves like a Supabase
+	// thenable both via maybeSingle() and via await (limit-only gate queries).
+	const gateAdmin = (input: {
+		readonly workspaces: FakeTableResult;
+		readonly conversations: FakeTableResult;
+		/** Shifted per message_drafts query, in execution order. */
+		readonly messageDraftResults: FakeTableResult[];
+		/** Shifted per messages query. */
+		readonly messageResults?: FakeTableResult[];
+	}) => {
+		const draftQueue = [...input.messageDraftResults];
+		const messageQueue = [...(input.messageResults ?? [])];
+		return {
+			from: (table: string) => {
+				let result: FakeTableResult = { data: null, error: null };
+				if (table === "workspaces") result = input.workspaces;
+				else if (table === "conversations") result = input.conversations;
+				else if (table === "message_drafts")
+					result = draftQueue.shift() ?? { data: [], error: null };
+				else if (table === "messages")
+					result = messageQueue.shift() ?? { data: [], error: null };
+				const chain = {
+					select: () => chain,
+					eq: () => chain,
+					not: () => chain,
+					limit: () => chain,
+					order: () => chain,
+					update: () => chain,
+					maybeSingle: () => Promise.resolve(result),
+					// biome-ignore lint/suspicious/noThenProperty: intentional thenable — mimics Supabase's awaitable query builder for limit-only gate queries
+					then: (
+						resolve: (value: FakeTableResult) => unknown,
+						reject?: (reason: unknown) => unknown,
+					) => Promise.resolve(result).then(resolve, reject),
+				};
+				return chain;
+			},
+			// biome-ignore lint/suspicious/noExplicitAny: fake admin client for tests
+		} as any;
+	};
+
+	const autoSendSettings = () =>
+		enabledSettings({
+			proactiveDraftTriggerMode: "flow_completion",
+			proactiveDraftTriggerKeywords: ["sent"],
+			proactiveDraftAutoSendFirst: true,
+		});
+
+	const flowJob = () =>
+		proactiveJob({
+			payload: {
+				conversationId: "conversation-1",
+				inboundMessageId: "inbound-1",
+				triggerReason: "flow_completion",
+			},
+		} as Partial<OutboxJob>);
+
+	const happyDraftRun = () => {
+		runConnectorDraftRunJobMock.mockResolvedValue({
+			jobType: "connector.draft_run",
+			summary: "created_draft connector=gb-customer-agent",
+		});
+	};
+
+	const pendingSendableDraft: FakeTableResult = {
+		data: [{ id: "draft-1", route: "draft_reply", status: "pending" }],
+		error: null,
+	};
+	const emptyRows: FakeTableResult = { data: [], error: null };
+
+	beforeEach(() => {
+		acceptAutoSendMock.mockReset();
+		delete process.env.GB_AGENT_PROACTIVE_AUTO_SEND_ENABLED;
+	});
+
+	it("auto-sends the first flow-triggered draft when every gate passes", async () => {
+		getSettingsMock.mockResolvedValue(autoSendSettings());
+		happyDraftRun();
+		acceptAutoSendMock.mockResolvedValue({
+			accepted: true,
+			messageId: "msg-out-1",
+			reason: null,
+		});
+		const result = await runProactiveDraftJob({
+			job: flowJob(),
+			admin: gateAdmin({
+				workspaces: workspaceWithEndpoint(
+					"https://gb-agent.example.com/api/agent/draft-run",
+				),
+				conversations: conversationRow(),
+				// gate order: prior autoSent → prior accepted → sendable draft
+				messageDraftResults: [emptyRows, emptyRows, pendingSendableDraft],
+				messageResults: [emptyRows],
+			}),
+		});
+		expect(acceptAutoSendMock).toHaveBeenCalledTimes(1);
+		expect(acceptAutoSendMock.mock.calls[0]?.[1]).toMatchObject({
+			workspaceId: "workspace-1",
+			conversationId: "conversation-1",
+			draftId: "draft-1",
+			authorLabel: "GB Agent",
+			autoSendReason: "flow_completion",
+		});
+		expect(result.summary).toContain("[auto-sent draft=draft-1]");
+	});
+
+	it("never auto-sends for all_inbound trigger reason", async () => {
+		getSettingsMock.mockResolvedValue(autoSendSettings());
+		happyDraftRun();
+		const result = await runProactiveDraftJob({
+			job: proactiveJob(), // legacy payload — defaults to all_inbound
+			admin: gateAdmin({
+				workspaces: workspaceWithEndpoint(
+					"https://gb-agent.example.com/api/agent/draft-run",
+				),
+				conversations: conversationRow(),
+				messageDraftResults: [emptyRows, emptyRows, pendingSendableDraft],
+			}),
+		});
+		expect(acceptAutoSendMock).not.toHaveBeenCalled();
+		expect(result.summary).not.toContain("auto-sent");
+	});
+
+	it("never auto-sends when the workspace toggle is off", async () => {
+		getSettingsMock.mockResolvedValue(
+			enabledSettings({
+				proactiveDraftTriggerMode: "flow_completion",
+				proactiveDraftAutoSendFirst: false,
+			}),
+		);
+		happyDraftRun();
+		const result = await runProactiveDraftJob({
+			job: flowJob(),
+			admin: gateAdmin({
+				workspaces: workspaceWithEndpoint(
+					"https://gb-agent.example.com/api/agent/draft-run",
+				),
+				conversations: conversationRow(),
+				messageDraftResults: [emptyRows, emptyRows, pendingSendableDraft],
+			}),
+		});
+		expect(acceptAutoSendMock).not.toHaveBeenCalled();
+		expect(result.summary).not.toContain("auto-sent");
+	});
+
+	it("never auto-sends when the env kill switch is 'false'", async () => {
+		process.env.GB_AGENT_PROACTIVE_AUTO_SEND_ENABLED = "false";
+		getSettingsMock.mockResolvedValue(autoSendSettings());
+		happyDraftRun();
+		const result = await runProactiveDraftJob({
+			job: flowJob(),
+			admin: gateAdmin({
+				workspaces: workspaceWithEndpoint(
+					"https://gb-agent.example.com/api/agent/draft-run",
+				),
+				conversations: conversationRow(),
+				messageDraftResults: [emptyRows, emptyRows, pendingSendableDraft],
+			}),
+		});
+		expect(acceptAutoSendMock).not.toHaveBeenCalled();
+		expect(result.summary).not.toContain("auto-sent");
+	});
+
+	it("skips when a prior autoSent draft exists (subsequent replies are draft-only)", async () => {
+		getSettingsMock.mockResolvedValue(autoSendSettings());
+		happyDraftRun();
+		const result = await runProactiveDraftJob({
+			job: flowJob(),
+			admin: gateAdmin({
+				workspaces: workspaceWithEndpoint(
+					"https://gb-agent.example.com/api/agent/draft-run",
+				),
+				conversations: conversationRow(),
+				messageDraftResults: [
+					{ data: [{ id: "old-auto" }], error: null }, // prior autoSent
+				],
+			}),
+		});
+		expect(acceptAutoSendMock).not.toHaveBeenCalled();
+		expect(result.summary).not.toContain("auto-sent");
+	});
+
+	it("skips when a human already engaged (accepted draft exists)", async () => {
+		getSettingsMock.mockResolvedValue(autoSendSettings());
+		happyDraftRun();
+		const result = await runProactiveDraftJob({
+			job: flowJob(),
+			admin: gateAdmin({
+				workspaces: workspaceWithEndpoint(
+					"https://gb-agent.example.com/api/agent/draft-run",
+				),
+				conversations: conversationRow(),
+				messageDraftResults: [
+					emptyRows,
+					{ data: [{ id: "accepted-1" }], error: null }, // prior accepted
+				],
+			}),
+		});
+		expect(acceptAutoSendMock).not.toHaveBeenCalled();
+		expect(result.summary).not.toContain("auto-sent");
+	});
+
+	it("skips when a human sent an outbound message via the composer", async () => {
+		getSettingsMock.mockResolvedValue(autoSendSettings());
+		happyDraftRun();
+		const result = await runProactiveDraftJob({
+			job: flowJob(),
+			admin: gateAdmin({
+				workspaces: workspaceWithEndpoint(
+					"https://gb-agent.example.com/api/agent/draft-run",
+				),
+				conversations: conversationRow(),
+				messageDraftResults: [emptyRows, emptyRows],
+				messageResults: [{ data: [{ id: "human-msg" }], error: null }],
+			}),
+		});
+		expect(acceptAutoSendMock).not.toHaveBeenCalled();
+		expect(result.summary).not.toContain("auto-sent");
+	});
+
+	it("skips when the run produced a human_review (non-sendable) draft", async () => {
+		getSettingsMock.mockResolvedValue(autoSendSettings());
+		happyDraftRun();
+		const result = await runProactiveDraftJob({
+			job: flowJob(),
+			admin: gateAdmin({
+				workspaces: workspaceWithEndpoint(
+					"https://gb-agent.example.com/api/agent/draft-run",
+				),
+				conversations: conversationRow(),
+				messageDraftResults: [
+					emptyRows,
+					emptyRows,
+					{
+						data: [
+							{ id: "draft-hr", route: "human_review", status: "pending" },
+						],
+						error: null,
+					},
+				],
+				messageResults: [emptyRows],
+			}),
+		});
+		expect(acceptAutoSendMock).not.toHaveBeenCalled();
+		expect(result.summary).not.toContain("auto-sent");
+	});
+
+	it("degrades to draft-only when the accept RPC fails — job stays successful", async () => {
+		getSettingsMock.mockResolvedValue(autoSendSettings());
+		happyDraftRun();
+		acceptAutoSendMock.mockRejectedValue(new Error("rpc unavailable"));
+		const result = await runProactiveDraftJob({
+			job: flowJob(),
+			admin: gateAdmin({
+				workspaces: workspaceWithEndpoint(
+					"https://gb-agent.example.com/api/agent/draft-run",
+				),
+				conversations: conversationRow(),
+				messageDraftResults: [emptyRows, emptyRows, pendingSendableDraft],
+				messageResults: [emptyRows],
+			}),
+		});
+		// Job did NOT throw; summary records the degradation.
+		expect(result.summary).toContain("auto-send failed: draft left pending");
 	});
 });

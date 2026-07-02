@@ -11,8 +11,12 @@
  * canonical ConnectorDraftRunJobPayload, and delegates to runConnectorDraftRunJob.
  *
  * Design invariants:
- *  - No auto-send: the resulting message_drafts row has safeToAutoSend = false and
+ *  - Draft-first: the resulting message_drafts row has safeToAutoSend = false and
  *    requiresHumanApproval = true, same as manually-triggered draft_run jobs.
+ *    The ONLY exception is the explicitly opted-in auto-send-first path below
+ *    (proactiveDraftAutoSendFirst + flow_completion/keyword trigger + first
+ *    draft in the conversation), which accepts the draft through the SAME
+ *    atomic accept RPC operators use — never a parallel send path.
  *  - The inbox surfaces the draft in the composer amber state via the existing
  *    pending-draft polling/realtime path — no UI change needed for the draft itself.
  *  - If the job is cancelled before the worker claims it (follow-up message arrived),
@@ -21,6 +25,7 @@
 
 import { randomUUID } from "node:crypto";
 import {
+	acceptProactiveDraftForAutoSendInSupabase,
 	type createAdminClient,
 	getGbAgentWorkspaceSettingsFromSupabase,
 } from "@repo/database";
@@ -29,8 +34,10 @@ import {
 	CONNECTOR_DRAFT_RUN_JOB_TYPE,
 	type Conversation,
 	GB_AGENT_CONNECTOR_ID,
+	type GbAgentWorkspaceSettings,
 	type Message,
 	type OutboxJob,
+	type ProactiveDraftTriggerReason,
 } from "@repo/domain";
 import {
 	type ConnectorDraftRunJobPayload,
@@ -45,7 +52,19 @@ type AdminClient = ReturnType<typeof createAdminClient>;
 export type ProactiveDraftJobPayload = {
 	readonly conversationId: string;
 	readonly inboundMessageId: string;
+	/**
+	 * Why the draft was queued. Optional in the raw payload (in-flight jobs
+	 * queued before the flow-completion trigger shipped carry none) and
+	 * defaults to "all_inbound" — which NEVER auto-sends.
+	 */
+	readonly triggerReason: ProactiveDraftTriggerReason;
 };
+
+const TRIGGER_REASONS: ReadonlySet<string> = new Set([
+	"all_inbound",
+	"flow_completion",
+	"keyword",
+]);
 
 export const parseProactiveDraftJobPayload = (
 	job: OutboxJob,
@@ -55,14 +74,27 @@ export const parseProactiveDraftJobPayload = (
 		typeof p.conversationId === "string" ? p.conversationId.trim() : "";
 	const inboundMessageId =
 		typeof p.inboundMessageId === "string" ? p.inboundMessageId.trim() : "";
+	const triggerReason =
+		typeof p.triggerReason === "string" && TRIGGER_REASONS.has(p.triggerReason)
+			? (p.triggerReason as ProactiveDraftTriggerReason)
+			: "all_inbound";
 
 	if (!conversationId || !inboundMessageId) {
 		throw new Error(
 			`connector.proactive_draft job ${job.id} missing conversationId or inboundMessageId`,
 		);
 	}
-	return { conversationId, inboundMessageId };
+	return { conversationId, inboundMessageId, triggerReason };
 };
+
+// ── Auto-send-first kill switch ───────────────────────────────────────────────
+// Ships ACTIVE: only the explicit string "false" disables auto-send. Absent /
+// empty / any other value = enabled. Ops can flip the env var to instantly
+// degrade every workspace back to draft-only without a deploy.
+
+export const isProactiveAutoSendEnabled = (
+	env: Record<string, string | undefined>,
+): boolean => env.GB_AGENT_PROACTIVE_AUTO_SEND_ENABLED !== "false";
 
 // ── Constants shared with the app-layer buildPayload ─────────────────────────
 // GB_AGENT_CONNECTOR_ID / GB_AGENT_DRAFT_RUN_ACTION_ID / CONNECTOR_DRAFT_RUN_JOB_TYPE
@@ -321,6 +353,183 @@ export const buildProactivePayload = (input: {
 
 // ── Main runtime ─────────────────────────────────────────────────────────────
 
+// ── Auto-send-first (flow-completion trigger + explicit workspace opt-in) ────
+//
+// After a successful draft run, the FIRST flow/keyword-triggered proactive
+// draft in a conversation may be auto-accepted through the SAME atomic accept
+// RPC operators use (accept_message_draft_for_dispatch, called with a NULL
+// system user — see acceptProactiveDraftForAutoSendInSupabase). Every gate
+// below must pass; any failure or uncertainty degrades to draft-only, never
+// fails the job, and leaves the pending draft for the operator.
+//
+// GBCA connector drafts always persist with metadata.policyDecisions
+// { draftOnly: true, requiresHumanApproval: true } — the connector never
+// grants send authority. The approval requirement is satisfied HERE by the
+// workspace admin's explicit proactiveDraftAutoSendFirst opt-in, and only for
+// a sendable route: route='draft_reply' with status='pending'. human_review
+// rows are refused both here and by the DB layer-4 guard inside the RPC.
+
+const AUTO_SEND_AUTHOR_LABEL = "GB Agent";
+
+type GateQueryRow = Record<string, unknown>;
+
+const firstRowOrNull = async (
+	// biome-ignore lint/suspicious/noExplicitAny: supabase query builder shape not in generated types
+	query: any,
+	context: string,
+): Promise<GateQueryRow | null> => {
+	const result = await query;
+	if (result.error) {
+		throw new Error(`${context}: ${result.error.message}`);
+	}
+	const rows = Array.isArray(result.data) ? result.data : [];
+	return (rows[0] as GateQueryRow | undefined) ?? null;
+};
+
+const maybeAutoSendFirstProactiveDraft = async (input: {
+	readonly admin: AdminClient;
+	readonly workspaceId: string;
+	readonly conversationId: string;
+	readonly inboundMessageId: string;
+	readonly triggerReason: ProactiveDraftTriggerReason;
+	readonly settings: GbAgentWorkspaceSettings;
+	readonly env: Record<string, string | undefined>;
+}): Promise<string> => {
+	const { admin, workspaceId, conversationId, inboundMessageId } = input;
+	// Single hoisted cast: message_drafts / messages.created_by are not yet in
+	// the generated Supabase types (they lag migrations; the whole repo uses
+	// this pattern for these tables).
+	// biome-ignore lint/suspicious/noExplicitAny: message_drafts/messages columns pending generated types refresh
+	const db = admin as any;
+
+	// Gate (a): workspace explicitly opted in to auto-send-first.
+	if (input.settings.proactiveDraftAutoSendFirst !== true) return "";
+
+	// Gate (b): only flow_completion / keyword triggers may auto-send.
+	// Plain all_inbound proactive drafts (including legacy jobs whose payload
+	// carries no triggerReason) are ALWAYS draft-only.
+	if (
+		input.triggerReason !== "flow_completion" &&
+		input.triggerReason !== "keyword"
+	) {
+		return "";
+	}
+
+	// Gate (c): ops kill switch. Shipped active; only the literal string
+	// "false" disables it (see isProactiveAutoSendEnabled).
+	if (!isProactiveAutoSendEnabled(input.env)) return "";
+
+	try {
+		// Gate (d): FIRST auto-send for this conversation. "First" means:
+		//   1. No prior draft in this conversation carries the durable
+		//      metadata.autoSent='true' marker (we already auto-sent once);
+		//   2. No prior ACCEPTED message_drafts row (an operator — or a prior
+		//      auto-send whose marker write was lost — already sent a draft);
+		//   3. No outbound messages row with created_by set (a human already
+		//      engaged the conversation via the composer).
+		// Deliberately NOT gated on "any outbound after the first inbound":
+		// campaign/template sends have created_by NULL and must not block the
+		// first auto-send. Because this gate can only ever pass once (a
+		// successful accept creates an accepted row AND the autoSent marker),
+		// every SUBSEQUENT inbound in the conversation is draft-only by
+		// construction — no extra state machine needed.
+		const priorAutoSent = await firstRowOrNull(
+			db
+				.from("message_drafts")
+				.select("id")
+				.eq("workspace_id", workspaceId)
+				.eq("conversation_id", conversationId)
+				.eq("metadata->>autoSent", "true")
+				.limit(1),
+			"auto-send gate: prior autoSent draft",
+		);
+		if (priorAutoSent) return "";
+
+		const priorAccepted = await firstRowOrNull(
+			db
+				.from("message_drafts")
+				.select("id")
+				.eq("workspace_id", workspaceId)
+				.eq("conversation_id", conversationId)
+				.eq("status", "accepted")
+				.limit(1),
+			"auto-send gate: prior accepted draft",
+		);
+		if (priorAccepted) return "";
+
+		const humanOutbound = await firstRowOrNull(
+			db
+				.from("messages")
+				.select("id")
+				.eq("workspace_id", workspaceId)
+				.eq("conversation_id", conversationId)
+				.eq("direction", "outbound")
+				.not("created_by", "is", null)
+				.limit(1),
+			"auto-send gate: human outbound message",
+		);
+		if (humanOutbound) return "";
+
+		// Gate (e): the run actually produced a sendable PENDING draft for this
+		// inbound message. recordConnectorDraftRunInSupabase stamps
+		// inbound_message_id on the row; route must be 'draft_reply' (the only
+		// sendable connector route — 'human_review' is a non-sendable handoff
+		// packet and is additionally hard-refused inside the accept RPC).
+		const draftRow = await firstRowOrNull(
+			db
+				.from("message_drafts")
+				.select("id, route, status")
+				.eq("workspace_id", workspaceId)
+				.eq("conversation_id", conversationId)
+				.eq("inbound_message_id", inboundMessageId)
+				.eq("status", "pending")
+				.order("created_at", { ascending: false })
+				.limit(1),
+			"auto-send gate: pending draft lookup",
+		);
+		const draftId = typeof draftRow?.id === "string" ? draftRow.id : null;
+		if (!draftId || draftRow?.route !== "draft_reply") return "";
+
+		// All gates passed: accept atomically as the system (NULL user), which
+		// also merges {autoSent: true, autoSendReason} into the draft metadata.
+		const accept = await acceptProactiveDraftForAutoSendInSupabase(admin, {
+			workspaceId,
+			conversationId,
+			draftId,
+			authorLabel: AUTO_SEND_AUTHOR_LABEL,
+			autoSendReason: input.triggerReason,
+		});
+		if (!accept.accepted) {
+			// send_blocked / not_pending / raced accept — draft-only degradation.
+			console.log("[proactive-draft] auto-send skipped by accept rpc", {
+				workspaceId,
+				conversationId,
+				draftId,
+				reason: accept.reason,
+			});
+			return ` [auto-send skipped: ${accept.reason}]`;
+		}
+
+		// Single structured success line — IDs only, no PII.
+		console.log("[proactive-draft] auto-sent first draft", {
+			workspaceId,
+			conversationId,
+			draftId,
+			triggerReason: input.triggerReason,
+		});
+		return ` [auto-sent draft=${draftId}]`;
+	} catch (error) {
+		// Requirement: auto-send failures must NEVER fail the job. The draft
+		// stays pending for the operator (draft-only degradation).
+		console.error("[proactive-draft] auto-send failed; draft left pending", {
+			workspaceId,
+			conversationId,
+			error: error instanceof Error ? error.message : String(error),
+		});
+		return " [auto-send failed: draft left pending]";
+	}
+};
+
 export const runProactiveDraftJob = async (input: {
 	readonly job: OutboxJob;
 	readonly admin: AdminClient;
@@ -430,8 +639,22 @@ export const runProactiveDraftJob = async (input: {
 		),
 	});
 
+	// 5. Auto-send-first: only after a SUCCESSFUL draft run, and only when every
+	// gate passes (workspace opt-in, flow/keyword trigger, kill switch, first
+	// send in the conversation, sendable pending draft). Failures inside never
+	// throw — the job stays successful and the draft stays pending.
+	const autoSendNote = await maybeAutoSendFirstProactiveDraft({
+		admin,
+		workspaceId: job.workspaceId,
+		conversationId,
+		inboundMessageId,
+		triggerReason: jobPayload.triggerReason,
+		settings,
+		env: process.env,
+	});
+
 	return {
 		jobType: job.jobType,
-		summary: `connector.proactive_draft → ${result.summary}`,
+		summary: `connector.proactive_draft → ${result.summary}${autoSendNote}`,
 	};
 };

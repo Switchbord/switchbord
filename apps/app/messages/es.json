@@ -944,7 +944,16 @@
 				"delayDescription": "Wait this many seconds before starting generation. Range 0-300.",
 				"labelFiltersLabel": "Label filters (comma-separated)",
 				"labelFiltersDescription": "Only trigger for conversations with these labels. Leave blank for all.",
-				"labelFiltersPlaceholder": "e.g. meta, campaign"
+				"labelFiltersPlaceholder": "e.g. meta, campaign",
+				"triggerModeLabel": "Modo de activación",
+				"triggerModeDescription": "Elige cuándo se generan los borradores proactivos.",
+				"triggerModeAllInbound": "Todos los mensajes entrantes",
+				"triggerModeFlowCompletion": "Finalización de flow / solo palabra clave",
+				"triggerKeywordsLabel": "Palabras clave de activación (separadas por comas)",
+				"triggerKeywordsDescription": "Se activa cuando el cliente completa un formulario de WhatsApp Flow (p. ej. la respuesta del flow de campaña que aparece como 'Sent') o envía un mensaje que coincide exactamente con una de estas palabras clave.",
+				"triggerKeywordsPlaceholder": "p. ej. sent",
+				"autoSendFirstLabel": "Envío automático de la primera respuesta",
+				"autoSendFirstDescription": "Atención: cuando está activado, el primer borrador exitoso del agente tras la finalización de un flow se envía automáticamente al cliente sin revisión del operador. Todas las respuestas posteriores de la conversación siguen siendo solo borradores para revisar."
 			},
 			"roles": {
 				"owner": "Owner",
