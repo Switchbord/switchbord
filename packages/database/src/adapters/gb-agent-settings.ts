@@ -608,7 +608,17 @@ export const queueProactiveDraftInSupabase = async (
 		// biome-ignore lint/suspicious/noExplicitAny: conversation_label_links not in generated types
 		const linksResult = await (admin as any)
 			.from("conversation_label_links")
-			.select("conversation_labels(name)")
+			// conversation_label_links has TWO foreign keys into conversation_labels
+			// (the plain label_id -> id FK, plus a compound
+			// (workspace_id, label_id) -> (workspace_id, id) FK added for
+			// workspace-scoped integrity). PostgREST can't infer which one to
+			// embed through and throws "more than one relationship was found"
+			// without an explicit hint — disambiguate with the simple FK's
+			// constraint name (see supabase/migrations for
+			// conversation_label_links_label_id_fkey).
+			.select(
+				"conversation_labels!conversation_label_links_label_id_fkey(name)",
+			)
 			.eq("conversation_id", input.conversationId);
 		if (linksResult.error) {
 			throw new Error(
