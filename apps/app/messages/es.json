@@ -1252,7 +1252,8 @@
 					"description": "Choose a conversation to see customer context."
 				},
 				"title": "Contact",
-				"backToConversation": "Back to conversation"
+				"backToConversation": "Back to conversation",
+				"attributes": "Attributes"
 			}
 		},
 		"messageSearch": {
@@ -1375,7 +1376,17 @@
 				"gbAgentDraftWithMeDismiss": "Descartar",
 				"gbAgentDraftWithMeRetrying": "El primer intento salió vacío — reintentando…",
 				"gbAgentDraftWithMeFallingBack": "Sigue vacío — probando el borrador determinista…",
-				"gbAgentDraftWithMeFellBack": "Recuperado mediante el respaldo determinista"
+				"gbAgentDraftWithMeFellBack": "Recuperado mediante el respaldo determinista",
+				"gbAgentDraftAcknowledged": "Request received…",
+				"gbAgentDraftFailed": "GB-Agent draft failed — try again.",
+				"gbAgentDraftRetry": "Retry",
+				"gbAgentDraftWithMePanelTitle": "Draft with me",
+				"gbAgentDraftWithMeAck": "Reading the conversation…",
+				"gbAgentDraftWithMeAnswerLabel": "Suggested reply",
+				"gbAgentDraftWithMeDropIntoComposer": "Drop into composer",
+				"gbAgentDraftWithMeDropped": "Added to composer — review before sending",
+				"gbAgentDraftWithMeStaleContext": "A new message arrived while drafting — this reply may be out of date.",
+				"gbAgentDraftWithMeStop": "Stop"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "Un archivo soltado era demasiado grande.",
@@ -1422,7 +1433,8 @@
 				"noEmail": "Sin correo",
 				"subscriberStatus": "Estado de suscripción: {status}",
 				"orders": "Pedidos",
-				"tags": "Etiquetas"
+				"tags": "Etiquetas",
+				"attributes": "Attributes"
 			},
 			"empty": {
 				"title": "Selecciona una conversación",

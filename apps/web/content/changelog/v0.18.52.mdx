@@ -1,0 +1,15 @@
+---
+title: "v0.18.52 — Inbox contact attributes"
+date: "2026-07-02"
+version: "v0.18.52"
+summary: "The inbox Info bio pane now shows populated workspace-defined contact attributes without leaking them into list/cache paths."
+---
+
+## Added
+
+- The `/inbox` Info/contact pane now renders populated workspace-defined `/contacts` attributes as a compact label/value card, matching the attribute-list pattern from the bio sketch while staying hidden behind the existing Info button by default.
+- Added an ops backfill for GB that maps already-sanitized `gb_travel_context_v1` snapshots into generic contact attributes such as booking and quote counts, family composition, child ages, destinations, preferred months, and LTV.
+
+## Privacy guardrails
+
+- Contact attribute hydration is selected-detail-only: list rows, envelope refreshes, and IndexedDB cache records continue to omit these fields so sensitive workspace context does not leak into broad inbox surfaces.

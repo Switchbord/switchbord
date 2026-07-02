@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.52 — 2026-07-02
+
+- **feat(inbox):** The hidden-by-default Info/contact pane now renders populated workspace-defined contact attributes from `/contacts` custom fields as a compact sketch-style label/value card. The selected-conversation hydrator builds display-safe rows from `contact_field_definitions` + `contacts.custom_fields`, while list, envelope-refresh, and IndexedDB cache paths continue to omit the detail-only data.
+- **feat(ops):** Added a GB backfill script that converts already-sanitized `gb_travel_context_v1` snapshots into generic contact attributes (booking/quote counts, party composition, child ages, destinations, preferred months, and LTV). Production GB workspace backfill populated 9,428 contacts from the existing UDB/travel snapshots.
+- **test(inbox):** Added contact-attribute card, selected-detail merge preservation, cache-exclusion, and database row-builder coverage.
+
 ## v0.18.51 — 2026-07-02
 
 - **feat(app):** Inbox composer floating bubble. The `/inbox` chat composer is now a rounded bubble that floats above the message thread, anchored 16px from the bottom, left, and right edges of the chat pane — replacing the old heavy edge-to-edge monolith. The `insert saved reply`, `attachment`, and `emoji` icons move inside the bubble at the bottom-left; the right side is now a single send button (`Send` label + vertical divider + dropdown arrow), and the dropdown opens a drop-up menu whose only item is `Template` — which opens the existing `TemplateVariablesDialog` (the two-pane list+preview card). The `Draft with me` pill is replaced by an icon-only button sitting just to the left of send (the streaming/amber behavior is preserved). The textarea defaults to 4 rows of text, grows to 6 rows, then scrolls internally so a long draft never dominates the chat pane.

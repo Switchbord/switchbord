@@ -210,9 +210,11 @@ export const GET = async (request: Request) => {
 				? conversations.map((conversation) => ({
 						...conversation,
 						// SECURITY: envelope refreshes are metadata-only and must not
-						// carry GB/Travio customer context. The selected-conversation
-						// detail route owns that sensitive hydration path.
+						// carry GB/Travio customer context or workspace-defined contact
+						// attributes. The selected-conversation detail route owns those
+						// sensitive hydration paths.
 						clientContext: undefined,
+						contactContextRows: undefined,
 						messages: conversation.messages.slice(-1),
 					}))
 				: conversations,

@@ -396,6 +396,17 @@ describe("inbox local cache primitives", () => {
 						family: { childrenAges: [7, 11] },
 						grossPriceCents: 428000,
 					},
+					contactContextRows: [
+						{
+							id: "field-ltv",
+							key: "LTV",
+							label: "LTV",
+							value: "1000000",
+							fieldType: "number",
+							source: "custom_field",
+							sortOrder: 1,
+						},
+					],
 					notes: [{ body: "internal note" }],
 					draftError: "raw error",
 					subject: "private subject",
@@ -414,6 +425,7 @@ describe("inbox local cache primitives", () => {
 		expect(raw).not.toHaveProperty("draftError");
 		expect(raw).not.toHaveProperty("subject");
 		expect(raw).not.toHaveProperty("clientContext");
+		expect(raw).not.toHaveProperty("contactContextRows");
 		expect(raw?.contact).not.toHaveProperty("email");
 		expect(raw?.contact).not.toHaveProperty("notes");
 		expect(raw?.contact).not.toHaveProperty("externalReferenceId");

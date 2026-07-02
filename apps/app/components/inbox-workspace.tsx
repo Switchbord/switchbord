@@ -140,6 +140,7 @@ import {
 import { scheduleIdleAudioWarmup } from "./inbox/audio-warmup-scheduler";
 import { runBatchSend } from "./inbox/batch-send";
 import { CampaignClientContextCard } from "./inbox/campaign-client-context-card";
+import { ContactContextRowsCard } from "./inbox/contact-context-rows-card";
 import { ConversationActionsMenu } from "./inbox/conversation-actions-menu";
 import {
 	ConversationTabs,
@@ -496,7 +497,9 @@ const conversationRowFieldsEqual = (a: Conversation, b: Conversation) => {
 		a.attribution?.sourceId !== b.attribution?.sourceId ||
 		a.clientContext?.campaignRecipientId !==
 			b.clientContext?.campaignRecipientId ||
-		a.clientContext?.snapshotAt !== b.clientContext?.snapshotAt
+		a.clientContext?.snapshotAt !== b.clientContext?.snapshotAt ||
+		JSON.stringify(a.contactContextRows ?? null) !==
+			JSON.stringify(b.contactContextRows ?? null)
 	) {
 		return false;
 	}
@@ -586,18 +589,29 @@ export const shouldRefreshSelectedConversation = ({
 	return now - lastHydratedAt >= freshnessMs;
 };
 
+export const shouldRequestSelectedConversationDetail = ({
+	requestedConversationIds,
+	selectedConversationId,
+}: {
+	readonly requestedConversationIds: readonly string[];
+	readonly selectedConversationId: string | null | undefined;
+}) =>
+	requestedConversationIds.length === 1 &&
+	selectedConversationId === requestedConversationIds[0];
+
 /**
  * Apply the broad-list-refresh result to the current in-memory conversations
  * while preserving hydrated-only fields the list path drops.
  *
  * `listConversationsKeyset` returns list rows that intentionally omit
- * `clientContext` (undefined, to keep GB/Travio PII out of the list path and
- * inbox cache) and carry only the latest message preview. A naive replace would
- * therefore wipe the selected thread's hydrated travel context and full message
- * history a few seconds after they loaded, on any realtime/idle/filter-driven
- * broad refresh. This mirrors `mergeConversations`: an `undefined` incoming
- * `clientContext` means "keep what we already had"; richer cached message
- * history is never regressed.
+ * `clientContext` / `contactContextRows` (undefined, to keep GB/Travio PII and
+ * workspace-defined contact attributes out of the list path and inbox cache)
+ * and carry only the latest message preview. A naive replace would therefore
+ * wipe the selected thread's hydrated travel/custom-field context and full
+ * message history a few seconds after they loaded, on any realtime/idle/filter-
+ * driven broad refresh. This mirrors `mergeConversations`: an `undefined`
+ * incoming hydrated-only field means "keep what we already had"; richer cached
+ * message history is never regressed.
  */
 export const applyBroadRefreshPreservation = (
 	current: Conversation[],
@@ -613,7 +627,14 @@ export const applyBroadRefreshPreservation = (
 		);
 		const preserveClientContext =
 			c.clientContext === undefined && existing?.clientContext != null;
-		if (!preserveMessages && !preserveClientContext) {
+		const preserveContactContextRows =
+			c.contactContextRows === undefined &&
+			existing?.contactContextRows != null;
+		if (
+			!preserveMessages &&
+			!preserveClientContext &&
+			!preserveContactContextRows
+		) {
 			return c;
 		}
 		return {
@@ -621,6 +642,9 @@ export const applyBroadRefreshPreservation = (
 			...(preserveMessages ? { messages: cachedMessages as Message[] } : {}),
 			...(preserveClientContext
 				? { clientContext: existing?.clientContext }
+				: {}),
+			...(preserveContactContextRows
+				? { contactContextRows: existing?.contactContextRows }
 				: {}),
 		};
 	});
@@ -655,21 +679,24 @@ export const mergeConversations = (
 				? rawMerged
 				: conversation.messages;
 		// Preserve hydrated-only fields that the list path leaves undefined.
-		// listConversations intentionally omits clientContext (see
-		// conversations.ts mapping) to avoid persisting PII in the inbox
-		// cache and so the reducer can distinguish a list refresh
-		// (clientContext === undefined → keep what we had) from an
-		// authoritative direct-hydration null (server-side snapshot deleted
-		// or never existed → clear the bio card). Mirror the messages-safety
-		// guard above.
+		// listConversations intentionally omits clientContext and contactContextRows
+		// to avoid persisting sensitive detail data in the inbox cache and so the
+		// reducer can distinguish a list refresh (undefined → keep what we had) from
+		// an authoritative direct-hydration null (server-side data deleted or never
+		// existed → clear the bio card). Mirror the messages-safety guard above.
 		const clientContext =
 			next.clientContext === undefined
 				? conversation.clientContext
 				: next.clientContext;
+		const contactContextRows =
+			next.contactContextRows === undefined
+				? conversation.contactContextRows
+				: next.contactContextRows;
 		const candidate: Conversation = {
 			...next,
 			messages,
 			clientContext,
+			contactContextRows,
 		};
 		// BORD-522: keep the existing object reference when the merged row is
 		// structurally equal to the prior one. List-row components memoized
@@ -2355,7 +2382,14 @@ export const InboxWorkspace = ({
 
 				if (uniqueConversationIds.length > 0) {
 					params.set("ids", uniqueConversationIds.join(","));
-					params.set("envelopeOnly", "1");
+					if (
+						!shouldRequestSelectedConversationDetail({
+							requestedConversationIds: uniqueConversationIds,
+							selectedConversationId: selectedConversationIdRef.current,
+						})
+					) {
+						params.set("envelopeOnly", "1");
+					}
 				}
 				// markReadId intentionally removed from targeted refreshes.
 				// Mark-read is now deferred until the operator leaves the
@@ -5916,6 +5950,20 @@ export const InboxWorkspace = ({
 																	</>
 																)}
 															</section>
+															{!isGroupConversation &&
+															selectedConversation.contactContextRows &&
+															selectedConversation.contactContextRows.length >
+																0 ? (
+																<>
+																	<Separator />
+																	<ContactContextRowsCard
+																		rows={
+																			selectedConversation.contactContextRows
+																		}
+																		title={t("contact.attributes")}
+																	/>
+																</>
+															) : null}
 															{gbTravioClientContextEnabled &&
 															!isGroupConversation &&
 															selectedConversation.clientContext ? (

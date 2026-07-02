@@ -45,6 +45,7 @@ import {
 	runBatchSend,
 	type UploadedAttachmentMeta,
 } from "./inbox/batch-send";
+import { ContactContextRowsCard } from "./inbox/contact-context-rows-card";
 import {
 	ConversationActionsMenu,
 	isMutedAt,
@@ -1173,6 +1174,17 @@ const ContactInfoPane = ({
 							})}
 						</div>
 					</section>
+
+					{conversation.contactContextRows &&
+					conversation.contactContextRows.length > 0 ? (
+						<>
+							<Separator />
+							<ContactContextRowsCard
+								rows={conversation.contactContextRows}
+								title={t("attributes")}
+							/>
+						</>
+					) : null}
 
 					<Separator />
 

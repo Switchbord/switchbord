@@ -7,6 +7,7 @@ import {
 	buildMessageFromRealtimeRecord,
 	mergeConversations,
 	shouldRefreshSelectedConversation,
+	shouldRequestSelectedConversationDetail,
 } from "./inbox-workspace";
 
 const makeConversation = (
@@ -1085,7 +1086,41 @@ describe("mergeConversations preserves hydrated clientContext on list refresh", 
 	});
 });
 
-describe("applyBroadRefreshPreservation keeps hydrated travel context", () => {
+describe("selected conversation detail refresh gating", () => {
+	it("requests detail hydration for a single selected conversation only", () => {
+		expect(
+			shouldRequestSelectedConversationDetail({
+				requestedConversationIds: ["selected"],
+				selectedConversationId: "selected",
+			}),
+		).toBe(true);
+		expect(
+			shouldRequestSelectedConversationDetail({
+				requestedConversationIds: ["selected", "other"],
+				selectedConversationId: "selected",
+			}),
+		).toBe(false);
+		expect(
+			shouldRequestSelectedConversationDetail({
+				requestedConversationIds: ["other"],
+				selectedConversationId: "selected",
+			}),
+		).toBe(false);
+	});
+});
+
+describe("applyBroadRefreshPreservation keeps hydrated travel and contact attribute context", () => {
+	const contactContextRows = [
+		{
+			id: "field-ltv",
+			key: "LTV",
+			label: "LTV",
+			value: "1000000",
+			fieldType: "number" as const,
+			source: "custom_field" as const,
+			sortOrder: 1,
+		},
+	];
 	const travelContext = {
 		contactId: "contact-1",
 		provider: "travio" as const,
@@ -1104,6 +1139,7 @@ describe("applyBroadRefreshPreservation keeps hydrated travel context", () => {
 			id: "ctx-thread",
 			lastMessageAt: "2026-06-06T12:00:00Z",
 			clientContext: travelContext,
+			contactContextRows,
 			messages: [
 				{
 					id: "m-1",
@@ -1142,8 +1178,9 @@ describe("applyBroadRefreshPreservation keeps hydrated travel context", () => {
 
 		const [merged] = applyBroadRefreshPreservation([current], [broadRow]);
 
-		// Travel context survives the broad refresh...
+		// Travel and contact attribute context survive the broad refresh...
 		expect(merged.clientContext).toEqual(travelContext);
+		expect(merged.contactContextRows).toEqual(contactContextRows);
 		// ...the richer message history is not regressed to the single preview...
 		expect(merged.messages).toHaveLength(2);
 		// ...and the fresher list metadata is still applied.
@@ -1162,6 +1199,7 @@ describe("applyBroadRefreshPreservation keeps hydrated travel context", () => {
 
 		const [merged] = applyBroadRefreshPreservation([current], [broadRow]);
 		expect(merged.clientContext ?? null).toBeNull();
+		expect(merged.contactContextRows ?? null).toBeNull();
 	});
 
 	it("returns the refreshed rows verbatim on initial load (no current state)", () => {
