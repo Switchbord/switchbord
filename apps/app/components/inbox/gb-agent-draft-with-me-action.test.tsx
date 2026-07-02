@@ -15,6 +15,15 @@ const cancelMock = vi.hoisted(() => vi.fn());
 const dropIntoComposerMock = vi.hoisted(() => vi.fn(() => true));
 const hookStateMock = vi.hoisted(() => ({
 	status: "idle" as "idle" | "streaming" | "final" | "error" | "cancelled",
+	phase: "idle" as
+		| "idle"
+		| "thinking"
+		| "retrying"
+		| "falling_back"
+		| "ready"
+		| "failed"
+		| "cancelled",
+	usedFallback: false,
 	traceEvents: [] as Array<{
 		label: string;
 		detailType: "event" | "decision";
@@ -22,6 +31,7 @@ const hookStateMock = vi.hoisted(() => ({
 	}>,
 	finalDraftText: "",
 	handoffReason: null as string | null,
+	lastError: null as { message: string; recoverable?: boolean } | null,
 	inboundMessageId: null as string | null,
 	sessionId: null as string | null,
 }));
@@ -87,9 +97,12 @@ describe("GbAgentDraftWithMeAction", () => {
 		dropIntoComposerMock.mockReset();
 		dropIntoComposerMock.mockReturnValue(true);
 		hookStateMock.status = "idle";
+		hookStateMock.phase = "idle";
+		hookStateMock.usedFallback = false;
 		hookStateMock.traceEvents = [];
 		hookStateMock.finalDraftText = "";
 		hookStateMock.handoffReason = null;
+		hookStateMock.lastError = null;
 		hookStateMock.inboundMessageId = null;
 		hookStateMock.sessionId = null;
 	});
@@ -142,6 +155,30 @@ describe("GbAgentDraftWithMeAction", () => {
 		);
 	});
 
+	it("keeps the icon-only trigger enabled while streaming and pulses paler violet", async () => {
+		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(accessResponse(true)));
+		hookStateMock.status = "streaming";
+		hookStateMock.phase = "thinking";
+
+		renderWithIntl(
+			<GbAgentDraftWithMeAction
+				iconOnly
+				conversationId="conv-1"
+				messages={[message({ id: "inbound-1" })]}
+			/>,
+		);
+
+		const button = await screen.findByRole("button", {
+			name: "Drafting with you…",
+		});
+		expect(button.hasAttribute("disabled")).toBe(false);
+		expect(button.getAttribute("aria-busy")).toBe("true");
+		expect(button.className).toContain("animate-pulse");
+		expect(button.className).toContain("bg-violet-400");
+		fireEvent.click(button);
+		expect(cancelMock).toHaveBeenCalledTimes(1);
+	});
+
 	it("renders compact mode as an icon-only button without status or reasoning copy", async () => {
 		hookStateMock.status = "final";
 		hookStateMock.traceEvents = [
@@ -161,6 +198,54 @@ describe("GbAgentDraftWithMeAction", () => {
 		expect(button.textContent?.trim()).toBe("");
 		expect(screen.queryByText("Draft ready in composer")).toBeNull();
 		expect(screen.queryByText("Show reasoning")).toBeNull();
+	});
+
+	it("reports a ready draft to the parent for inline composer insertion", async () => {
+		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(accessResponse(true)));
+		hookStateMock.status = "final";
+		hookStateMock.phase = "ready";
+		hookStateMock.inboundMessageId = "inbound-1";
+		hookStateMock.sessionId = "session-1";
+		hookStateMock.finalDraftText = "Ciao Marco";
+		const onDraftReady = vi.fn();
+
+		renderWithIntl(
+			<GbAgentDraftWithMeAction
+				iconOnly
+				conversationId="conv-1"
+				messages={[message({ id: "inbound-1" })]}
+				onDraftReady={onDraftReady}
+			/>,
+		);
+
+		await screen.findByRole("button", { name: ACTION_LABEL });
+		await waitFor(() =>
+			expect(onDraftReady).toHaveBeenCalledWith("Ciao Marco"),
+		);
+	});
+
+	it("reports failures to the parent for bottom-of-composer errors", async () => {
+		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(accessResponse(true)));
+		hookStateMock.status = "error";
+		hookStateMock.phase = "failed";
+		hookStateMock.inboundMessageId = "inbound-1";
+		hookStateMock.sessionId = "session-err";
+		hookStateMock.lastError = { message: "GBCA rate limit" };
+		const onDraftError = vi.fn();
+
+		renderWithIntl(
+			<GbAgentDraftWithMeAction
+				iconOnly
+				conversationId="conv-1"
+				messages={[message({ id: "inbound-1" })]}
+				onDraftError={onDraftError}
+			/>,
+		);
+
+		await screen.findByRole("button", { name: ACTION_LABEL });
+		await waitFor(() =>
+			expect(onDraftError).toHaveBeenCalledWith("GBCA rate limit"),
+		);
 	});
 
 	it("redacts secrets, auth codes, booking references, phones, and emails from typed composer guidance", () => {

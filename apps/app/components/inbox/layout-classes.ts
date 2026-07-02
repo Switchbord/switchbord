@@ -23,7 +23,8 @@ export const INBOX_MESSAGE_DATE_SEPARATOR_CLASS =
 // (rounded, border, background, padding, shadow) lives INSIDE the composer
 // JSX — the layout class only owns the 16px gutters and the sticky
 // anchoring so the test contract stays small.
-export const INBOX_COMPOSER_CLASS = "sticky bottom-0 z-10 flex-none mx-4 mb-4";
+export const INBOX_COMPOSER_CLASS =
+	"inbox-chat-bg sticky bottom-0 z-10 flex-none px-4 pb-4";
 
 export const INBOX_CONTACT_PANE_CLASS =
 	"flex min-h-0 w-[320px] flex-col overflow-hidden bg-background";

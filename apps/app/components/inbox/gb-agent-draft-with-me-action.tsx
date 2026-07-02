@@ -1,5 +1,6 @@
 "use client";
 import { Button } from "@repo/design-system/components/ui/button";
+import { cn } from "@repo/design-system/lib/utils";
 import type { Message } from "@repo/domain";
 import {
 	ChevronDownIcon,
@@ -111,6 +112,9 @@ export const GbAgentDraftWithMeAction = ({
 	conversationId,
 	currentDraftText,
 	messages,
+	onDraftError,
+	onDraftReady,
+	onDraftStart,
 	onPresence,
 }: {
 	readonly compact?: boolean;
@@ -122,6 +126,9 @@ export const GbAgentDraftWithMeAction = ({
 	readonly conversationId: string;
 	readonly currentDraftText?: string;
 	readonly messages: readonly Message[];
+	readonly onDraftError?: (message: string) => void;
+	readonly onDraftReady?: (body: string) => void;
+	readonly onDraftStart?: () => void;
 	// BORD-740: parent-provided presence broadcaster (typing/agent-thinking on
 	// the conversation channel). Called with `true` while the panel is active
 	// and `false` once it reaches a terminal state / unmounts.
@@ -147,6 +154,7 @@ export const GbAgentDraftWithMeAction = ({
 		traceEvents,
 		finalDraftText,
 		handoffReason,
+		lastError,
 		inboundMessageId,
 		sessionId,
 		start,
@@ -203,6 +211,8 @@ export const GbAgentDraftWithMeAction = ({
 	// "falling_back" while the deterministic non-stream draft-run runs.
 	const retrying = streaming && phase === "retrying";
 	const fallingBack = streaming && phase === "falling_back";
+	const inlineReadyNotifiedRef = useRef<string | null>(null);
+	const inlineErrorNotifiedRef = useRef<string | null>(null);
 
 	// ── Stale-context banner (BORD-740 #3) ────────────────────────────────────
 	// If a NEW inbound message arrives while the stream is active, the in-flight
@@ -286,6 +296,7 @@ export const GbAgentDraftWithMeAction = ({
 			return;
 		}
 		if (!latestInboundMessageId || disabled) return;
+		onDraftStart?.();
 		setTraceExpanded(false);
 		setDropped(false);
 		setStaleDismissed(false);
@@ -302,8 +313,42 @@ export const GbAgentDraftWithMeAction = ({
 		currentDraftText,
 		disabled,
 		latestInboundMessageId,
+		onDraftStart,
 		start,
 		streaming,
+	]);
+
+	useEffect(() => {
+		if (!onDraftReady || !ready || !finalDraftText) return;
+		const key = sessionId ?? `${conversationId}:${finalDraftText}`;
+		if (inlineReadyNotifiedRef.current === key) return;
+		inlineReadyNotifiedRef.current = key;
+		onDraftReady(finalDraftText);
+	}, [conversationId, finalDraftText, onDraftReady, ready, sessionId]);
+
+	useEffect(() => {
+		if (!onDraftError) return;
+		const failureMessage = failed
+			? (lastError?.message ?? t("gbAgentDraftWithMeFailed"))
+			: handedOff
+				? handoffReason
+					? `${t("gbAgentDraftWithMeHandoff")}: ${handoffReason}`
+					: t("gbAgentDraftWithMeHandoff")
+				: null;
+		if (!failureMessage) return;
+		const key = sessionId ?? `${conversationId}:${failureMessage}`;
+		if (inlineErrorNotifiedRef.current === key) return;
+		inlineErrorNotifiedRef.current = key;
+		onDraftError(failureMessage);
+	}, [
+		conversationId,
+		failed,
+		handedOff,
+		handoffReason,
+		lastError?.message,
+		onDraftError,
+		sessionId,
+		t,
 	]);
 
 	const handleDrop = useCallback(() => {
@@ -321,14 +366,21 @@ export const GbAgentDraftWithMeAction = ({
 	const triggerButton = (
 		<Button
 			aria-label={label}
+			aria-busy={streaming ? "true" : undefined}
 			className={
 				compact || iconOnly
-					? "size-9 border-violet-500/30 bg-violet-600 text-white hover:bg-violet-700 disabled:bg-violet-600 disabled:text-white dark:border-violet-400/40"
-					: "gap-1.5 border-violet-500/30 bg-violet-600 text-white hover:bg-violet-700 disabled:bg-violet-600 disabled:text-white dark:border-violet-400/40"
+					? cn(
+							"size-8 border-violet-500/30 bg-violet-600 text-white hover:bg-violet-700 disabled:bg-violet-600 disabled:text-white dark:border-violet-400/40",
+							streaming && "animate-pulse bg-violet-400 hover:bg-violet-500",
+						)
+					: cn(
+							"gap-1.5 border-violet-500/30 bg-violet-600 text-white hover:bg-violet-700 disabled:bg-violet-600 disabled:text-white dark:border-violet-400/40",
+							streaming && "animate-pulse bg-violet-400 hover:bg-violet-500",
+						)
 			}
-			disabled={disabled}
+			disabled={!latestInboundMessageId}
 			onClick={handleClick}
-			size={compact || iconOnly ? "icon" : "sm"}
+			size={compact || iconOnly ? "icon-sm" : "sm"}
 			title={label}
 			type="button"
 		>

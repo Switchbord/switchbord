@@ -45,14 +45,21 @@ vi.mock("./workspace-switcher", () => ({
 vi.mock("next/image", () => ({
 	default: ({
 		alt,
+		className,
 		height,
 		width,
 	}: {
 		alt: string;
+		className?: string;
 		height?: number;
 		width?: number;
 	}) => (
-		<span data-height={height} data-testid={`brand-${alt}`} data-width={width}>
+		<span
+			data-class={className}
+			data-height={height}
+			data-testid={`brand-${alt}`}
+			data-width={width}
+		>
 			{alt}
 		</span>
 	),
@@ -114,13 +121,20 @@ describe("OperatorSidebar", () => {
 		expect(brand.getAttribute("data-height")).toBe("55");
 	});
 
-	it("renders the collapsed brand icon at 20x20 (revert the v0.18.49 +50% and v0.18.50 +14% bumps and underexpand below the original 28)", () => {
+	it("renders the collapsed brand icon visually larger without sidebar clipping", () => {
 		pathnameRef.current = "/inbox";
 		renderSidebar(false);
 
 		const brand = screen.getByTestId("brand-Switchbord");
-		expect(brand.getAttribute("data-width")).toBe("20");
-		expect(brand.getAttribute("data-height")).toBe("20");
+		// The icon PNG has a padded transparent canvas, so bumping width/height
+		// from 20 to merely 26 still reads small. Render the image at 36px and
+		// give it explicit h/w + max-w-none so shadcn's collapsed rail / img
+		// defaults cannot scale it back down.
+		expect(brand.getAttribute("data-width")).toBe("36");
+		expect(brand.getAttribute("data-height")).toBe("36");
+		expect(brand.getAttribute("data-class")).toContain("h-9");
+		expect(brand.getAttribute("data-class")).toContain("w-9");
+		expect(brand.getAttribute("data-class")).toContain("max-w-none");
 	});
 
 	it("does not mark index submenu items active on sibling subroutes", () => {

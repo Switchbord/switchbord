@@ -2,6 +2,13 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.53 — 2026-07-02
+
+- **fix(inbox):** Restored the Draft with me result flow after the floating-composer redesign. The icon-only trigger now stays visibly active with a paler pulsing violet state while generation runs, successful drafts are inserted directly into the composer textarea, and the textarea shows a light-violet "fresh AI draft" background until the operator clicks/edits it. Draft failures and handoffs are surfaced as a destructive inline message at the bottom of the composer stack.
+- **fix(inbox):** Polished the floating composer chrome: the Draft with me icon is the same 32px height as the send/dropdown buttons, the composer bubble stays fully opaque, and the sticky composer surround now uses the same chat background as the message pane instead of a grey strip so messages visually scroll behind the floating bubble.
+- **fix(app):** Enlarged the collapsed operator-sidebar logo while avoiding the previous shrink trap: the padded icon image now renders at 36px with explicit `h-9 w-9 max-w-none`, inside a larger unclipped collapsed-logo hit area.
+- **test(app):** Added Draft with me inline composer callback coverage, pulsing trigger coverage, updated floating-composer class contracts, and locked the collapsed-logo sizing/clipping contract.
+
 ## v0.18.52 — 2026-07-02
 
 - **feat(inbox):** The hidden-by-default Info/contact pane now renders populated workspace-defined contact attributes from `/contacts` custom fields as a compact sketch-style label/value card. The selected-conversation hydrator builds display-safe rows from `contact_field_definitions` + `contacts.custom_fields`, while list, envelope-refresh, and IndexedDB cache paths continue to omit the detail-only data.
