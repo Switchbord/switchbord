@@ -50,7 +50,19 @@ describe("inbox layout scroll containment classes", () => {
 			"flex-1",
 			"overflow-hidden",
 		]);
-		expectClasses(INBOX_COMPOSER_CLASS, ["sticky", "bottom-0", "flex-none"]);
+		// Floating-bubble layout: the layout class only owns the sticky
+		// anchoring + the 16px gutters. Visual bubble styling (rounded,
+		// border, background, padding, shadow) lives inside the JSX.
+		expectClasses(INBOX_COMPOSER_CLASS, [
+			"sticky",
+			"bottom-0",
+			"flex-none",
+			"mx-4",
+			"mb-4",
+		]);
+		expect(INBOX_COMPOSER_CLASS).not.toContain("border-t");
+		expect(INBOX_COMPOSER_CLASS).not.toContain("bg-card");
+		expect(INBOX_COMPOSER_CLASS).not.toContain("p-4");
 	});
 
 	it("keeps date separators centered and sticky within the message scroll area", () => {

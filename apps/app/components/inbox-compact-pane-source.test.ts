@@ -42,13 +42,40 @@ describe("compact inbox chat pane source contracts", () => {
 		expect(text.match(/<GbAgentDraftWithMeAction/g) ?? []).toHaveLength(1);
 	});
 
-	it("uses icon-only composer send-mode buttons for freeform and template, with the single Draft with me pill above the textarea", () => {
+	it("uses a single send button (label + dropdown arrow) with a Template drop-up menu and a Draft-with-me icon to its left", () => {
+		// v0.18.51: the composer collapsed to a single send button — the label
+		// is `composer.send`, the dropdown trigger is `composer.sendOptions`, and
+		// the Template item is reachable via the drop-up menu. The Draft-with-me
+		// icon (iconOnly) sits just to the LEFT of the send button at the
+		// bottom-right of the bubble.
 		const text = source();
-		expect(text).toContain('aria-label={t("composer.freeform")}');
+		// Single send button with the new label.
+		expect(text).toMatch(/>\s*\{t\("composer\.send"\)\}\s*<\/Button>/);
+		// Dropdown trigger aria-label.
+		expect(text).toContain('aria-label={t("composer.sendOptions")}');
+		// Drop-up menu with a Template item.
+		expect(text).toMatch(
+			/>\s*\{t\("composer\.template"\)\}\s*<\/DropdownMenuItem>/,
+		);
+		// The Template item must NOT be hard-disabled on the NO_TEMPLATE_VALUE
+		// sentinel — the previous v0.18.50 <Select> UI that set
+		// selectedTemplateId was removed in v0.18.51, so the only way to
+		// reach the Template dialog is to click the item while the sentinel
+		// is still selected (the click handler auto-selects the first
+		// available template in that case).
+		expect(text).not.toMatch(
+			/disabled=\{[^}]*selectedTemplateId\s*===\s*NO_TEMPLATE_VALUE[^}]*\}/,
+		);
+		// Draft-with-me icon (still the only AI trigger).
 		expect(text).toContain("<GbAgentDraftWithMeAction");
-		expect(text).toContain('aria-label={t("composer.template")}');
-		expect(text).not.toMatch(/>\s*\{t\("composer\.freeform"\)\}\s*<\/Button>/);
-		expect(text).not.toMatch(/>\s*\{t\("composer\.template"\)\}\s*<\/Button>/);
+		expect(text).toContain("iconOnly");
+		// The old separate freeform / template send buttons are gone.
+		expect(text).not.toContain('aria-label={t("composer.freeform")}');
+		expect(text).not.toContain('aria-label={t("composer.template")}');
+		// SendModeHint is preserved (just relocated to a caption row below
+		// the textarea) — the v0.18.51 redesign kept it because the toggle
+		// is operator-facing discoverable behavior, not just an Easter egg.
+		expect(text).toContain("<SendModeHint");
 	});
 
 	it("resolves every literal inbox.workspace-scoped t(...) call against en.json (regression: gbAgentDraftWithMeAction MISSING_MESSAGE)", () => {

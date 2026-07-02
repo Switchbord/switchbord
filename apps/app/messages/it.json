@@ -1392,6 +1392,8 @@
 				"noTemplate": "Nessun modello",
 				"uploading": "Caricamento…",
 				"sendAttachment": "Invia allegato",
+				"send": "Invia",
+				"sendOptions": "Opzioni di invio",
 				"freeform": "Libero",
 				"template": "Modello",
 				"replyingTo": "Replying to {name}",

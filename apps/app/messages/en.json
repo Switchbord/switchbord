@@ -1407,6 +1407,8 @@
 				"noTemplate": "No template",
 				"uploading": "Uploading…",
 				"sendAttachment": "Send attachment",
+				"send": "Send",
+				"sendOptions": "Send options",
 				"freeform": "Freeform",
 				"template": "Template",
 				"replyingTo": "Replying to {name}",
