@@ -119,8 +119,8 @@ describe("OperatorSidebar", () => {
 		renderSidebar(false);
 
 		const brand = screen.getByTestId("brand-Switchbord");
-		expect(brand.getAttribute("data-width")).toBe("42");
-		expect(brand.getAttribute("data-height")).toBe("42");
+		expect(brand.getAttribute("data-width")).toBe("48");
+		expect(brand.getAttribute("data-height")).toBe("48");
 	});
 
 	it("does not mark index submenu items active on sibling subroutes", () => {

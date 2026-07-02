@@ -250,8 +250,11 @@ export const AppShell = async ({
 				>
 					<SidebarInset className="public-beta-inset">
 						<header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-border/70 bg-card/85 px-4 backdrop-blur-xl supports-[backdrop-filter]:bg-card/70">
-							<SidebarTrigger />
-							<Separator className="h-4" orientation="vertical" />
+							{/* v0.18.50: align the menu-collapse trigger and the vertical separator with the conversation-pane filter icons below (which sit at x=8 with a w-12 p-2 left rail). pl-2 -mr-1 on the trigger group shifts the trigger to x=8 (matching the first conversation-pane icon) and pulls the separator to x=48 (matching the right border of the icon rail). */}
+							<div className="flex items-center gap-2 pl-2 -mr-1">
+								<SidebarTrigger className="size-8 [&_svg]:size-4" />
+								<Separator className="h-4" orientation="vertical" />
+							</div>
 							<WorkspaceNameBadge
 								name={
 									currentWorkspaceInfo?.name ?? resolvedWorkspaceContext.name
