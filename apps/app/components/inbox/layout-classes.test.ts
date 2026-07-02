@@ -50,18 +50,21 @@ describe("inbox layout scroll containment classes", () => {
 			"flex-1",
 			"overflow-hidden",
 		]);
-		// Floating-bubble layout: the layout class only owns the sticky
-		// anchoring + the 16px gutters. Visual bubble styling (rounded,
-		// border, background, padding, shadow) lives inside the JSX.
+		// Floating-bubble layout: the layout class owns sticky anchoring plus
+		// the surrounding chat background/padding, so the composer appears to
+		// float over the same surface as the message bubbles (not a grey strip).
 		expectClasses(INBOX_COMPOSER_CLASS, [
+			"inbox-chat-bg",
 			"sticky",
 			"bottom-0",
 			"flex-none",
-			"mx-4",
-			"mb-4",
+			"px-4",
+			"pb-4",
 		]);
 		expect(INBOX_COMPOSER_CLASS).not.toContain("border-t");
 		expect(INBOX_COMPOSER_CLASS).not.toContain("bg-card");
+		expect(INBOX_COMPOSER_CLASS).not.toContain("mx-4");
+		expect(INBOX_COMPOSER_CLASS).not.toContain("mb-4");
 		expect(INBOX_COMPOSER_CLASS).not.toContain("p-4");
 	});
 

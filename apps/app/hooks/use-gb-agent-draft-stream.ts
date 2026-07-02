@@ -559,6 +559,7 @@ export const useGbAgentDraftStream = ({
 		traceEvents: run.traceEvents,
 		finalDraftText: run.finalDraftText,
 		handoffReason: run.handoffReason,
+		lastError: run.lastError,
 		inboundMessageId: run.inboundMessageId,
 		sessionId: run.sessionId,
 		start,

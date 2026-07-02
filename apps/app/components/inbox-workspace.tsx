@@ -1333,6 +1333,28 @@ export const InboxWorkspace = ({
 		conversationId: selectedConversationIdRef.current,
 		draftText: draft,
 	});
+	const [draftWithMeInlineError, setDraftWithMeInlineError] = useState<
+		string | null
+	>(null);
+	useEffect(() => {
+		setDraftWithMeInlineError(null);
+	}, [selectedId]);
+	const handleDraftWithMeStart = useCallback(() => {
+		setDraftWithMeInlineError(null);
+	}, []);
+	const handleDraftWithMeReady = useCallback(
+		(body: string) => {
+			const cid = selectedConversationIdRef.current;
+			if (!cid || !body.trim()) return;
+			storeDraft(cid, body);
+			markComposerAmber(cid);
+			setDraftWithMeInlineError(null);
+		},
+		[storeDraft, markComposerAmber],
+	);
+	const handleDraftWithMeError = useCallback((message: string) => {
+		setDraftWithMeInlineError(message);
+	}, []);
 	const withLocalMessageMetadata = useCallback(
 		(message: Message): Message => {
 			const deletedAt = softDeletedMessageIds[message.id];
@@ -3569,6 +3591,7 @@ export const InboxWorkspace = ({
 				},
 			});
 			clearDraft(selectedConversationId);
+			clearComposerAmber();
 			setStagedReply(null);
 		},
 		[
@@ -3578,6 +3601,7 @@ export const InboxWorkspace = ({
 			queueDraftSend,
 			selectedTemplateId,
 			clearDraft,
+			clearComposerAmber,
 			stagedReply,
 		],
 	);
@@ -3628,6 +3652,7 @@ export const InboxWorkspace = ({
 				},
 			});
 			clearDraft(selectedConversationId);
+			clearComposerAmber();
 		},
 		[
 			selectedTemplateId,
@@ -3635,6 +3660,7 @@ export const InboxWorkspace = ({
 			isWebsiteWidgetConversation,
 			queueDraftSend,
 			clearDraft,
+			clearComposerAmber,
 		],
 	);
 
@@ -5501,13 +5527,11 @@ export const InboxWorkspace = ({
 										  trigger that opened it. */}
 										<div
 											className={cn(
-												"relative rounded-2xl border border-border/70 bg-card shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.25),0_-2px_6px_-3px_rgba(15,23,42,0.15)] backdrop-blur transition-colors",
-												// v0.18.51 review-pass: when a GB-Agent draft is seeded,
-												// turn the bubble amber too (not just the textarea) so
-												// the entire composer reads as a single "AI-draft mode"
-												// surface.
+												"relative rounded-2xl border border-border/70 bg-card shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.25),0_-2px_6px_-3px_rgba(15,23,42,0.15)] transition-colors",
+												// GB-Agent generated text is tinted on the textarea only;
+												// the opaque composer bubble itself stays card-white.
 												composerAmber &&
-													"border-amber-400/60 bg-amber-50/30 dark:bg-amber-950/10",
+													"border-violet-400/60 dark:border-violet-500/60",
 											)}
 										>
 											<Textarea
@@ -5516,6 +5540,7 @@ export const InboxWorkspace = ({
 												ref={composeRef}
 												rows={4}
 												onFocus={deferComposerAudioWarmup}
+												onClick={clearComposerAmber}
 												onChange={(event) => {
 													setDraft(event.target.value);
 													// BORD-737 (Mode A): the first operator modification
@@ -5613,9 +5638,9 @@ export const InboxWorkspace = ({
 												}
 												value={draft}
 												className={cn(
-													"min-h-[6rem] max-h-[9rem] resize-none overflow-y-auto rounded-t-2xl rounded-b-none border-0 shadow-none focus-visible:ring-0",
+													"min-h-[6rem] max-h-[9rem] resize-none overflow-y-auto rounded-t-2xl rounded-b-none border-0 bg-background shadow-none focus-visible:ring-0",
 													composerAmber &&
-														"border-amber-400 bg-amber-50 focus-visible:ring-amber-400 dark:border-amber-500/60 dark:bg-amber-950/30",
+														"bg-violet-50 focus-visible:ring-violet-400 dark:bg-violet-950/30",
 												)}
 												data-amber={composerAmber ? "true" : undefined}
 											/>
@@ -5681,6 +5706,9 @@ export const InboxWorkspace = ({
 														conversationId={selectedConversation.id}
 														currentDraftText={draft}
 														messages={threadMessages}
+														onDraftError={handleDraftWithMeError}
+														onDraftReady={handleDraftWithMeReady}
+														onDraftStart={handleDraftWithMeStart}
 														onPresence={notifyAgentThinking}
 													/>
 													{attachedFile ? (
@@ -5699,7 +5727,7 @@ export const InboxWorkspace = ({
 														<ButtonGroup className="rounded-full">
 															<Button
 																size="sm"
-																className="rounded-r-none gap-2 px-4 bg-sky-600 text-primary-foreground hover:bg-sky-700"
+																className="h-8 rounded-r-none gap-2 px-4 bg-sky-600 text-primary-foreground hover:bg-sky-700"
 																onClick={() => void sendDraft("freeform")}
 																disabled={isUploading}
 																type="button"
@@ -5712,7 +5740,7 @@ export const InboxWorkspace = ({
 																<DropdownMenuTrigger asChild>
 																	<Button
 																		size="icon-sm"
-																		className="rounded-l-none bg-sky-600 text-primary-foreground hover:bg-sky-700"
+																		className="h-8 rounded-l-none bg-sky-600 text-primary-foreground hover:bg-sky-700"
 																		aria-label={t("composer.sendOptions")}
 																		title={t("composer.sendOptions")}
 																		type="button"
@@ -5763,7 +5791,7 @@ export const InboxWorkspace = ({
 														// works for plain text.
 														<Button
 															size="sm"
-															className="gap-2 px-4 bg-sky-600 text-primary-foreground hover:bg-sky-700"
+															className="h-8 gap-2 px-4 bg-sky-600 text-primary-foreground hover:bg-sky-700"
 															onClick={() => void sendDraft("freeform")}
 															disabled={isUploading}
 															type="button"
@@ -5832,6 +5860,11 @@ export const InboxWorkspace = ({
 											>
 												<XIcon className="size-3" />
 											</Button>
+										</div>
+									) : null}
+									{draftWithMeInlineError ? (
+										<div className="mt-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+											{draftWithMeInlineError}
 										</div>
 									) : null}
 								</div>

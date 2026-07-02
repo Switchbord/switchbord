@@ -222,21 +222,21 @@ function SidebarLogo({
 	const isCollapsed = state === "collapsed";
 
 	return (
-		<div className="flex min-h-10 items-center gap-2 px-2">
+		<div className="flex min-h-10 items-center gap-2 px-2 group-data-[collapsible=icon]:min-h-12 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
 			<Link
 				href="/inbox"
 				className={cn(
 					"flex min-w-0 items-center rounded-lg outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-sidebar-ring",
-					isCollapsed ? "justify-center" : "flex-1",
+					isCollapsed ? "size-11 justify-center overflow-visible" : "flex-1",
 				)}
 			>
 				{isCollapsed ? (
 					<Image
 						src="/switchbord_icon_transparent.png"
 						alt="Switchbord"
-						width={20}
-						height={20}
-						className="shrink-0"
+						width={36}
+						height={36}
+						className="h-9 w-9 max-w-none shrink-0 object-contain"
 					/>
 				) : (
 					<Image
