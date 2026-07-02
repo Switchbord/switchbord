@@ -13,6 +13,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Row } from "../../types";
 import { fetchClientContextsForConversationRows } from "./campaign-client-context";
 import { resolveWorkspaceChannel } from "./channels";
+import { fetchContactContextRowsByContactIds } from "./contact-context-rows";
 import { fetchTravelContextsByContactIds } from "./contact-travel-context";
 import { fetchContactsByIds } from "./contacts";
 import {
@@ -1869,6 +1870,7 @@ const hydrateConversationRow = async (
 		activeReviewsByConversation,
 		clientContextsByConversation,
 		travelContextsByContact,
+		contactContextRowsByContact,
 		channelsById,
 	] = await Promise.all([
 		fetchAssigneesForConversationRows(admin, conversation.workspace_id, [
@@ -1896,6 +1898,12 @@ const hydrateConversationRow = async (
 		// Selected-conversation hydration only — travel context (family, child
 		// ages, prices) must never reach the list/envelope path or the inbox cache.
 		fetchTravelContextsByContactIds(admin, conversation.workspace_id, [
+			conversation.contact_id,
+		]),
+		// Selected-conversation hydration only — custom contact attributes can be
+		// workspace-specific sensitive context and must not reach list/envelope
+		// responses or the inbox cache.
+		fetchContactContextRowsByContactIds(admin, conversation.workspace_id, [
 			conversation.contact_id,
 		]),
 		fetchConversationChannelsByIds(admin, conversation.workspace_id, [
@@ -1988,6 +1996,8 @@ const hydrateConversationRow = async (
 			activeReviewsByConversation.get(conversation.id),
 		),
 		clientContext: clientContext ?? null,
+		contactContextRows:
+			contactContextRowsByContact.get(conversation.contact_id) ?? null,
 		isGroup: isGroupConversationRow(conversation),
 		group: mapGroupConversationSummary(conversation),
 		serviceWindowClosesAt: resolveServiceWindowClosesAt(conversation),

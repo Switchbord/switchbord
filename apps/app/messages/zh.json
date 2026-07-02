@@ -1252,7 +1252,8 @@
 					"description": "Choose a conversation to see customer context."
 				},
 				"title": "Contact",
-				"backToConversation": "Back to conversation"
+				"backToConversation": "Back to conversation",
+				"attributes": "Attributes"
 			}
 		},
 		"messageSearch": {
@@ -1375,7 +1376,17 @@
 				"gbAgentDraftWithMeDismiss": "忽略",
 				"gbAgentDraftWithMeRetrying": "首次尝试为空 — 正在重试…",
 				"gbAgentDraftWithMeFallingBack": "仍为空 — 正在尝试确定性草稿…",
-				"gbAgentDraftWithMeFellBack": "已通过确定性回退恢复"
+				"gbAgentDraftWithMeFellBack": "已通过确定性回退恢复",
+				"gbAgentDraftAcknowledged": "Request received…",
+				"gbAgentDraftFailed": "GB-Agent draft failed — try again.",
+				"gbAgentDraftRetry": "Retry",
+				"gbAgentDraftWithMePanelTitle": "Draft with me",
+				"gbAgentDraftWithMeAck": "Reading the conversation…",
+				"gbAgentDraftWithMeAnswerLabel": "Suggested reply",
+				"gbAgentDraftWithMeDropIntoComposer": "Drop into composer",
+				"gbAgentDraftWithMeDropped": "Added to composer — review before sending",
+				"gbAgentDraftWithMeStaleContext": "A new message arrived while drafting — this reply may be out of date.",
+				"gbAgentDraftWithMeStop": "Stop"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "拖放的文件过大。",
@@ -1422,7 +1433,8 @@
 				"noEmail": "无电子邮件",
 				"subscriberStatus": "订阅状态：{status}",
 				"orders": "订单",
-				"tags": "标签"
+				"tags": "标签",
+				"attributes": "Attributes"
 			},
 			"empty": {
 				"title": "选择一个对话",

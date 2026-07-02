@@ -1252,7 +1252,8 @@
 					"description": "Choose a conversation to see customer context."
 				},
 				"title": "Contact",
-				"backToConversation": "Back to conversation"
+				"backToConversation": "Back to conversation",
+				"attributes": "Attributes"
 			}
 		},
 		"messageSearch": {
@@ -1437,7 +1438,8 @@
 				"noEmail": "No email",
 				"subscriberStatus": "Subscriber status: {status}",
 				"orders": "Orders",
-				"tags": "Tags"
+				"tags": "Tags",
+				"attributes": "Attributes"
 			},
 			"empty": {
 				"title": "Select a conversation",

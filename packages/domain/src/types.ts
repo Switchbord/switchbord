@@ -377,6 +377,16 @@ export interface ConversationClientContext {
 	readonly travel?: CustomerTravelContext;
 }
 
+export interface ContactContextRow {
+	readonly id: string;
+	readonly key: string;
+	readonly label: string;
+	readonly value: string;
+	readonly fieldType: "text" | "number" | "email" | "url" | "date" | "select";
+	readonly source: "custom_field";
+	readonly sortOrder: number;
+}
+
 export interface Conversation {
 	readonly id: string;
 	readonly contact: Contact;
@@ -393,6 +403,7 @@ export interface Conversation {
 	readonly attribution?: ConversationAttributionSummary | null;
 	readonly review?: ConversationReviewState | null;
 	readonly clientContext?: ConversationClientContext | null;
+	readonly contactContextRows?: readonly ContactContextRow[] | null;
 	readonly isGroup?: boolean;
 	readonly group?: ConversationGroupSummary | null;
 	readonly serviceWindowClosesAt: string;

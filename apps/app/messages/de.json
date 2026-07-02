@@ -1252,7 +1252,8 @@
 					"description": "Choose a conversation to see customer context."
 				},
 				"title": "Contact",
-				"backToConversation": "Back to conversation"
+				"backToConversation": "Back to conversation",
+				"attributes": "Attributes"
 			}
 		},
 		"messageSearch": {
@@ -1375,7 +1376,17 @@
 				"gbAgentDraftWithMeDismiss": "Verwerfen",
 				"gbAgentDraftWithMeRetrying": "Erster Versuch leer — neuer Versuch…",
 				"gbAgentDraftWithMeFallingBack": "Immer noch leer — versuche den deterministischen Entwurf…",
-				"gbAgentDraftWithMeFellBack": "Über den deterministischen Fallback wiederhergestellt"
+				"gbAgentDraftWithMeFellBack": "Über den deterministischen Fallback wiederhergestellt",
+				"gbAgentDraftAcknowledged": "Request received…",
+				"gbAgentDraftFailed": "GB-Agent draft failed — try again.",
+				"gbAgentDraftRetry": "Retry",
+				"gbAgentDraftWithMePanelTitle": "Draft with me",
+				"gbAgentDraftWithMeAck": "Reading the conversation…",
+				"gbAgentDraftWithMeAnswerLabel": "Suggested reply",
+				"gbAgentDraftWithMeDropIntoComposer": "Drop into composer",
+				"gbAgentDraftWithMeDropped": "Added to composer — review before sending",
+				"gbAgentDraftWithMeStaleContext": "A new message arrived while drafting — this reply may be out of date.",
+				"gbAgentDraftWithMeStop": "Stop"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "Eine abgelegte Datei war zu groß.",
@@ -1422,7 +1433,8 @@
 				"noEmail": "Keine E-Mail",
 				"subscriberStatus": "Abonnentenstatus: {status}",
 				"orders": "Bestellungen",
-				"tags": "Tags"
+				"tags": "Tags",
+				"attributes": "Attributes"
 			},
 			"empty": {
 				"title": "Konversation auswählen",
