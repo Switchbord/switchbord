@@ -67,6 +67,15 @@ const jsonResponse = (version: string) =>
 		headers: { "Content-Type": "application/json" },
 	});
 
+// jsdom defaults document.visibilityState to "visible"; stub it per-test so
+// we can drive the hidden/visible branches of the idle-reload state machine.
+const stubVisibilityState = (state: "visible" | "hidden") => {
+	Object.defineProperty(document, "visibilityState", {
+		configurable: true,
+		get: () => state,
+	});
+};
+
 describe("version refresh helpers", () => {
 	it("only refreshes when both versions are present and different", () => {
 		expect(shouldHardRefreshForVersion("1.0.0+a", "1.0.0+a")).toBe(false);
@@ -91,11 +100,15 @@ describe("createUpdateNotifier state machine", () => {
 		vi.useFakeTimers();
 		sessionStorage.clear();
 		toastCalls.length = 0;
+		stubVisibilityState("visible");
 	});
 
 	afterEach(() => {
 		vi.useRealTimers();
 		sessionStorage.clear();
+		// Remove the per-test visibilityState stub so jsdom's default getter
+		// is back in force for the next test.
+		delete (document as { visibilityState?: unknown }).visibilityState;
 	});
 
 	it("does nothing when the latest version matches the current bundle", () => {
@@ -177,16 +190,101 @@ describe("createUpdateNotifier state machine", () => {
 		notifier.cleanup();
 	});
 
-	it("auto-reloads after 10 minutes of inactivity once an update is pending", () => {
+	it("auto-reloads immediately when the idle window expires while the tab is hidden", () => {
 		const onReload = vi.fn();
+		stubVisibilityState("hidden");
 		const notifier = createUpdateNotifier({
 			currentVersion: "1.0.0+a",
 			onReload,
 		});
 		notifier.notifyLatestVersion("1.0.0+b");
-		// No activity, time passes.
+		// No activity, time passes — hidden tab reloads in the background.
 		vi.advanceTimersByTime(10 * 60 * 1000);
 		expect(onReload).toHaveBeenCalledTimes(1);
+		notifier.cleanup();
+	});
+
+	it("does not immediately reload when the idle window expires while the tab is visible", () => {
+		const onReload = vi.fn();
+		stubVisibilityState("visible");
+		const notifier = createUpdateNotifier({
+			currentVersion: "1.0.0+a",
+			onReload,
+		});
+		notifier.notifyLatestVersion("1.0.0+b");
+		vi.advanceTimersByTime(10 * 60 * 1000);
+		// Visible tab: no hard-reload out from under the user — a 60s grace
+		// timer is armed instead.
+		expect(onReload).not.toHaveBeenCalled();
+		expect(notifier._getState().idleWindowExpired).toBe(true);
+		expect(notifier._getState().hasGraceTimer).toBe(true);
+		notifier.cleanup();
+	});
+
+	it("reloads after the 60s grace window if the visible tab stays inactive", () => {
+		const onReload = vi.fn();
+		stubVisibilityState("visible");
+		const notifier = createUpdateNotifier({
+			currentVersion: "1.0.0+a",
+			onReload,
+		});
+		notifier.notifyLatestVersion("1.0.0+b");
+		vi.advanceTimersByTime(10 * 60 * 1000);
+		expect(onReload).not.toHaveBeenCalled();
+		// Still no focus/typing through the grace window → safe to reload.
+		vi.advanceTimersByTime(60 * 1000);
+		expect(onReload).toHaveBeenCalledTimes(1);
+		notifier.cleanup();
+	});
+
+	it("cancels the grace reload when the user becomes active again", () => {
+		const onReload = vi.fn();
+		stubVisibilityState("visible");
+		const notifier = createUpdateNotifier({
+			currentVersion: "1.0.0+a",
+			onReload,
+		});
+		notifier.notifyLatestVersion("1.0.0+b");
+		vi.advanceTimersByTime(10 * 60 * 1000);
+		expect(notifier._getState().hasGraceTimer).toBe(true);
+		// User comes back mid-grace: activity resets the whole idle cycle.
+		notifier.onUserActivity();
+		expect(notifier._getState().hasGraceTimer).toBe(false);
+		expect(notifier._getState().idleWindowExpired).toBe(false);
+		vi.advanceTimersByTime(60 * 1000);
+		expect(onReload).not.toHaveBeenCalled();
+		notifier.cleanup();
+	});
+
+	it("reloads the moment the tab goes hidden after the idle window expired", () => {
+		const onReload = vi.fn();
+		stubVisibilityState("visible");
+		const notifier = createUpdateNotifier({
+			currentVersion: "1.0.0+a",
+			onReload,
+		});
+		notifier.notifyLatestVersion("1.0.0+b");
+		vi.advanceTimersByTime(10 * 60 * 1000);
+		expect(onReload).not.toHaveBeenCalled();
+		// Operator switches away → background reload fires immediately.
+		stubVisibilityState("hidden");
+		notifier.onVisibilityHidden();
+		expect(onReload).toHaveBeenCalledTimes(1);
+		notifier.cleanup();
+	});
+
+	it("ignores onVisibilityHidden before the idle window expires", () => {
+		const onReload = vi.fn();
+		stubVisibilityState("visible");
+		const notifier = createUpdateNotifier({
+			currentVersion: "1.0.0+a",
+			onReload,
+		});
+		notifier.notifyLatestVersion("1.0.0+b");
+		vi.advanceTimersByTime(5 * 60 * 1000);
+		stubVisibilityState("hidden");
+		notifier.onVisibilityHidden();
+		expect(onReload).not.toHaveBeenCalled();
 		notifier.cleanup();
 	});
 
@@ -218,6 +316,13 @@ describe("createUpdateNotifier state machine", () => {
 		});
 		notifier.notifyLatestVersion("1.0.0+b");
 		vi.advanceTimersByTime(10 * 60 * 1000);
+		expect(onReload).not.toHaveBeenCalled();
+		// Typing focus blocks the grace-window reload as well…
+		vi.advanceTimersByTime(60 * 1000);
+		expect(onReload).not.toHaveBeenCalled();
+		// …and blocks the hidden-tab fast path.
+		stubVisibilityState("hidden");
+		notifier.onVisibilityHidden();
 		expect(onReload).not.toHaveBeenCalled();
 
 		input.blur();

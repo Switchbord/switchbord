@@ -222,7 +222,10 @@ function SidebarLogo({
 	const isCollapsed = state === "collapsed";
 
 	return (
-		<div className="flex min-h-10 items-center gap-2 px-2 group-data-[collapsible=icon]:min-h-12 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
+		// h-14 (56px) so the logo band occupies exactly the same vertical band
+		// as the app-shell sticky header (h-14), and border-b border-border/70 so
+		// the header's horizontal rule visually continues across the rail.
+		<div className="flex h-14 shrink-0 items-center gap-2 border-b border-border/70 px-2 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
 			<Link
 				href="/inbox"
 				className={cn(
@@ -347,15 +350,31 @@ export const OperatorSidebar = ({
 			collapsible="icon"
 			variant="inset"
 		>
-			<SidebarHeader className="gap-3 px-2 py-3">
+			{/*
+				p-0 removes the default SidebarHeader p-2 so the logo band starts at
+				y=0 and its h-14 exactly matches the app-shell header's 56px band —
+				the border-b on the logo band then lines up with the header's
+				border-b. The former py-3/gap-3 spacing moves onto the wrapper
+				around the workspace switcher below the band.
+			*/}
+			<SidebarHeader className="gap-0 p-0">
 				<SidebarLogo environmentLabel={environmentLabel} />
-				<WorkspaceSwitcher
-					currentWorkspace={currentWorkspace}
-					workspaces={workspaces}
-				/>
+				<div className="flex flex-col px-2 py-3">
+					<WorkspaceSwitcher
+						currentWorkspace={currentWorkspace}
+						workspaces={workspaces}
+					/>
+				</div>
 			</SidebarHeader>
 
-			<SidebarContent className="px-1 pb-2">
+			{/*
+				px-0 (was px-1): SidebarGroup below adds p-2 (8px), so nav icon
+				buttons now start at 0+8 = 8px from the rail's left edge — matching
+				the conversations-pane icon rail (w-12 p-2 ⇒ icons at x=8). The old
+				px-1 put them at 4+8 = 12px. Padding stays symmetric, so collapsed
+				(icon) mode centering is unaffected.
+			*/}
+			<SidebarContent className="px-0 pb-2">
 				{/* Main nav items (flat) */}
 				<SidebarGroup>
 					<SidebarGroupContent>

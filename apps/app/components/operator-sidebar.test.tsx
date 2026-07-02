@@ -121,6 +121,20 @@ describe("OperatorSidebar", () => {
 		expect(brand.getAttribute("data-height")).toBe("55");
 	});
 
+	it("gives the logo band the same 56px height as the app-shell header with a continuing border", () => {
+		pathnameRef.current = "/inbox";
+		renderSidebar();
+
+		// The logo band is the direct wrapper around the brand link. It must be
+		// h-14 (56px, same band as the app-shell sticky header) with a border-b
+		// so the header's horizontal rule continues across the rail.
+		const band = screen
+			.getByTestId("brand-Switchbord")
+			.closest("a")?.parentElement;
+		expect(band?.className).toContain("h-14");
+		expect(band?.className).toContain("border-b");
+	});
+
 	it("renders the collapsed brand icon visually larger without sidebar clipping", () => {
 		pathnameRef.current = "/inbox";
 		renderSidebar(false);

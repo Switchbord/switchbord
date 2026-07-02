@@ -7,14 +7,22 @@ export const INBOX_VIEWPORT_SHELL_CLASS =
 
 export const INBOX_WORKSPACE_BODY_CLASS = "flex min-h-0 flex-1 overflow-hidden";
 
+// Zero-visual-width resizer: the button consumes no layout width and simply
+// overlays the thread column's existing border line. An absolutely-positioned
+// 10px child span (inside the JSX) provides the drag hit area, and a textured
+// grip handle floats above the divider.
 export const INBOX_PANE_RESIZER_CLASS =
-	"group relative hidden w-2 shrink-0 cursor-col-resize items-center justify-center bg-border/20 transition-colors hover:bg-border/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:flex";
+	"group relative hidden w-0 shrink-0 cursor-col-resize items-center justify-center overflow-visible transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:flex";
 
 export const INBOX_THREAD_COLUMN_CLASS =
 	"relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-r border-border/70 bg-background shadow-[inset_18px_0_30px_-34px_rgba(15,23,42,0.45),inset_-18px_0_30px_-34px_rgba(15,23,42,0.45)]";
 
+// Top inset shadow only — the old bottom inset shadow painted a dark smudge
+// band above the floating composer bubble, so it was removed. The
+// `inbox-overlay-scrollbar` utility (styles.css) restyles the native
+// scrollbar of the nested Virtuoso scroller into a floating pill.
 export const INBOX_MESSAGES_SCROLL_REGION_CLASS =
-	"inbox-chat-bg relative min-h-0 flex-1 overflow-hidden shadow-[inset_0_18px_30px_-32px_rgba(15,23,42,0.36),inset_0_-18px_32px_-30px_rgba(15,23,42,0.32)]";
+	"inbox-chat-bg inbox-overlay-scrollbar relative min-h-0 flex-1 overflow-hidden shadow-[inset_0_18px_30px_-32px_rgba(15,23,42,0.36)]";
 
 export const INBOX_MESSAGE_DATE_SEPARATOR_CLASS =
 	"sticky top-3 z-20 mx-auto my-3 flex w-fit justify-center rounded-full border border-border/70 bg-background/90 px-3 py-1 text-[11px] font-medium text-muted-foreground shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/75";
@@ -33,7 +41,7 @@ export const INBOX_CONTACT_SCROLL_REGION_CLASS =
 	"min-h-0 flex-1 overflow-hidden";
 
 export const INBOX_MOBILE_MESSAGE_SCROLL_CLASS =
-	"inbox-chat-bg min-h-0 flex-1 overflow-y-auto shadow-[inset_0_16px_28px_-30px_rgba(15,23,42,0.36),inset_0_-16px_30px_-28px_rgba(15,23,42,0.32)]";
+	"inbox-chat-bg inbox-overlay-scrollbar min-h-0 flex-1 overflow-y-auto shadow-[inset_0_16px_28px_-30px_rgba(15,23,42,0.36)]";
 
 export const INBOX_MOBILE_COMPOSER_CLASS =
 	"sticky bottom-0 z-10 flex-none border-t border-border/70 bg-card/95 p-3 shadow-[0_-18px_36px_-28px_rgba(15,23,42,0.45),0_-4px_14px_-12px_rgba(15,23,42,0.28)] backdrop-blur supports-[backdrop-filter]:bg-card/85";

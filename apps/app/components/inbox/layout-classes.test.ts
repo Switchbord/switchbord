@@ -34,13 +34,17 @@ describe("inbox layout scroll containment classes", () => {
 		]);
 	});
 
-	it("exposes a visible draggable pane separator", () => {
+	it("exposes a zero-width draggable pane separator overlaying the divider", () => {
+		// The resizer consumes no layout width — the drag hit area is an
+		// absolutely-positioned child span inside the JSX, and the visible
+		// affordance is a floating textured grip handle. No background token
+		// may reintroduce a visible bar.
 		expectClasses(INBOX_PANE_RESIZER_CLASS, [
-			"w-2",
+			"w-0",
 			"cursor-col-resize",
-			"bg-border/20",
-			"hover:bg-border/50",
+			"overflow-visible",
 		]);
+		expect(INBOX_PANE_RESIZER_CLASS).not.toMatch(/(^|\s)bg-/);
 	});
 
 	it("keeps the message thread scrollable while the composer stays anchored", () => {
@@ -49,7 +53,17 @@ describe("inbox layout scroll containment classes", () => {
 			"min-h-0",
 			"flex-1",
 			"overflow-hidden",
+			"inbox-overlay-scrollbar",
 		]);
+		// The bottom inset shadow (a leftover from the edge-to-edge composer)
+		// painted a dark smudge band above the floating composer bubble — only
+		// the top inset shadow survives.
+		expect(INBOX_MESSAGES_SCROLL_REGION_CLASS).not.toContain(
+			"inset_0_-18px_32px_-30px",
+		);
+		expect(INBOX_MESSAGES_SCROLL_REGION_CLASS).toContain(
+			"inset_0_18px_30px_-32px",
+		);
 		// Floating-bubble layout: the layout class owns sticky anchoring plus
 		// the surrounding chat background/padding, so the composer appears to
 		// float over the same surface as the message bubbles (not a grey strip).
@@ -94,7 +108,14 @@ describe("inbox layout scroll containment classes", () => {
 			"min-h-0",
 			"flex-1",
 			"overflow-y-auto",
+			"inbox-overlay-scrollbar",
 		]);
+		expect(INBOX_MOBILE_MESSAGE_SCROLL_CLASS).not.toContain(
+			"inset_0_-16px_30px_-28px",
+		);
+		expect(INBOX_MOBILE_MESSAGE_SCROLL_CLASS).toContain(
+			"inset_0_16px_28px_-30px",
+		);
 		expectClasses(INBOX_MOBILE_COMPOSER_CLASS, [
 			"sticky",
 			"bottom-0",

@@ -2,6 +2,17 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.54 — 2026-07-02
+
+- **feat(app):** Inbox aesthetic pass. The Switchbord logo band in the operator sidebar is now a fixed 56px row with a continuing bottom border so the logo sits inline with the menu-collapse trigger and workspace name in the app header; the sidebar nav icons and the header collapse trigger both align to the same x=8 column as the conversation-pane filter icons.
+- **feat(inbox):** The conversations/chat pane resizer no longer paints its own 2px bar — the drag hit area now floats invisibly over the existing divider line, with a small textured grip handle (stacked dots) centered on the divider.
+- **fix(inbox):** Removed the leftover bottom inset shadow that the old edge-to-edge composer cast above the new floating composer; the floating bubble now carries a soft omnidirectional shadow that follows its rounded shape.
+- **feat(inbox):** The `Ctrl+Enter to send · Shift+Enter for new line` caption line was removed from inside the composer; that vertical space now belongs to the textarea (5 rows default, 7 max). The send-key info and mode toggle moved into the keyboard-shortcuts dialog as a new "Composer" section.
+- **feat(inbox):** The chat message pane scrollbar is now a floating rounded pill over a transparent background — no more light track bar or arrow buttons anchored to the old composer height.
+- **perf(inbox):** Added a stable `/inbox` loading skeleton (app-shaped panes with reserved dimensions) so the shell paints immediately and layout does not shift while data streams in; first SSR conversation page cut from 250 to 60 rows and templates from 200 to 100 (the client keyset load-more re-arms from the server cursor on mount), directly targeting the measured FCP 4.13s / LCP 4.35s / CLS 0.67.
+- **fix(app):** Version-driven hard refreshes no longer blank the app while an operator is looking at it. Idle-expiry reloads now happen while the tab is hidden (invisible background reload); if the tab is visible the reload defers with a 60s inactivity grace, and typing in any editable field always blocks a reload.
+- **test(app):** Updated layout-class, composer source-contract, operator-sidebar, page-payload, and version-refresh state-machine coverage for all of the above.
+
 ## v0.18.53 — 2026-07-02
 
 - **fix(inbox):** Restored the Draft with me result flow after the floating-composer redesign. The icon-only trigger now stays visibly active with a paler pulsing violet state while generation runs, successful drafts are inserted directly into the composer textarea, and the textarea shows a light-violet "fresh AI draft" background until the operator clicks/edits it. Draft failures and handoffs are surfaced as a destructive inline message at the bottom of the composer stack.

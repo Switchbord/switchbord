@@ -250,8 +250,8 @@ export const AppShell = async ({
 				>
 					<SidebarInset className="public-beta-inset">
 						<header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-border/70 bg-card/85 px-4 backdrop-blur-xl supports-[backdrop-filter]:bg-card/70">
-							{/* v0.18.50: align the menu-collapse trigger and the vertical separator with the conversation-pane filter icons below (which sit at x=8 with a w-12 p-2 left rail). pl-2 -mr-1 on the trigger group shifts the trigger to x=8 (matching the first conversation-pane icon) and pulls the separator to x=48 (matching the right border of the icon rail). */}
-							<div className="flex items-center gap-2 pl-2 -mr-1">
+							{/* v0.18.54: align the menu-collapse trigger with the conversation-pane filter icons below (which sit at x=8 inside a w-12 p-2 left rail). The header has px-4 (16px), so -ml-2 (-8px) starts the trigger at 16-8 = x=8. The size-8 trigger then ends at x=8+32 = 40, and gap-2 (8px) lands the vertical separator at x=48 — the right border of the w-12 icon rail. -mr-1 keeps the previous tightened spacing to the workspace badge. */}
+							<div className="flex items-center gap-2 -ml-2 -mr-1">
 								<SidebarTrigger className="size-8 [&_svg]:size-4" />
 								<Separator className="h-4" orientation="vertical" />
 							</div>
