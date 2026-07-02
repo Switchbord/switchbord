@@ -16,8 +16,8 @@ export const MsnPopupNotificationCard = ({
 	if (!notification) return null;
 
 	return (
-		<div className="pointer-events-none fixed right-4 bottom-4 z-50 w-[min(calc(100vw-2rem),22rem)] sm:right-6 sm:bottom-6">
-			<div className="pointer-events-auto overflow-hidden rounded-xl border border-emerald-500/30 bg-card shadow-lg ring-1 ring-emerald-500/10 animate-in slide-in-from-bottom-4 fade-in duration-200 dark:border-emerald-500/25">
+		<div className="pointer-events-none fixed top-4 right-4 z-50 w-[min(calc(100vw-2rem),22rem)] sm:top-6 sm:right-6">
+			<div className="pointer-events-auto overflow-hidden rounded-xl border border-emerald-500/30 bg-card shadow-lg ring-1 ring-emerald-500/10 animate-in slide-in-from-top-4 fade-in duration-200 dark:border-emerald-500/25">
 				<div className="flex items-center gap-2 border-b border-emerald-500/20 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300">
 					<span className="flex size-6 items-center justify-center rounded-md bg-emerald-600 text-white shadow-sm dark:bg-emerald-500 dark:text-emerald-950">
 						<MessageSquareIcon className="size-3.5" />

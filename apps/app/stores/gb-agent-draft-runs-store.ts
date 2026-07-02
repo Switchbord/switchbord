@@ -48,6 +48,20 @@ export type GbAgentDraftRunState = {
 	// Most recent error observed on this run (null until one fires). Persisted
 	// so the Copy-chat export can carry it for on-the-fly issue review.
 	readonly lastError: GbAgentDraftRunError | null;
+	// Dedup guards for the trigger component's onDraftReady /
+	// onDraftError callbacks, keyed by sessionId. MUST live here (the
+	// persistent, module-level, per-conversation store) rather than a
+	// component-local useRef: the trigger component unmounts whenever the
+	// operator switches away from this conversation's tab (or closes the
+	// panel) and remounts fresh when they switch back, which reset a
+	// useRef-based guard to null while the run itself (status/finalDraftText/
+	// sessionId) was untouched in this store — so a "final" run the operator
+	// already dropped into the composer, sent, and cleared re-fired
+	// onDraftReady on remount and silently re-wrote the sent text back into
+	// the (now-empty) composer, causing accidental double-sends. Set once per
+	// sessionId; a NEW run gets a fresh sessionId so it is never blocked.
+	readonly readyNotifiedSessionId: string | null;
+	readonly errorNotifiedSessionId: string | null;
 };
 
 // The idle defaults a run starts (and resets) to.
@@ -61,6 +75,8 @@ export const IDLE_RUN: GbAgentDraftRunState = {
 	inboundMessageId: null,
 	sessionId: null,
 	lastError: null,
+	readyNotifiedSessionId: null,
+	errorNotifiedSessionId: null,
 };
 
 type GbAgentDraftRunsStore = {
