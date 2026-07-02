@@ -604,7 +604,8 @@ interface InnerSidebarProps {
 	currentOperatorId?: string;
 	workspaceId?: string | null;
 	selectedCampaignIds: readonly string[];
-	onToggleCampaign: (campaignId: string) => void;
+	// v0.18.50: per-tag campaign pills removed from the sidebar; the campaign filter still
+	// applies when set via saved views or the API, but there is no in-sidebar toggle anymore.
 	onAssignedToMeToggle: (value: boolean) => void;
 	assignedToMeOnly: boolean;
 	selectedAssigneeIds: readonly string[];
@@ -640,7 +641,6 @@ const InnerSidebar = ({
 	currentOperatorId,
 	workspaceId,
 	selectedCampaignIds,
-	onToggleCampaign,
 	onAssignedToMeToggle,
 	assignedToMeOnly,
 	selectedAssigneeIds,
@@ -691,20 +691,6 @@ const InnerSidebar = ({
 		return () => observer.disconnect();
 	}, [onLoadMore]);
 
-	const campaignOptions = useMemo(
-		() =>
-			Array.from(
-				new Map(
-					conversations
-						.map((conversation) => conversation.campaign)
-						.filter((campaign): campaign is NonNullable<typeof campaign> =>
-							Boolean(campaign),
-						)
-						.map((campaign) => [campaign.id, campaign]),
-				).values(),
-			),
-		[conversations],
-	);
 	const sectionConversations = filterConversations(
 		conversations,
 		activeSection,
@@ -900,25 +886,7 @@ const InnerSidebar = ({
 								selectedLabelIds={selectedLabelIds}
 								onChange={onLabelFilterChange}
 							/>
-							{campaignOptions.slice(0, 6).map((campaign) => {
-								const selected = selectedCampaignIds.includes(campaign.id);
-								return (
-									<button
-										key={campaign.id}
-										type="button"
-										onClick={() => onToggleCampaign(campaign.id)}
-										className={cn(
-											"max-w-[120px] truncate rounded-full border px-2 py-0.5 text-[10px] transition-colors",
-											selected
-												? "border-emerald-500/30 bg-emerald-50 text-emerald-700"
-												: "border-sidebar-border text-sidebar-foreground/60 hover:text-sidebar-foreground",
-										)}
-										title={campaign.name}
-									>
-										{campaign.name}
-									</button>
-								);
-							})}
+							{/* v0.18.50: per-tag campaign pills removed — only the consolidated Users + Labels popovers remain. The campaign filter state and logic are still wired (saved views and the API can still set selectedCampaignIds) so existing campaign-filtered saved views continue to apply, but the sidebar no longer surfaces a per-campaign toggle. */}
 						</div>
 						<MessageSearch
 							searchInputRef={searchInputRef}
@@ -1004,7 +972,8 @@ export interface InboxSidebarProps {
 	currentOperatorId?: string;
 	workspaceId?: string | null;
 	selectedCampaignIds?: readonly string[];
-	onToggleCampaign?: (campaignId: string) => void;
+	// v0.18.50: per-tag campaign pills removed from the sidebar; the campaign filter still
+	// applies when set via saved views or the API, but there is no in-sidebar toggle anymore.
 	onAssignedToMeToggle?: (value: boolean) => void;
 	assignedToMeOnly?: boolean;
 	selectedAssigneeIds?: readonly string[];
@@ -1038,7 +1007,6 @@ export const InboxSidebar = ({
 	currentOperatorId,
 	workspaceId,
 	selectedCampaignIds = [],
-	onToggleCampaign = () => undefined,
 	onAssignedToMeToggle = () => undefined,
 	assignedToMeOnly = false,
 	selectedAssigneeIds = [],
@@ -1080,7 +1048,6 @@ export const InboxSidebar = ({
 				currentOperatorId={currentOperatorId}
 				workspaceId={workspaceId}
 				selectedCampaignIds={selectedCampaignIds}
-				onToggleCampaign={onToggleCampaign}
 				onAssignedToMeToggle={onAssignedToMeToggle}
 				assignedToMeOnly={assignedToMeOnly}
 				selectedAssigneeIds={selectedAssigneeIds}

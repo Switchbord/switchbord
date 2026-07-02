@@ -1275,7 +1275,6 @@ export const InboxWorkspace = ({
 		clearDraft,
 		filters,
 		setFilters,
-		toggleCampaignFilter,
 		softDeletedMessageIds,
 		softDeleteMessage,
 	} = useInboxStore();
@@ -4479,7 +4478,6 @@ export const InboxWorkspace = ({
 					selectedLabelIds={filters.labelIds ?? []}
 					onLabelFilterChange={(labelIds) => setFilters({ labelIds })}
 					selectedCampaignIds={filters.campaignIds}
-					onToggleCampaign={toggleCampaignFilter}
 					assignedToMeOnly={filters.assignedToMe}
 					selectedAssigneeIds={filters.assigneeIds ?? []}
 					onAssigneeFilterChange={(assigneeIds) =>

@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.50 — 2026-07-02
+
+- **feat(app):** Inbox aesthetic touch-up: the collapsed brand icon is now 48×48 (was 42×42 in v0.18.49 — still read as too small against the nav icons and the wordmark); the menu-collapse trigger and the vertical separator in the AppShell header now align with the conversation-pane filter icons below them (the trigger is `size-8` and the separator lands on the same x as the right border of the `w-12` icon rail); the per-tag campaign pills are removed from the conversation pane filter row — only the consolidated Users + Labels popovers remain. The campaign filter state and logic are still wired so saved views and the API can still set campaign filters, but the sidebar no longer surfaces a per-campaign toggle.
+- **test(app):** Updated the collapsed-logo size regression test to assert 48×48.
+
 ## v0.18.49 — 2026-07-01
 
 - **feat(app):** Inbox aesthetic cleanup: the global left navigation rail now starts collapsed by default; the collapsed logo is rendered at 42×42 (50% larger than the previous 28×28 to balance against the nav icons and the expanded wordmark); the per-pane stats bar (threads / queued / Realtime on / New message / SavedViewsMenu) is removed and the sound toggle moves to the top-right of the conversation header; the right-side contact details pane now starts collapsed and can be toggled via a new lucide `Info` icon button placed to the right of the sound toggle.
