@@ -40,9 +40,12 @@ const createFakeAdmin = (db: FakeDb) => {
 		} | null = null;
 		private pendingUpdate: Row | null = null;
 
+		private selectClause = "*";
+
 		constructor(private readonly table: keyof FakeDb) {}
 
-		select(_clause = "*") {
+		select(clause = "*") {
+			this.selectClause = clause;
 			return this;
 		}
 
@@ -135,6 +138,31 @@ const createFakeAdmin = (db: FakeDb) => {
 				| ((reason: unknown) => TResult2 | PromiseLike<TResult2>)
 				| null,
 		): Promise<TResult1 | TResult2> {
+			// PostgREST embedding realism: conversation_label_links has TWO
+			// foreign keys into conversation_labels (label_id -> id, and a
+			// compound (workspace_id, label_id) -> (workspace_id, id) match).
+			// A bare `conversation_labels(name)` embed is genuinely ambiguous
+			// against the real schema and PostgREST returns PGRST201 ("more
+			// than one relationship was found") instead of picking one. Only
+			// an explicit `conversation_labels!<constraint_name>(...)` hint
+			// resolves it. Reproduce that here so a regression to the bare
+			// (ambiguous) form fails this test suite instead of only failing
+			// silently in production (see the 2026-07-02 incident where this
+			// exact ambiguity swallowed every proactive-draft label check).
+			if (
+				this.table === "conversation_label_links" &&
+				/^conversation_labels\(/.test(this.selectClause)
+			) {
+				return Promise.resolve({
+					data: null,
+					error: {
+						message:
+							"Could not embed because more than one relationship was found for 'conversation_label_links' and 'conversation_labels'",
+					},
+					count: 0,
+					// biome-ignore lint/suspicious/noExplicitAny: matches the shape onrejected expects
+				} as any).then(onfulfilled, onrejected);
+			}
 			const matching = db[this.table].filter((row) =>
 				this.filters.every((filter) => filter(row)),
 			);
