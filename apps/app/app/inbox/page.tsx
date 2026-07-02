@@ -152,7 +152,6 @@ const InboxPage = async ({
 		>
 			<InboxWorkspace
 				initialConversations={conversations}
-				runtimeStatus={runtimeStatus}
 				templates={templates}
 				workspaceId={access.workspace.id}
 				channels={settingsOverview.channels}

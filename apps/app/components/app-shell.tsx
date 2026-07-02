@@ -207,7 +207,7 @@ export const AppShell = async ({
 		: (breadcrumbs ?? [{ label: title }]);
 
 	return (
-		<SidebarProvider className="public-beta-shell" defaultOpen>
+		<SidebarProvider className="public-beta-shell" defaultOpen={false}>
 			<CommandPaletteProvider>
 				{authState.userId ? (
 					<UserIdentify

@@ -1415,7 +1415,8 @@
 			"detail": {
 				"contact": "Contact",
 				"notes": "Notes",
-				"group": "Group"
+				"group": "Group",
+				"toggleContact": "Toggle contact details"
 			},
 			"review": {
 				"request": "Review",
