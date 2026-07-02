@@ -11,6 +11,29 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import messages from "../messages/en.json";
 import { GbAgentSettingsPanel } from "./gb-agent-settings-panel";
 
+// Regression coverage for the 2026-07-02 "save doesn't seem to confirm" bug
+// report: the success message used to render as a plain <p> mid-page,
+// between the Access section and the Proactive Draft section, far above the
+// Save button at the bottom of a long form. An operator who scrolled to the
+// bottom to toggle auto-send-first and click Save would never see it. The
+// fix surfaces a toast (in addition to keeping the inline message next to
+// the button) so the confirmation is visible regardless of scroll position.
+const toastCalls: { success: string[]; error: string[] } = {
+	success: [],
+	error: [],
+};
+
+vi.mock("sonner", () => ({
+	toast: {
+		success: (message: string) => {
+			toastCalls.success.push(message);
+		},
+		error: (message: string) => {
+			toastCalls.error.push(message);
+		},
+	},
+}));
+
 const jsonResponse = (body: unknown, status = 200) =>
 	new Response(JSON.stringify(body), {
 		status,
@@ -27,6 +50,8 @@ const renderPanel = () =>
 afterEach(() => {
 	cleanup();
 	vi.unstubAllGlobals();
+	toastCalls.success.length = 0;
+	toastCalls.error.length = 0;
 });
 
 describe("GbAgentSettingsPanel", () => {
@@ -247,5 +272,68 @@ describe("GbAgentSettingsPanel", () => {
 		expect(payload.proactiveDraftTriggerMode).toBe("flow_completion");
 		expect(payload.proactiveDraftTriggerKeywords).toEqual(["sent", "inviato"]);
 		expect(payload.proactiveDraftAutoSendFirst).toBe(true);
+	});
+
+	it("surfaces a toast confirmation on save, not just an inline message that can scroll out of view", async () => {
+		stubFetch();
+
+		renderPanel();
+
+		await screen.findByText("GB-Agent connector");
+		fireEvent.click(screen.getByRole("button", { name: /save settings/i }));
+
+		await waitFor(() => {
+			expect(toastCalls.success).toContain("GB-Agent settings saved.");
+		});
+
+		// Also keep the inline confirmation, now co-located with the Save
+		// button rather than stranded mid-page above the Proactive Draft
+		// section — this is the belt-and-suspenders fallback for
+		// screen-reader/non-toast contexts.
+		expect(screen.getByText("GB-Agent settings saved.")).toBeDefined();
+	});
+
+	it("surfaces an error toast when the save request fails", async () => {
+		const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+			const url = input.toString();
+			if (!init && url === "/api/settings/connectors/gb-agent") {
+				return Promise.resolve(
+					jsonResponse({
+						connector: {
+							id: "gb-customer-agent",
+							name: "GB customer agent",
+							enabled: true,
+							status: "configured",
+							endpointUrl: "https://gb-agent.example.com/api/agent/draft-run",
+							notes: "Draft-only external agent connector",
+							tokenConfigured: true,
+							maskedToken: "••••face",
+							validationStatus: "unknown",
+						},
+					}),
+				);
+			}
+			if (!init && url === "/api/settings/connectors/gb-agent/settings") {
+				return Promise.resolve(
+					jsonResponse({ settings: baseSettings, members: [] }),
+				);
+			}
+			if (init?.method === "PATCH") {
+				return Promise.resolve(
+					jsonResponse({ error: "gb_agent_settings_update_failed" }, 400),
+				);
+			}
+			return Promise.reject(new Error(`unexpected fetch ${url}`));
+		});
+		vi.stubGlobal("fetch", fetchMock);
+
+		renderPanel();
+
+		await screen.findByText("GB-Agent connector");
+		fireEvent.click(screen.getByRole("button", { name: /save settings/i }));
+
+		await waitFor(() => {
+			expect(toastCalls.error.length).toBeGreaterThan(0);
+		});
 	});
 });
