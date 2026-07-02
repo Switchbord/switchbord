@@ -177,14 +177,61 @@ describe("buildProactivePayload", () => {
 
 type FakeTableResult = { data: unknown; error: { message: string } | null };
 
+// Real column lists for the tables this runtime queries, mirroring the
+// production schema (see supabase/migrations). Used by fakeAdmin to
+// reproduce Supabase/PostgREST's actual behaviour of erroring on a
+// nonexistent column instead of silently ignoring it — this is how the
+// 2026-07-02 `contacts_1.display_name does not exist` production incident
+// (a select clause referencing a column contacts never had) slipped past
+// this test file: the old fake blindly returned fixture data regardless of
+// what was selected.
+const REAL_COLUMNS: Record<string, readonly string[]> = {
+	contacts: [
+		"id",
+		"phone_e164",
+		"name",
+		"locale",
+		"email",
+		"subscriber_status",
+		"consent_state",
+	],
+};
+
+const validateSelectAgainstRealSchema = (clause: string) => {
+	// Only validates the embedded contacts(...) columns referenced from the
+	// conversations select — the one join this runtime performs against a
+	// table with a known real column list above.
+	const match = clause.match(/contacts\(([^)]*)\)/);
+	if (!match) return null;
+	const requested = match[1].split(",").map((c) => c.trim());
+	const unknown = requested.filter((c) => !REAL_COLUMNS.contacts.includes(c));
+	if (unknown.length > 0) {
+		return `column contacts_1.${unknown[0]} does not exist`;
+	}
+	return null;
+};
+
 const fakeAdmin = (tables: Record<string, FakeTableResult>) =>
 	({
 		from: (table: string) => {
 			const result = tables[table] ?? { data: null, error: null };
+			let lastSelectClause = "*";
 			const chain = {
-				select: () => chain,
+				select: (clause = "*") => {
+					lastSelectClause = clause;
+					return chain;
+				},
 				eq: () => chain,
-				maybeSingle: () => Promise.resolve(result),
+				maybeSingle: () => {
+					const schemaError = validateSelectAgainstRealSchema(lastSelectClause);
+					if (schemaError) {
+						return Promise.resolve({
+							data: null,
+							error: { message: schemaError },
+						});
+					}
+					return Promise.resolve(result);
+				},
 			};
 			return chain;
 		},

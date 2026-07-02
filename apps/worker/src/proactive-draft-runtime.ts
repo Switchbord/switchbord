@@ -570,7 +570,7 @@ export const runProactiveDraftJob = async (input: {
 	const convResult = await (admin as any)
 		.from("conversations")
 		.select(
-			"id, workspace_id, channel_id, contacts(id, phone_e164, display_name, name, locale, email, subscriber_status, consent_state), messages(id, direction, body, created_at, author_label, template_name, payload)",
+			"id, workspace_id, channel_id, contacts(id, phone_e164, name, locale, email, subscriber_status, consent_state), messages(id, direction, body, created_at, author_label, template_name, payload)",
 		)
 		.eq("id", conversationId)
 		.eq("workspace_id", job.workspaceId)
