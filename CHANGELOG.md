@@ -2,6 +2,14 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.51 — 2026-07-02
+
+- **feat(app):** Inbox composer floating bubble. The `/inbox` chat composer is now a rounded bubble that floats above the message thread, anchored 16px from the bottom, left, and right edges of the chat pane — replacing the old heavy edge-to-edge monolith. The `insert saved reply`, `attachment`, and `emoji` icons move inside the bubble at the bottom-left; the right side is now a single send button (`Send` label + vertical divider + dropdown arrow), and the dropdown opens a drop-up menu whose only item is `Template` — which opens the existing `TemplateVariablesDialog` (the two-pane list+preview card). The `Draft with me` pill is replaced by an icon-only button sitting just to the left of send (the streaming/amber behavior is preserved). The textarea defaults to 4 rows of text, grows to 6 rows, then scrolls internally so a long draft never dominates the chat pane.
+- **feat(app):** `GbAgentDraftWithMeAction` now accepts an `iconOnly` prop (alias for the existing `compact`) so it can be rendered as a 32×32 icon button inside the new floating-bubble composer.
+- **feat(i18n):** New locale keys `inbox.workspace.composer.send` and `inbox.workspace.composer.sendOptions` across en/it/fr/de/es/pt/zh.
+- **test(app):** Updated the `INBOX_COMPOSER_CLASS` layout-class contract to match the new minimal layout (`sticky bottom-0 z-10 flex-none mx-4 mb-4` — visual bubble styles live in the JSX).
+- **fix(app):** Review-pass follow-ups on the floating composer: the Template dropdown item is now reachable (auto-selects the first available template on click), the send button is sky-blue, the auto-resize uses useLayoutEffect, the bubble turns amber with the textarea, the slash popover is back in the icon row, and the chat-column bottom padding is bumped to pb-64 to keep the last message scrollable above the bubble.
+
 ## v0.18.50 — 2026-07-02
 
 - **feat(app):** Inbox aesthetic touch-up: the collapsed brand icon is now 48×48 (was 42×42 in v0.18.49 — still read as too small against the nav icons and the wordmark); the menu-collapse trigger and the vertical separator in the AppShell header now align with the conversation-pane filter icons below them (the trigger is `size-8` and the separator lands on the same x as the right border of the `w-12` icon rail); the per-tag campaign pills are removed from the conversation pane filter row — only the consolidated Users + Labels popovers remain. The campaign filter state and logic are still wired so saved views and the API can still set campaign filters, but the sidebar no longer surfaces a per-campaign toggle.

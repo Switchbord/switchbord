@@ -107,12 +107,18 @@ export const sanitizeDraftWithMeOperatorGuidance = (value?: string) => {
 //     state to the artifacts route (workspace-scoped, operator-private audit).
 export const GbAgentDraftWithMeAction = ({
 	compact = false,
+	iconOnly = false,
 	conversationId,
 	currentDraftText,
 	messages,
 	onPresence,
 }: {
 	readonly compact?: boolean;
+	// v0.18.51: alias of `compact` — the floating-bubble composer needs the
+	// "Draft with me" trigger as a 32×32 icon-only button. `iconOnly` is the
+	// preferred name going forward; `compact` is kept for backward compat with
+	// any callers that already used it (the mobile toolbar pattern).
+	readonly iconOnly?: boolean;
 	readonly conversationId: string;
 	readonly currentDraftText?: string;
 	readonly messages: readonly Message[];
@@ -316,24 +322,25 @@ export const GbAgentDraftWithMeAction = ({
 		<Button
 			aria-label={label}
 			className={
-				compact
+				compact || iconOnly
 					? "size-9 border-violet-500/30 bg-violet-600 text-white hover:bg-violet-700 disabled:bg-violet-600 disabled:text-white dark:border-violet-400/40"
 					: "gap-1.5 border-violet-500/30 bg-violet-600 text-white hover:bg-violet-700 disabled:bg-violet-600 disabled:text-white dark:border-violet-400/40"
 			}
 			disabled={disabled}
 			onClick={handleClick}
-			size={compact ? "icon" : "sm"}
+			size={compact || iconOnly ? "icon" : "sm"}
 			title={label}
 			type="button"
 		>
 			<SparklesIcon className="size-3.5" />
-			{compact ? null : label}
+			{compact || iconOnly ? null : label}
 		</Button>
 	);
 
-	// Compact mode (mobile composer toolbar) keeps the icon-only trigger and
-	// does NOT render the growing panel — desktop-only per the spec.
-	if (compact) return triggerButton;
+	// Compact / iconOnly mode (mobile composer toolbar + v0.18.51 floating-
+	// bubble composer) keeps the icon-only trigger and does NOT render the
+	// growing panel — desktop-only per the spec.
+	if (compact || iconOnly) return triggerButton;
 
 	// Show the bar whenever a run is active or has produced something, unless the
 	// operator dismissed it. The bar is MINIMIZED by default and only expands

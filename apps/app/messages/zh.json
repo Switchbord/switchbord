@@ -1392,6 +1392,8 @@
 				"noTemplate": "无模板",
 				"uploading": "正在上传…",
 				"sendAttachment": "发送附件",
+				"send": "发送",
+				"sendOptions": "发送选项",
 				"freeform": "自由输入",
 				"template": "模板",
 				"replyingTo": "Replying to {name}",

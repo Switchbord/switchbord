@@ -11,6 +11,10 @@ import type { ConversationLabel } from "@repo/database";
 import { EmptyState } from "@repo/design-system/components/empty-state";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
+	ButtonGroup,
+	ButtonGroupSeparator,
+} from "@repo/design-system/components/ui/button-group";
+import {
 	Dialog,
 	DialogContent,
 	DialogDescription,
@@ -18,18 +22,14 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@repo/design-system/components/ui/dialog";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@repo/design-system/components/ui/dropdown-menu";
 import { useFeatureFlag } from "@repo/design-system/components/ui/feature-flags";
 import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
-import {
-	Select,
-	SelectContent,
-	SelectGroup,
-	SelectItem,
-	SelectLabel,
-	SelectSeparator,
-	SelectTrigger,
-	SelectValue,
-} from "@repo/design-system/components/ui/select";
 import { Separator } from "@repo/design-system/components/ui/separator";
 import { Textarea } from "@repo/design-system/components/ui/textarea";
 import { ConversationStatusBadge } from "@repo/design-system/components/whatsapp/conversation-status-badge";
@@ -51,10 +51,12 @@ import {
 import {
 	ArchiveIcon,
 	CheckIcon,
+	ChevronDownIcon,
 	ClipboardIcon,
 	ContactRoundIcon,
 	CornerUpLeftIcon,
 	FileIcon,
+	FileTextIcon,
 	ImageIcon,
 	InboxIcon,
 	Info,
@@ -63,7 +65,6 @@ import {
 	PaperclipIcon,
 	PencilIcon,
 	SendIcon,
-	ShieldCheckIcon,
 	SparklesIcon,
 	StickyNoteIcon,
 	UsersRoundIcon,
@@ -122,11 +123,8 @@ import {
 } from "@/lib/msn-popup-notifications";
 import { syncNotificationPrefsFromUserSettings } from "@/lib/notification-prefs";
 import {
-	getTemplateDisplayName,
 	groupTemplatesByCategory,
 	isTemplateVisibleInInbox,
-	TEMPLATE_CATEGORY_LABELS,
-	TEMPLATE_LOCALE_LABELS,
 	templateSort,
 } from "@/lib/template-organization";
 import { useIsMobile } from "@/lib/use-media-query";
@@ -2995,6 +2993,33 @@ export const InboxWorkspace = ({
 		realtimeCacheBridgeRef.current = realtimeCacheBridge;
 	}, [realtimeCacheBridge]);
 
+	// v0.18.51 floating-bubble composer: auto-resize the textarea between
+	// 4 rows (default) and 6 rows (max). Past 6 rows, the textarea stops
+	// growing and shows an internal scrollbar so a long draft can never
+	// dominate the chat pane. The Textarea element also carries the
+	// `max-h-[9rem] overflow-y-auto resize-none` CSS classes as a safety net
+	// (matches the spec) and `min-h-[6rem]` for the 4-row default height.
+	// Reuses the existing `composeRef` already attached to the Textarea.
+	// useLayoutEffect (not useEffect) so the height is applied before the
+	// browser paints — otherwise the user sees a one-frame flash at the
+	// old height on every keystroke.
+	const COMPOSER_MIN_HEIGHT_PX = 96; // 6rem = 4 rows × 1.5rem × 16px
+	const COMPOSER_MAX_HEIGHT_PX = 144; // 9rem = 6 rows × 1.5rem × 16px
+	useLayoutEffect(() => {
+		const el = composeRef.current;
+		if (!el) return;
+		// Reset to auto so scrollHeight reflects the new content height
+		// (otherwise the previous height clamps the measurement).
+		el.style.height = "auto";
+		// If the draft is empty, collapse back to the 4-row default.
+		if (!draft) {
+			el.style.height = `${COMPOSER_MIN_HEIGHT_PX}px`;
+			return;
+		}
+		const next = Math.min(el.scrollHeight, COMPOSER_MAX_HEIGHT_PX);
+		el.style.height = `${next}px`;
+	}, [draft]);
+
 	// Mirror the realtime callbacks into refs so the channel-subscription
 	// effect can read the latest versions WITHOUT listing them as
 	// dependencies. Previously the effect depended on refreshConversations,
@@ -5053,7 +5078,15 @@ export const InboxWorkspace = ({
 														/>
 													) : (
 														<ScrollArea className="h-full">
-															<div className="space-y-1 py-5">
+															{/* v0.18.51 review-pass: bottom padding bumped from
+															  py-5 (20px) to pt-5 pb-64 (20px top, 256px bottom)
+															  so the last message can scroll fully above the new
+															  floating bubble (max ~232px tall: 144px textarea +
+															  24px caption + 48px icon row + 16px mb-4) with a
+															  little breathing room. The Virtuoso path above
+															  already provides equivalent slack via its
+															  increaseViewportBy. */}
+															<div className="space-y-1 pt-5 pb-64">
 																{renderItems.map((item) => {
 																	const key =
 																		item.kind === "ctwa-attribution-card"
@@ -5367,6 +5400,10 @@ export const InboxWorkspace = ({
 										</div>
 									) : null}
 									<div className={INBOX_COMPOSER_CLASS}>
+										{/* v0.18.51 floating-bubble composer. The visual bubble
+										  (rounded, border, background, padding, shadow) lives
+										  INSIDE this wrapper; the wrapper only owns the sticky
+										  anchoring + the 16px gutters via INBOX_COMPOSER_CLASS. */}
 										{typers.length > 0 ? (
 											<TypingIndicator className="mb-2" typers={typers} />
 										) : null}
@@ -5404,81 +5441,167 @@ export const InboxWorkspace = ({
 												{visibleSendErrors.statusError}
 											</div>
 										) : null}
+										{/* Hidden file input for attachment uploads — kept inside
+										  the bubble wrapper for ref access; visually hidden. */}
 										{!isWebsiteWidgetConversation ? (
-											<>
-												{/* Hidden file input for attachment uploads */}
-												<input
-													id="inbox-attachment-upload"
-													name="inbox-attachment-upload"
-													ref={fileInputRef}
-													type="file"
-													accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,video/mp4"
-													className="hidden"
-													onChange={(e) => {
-														const file = e.target.files?.[0] ?? null;
-														setAttachedFile(file);
-														// Reset so the same file can be reselected
-														e.target.value = "";
-													}}
-												/>
-											</>
+											<input
+												id="inbox-attachment-upload"
+												name="inbox-attachment-upload"
+												ref={fileInputRef}
+												type="file"
+												accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,video/mp4"
+												className="hidden"
+												onChange={(e) => {
+													const file = e.target.files?.[0] ?? null;
+													setAttachedFile(file);
+													// Reset so the same file can be reselected
+													e.target.value = "";
+												}}
+											/>
 										) : null}
-										{/* Attachment preview badge */}
-										{!isWebsiteWidgetConversation && attachedFile ? (
-											<div className="flex items-center gap-2 rounded-md border bg-background px-3 py-2 text-sm">
-												{attachedFile.type.startsWith("image/") ? (
-													<ImageIcon className="size-4 shrink-0 text-muted-foreground" />
-												) : (
-													<FileIcon className="size-4 shrink-0 text-muted-foreground" />
+										{/* The floating bubble: rounded, border, shadow. Houses the
+										  textarea on top, a thin SendModeHint caption row, and a
+										  bottom row with 3 icons-left + draft-icon + send-button-right.
+										  The slash-shortcut popover lives inside the icon row (next to
+										  the ReplyPicker) so its `absolute left-0` aligns with the
+										  trigger that opened it. */}
+										<div
+											className={cn(
+												"relative rounded-2xl border border-border/70 bg-card shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.25),0_-2px_6px_-3px_rgba(15,23,42,0.15)] backdrop-blur transition-colors",
+												// v0.18.51 review-pass: when a GB-Agent draft is seeded,
+												// turn the bubble amber too (not just the textarea) so
+												// the entire composer reads as a single "AI-draft mode"
+												// surface.
+												composerAmber &&
+													"border-amber-400/60 bg-amber-50/30 dark:bg-amber-950/10",
+											)}
+										>
+											<Textarea
+												id="inbox-message-composer"
+												name="inbox-message-composer"
+												ref={composeRef}
+												rows={4}
+												onFocus={deferComposerAudioWarmup}
+												onChange={(event) => {
+													setDraft(event.target.value);
+													// BORD-737 (Mode A): the first operator modification
+													// clears the amber GB-Agent draft state back to standard.
+													clearComposerAmber();
+													// BORD-347: broadcast typing (debounced at 1.5s).
+													notifyTyping();
+												}}
+												onKeyDown={(e) => {
+													if (slashMenuOpen) {
+														const slashAction = resolveSlashShortcutKeyAction({
+															activeIndex: slashActiveIndex,
+															key: e.key,
+															shortcuts: filteredSlashShortcuts,
+														});
+														if (slashAction) {
+															e.preventDefault();
+															e.stopPropagation();
+															e.nativeEvent.stopImmediatePropagation();
+															if (slashAction.type === "highlight") {
+																setSlashActiveIndex(slashAction.index);
+															} else if (slashAction.type === "select") {
+																replaceDraftWithSlashShortcut(
+																	renderSlashShortcutBody(
+																		slashAction.shortcut.body,
+																		savedReplyContext,
+																	),
+																);
+															} else if (slashAction.type === "dismiss") {
+																setDraft("");
+															}
+															return;
+														}
+													}
+													const action = resolveComposerKeyAction(
+														{
+															key: e.key,
+															shiftKey: e.shiftKey,
+															ctrlKey: e.ctrlKey,
+															metaKey: e.metaKey,
+														},
+														sendMode,
+													);
+													if (action === "send") {
+														e.preventDefault();
+														// Prefer sending attachment if present; else freeform text.
+														if (attachedFile) {
+															void sendAttachment();
+														} else {
+															void sendDraft("freeform");
+														}
+													}
+													// action === "newline" falls through with preventDefault
+													// suppressed — browsers insert a newline naturally on
+													// Enter without our intervention.
+												}}
+												onPaste={(e) => {
+													// BORD-345: clipboard paste (incl. screenshot)
+													const items = e.clipboardData?.items;
+													if (!items) return;
+													const files = extractFilesFromClipboard(items);
+													if (files.length === 0) return;
+													if (isWebsiteWidgetConversation) return;
+													const gated = gateAttachmentFiles(
+														files,
+														attachedFile ? 1 : 0,
+													);
+													if (gated.accepted.length === 0) return;
+													e.preventDefault();
+													// BORD-349: multi-file batch path. If the paste has
+													// more than one accepted file (and the user hasn't
+													// already queued a single file with caption), fire
+													// the batch-send orchestration — text becomes its
+													// own freeform message, each file a bare media
+													// call, 150 ms spacing to respect Meta rate limits.
+													if (!attachedFile && gated.accepted.length > 1) {
+														void sendBatchFiles(gated.accepted);
+														return;
+													}
+													// Single-file model (legacy path, keeps caption UX):
+													// take the first accepted file.
+													setAttachedFile(gated.accepted[0]);
+													if (gated.rejected.length > 0) {
+														setAttachmentWarning(
+															gated.rejected[0].reason === "file_too_large"
+																? t("attachments.pastedFileTooLarge")
+																: t("attachments.extraPastedFilesSkipped"),
+														);
+													}
+												}}
+												placeholder={
+													attachedFile
+														? t("composer.optionalCaptionPlaceholder")
+														: t("composer.placeholder")
+												}
+												value={draft}
+												className={cn(
+													"min-h-[6rem] max-h-[9rem] resize-none overflow-y-auto rounded-t-2xl rounded-b-none border-0 shadow-none focus-visible:ring-0",
+													composerAmber &&
+														"border-amber-400 bg-amber-50 focus-visible:ring-amber-400 dark:border-amber-500/60 dark:bg-amber-950/30",
 												)}
-												<span className="flex-1 truncate font-medium">
-													{attachedFile.name}
-												</span>
-												<span className="shrink-0 text-xs text-muted-foreground">
-													{attachedFile.size < 1024 * 1024
-														? `${Math.round(attachedFile.size / 1024)} KB`
-														: `${(attachedFile.size / (1024 * 1024)).toFixed(1)} MB`}
-												</span>
-												<Button
-													variant="ghost"
-													size="icon"
-													className="size-6 shrink-0"
-													type="button"
-													onClick={() => setAttachedFile(null)}
-												>
-													<XIcon className="size-3" />
-												</Button>
+												data-amber={composerAmber ? "true" : undefined}
+											/>
+											{/* v0.18.51 review-pass: SendModeHint is a text caption, not
+												an interactive control — move it OUT of the 32×32 icon
+												row and into a thin caption line just below the textarea
+												so the icons all read at the same height. */}
+											<div className="px-3 pb-1.5">
+												<SendModeHint
+													mode={sendMode}
+													onToggle={toggleSendMode}
+												/>
 											</div>
-										) : null}
-										{/* Staged threaded-reply chip */}
-										{stagedReply ? (
-											<div className="flex items-start gap-2 rounded-md border border-l-2 border-l-emerald-500 bg-background px-3 py-2 text-sm">
-												<CornerUpLeftIcon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-												<div className="min-w-0 flex-1">
-													<div className="truncate text-[11px] font-medium text-muted-foreground">
-														{t("composer.replyingTo", {
-															name: stagedReply.authorLabel,
-														})}
-													</div>
-													<div className="truncate text-xs text-muted-foreground/90">
-														{stagedReply.body.trim() || "—"}
-													</div>
-												</div>
-												<Button
-													variant="ghost"
-													size="icon"
-													className="size-6 shrink-0"
-													type="button"
-													aria-label={t("composer.cancelReply")}
-													onClick={() => setStagedReply(null)}
-												>
-													<XIcon className="size-3" />
-												</Button>
-											</div>
-										) : null}
-										<div className="grid gap-2 md:grid-cols-[1fr_auto]">
-											<div className="space-y-1.5">
+											<div className="flex items-center justify-between gap-2 px-3 pb-3 pt-1">
+												{/* Left: 3 icons (saved-reply, attachment, emoji) + util shortcuts.
+												  The slash-shortcut popover is absolutely positioned to its
+												  `relative` parent (the icon-row container) so its `left-0`
+												  aligns with the ReplyPicker's left edge. */}
 												<div className="relative flex items-center gap-1">
+													{slashShortcutPopover}
 													{workspaceId && (
 														<ReplyPicker
 															workspaceId={workspaceId}
@@ -5487,215 +5610,45 @@ export const InboxWorkspace = ({
 															context={savedReplyContext}
 														/>
 													)}
-													{slashShortcutPopover}
 													{!isWebsiteWidgetConversation ? (
-														<>
-															{/* Paperclip attachment button */}
-															<Button
-																variant="ghost"
-																size="icon"
-																type="button"
-																className="size-7 shrink-0 text-muted-foreground hover:text-foreground"
-																title={t("attachments.attachTitle")}
-																onClick={() => fileInputRef.current?.click()}
-															>
-																<PaperclipIcon className="size-4" />
-															</Button>
-														</>
-													) : null}
-													{/* Emoji picker — WhatsApp-style 8 categories + recents + search. */}
-													<EmojiPicker onSelect={insertEmoji} />
-												</div>
-												<GbAgentDraftWithMeAction
-													conversationId={selectedConversation.id}
-													currentDraftText={draft}
-													messages={threadMessages}
-													onPresence={notifyAgentThinking}
-												/>
-												<div className="relative">
-													<Textarea
-														id="inbox-message-composer"
-														name="inbox-message-composer"
-														ref={composeRef}
-														onFocus={deferComposerAudioWarmup}
-														onChange={(event) => {
-															setDraft(event.target.value);
-															// BORD-737 (Mode A): the first operator modification
-															// clears the amber GB-Agent draft state back to standard.
-															clearComposerAmber();
-															// BORD-347: broadcast typing (debounced at 1.5s).
-															notifyTyping();
-														}}
-														onKeyDown={(e) => {
-															if (slashMenuOpen) {
-																const slashAction =
-																	resolveSlashShortcutKeyAction({
-																		activeIndex: slashActiveIndex,
-																		key: e.key,
-																		shortcuts: filteredSlashShortcuts,
-																	});
-																if (slashAction) {
-																	e.preventDefault();
-																	e.stopPropagation();
-																	e.nativeEvent.stopImmediatePropagation();
-																	if (slashAction.type === "highlight") {
-																		setSlashActiveIndex(slashAction.index);
-																	} else if (slashAction.type === "select") {
-																		replaceDraftWithSlashShortcut(
-																			renderSlashShortcutBody(
-																				slashAction.shortcut.body,
-																				savedReplyContext,
-																			),
-																		);
-																	} else if (slashAction.type === "dismiss") {
-																		setDraft("");
-																	}
-																	return;
-																}
-															}
-															const action = resolveComposerKeyAction(
-																{
-																	key: e.key,
-																	shiftKey: e.shiftKey,
-																	ctrlKey: e.ctrlKey,
-																	metaKey: e.metaKey,
-																},
-																sendMode,
-															);
-															if (action === "send") {
-																e.preventDefault();
-																// Prefer sending attachment if present; else freeform text.
-																if (attachedFile) {
-																	void sendAttachment();
-																} else {
-																	void sendDraft("freeform");
-																}
-															}
-															// action === "newline" falls through with preventDefault
-															// suppressed — browsers insert a newline naturally on
-															// Enter without our intervention.
-														}}
-														onPaste={(e) => {
-															// BORD-345: clipboard paste (incl. screenshot)
-															const items = e.clipboardData?.items;
-															if (!items) return;
-															const files = extractFilesFromClipboard(items);
-															if (files.length === 0) return;
-															if (isWebsiteWidgetConversation) return;
-															const gated = gateAttachmentFiles(
-																files,
-																attachedFile ? 1 : 0,
-															);
-															if (gated.accepted.length === 0) return;
-															e.preventDefault();
-															// BORD-349: multi-file batch path. If the paste has
-															// more than one accepted file (and the user hasn't
-															// already queued a single file with caption), fire
-															// the batch-send orchestration — text becomes its
-															// own freeform message, each file a bare media
-															// call, 150 ms spacing to respect Meta rate limits.
-															if (!attachedFile && gated.accepted.length > 1) {
-																void sendBatchFiles(gated.accepted);
-																return;
-															}
-															// Single-file model (legacy path, keeps caption UX):
-															// take the first accepted file.
-															setAttachedFile(gated.accepted[0]);
-															if (gated.rejected.length > 0) {
-																setAttachmentWarning(
-																	gated.rejected[0].reason === "file_too_large"
-																		? t("attachments.pastedFileTooLarge")
-																		: t("attachments.extraPastedFilesSkipped"),
-																);
-															}
-														}}
-														placeholder={
-															attachedFile
-																? t("composer.optionalCaptionPlaceholder")
-																: t("composer.placeholder")
-														}
-														value={draft}
-														className={
-															composerAmber
-																? "resize-none border-amber-400 bg-amber-50 focus-visible:ring-amber-400 dark:border-amber-500/60 dark:bg-amber-950/30"
-																: "resize-none"
-														}
-														data-amber={composerAmber ? "true" : undefined}
-													/>
-												</div>
-												<div className="flex flex-wrap items-start justify-end gap-2">
-													<div className="flex items-center justify-end gap-1">
-														<SendModeHint
-															mode={sendMode}
-															onToggle={toggleSendMode}
-														/>
 														<Button
 															variant="ghost"
-															size="icon"
-															className="size-7 text-muted-foreground hover:text-foreground"
+															size="icon-sm"
 															type="button"
-															onClick={() => {
-																warmAudio();
-																setShortcutsHelpOpen(true);
-															}}
-															title={t("shortcuts.title")}
+															className="shrink-0 text-muted-foreground hover:text-foreground"
+															title={t("attachments.attachTitle")}
+															onClick={() => fileInputRef.current?.click()}
 														>
-															<KeyboardIcon className="size-3.5" />
-															<span className="sr-only">
-																{t("shortcuts.title")}
-															</span>
+															<PaperclipIcon className="size-4" />
 														</Button>
-													</div>
-												</div>
-											</div>
-											<div className="w-full space-y-2 md:w-44">
-												{!isWebsiteWidgetConversation ? (
-													<Select
-														onValueChange={setSelectedTemplateId}
-														value={selectedTemplateId}
+													) : null}
+													<EmojiPicker onSelect={insertEmoji} />
+													<Button
+														variant="ghost"
+														size="icon-sm"
+														className="text-muted-foreground hover:text-foreground"
+														type="button"
+														onClick={() => {
+															warmAudio();
+															setShortcutsHelpOpen(true);
+														}}
+														title={t("shortcuts.title")}
 													>
-														<SelectTrigger className="w-full bg-background">
-															<SelectValue
-																placeholder={t("composer.noTemplate")}
-															/>
-														</SelectTrigger>
-														<SelectContent className="max-h-[420px]">
-															<SelectItem value={NO_TEMPLATE_VALUE}>
-																{t("composer.noTemplate")}
-															</SelectItem>
-															{inboxTemplateGroups.length > 0 ? (
-																<SelectSeparator />
-															) : null}
-															{inboxTemplateGroups.map((group) => (
-																<SelectGroup key={group.category}>
-																	<SelectLabel>
-																		{TEMPLATE_CATEGORY_LABELS[group.category]}
-																	</SelectLabel>
-																	{group.templates.map((template) => (
-																		<SelectItem
-																			key={template.id}
-																			value={template.id}
-																		>
-																			<span className="flex min-w-0 flex-col py-0.5">
-																				<span className="truncate font-medium">
-																					{getTemplateDisplayName(template)}
-																				</span>
-																				<span className="truncate text-xs text-muted-foreground">
-																					{TEMPLATE_LOCALE_LABELS[
-																						template.locale
-																					] ?? template.locale}{" "}
-																					· {template.name}
-																				</span>
-																			</span>
-																		</SelectItem>
-																	))}
-																</SelectGroup>
-															))}
-														</SelectContent>
-													</Select>
-												) : null}
-
-												<div className="flex justify-end gap-1">
+														<KeyboardIcon className="size-3.5" />
+														<span className="sr-only">
+															{t("shortcuts.title")}
+														</span>
+													</Button>
+												</div>
+												{/* Right: draft-with-me icon + send button (ButtonGroup) */}
+												<div className="flex items-center gap-1">
+													<GbAgentDraftWithMeAction
+														iconOnly
+														conversationId={selectedConversation.id}
+														currentDraftText={draft}
+														messages={threadMessages}
+														onPresence={notifyAgentThinking}
+													/>
 													{attachedFile ? (
 														<Button
 															className="gap-2"
@@ -5708,40 +5661,145 @@ export const InboxWorkspace = ({
 																? t("composer.uploading")
 																: t("composer.sendAttachment")}
 														</Button>
-													) : (
-														<>
+													) : inboxTemplates.length > 0 ? (
+														<ButtonGroup className="rounded-full">
 															<Button
-																aria-label={t("composer.freeform")}
-																className="size-9"
+																size="sm"
+																className="rounded-r-none gap-2 px-4 bg-sky-600 text-primary-foreground hover:bg-sky-700"
 																onClick={() => void sendDraft("freeform")}
-																size="icon"
-																title={t("composer.freeform")}
+																disabled={isUploading}
 																type="button"
-																variant="outline"
 															>
-																<SendIcon className="size-4" />
+																<SendIcon className="size-3.5" />
+																{t("composer.send")}
 															</Button>
-															{!isWebsiteWidgetConversation ? (
-																<Button
-																	aria-label={t("composer.template")}
-																	className="size-9"
-																	disabled={
-																		selectedTemplateId === NO_TEMPLATE_VALUE
-																	}
-																	onClick={() => setTemplateDialogOpen(true)}
-																	size="icon"
-																	title={t("composer.template")}
-																	type="button"
+															<ButtonGroupSeparator className="bg-sky-400/50" />
+															<DropdownMenu>
+																<DropdownMenuTrigger asChild>
+																	<Button
+																		size="icon-sm"
+																		className="rounded-l-none bg-sky-600 text-primary-foreground hover:bg-sky-700"
+																		aria-label={t("composer.sendOptions")}
+																		title={t("composer.sendOptions")}
+																		type="button"
+																	>
+																		<ChevronDownIcon className="size-3.5" />
+																	</Button>
+																</DropdownMenuTrigger>
+																<DropdownMenuContent
+																	side="top"
+																	align="end"
+																	className="w-56"
 																>
-																	<ShieldCheckIcon className="size-4" />
-																</Button>
-															) : null}
-														</>
+																	<DropdownMenuItem
+																		onSelect={() => {
+																			// v0.18.51 review-pass: the v0.18.50 <Select>
+																			// UI that set selectedTemplateId was removed in
+																			// v0.18.51, so this dropdown item is the only
+																			// way to reach the Template dialog. If the
+																			// sentinel is still selected (i.e. the user has
+																			// never picked a template), auto-select the
+																			// first available template before opening the
+																			// dialog — the dialog only renders for a valid
+																			// template id, so the previous "do nothing"
+																			// behaviour made this menu item 100% dead UI.
+																			if (
+																				selectedTemplateId === NO_TEMPLATE_VALUE
+																			) {
+																				const firstTemplateId =
+																					inboxTemplateGroups[0]?.templates[0]
+																						?.id;
+																				if (!firstTemplateId) return;
+																				setSelectedTemplateId(firstTemplateId);
+																			}
+																			setTemplateDialogOpen(true);
+																		}}
+																		disabled={attachedFile !== null}
+																	>
+																		<FileTextIcon className="size-4 mr-2" />
+																		{t("composer.template")}
+																	</DropdownMenuItem>
+																</DropdownMenuContent>
+															</DropdownMenu>
+														</ButtonGroup>
+													) : (
+														// No templates available — just a single send
+														// button (the dropdown is redundant when there's
+														// nothing to put in it). The freeform send still
+														// works for plain text.
+														<Button
+															size="sm"
+															className="gap-2 px-4 bg-sky-600 text-primary-foreground hover:bg-sky-700"
+															onClick={() => void sendDraft("freeform")}
+															disabled={isUploading}
+															type="button"
+														>
+															<SendIcon className="size-3.5" />
+															{t("composer.send")}
+														</Button>
 													)}
 												</div>
 											</div>
 										</div>
 									</div>
+									{/* v0.18.51: staged-reply chip + attachment preview sit ABOVE the
+									  floating bubble (at chat-column level, not inside the bubble
+									  wrapper) so they overlay the chat background without pushing
+									  the bubble down. The chips match the bubble's rounded-2xl
+									  and drop the floating shadow-sm so the visual hierarchy reads
+									  as a single "composer stack" (bubble + chips) rather than
+									  three independent cards. */}
+									{!isWebsiteWidgetConversation && attachedFile ? (
+										<div className="mx-4 mb-2 flex items-center gap-2 rounded-2xl border bg-background px-3 py-2 text-sm">
+											{attachedFile.type.startsWith("image/") ? (
+												<ImageIcon className="size-4 shrink-0 text-muted-foreground" />
+											) : (
+												<FileIcon className="size-4 shrink-0 text-muted-foreground" />
+											)}
+											<span className="flex-1 truncate font-medium">
+												{attachedFile.name}
+											</span>
+											<span className="shrink-0 text-xs text-muted-foreground">
+												{attachedFile.size < 1024 * 1024
+													? `${Math.round(attachedFile.size / 1024)} KB`
+													: `${(attachedFile.size / (1024 * 1024)).toFixed(1)} MB`}
+											</span>
+											<Button
+												variant="ghost"
+												size="icon"
+												className="size-6 shrink-0"
+												type="button"
+												onClick={() => setAttachedFile(null)}
+											>
+												<XIcon className="size-3" />
+											</Button>
+										</div>
+									) : null}
+									{stagedReply ? (
+										<div className="mx-4 mb-2 flex items-start gap-2 rounded-2xl border border-l-2 border-l-emerald-500 bg-background px-3 py-2 text-sm">
+											<CornerUpLeftIcon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+											<div className="min-w-0 flex-1">
+												<div className="truncate text-[11px] font-medium text-muted-foreground">
+													{t("composer.replyingTo", {
+														name: stagedReply.authorLabel,
+													})}
+												</div>
+												<div className="truncate text-xs text-muted-foreground/90">
+													{stagedReply.body.trim() || "—"}
+												</div>
+											</div>
+											<Button
+												variant="ghost"
+												size="icon"
+												className="size-6 shrink-0"
+												type="button"
+												aria-label={t("composer.cancelReply")}
+												onClick={() => setStagedReply(null)}
+											>
+												<XIcon className="size-3" />
+											</Button>
+										</div>
+									) : null}
 								</div>
 
 								{isContactPaneOpen ? (

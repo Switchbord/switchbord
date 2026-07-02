@@ -19,8 +19,11 @@ export const INBOX_MESSAGES_SCROLL_REGION_CLASS =
 export const INBOX_MESSAGE_DATE_SEPARATOR_CLASS =
 	"sticky top-3 z-20 mx-auto my-3 flex w-fit justify-center rounded-full border border-border/70 bg-background/90 px-3 py-1 text-[11px] font-medium text-muted-foreground shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/75";
 
-export const INBOX_COMPOSER_CLASS =
-	"sticky bottom-0 z-10 flex-none space-y-4 border-t border-border/70 bg-card/95 p-4 shadow-[0_-18px_36px_-28px_rgba(15,23,42,0.45),0_-4px_14px_-12px_rgba(15,23,42,0.28)] backdrop-blur supports-[backdrop-filter]:bg-card/85";
+// Minimal layout class for the desktop chat composer. The visual bubble
+// (rounded, border, background, padding, shadow) lives INSIDE the composer
+// JSX — the layout class only owns the 16px gutters and the sticky
+// anchoring so the test contract stays small.
+export const INBOX_COMPOSER_CLASS = "sticky bottom-0 z-10 flex-none mx-4 mb-4";
 
 export const INBOX_CONTACT_PANE_CLASS =
 	"flex min-h-0 w-[320px] flex-col overflow-hidden bg-background";

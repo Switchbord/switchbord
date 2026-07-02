@@ -1392,6 +1392,8 @@
 				"noTemplate": "Sin plantilla",
 				"uploading": "Subiendo…",
 				"sendAttachment": "Enviar adjunto",
+				"send": "Enviar",
+				"sendOptions": "Opciones de envío",
 				"freeform": "Libre",
 				"template": "Plantilla",
 				"replyingTo": "Replying to {name}",
