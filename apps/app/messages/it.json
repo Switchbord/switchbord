@@ -944,7 +944,16 @@
 				"delayDescription": "Wait this many seconds before starting generation. Range 0-300.",
 				"labelFiltersLabel": "Label filters (comma-separated)",
 				"labelFiltersDescription": "Only trigger for conversations with these labels. Leave blank for all.",
-				"labelFiltersPlaceholder": "e.g. meta, campaign"
+				"labelFiltersPlaceholder": "e.g. meta, campaign",
+				"triggerModeLabel": "Modalità di attivazione",
+				"triggerModeDescription": "Scegli quando vengono generate le bozze proattive.",
+				"triggerModeAllInbound": "Tutti i messaggi in arrivo",
+				"triggerModeFlowCompletion": "Completamento flow / solo parola chiave",
+				"triggerKeywordsLabel": "Parole chiave di attivazione (separate da virgola)",
+				"triggerKeywordsDescription": "Si attiva quando il cliente completa un modulo WhatsApp Flow (ad es. la risposta del flow di campagna che appare come 'Sent') o invia un messaggio che corrisponde esattamente a una di queste parole chiave.",
+				"triggerKeywordsPlaceholder": "es. sent",
+				"autoSendFirstLabel": "Invio automatico della prima risposta",
+				"autoSendFirstDescription": "Attenzione: se attivo, la prima bozza generata con successo dopo il completamento di un flow viene inviata automaticamente al cliente senza revisione dell'operatore. Tutte le risposte successive nella conversazione restano solo bozze da revisionare."
 			},
 			"roles": {
 				"owner": "Owner",

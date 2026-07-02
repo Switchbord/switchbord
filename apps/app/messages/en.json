@@ -944,7 +944,16 @@
 				"delayDescription": "Wait this many seconds after the inbound message arrives before starting generation. Allows follow-up messages to cancel and restart. Range 0–300.",
 				"labelFiltersLabel": "Label filters (comma-separated)",
 				"labelFiltersDescription": "Only trigger proactive drafts for conversations that carry at least one of these conversation labels. Leave blank to apply to all conversations. Example: meta, campaign",
-				"labelFiltersPlaceholder": "e.g. meta, campaign"
+				"labelFiltersPlaceholder": "e.g. meta, campaign",
+				"triggerModeLabel": "Trigger mode",
+				"triggerModeDescription": "Choose when proactive drafts are generated.",
+				"triggerModeAllInbound": "All inbound messages",
+				"triggerModeFlowCompletion": "Flow completion / keyword only",
+				"triggerKeywordsLabel": "Trigger keywords (comma-separated)",
+				"triggerKeywordsDescription": "Fires when the client completes a WhatsApp Flow form (e.g. the campaign flow reply that shows as 'Sent') or sends a message exactly matching one of these keywords.",
+				"triggerKeywordsPlaceholder": "e.g. sent",
+				"autoSendFirstLabel": "Auto-send first reply",
+				"autoSendFirstDescription": "Warning: when enabled, the first successful agent draft after a flow completion is sent automatically to the client without operator review. All subsequent replies in the conversation remain draft-only for operator review."
 			},
 			"roles": {
 				"owner": "Owner",

@@ -23,6 +23,13 @@ import {
 	RadioGroupItem,
 } from "@repo/design-system/components/ui/radio-group";
 import { SecretInput } from "@repo/design-system/components/ui/secret-input";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@repo/design-system/components/ui/select";
 import { Switch } from "@repo/design-system/components/ui/switch";
 import type { WorkspaceMemberRole } from "@repo/domain";
 import {
@@ -54,6 +61,8 @@ type ConnectorStatus = {
 
 type GbAgentAccessMode = "all_members" | "allowlist";
 
+type GbAgentProactiveTriggerMode = "all_inbound" | "flow_completion";
+
 type GbAgentSettings = {
 	readonly enabled: boolean;
 	readonly draftReplyEnabled: boolean;
@@ -64,6 +73,9 @@ type GbAgentSettings = {
 	readonly proactiveDraftEnabled: boolean;
 	readonly proactiveDraftDelaySeconds: number;
 	readonly proactiveDraftLabelFilters: readonly string[];
+	readonly proactiveDraftTriggerMode: GbAgentProactiveTriggerMode;
+	readonly proactiveDraftTriggerKeywords: readonly string[];
+	readonly proactiveDraftAutoSendFirst: boolean;
 };
 
 type EligibleMember = {
@@ -100,6 +112,9 @@ const emptySettings: GbAgentSettings = {
 	proactiveDraftEnabled: false,
 	proactiveDraftDelaySeconds: 10,
 	proactiveDraftLabelFilters: [],
+	proactiveDraftTriggerMode: "all_inbound",
+	proactiveDraftTriggerKeywords: [],
+	proactiveDraftAutoSendFirst: false,
 };
 
 const emptyConnector: ConnectorStatus = {
@@ -255,6 +270,9 @@ export const GbAgentSettingsPanel = () => {
 					proactiveDraftEnabled: settings.proactiveDraftEnabled,
 					proactiveDraftDelaySeconds: settings.proactiveDraftDelaySeconds,
 					proactiveDraftLabelFilters: settings.proactiveDraftLabelFilters,
+					proactiveDraftTriggerMode: settings.proactiveDraftTriggerMode,
+					proactiveDraftTriggerKeywords: settings.proactiveDraftTriggerKeywords,
+					proactiveDraftAutoSendFirst: settings.proactiveDraftAutoSendFirst,
 				}),
 			})
 				.then((response) => parseResponse<SettingsResponse>(response))
@@ -655,6 +673,87 @@ export const GbAgentSettingsPanel = () => {
 										}}
 										placeholder={t("proactiveDraft.labelFiltersPlaceholder")}
 										value={settings.proactiveDraftLabelFilters.join(", ")}
+									/>
+								</div>
+
+								<div className="space-y-2">
+									<FieldLabel htmlFor="gb-agent-proactive-trigger-mode">
+										{t("proactiveDraft.triggerModeLabel")}
+									</FieldLabel>
+									<FieldDescription>
+										{t("proactiveDraft.triggerModeDescription")}
+									</FieldDescription>
+									<Select
+										onValueChange={(value) =>
+											updateSettings({
+												proactiveDraftTriggerMode:
+													value as GbAgentProactiveTriggerMode,
+											})
+										}
+										value={settings.proactiveDraftTriggerMode}
+									>
+										<SelectTrigger
+											className="max-w-xs"
+											disabled={loading || settingsPending}
+											id="gb-agent-proactive-trigger-mode"
+										>
+											<SelectValue />
+										</SelectTrigger>
+										<SelectContent>
+											<SelectItem value="all_inbound">
+												{t("proactiveDraft.triggerModeAllInbound")}
+											</SelectItem>
+											<SelectItem value="flow_completion">
+												{t("proactiveDraft.triggerModeFlowCompletion")}
+											</SelectItem>
+										</SelectContent>
+									</Select>
+								</div>
+
+								{settings.proactiveDraftTriggerMode === "flow_completion" ? (
+									<div className="space-y-2">
+										<FieldLabel htmlFor="gb-agent-proactive-trigger-keywords">
+											{t("proactiveDraft.triggerKeywordsLabel")}
+										</FieldLabel>
+										<FieldDescription>
+											{t("proactiveDraft.triggerKeywordsDescription")}
+										</FieldDescription>
+										<Input
+											disabled={loading || settingsPending}
+											id="gb-agent-proactive-trigger-keywords"
+											onChange={(e) => {
+												const parsed = e.target.value
+													.split(",")
+													.map((s) => s.trim())
+													.filter(Boolean);
+												updateSettings({
+													proactiveDraftTriggerKeywords: parsed,
+												});
+											}}
+											placeholder={t(
+												"proactiveDraft.triggerKeywordsPlaceholder",
+											)}
+											value={settings.proactiveDraftTriggerKeywords.join(", ")}
+										/>
+									</div>
+								) : null}
+
+								<div className="flex items-center justify-between gap-4 rounded-lg border border-amber-500/40 px-3 py-3">
+									<div className="space-y-1">
+										<FieldLabel htmlFor="gb-agent-proactive-auto-send-first">
+											{t("proactiveDraft.autoSendFirstLabel")}
+										</FieldLabel>
+										<FieldDescription className="text-amber-600">
+											{t("proactiveDraft.autoSendFirstDescription")}
+										</FieldDescription>
+									</div>
+									<Switch
+										checked={settings.proactiveDraftAutoSendFirst}
+										disabled={loading || settingsPending}
+										id="gb-agent-proactive-auto-send-first"
+										onCheckedChange={(proactiveDraftAutoSendFirst) =>
+											updateSettings({ proactiveDraftAutoSendFirst })
+										}
 									/>
 								</div>
 							</>

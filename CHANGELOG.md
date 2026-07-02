@@ -2,6 +2,14 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.55 — 2026-07-02
+
+- **feat(gb-agent):** Flow-completion trigger mode for proactive drafts. GB-Agent settings gain a trigger-mode control: `All inbound messages` (existing behaviour) or `Flow completion / keyword only` — the latter fires a proactive GBCA draft only when the client completes a WhatsApp Flow form (the campaign flow reply persisted as `Sent` with `replyKind='interactive_flow'`) or sends a message exactly matching a configurable keyword list (e.g. `sent`). New columns `proactive_draft_trigger_mode`, `proactive_draft_trigger_keywords` on `gb_agent_workspace_settings` (migration 20260702000000); the `connector.proactive_draft` job payload now carries a `triggerReason`.
+- **feat(gb-agent):** Auto-send-first. A new workspace toggle (`proactive_draft_auto_send_first`, amber-warned in settings) lets the worker automatically send the FIRST successful flow/keyword-triggered draft in a conversation as `GB Agent`, going through the exact same atomic `accept_message_draft_for_dispatch` RPC operators use — inheriting its opt-out/consent, service-window, human_review, and idempotency guards. Every subsequent client inquiry in that conversation is draft-only for operator review. Gates: workspace opt-in, flow/keyword trigger only (never `all_inbound`/legacy jobs), no prior auto-send, no prior operator engagement (accepted draft or human outbound), sendable pending `draft_reply` route, and a global env kill-switch `GB_AGENT_PROACTIVE_AUTO_SEND_ENABLED` (ships active; set `false` to disable everywhere without a deploy). Any auto-send failure degrades silently to draft-only.
+- **feat(db):** `accept_message_draft_for_dispatch` now accepts a NULL `p_user_id` (system caller) through its membership guard (migration 20260702000001; preserved byte-identical otherwise — verified against the latest prior definition), auditing `actor_type='agent'`. Execute remains service_role-only, so no end-user can invoke the NULL path.
+- **note(inbox):** Proactive drafts land server-side in `message_drafts` and are visible to EVERY workspace operator who opens the conversation (composer amber state) — unlike the browser-local Draft-with-me panel. Whoever opens the drafted chat first can review/edit/send.
+- **test:** 9 new worker auto-send gate tests, 9 new database trigger/settings tests, 5 new settings API/panel tests; worker build marker bumped to `flow-autosend-v01855`.
+
 ## v0.18.54 — 2026-07-02
 
 - **feat(app):** Inbox aesthetic pass. The Switchbord logo band in the operator sidebar is now a fixed 56px row with a continuing bottom border so the logo sits inline with the menu-collapse trigger and workspace name in the app header; the sidebar nav icons and the header collapse trigger both align to the same x=8 column as the conversation-pane filter icons.

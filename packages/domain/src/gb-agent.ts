@@ -21,6 +21,44 @@ export const GB_AGENT_ACCESS_MODES = ["all_members", "allowlist"] as const;
 
 export type GbAgentAccessMode = (typeof GB_AGENT_ACCESS_MODES)[number];
 
+// ── Proactive draft trigger modes (BORD-818 follow-up: flow-completion
+// trigger + auto-send-first) ─────────────────────────────────────────────────
+
+export const GB_AGENT_PROACTIVE_TRIGGER_MODES = [
+	"all_inbound",
+	"flow_completion",
+] as const;
+
+export type GbAgentProactiveTriggerMode =
+	(typeof GB_AGENT_PROACTIVE_TRIGGER_MODES)[number];
+
+/**
+ * Why a proactive draft job was queued.  Carried in the outbox job payload
+ * (optional — absent on in-flight jobs queued before this feature shipped;
+ * consumers must default to "all_inbound").
+ */
+export type ProactiveDraftTriggerReason =
+	| "all_inbound"
+	| "flow_completion"
+	| "keyword";
+
+/**
+ * Case-insensitive exact-match of an inbound message body against the
+ * configured proactive trigger keywords.  Both sides are trimmed and
+ * lowercased; an empty/absent body or empty keyword list never matches.
+ */
+export const matchesProactiveTriggerKeyword = (
+	body: string | null | undefined,
+	keywords: readonly string[],
+): boolean => {
+	if (!body || keywords.length === 0) return false;
+	const normalized = body.trim().toLowerCase();
+	if (normalized.length === 0) return false;
+	return keywords.some(
+		(keyword) => keyword.trim().toLowerCase() === normalized,
+	);
+};
+
 export interface GbAgentWorkspaceSettings {
 	readonly workspaceId: string;
 	readonly enabled: boolean;
@@ -41,6 +79,25 @@ export interface GbAgentWorkspaceSettings {
 	 * at least one of these conversation-label names. Empty = all conversations.
 	 */
 	readonly proactiveDraftLabelFilters: readonly string[];
+	/**
+	 * How proactive drafts are triggered.  "all_inbound" = every new inbound
+	 * message (BORD-818 default).  "flow_completion" = drafts fire ONLY when
+	 * the inbound is a WhatsApp Flow completion (payload.replyKind ===
+	 * "interactive_flow") or its trimmed lowercase body exactly matches one of
+	 * proactiveDraftTriggerKeywords.
+	 */
+	readonly proactiveDraftTriggerMode: GbAgentProactiveTriggerMode;
+	/**
+	 * Case-insensitive exact-match keywords that also trigger a proactive
+	 * draft in flow_completion mode.  Stored trimmed + lowercased. Empty =
+	 * flow completions only.
+	 */
+	readonly proactiveDraftTriggerKeywords: readonly string[];
+	/**
+	 * When true, the worker may auto-send the FIRST successful flow-triggered
+	 * draft per conversation instead of leaving it in the inbox composer.
+	 */
+	readonly proactiveDraftAutoSendFirst: boolean;
 }
 
 export interface GbAgentWorkspaceSettingsUpdate {
@@ -55,6 +112,9 @@ export interface GbAgentWorkspaceSettingsUpdate {
 	readonly proactiveDraftEnabled?: boolean;
 	readonly proactiveDraftDelaySeconds?: number;
 	readonly proactiveDraftLabelFilters?: readonly string[];
+	readonly proactiveDraftTriggerMode?: GbAgentProactiveTriggerMode;
+	readonly proactiveDraftTriggerKeywords?: readonly string[];
+	readonly proactiveDraftAutoSendFirst?: boolean;
 }
 
 export type GbAgentAccessDeniedReason =
@@ -83,4 +143,7 @@ export const DEFAULT_GB_AGENT_WORKSPACE_SETTINGS = {
 	proactiveDraftEnabled: false,
 	proactiveDraftDelaySeconds: 10,
 	proactiveDraftLabelFilters: [] as const,
+	proactiveDraftTriggerMode: "all_inbound" as const,
+	proactiveDraftTriggerKeywords: [] as const,
+	proactiveDraftAutoSendFirst: false,
 };

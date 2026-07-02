@@ -13,9 +13,12 @@ export const runtime = "nodejs";
 const MAX_ALLOWED_USER_IDS = 200;
 const MAX_LABEL_FILTER_COUNT = 20;
 const MAX_LABEL_FILTER_LENGTH = 100;
+const MAX_TRIGGER_KEYWORD_COUNT = 20;
+const MAX_TRIGGER_KEYWORD_LENGTH = 64;
 const MIN_PROACTIVE_DELAY_SECONDS = 0;
 const MAX_PROACTIVE_DELAY_SECONDS = 300;
 const ACCESS_MODES = ["all_members", "allowlist"] as const;
+const PROACTIVE_TRIGGER_MODES = ["all_inbound", "flow_completion"] as const;
 
 const userIdSchema = z.string().trim().min(1).max(128);
 const labelFilterSchema = z
@@ -24,6 +27,11 @@ const labelFilterSchema = z
 	.min(1)
 	.max(MAX_LABEL_FILTER_LENGTH)
 	.transform((s) => s.toLowerCase());
+const triggerKeywordSchema = z
+	.string()
+	.trim()
+	.min(1)
+	.max(MAX_TRIGGER_KEYWORD_LENGTH);
 
 const settingsPatchSchema = z
 	.object({
@@ -46,6 +54,12 @@ const settingsPatchSchema = z
 			.max(MAX_LABEL_FILTER_COUNT)
 			.optional()
 			.default([]),
+		proactiveDraftTriggerMode: z.enum(PROACTIVE_TRIGGER_MODES).optional(),
+		proactiveDraftTriggerKeywords: z
+			.array(triggerKeywordSchema)
+			.max(MAX_TRIGGER_KEYWORD_COUNT)
+			.optional(),
+		proactiveDraftAutoSendFirst: z.boolean().optional(),
 	})
 	.strict();
 
@@ -59,6 +73,9 @@ type SafeGbAgentSettings = {
 	readonly proactiveDraftEnabled: boolean;
 	readonly proactiveDraftDelaySeconds: number;
 	readonly proactiveDraftLabelFilters: readonly string[];
+	readonly proactiveDraftTriggerMode: (typeof PROACTIVE_TRIGGER_MODES)[number];
+	readonly proactiveDraftTriggerKeywords: readonly string[];
+	readonly proactiveDraftAutoSendFirst: boolean;
 };
 
 type EligibleGbAgentMember = {
@@ -86,6 +103,9 @@ const toSafeSettings = (
 	proactiveDraftEnabled: settings.proactiveDraftEnabled,
 	proactiveDraftDelaySeconds: settings.proactiveDraftDelaySeconds,
 	proactiveDraftLabelFilters: settings.proactiveDraftLabelFilters,
+	proactiveDraftTriggerMode: settings.proactiveDraftTriggerMode,
+	proactiveDraftTriggerKeywords: settings.proactiveDraftTriggerKeywords,
+	proactiveDraftAutoSendFirst: settings.proactiveDraftAutoSendFirst,
 });
 
 const toEligibleMembers = (
@@ -185,6 +205,9 @@ export const PATCH = async (request: Request) => {
 			proactiveDraftEnabled: payload.proactiveDraftEnabled,
 			proactiveDraftDelaySeconds: payload.proactiveDraftDelaySeconds,
 			proactiveDraftLabelFilters: payload.proactiveDraftLabelFilters,
+			proactiveDraftTriggerMode: payload.proactiveDraftTriggerMode,
+			proactiveDraftTriggerKeywords: payload.proactiveDraftTriggerKeywords,
+			proactiveDraftAutoSendFirst: payload.proactiveDraftAutoSendFirst,
 		});
 
 		return NextResponse.json({ settings: toSafeSettings(settings), members });

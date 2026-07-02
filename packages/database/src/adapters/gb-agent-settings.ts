@@ -2,12 +2,16 @@ import type {
 	GbAgentAccessDecision,
 	GbAgentAccessMode,
 	GbAgentMode,
+	GbAgentProactiveTriggerMode,
 	GbAgentWorkspaceSettings,
 	GbAgentWorkspaceSettingsUpdate,
+	ProactiveDraftTriggerReason,
 } from "@repo/domain";
 import {
 	DEFAULT_GB_AGENT_WORKSPACE_SETTINGS,
 	GB_AGENT_MODES,
+	GB_AGENT_PROACTIVE_TRIGGER_MODES,
+	matchesProactiveTriggerKeyword,
 	PROACTIVE_DRAFT_JOB_TYPE,
 } from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -26,6 +30,9 @@ type GbAgentWorkspaceSettingsRow = {
 	readonly proactive_draft_enabled?: boolean | null;
 	readonly proactive_draft_delay_seconds?: number | null;
 	readonly proactive_draft_label_filters?: string[] | null;
+	readonly proactive_draft_trigger_mode?: string | null;
+	readonly proactive_draft_trigger_keywords?: string[] | null;
+	readonly proactive_draft_auto_send_first?: boolean | null;
 };
 
 type UserIdRow = { readonly user_id: string };
@@ -34,7 +41,7 @@ const GB_AGENT_MODE_SET = new Set<string>(GB_AGENT_MODES);
 const GB_AGENT_ACCESS_MODE_SET = new Set<string>(["all_members", "allowlist"]);
 
 const SETTINGS_SELECT =
-	"workspace_id, enabled, mode_draft_reply_enabled, mode_draft_with_me_enabled, mode_human_review_preview_enabled, access_mode, proactive_draft_enabled, proactive_draft_delay_seconds, proactive_draft_label_filters";
+	"workspace_id, enabled, mode_draft_reply_enabled, mode_draft_with_me_enabled, mode_human_review_preview_enabled, access_mode, proactive_draft_enabled, proactive_draft_delay_seconds, proactive_draft_label_filters, proactive_draft_trigger_mode, proactive_draft_trigger_keywords, proactive_draft_auto_send_first";
 
 const safeExpectData = <T>(
 	data: T | null,
@@ -70,6 +77,60 @@ const normalizeProactiveLabelFilters = (value: unknown): readonly string[] => {
 		.map((v) => v.trim().toLowerCase());
 };
 
+// Flow-completion trigger + auto-send-first (BORD-818 follow-up)
+const normalizeProactiveTriggerMode = (
+	value: unknown,
+): GbAgentProactiveTriggerMode =>
+	GB_AGENT_PROACTIVE_TRIGGER_MODES.includes(
+		value as GbAgentProactiveTriggerMode,
+	)
+		? (value as GbAgentProactiveTriggerMode)
+		: "all_inbound";
+
+// Flow-completion trigger + auto-send-first (BORD-818 follow-up): keywords are
+// trimmed non-empty strings, stored lowercased for case-insensitive matching.
+const normalizeProactiveTriggerKeywords = (
+	value: unknown,
+): readonly string[] => {
+	if (!Array.isArray(value)) return [];
+	return value
+		.filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+		.map((v) => v.trim().toLowerCase());
+};
+
+/**
+ * Pure trigger decision for the webhook adapter (BORD-818 follow-up:
+ * flow-completion trigger + auto-send-first).
+ *
+ * • all_inbound mode → always fires ("all_inbound").
+ * • flow_completion mode → fires when the inbound is a WhatsApp Flow
+ *   completion (payload.replyKind === "interactive_flow" → "flow_completion")
+ *   or its trimmed lowercase body exactly matches a configured trigger
+ *   keyword ("keyword").  Otherwise null = do not queue.
+ */
+export const resolveProactiveTriggerReason = (input: {
+	readonly settings: Pick<
+		GbAgentWorkspaceSettings,
+		"proactiveDraftTriggerMode" | "proactiveDraftTriggerKeywords"
+	>;
+	readonly replyKind: string | null | undefined;
+	readonly body: string | null | undefined;
+}): ProactiveDraftTriggerReason | null => {
+	if (input.settings.proactiveDraftTriggerMode !== "flow_completion") {
+		return "all_inbound";
+	}
+	if (input.replyKind === "interactive_flow") return "flow_completion";
+	if (
+		matchesProactiveTriggerKeyword(
+			input.body,
+			input.settings.proactiveDraftTriggerKeywords,
+		)
+	) {
+		return "keyword";
+	}
+	return null;
+};
+
 const normalizeProactiveDraftDelaySeconds = (value: unknown): number => {
 	const n = typeof value === "number" ? value : 10;
 	return Math.max(0, Math.min(300, Math.round(n)));
@@ -96,6 +157,13 @@ const rowToSettings = (
 		proactiveDraftLabelFilters: normalizeProactiveLabelFilters(
 			row.proactive_draft_label_filters,
 		),
+		proactiveDraftTriggerMode: normalizeProactiveTriggerMode(
+			row.proactive_draft_trigger_mode,
+		),
+		proactiveDraftTriggerKeywords: normalizeProactiveTriggerKeywords(
+			row.proactive_draft_trigger_keywords,
+		),
+		proactiveDraftAutoSendFirst: row.proactive_draft_auto_send_first === true,
 	};
 };
 
@@ -237,6 +305,15 @@ export const updateGbAgentWorkspaceSettingsInSupabase = async (
 		proactive_draft_label_filters: normalizeProactiveLabelFilters(
 			input.proactiveDraftLabelFilters ?? current.proactiveDraftLabelFilters,
 		),
+		proactive_draft_trigger_mode: normalizeProactiveTriggerMode(
+			input.proactiveDraftTriggerMode ?? current.proactiveDraftTriggerMode,
+		),
+		proactive_draft_trigger_keywords: normalizeProactiveTriggerKeywords(
+			input.proactiveDraftTriggerKeywords ??
+				current.proactiveDraftTriggerKeywords,
+		),
+		proactive_draft_auto_send_first:
+			input.proactiveDraftAutoSendFirst ?? current.proactiveDraftAutoSendFirst,
 	};
 
 	// biome-ignore lint/suspicious/noExplicitAny: generated Database types may lag this additive migration.
@@ -378,6 +455,106 @@ export const getGbAgentAccessDecisionFromSupabase = async (
 	};
 };
 
+// ─── Proactive auto-send-first accept (flow-completion trigger) ─────────────
+//
+// Small dedicated accept path for the worker's auto-send-first behavior.
+// Reuses the SAME atomic accept RPC as the operator path
+// (accept_message_draft_for_dispatch: transitions the pending draft, inserts
+// the outbound message, enqueues message.dispatch idempotently) but with
+// p_user_id = NULL — there is no human operator in the loop. The RPC's
+// workspace-membership guard applies only to non-NULL callers as of
+// supabase/migrations/20260702000001_gb_agent_auto_send_accept.sql; execute
+// is service_role-only, so a NULL caller is by definition the trusted worker.
+//
+// Lives here (not campaign-responder-drafts.ts) because auto-send-first is a
+// GB-Agent workspace-settings feature and this file owns its worker-facing
+// adapter surface.
+
+export type ProactiveAutoSendAcceptResult = {
+	readonly accepted: boolean;
+	readonly messageId: string | null;
+	/** RPC action, or "send_blocked:<reason>" when the DB refused the send. */
+	readonly reason: string;
+};
+
+export const acceptProactiveDraftForAutoSendInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly conversationId: string;
+		readonly draftId: string;
+		readonly authorLabel?: string;
+		/** Merged into draft metadata as autoSendReason on success. */
+		readonly autoSendReason: ProactiveDraftTriggerReason;
+	},
+): Promise<ProactiveAutoSendAcceptResult> => {
+	// biome-ignore lint/suspicious/noExplicitAny: RPC pending generated Supabase types refresh
+	const rpcResult = await (admin as any).rpc(
+		"accept_message_draft_for_dispatch",
+		{
+			p_workspace_id: input.workspaceId,
+			p_conversation_id: input.conversationId,
+			p_draft_id: input.draftId,
+			// System accept: NO operator. accepted_by / created_by /
+			// actor_user_id are nullable; the RPC audits actor_type='agent'.
+			p_user_id: null,
+			p_author_label: input.authorLabel ?? "GB Agent",
+		},
+	);
+	if (rpcResult.error) {
+		throw new Error(
+			`proactive auto-send accept rpc: ${rpcResult.error.message}`,
+		);
+	}
+	const row = (rpcResult.data ?? null) as Record<string, unknown> | null;
+	const action = typeof row?.action === "string" ? row.action : "unknown";
+	if (action !== "accepted") {
+		const blockedReason =
+			typeof row?.reason === "string" ? `:${row.reason}` : "";
+		return {
+			accepted: false,
+			messageId: null,
+			reason: `${action}${blockedReason}`,
+		};
+	}
+	const messageId = typeof row?.message_id === "string" ? row.message_id : null;
+
+	// Merge the autoSent marker into the draft metadata. Re-read AFTER the RPC
+	// so the accepted* keys the RPC just merged are preserved. Best-effort: the
+	// durable "only once per conversation" backstop is the accepted-status row
+	// itself (the worker's first-send gate also skips when ANY accepted draft
+	// exists), so a lost marker can never cause a second auto-send.
+	try {
+		// biome-ignore lint/suspicious/noExplicitAny: metadata jsonb not in generated types
+		const read = await (admin as any)
+			.from("message_drafts")
+			.select("metadata")
+			.eq("id", input.draftId)
+			.eq("workspace_id", input.workspaceId)
+			.maybeSingle();
+		const current =
+			read?.data?.metadata && typeof read.data.metadata === "object"
+				? (read.data.metadata as Record<string, unknown>)
+				: {};
+		// biome-ignore lint/suspicious/noExplicitAny: metadata jsonb not in generated types
+		await (admin as any)
+			.from("message_drafts")
+			.update({
+				metadata: {
+					...current,
+					autoSent: true,
+					autoSendReason: input.autoSendReason,
+				},
+			})
+			.eq("id", input.draftId)
+			.eq("workspace_id", input.workspaceId);
+	} catch {
+		// Marker write is best-effort — see comment above.
+	}
+
+	return { accepted: true, messageId, reason: "accepted" };
+};
+
 // ─── Proactive draft trigger ────────────────────────────────────────────────
 //
 // Called from the webhook adapter after a new inbound message is persisted.
@@ -414,6 +591,13 @@ export const queueProactiveDraftInSupabase = async (
 		readonly conversationId: string;
 		readonly inboundMessageId: string;
 		readonly settings: GbAgentWorkspaceSettings;
+		/**
+		 * Why the draft was triggered (flow-completion trigger + auto-send-first).
+		 * Optional for backward compat — in-flight jobs queued before this
+		 * feature carry no triggerReason; consumers default to "all_inbound".
+		 * The dedupe_key format is unchanged.
+		 */
+		readonly triggerReason?: ProactiveDraftTriggerReason;
 	},
 ): Promise<{ readonly jobId: string } | null> => {
 	if (!input.settings.proactiveDraftEnabled) return null;
@@ -464,6 +648,7 @@ export const queueProactiveDraftInSupabase = async (
 				payload: {
 					conversationId: input.conversationId,
 					inboundMessageId: input.inboundMessageId,
+					triggerReason: input.triggerReason ?? "all_inbound",
 				},
 			},
 			{ onConflict: "workspace_id,dedupe_key", ignoreDuplicates: true },
@@ -506,6 +691,8 @@ export const replaceProactiveDraftInSupabase = async (
 		/** The PREVIOUS inbound message whose pending job we want to supersede. */
 		readonly supersededMessageId: string;
 		readonly settings: GbAgentWorkspaceSettings;
+		/** See queueProactiveDraftInSupabase — forwarded into the new job payload. */
+		readonly triggerReason?: ProactiveDraftTriggerReason;
 	},
 ): Promise<{
 	readonly jobId: string;
@@ -536,6 +723,7 @@ export const replaceProactiveDraftInSupabase = async (
 		conversationId: input.conversationId,
 		inboundMessageId: input.inboundMessageId,
 		settings: input.settings,
+		triggerReason: input.triggerReason,
 	});
 
 	if (!queued) return null;

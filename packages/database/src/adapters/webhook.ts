@@ -36,6 +36,7 @@ import {
 	getGbAgentWorkspaceSettingsFromSupabase,
 	queueProactiveDraftInSupabase,
 	replaceProactiveDraftInSupabase,
+	resolveProactiveTriggerReason,
 } from "./gb-agent-settings";
 import type { JourneyRunWaitSnapshot } from "./journey-engine";
 // BORD-311: journey engine — imported lazily via inline require to avoid circular deps at module load
@@ -1866,6 +1867,11 @@ export const processStoredWebhookEventInSupabase = async (
 		// BORD-818: Proactive GB-Agent draft — auto-generate a GBCA draft on
 		// arrival of every new inbound message (subject to workspace settings and
 		// label filters).  Non-critical — must not break inbound processing.
+		// Flow-completion trigger + auto-send-first (BORD-818 follow-up): when
+		// proactiveDraftTriggerMode === 'flow_completion' the draft only fires
+		// for WhatsApp Flow completions (message.replyKind === 'interactive_flow',
+		// the same normalized signal used above to persist flowResponseRedacted)
+		// or for bodies exactly matching proactiveDraftTriggerKeywords.
 		if (isNew) {
 			try {
 				const gbAgentSettings = await getGbAgentWorkspaceSettingsFromSupabase(
@@ -1874,50 +1880,62 @@ export const processStoredWebhookEventInSupabase = async (
 				);
 
 				if (gbAgentSettings.enabled && gbAgentSettings.proactiveDraftEnabled) {
-					// Check whether a pending proactive draft already exists for a
-					// prior message in this conversation and replace it atomically.
-					// NOTE: a parallel-webhook race (rapid double-sends) can leave more
-					// than one pending proactive job for the same conversation, so we
-					// must NOT assume a single row here. Take the newest pending job
-					// deterministically; replaceProactiveDraftInSupabase cancels ALL
-					// pending jobs for the conversation, which heals any stray rows.
-					// biome-ignore lint/suspicious/noExplicitAny: outbox_jobs generated types lag migration
-					const existingJob = await (admin as any)
-						.from("outbox_jobs")
-						.select("dedupe_key, payload")
-						.eq("workspace_id", context.workspaceId)
-						.eq("job_type", PROACTIVE_DRAFT_JOB_TYPE)
-						.eq("status", "pending")
-						.like("dedupe_key", `gb-agent-proactive:${conversation.id}:%`)
-						.order("created_at", { ascending: false })
-						.limit(1)
-						.maybeSingle();
+					const triggerReason = resolveProactiveTriggerReason({
+						settings: gbAgentSettings,
+						replyKind: message.replyKind,
+						body: message.body,
+					});
+					if (triggerReason !== null) {
+						// (triggerReason === null means flow_completion mode and this
+						// inbound is neither a Flow completion nor a trigger keyword —
+						// skip silently.)
+						// Check whether a pending proactive draft already exists for a
+						// prior message in this conversation and replace it atomically.
+						// NOTE: a parallel-webhook race (rapid double-sends) can leave more
+						// than one pending proactive job for the same conversation, so we
+						// must NOT assume a single row here. Take the newest pending job
+						// deterministically; replaceProactiveDraftInSupabase cancels ALL
+						// pending jobs for the conversation, which heals any stray rows.
+						// biome-ignore lint/suspicious/noExplicitAny: outbox_jobs generated types lag migration
+						const existingJob = await (admin as any)
+							.from("outbox_jobs")
+							.select("dedupe_key, payload")
+							.eq("workspace_id", context.workspaceId)
+							.eq("job_type", PROACTIVE_DRAFT_JOB_TYPE)
+							.eq("status", "pending")
+							.like("dedupe_key", `gb-agent-proactive:${conversation.id}:%`)
+							.order("created_at", { ascending: false })
+							.limit(1)
+							.maybeSingle();
 
-					const supersededMessageId =
-						existingJob.data?.payload &&
-						typeof existingJob.data.payload === "object" &&
-						"inboundMessageId" in existingJob.data.payload &&
-						typeof existingJob.data.payload.inboundMessageId === "string"
-							? (existingJob.data.payload.inboundMessageId as string)
-							: null;
+						const supersededMessageId =
+							existingJob.data?.payload &&
+							typeof existingJob.data.payload === "object" &&
+							"inboundMessageId" in existingJob.data.payload &&
+							typeof existingJob.data.payload.inboundMessageId === "string"
+								? (existingJob.data.payload.inboundMessageId as string)
+								: null;
 
-					if (supersededMessageId) {
-						// Follow-up: cancel the stale job and re-queue
-						await replaceProactiveDraftInSupabase(admin, {
-							workspaceId: context.workspaceId,
-							conversationId: conversation.id,
-							inboundMessageId: persistedMessage.id,
-							supersededMessageId,
-							settings: gbAgentSettings,
-						});
-					} else {
-						// Fresh proactive draft
-						await queueProactiveDraftInSupabase(admin, {
-							workspaceId: context.workspaceId,
-							conversationId: conversation.id,
-							inboundMessageId: persistedMessage.id,
-							settings: gbAgentSettings,
-						});
+						if (supersededMessageId) {
+							// Follow-up: cancel the stale job and re-queue
+							await replaceProactiveDraftInSupabase(admin, {
+								workspaceId: context.workspaceId,
+								conversationId: conversation.id,
+								inboundMessageId: persistedMessage.id,
+								supersededMessageId,
+								settings: gbAgentSettings,
+								triggerReason,
+							});
+						} else {
+							// Fresh proactive draft
+							await queueProactiveDraftInSupabase(admin, {
+								workspaceId: context.workspaceId,
+								conversationId: conversation.id,
+								inboundMessageId: persistedMessage.id,
+								settings: gbAgentSettings,
+								triggerReason,
+							});
+						}
 					}
 				}
 			} catch (proactiveDraftError) {

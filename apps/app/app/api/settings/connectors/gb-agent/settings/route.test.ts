@@ -25,6 +25,12 @@ const settings = {
 	humanReviewPreviewEnabled: false,
 	accessMode: "all_members" as const,
 	allowedUserIds: [],
+	proactiveDraftEnabled: false,
+	proactiveDraftDelaySeconds: 10,
+	proactiveDraftLabelFilters: [],
+	proactiveDraftTriggerMode: "all_inbound" as const,
+	proactiveDraftTriggerKeywords: [],
+	proactiveDraftAutoSendFirst: false,
 };
 
 const updatedSettings = {
@@ -116,6 +122,12 @@ describe("/api/settings/connectors/gb-agent/settings", () => {
 				humanReviewPreviewEnabled: false,
 				accessMode: "all_members",
 				allowedUserIds: [],
+				proactiveDraftEnabled: false,
+				proactiveDraftDelaySeconds: 10,
+				proactiveDraftLabelFilters: [],
+				proactiveDraftTriggerMode: "all_inbound",
+				proactiveDraftTriggerKeywords: [],
+				proactiveDraftAutoSendFirst: false,
 			},
 			members: [
 				{
@@ -185,6 +197,116 @@ describe("/api/settings/connectors/gb-agent/settings", () => {
 			proactiveDraftDelaySeconds: 10,
 			proactiveDraftLabelFilters: [],
 		});
+	});
+
+	it("accepts and persists proactive trigger mode, keywords, and auto-send-first", async () => {
+		requireDeveloperConfigAccessMock.mockResolvedValue({
+			userId: "actor-1",
+			workspaceId: "ws-1",
+		});
+		getSettingsOverviewMock.mockResolvedValue(overview);
+		updateGbAgentWorkspaceSettingsMock.mockResolvedValue({
+			...settings,
+			proactiveDraftEnabled: true,
+			proactiveDraftTriggerMode: "flow_completion" as const,
+			proactiveDraftTriggerKeywords: ["sent"],
+			proactiveDraftAutoSendFirst: true,
+		});
+
+		const response = await PATCH(
+			patchRequest({
+				enabled: true,
+				draftReplyEnabled: true,
+				draftWithMeEnabled: false,
+				humanReviewPreviewEnabled: false,
+				accessMode: "all_members",
+				allowedUserIds: [],
+				proactiveDraftEnabled: true,
+				proactiveDraftDelaySeconds: 5,
+				proactiveDraftLabelFilters: ["meta"],
+				proactiveDraftTriggerMode: "flow_completion",
+				proactiveDraftTriggerKeywords: ["sent"],
+				proactiveDraftAutoSendFirst: true,
+			}),
+		);
+
+		expect(response.status).toBe(200);
+		expect(updateGbAgentWorkspaceSettingsMock).toHaveBeenCalledWith({
+			workspaceId: "ws-1",
+			updatedBy: "actor-1",
+			enabled: true,
+			draftReplyEnabled: true,
+			draftWithMeEnabled: false,
+			humanReviewPreviewEnabled: false,
+			accessMode: "all_members",
+			allowedUserIds: [],
+			proactiveDraftEnabled: true,
+			proactiveDraftDelaySeconds: 5,
+			proactiveDraftLabelFilters: ["meta"],
+			proactiveDraftTriggerMode: "flow_completion",
+			proactiveDraftTriggerKeywords: ["sent"],
+			proactiveDraftAutoSendFirst: true,
+		});
+		const body = await response.json();
+		expect(body.settings.proactiveDraftTriggerMode).toBe("flow_completion");
+		expect(body.settings.proactiveDraftTriggerKeywords).toEqual(["sent"]);
+		expect(body.settings.proactiveDraftAutoSendFirst).toBe(true);
+	});
+
+	it("returns proactive trigger fields on GET", async () => {
+		requireDeveloperConfigAccessMock.mockResolvedValue({ workspaceId: "ws-1" });
+		getGbAgentWorkspaceSettingsMock.mockResolvedValue({
+			...settings,
+			proactiveDraftTriggerMode: "flow_completion" as const,
+			proactiveDraftTriggerKeywords: ["sent", "inviato"],
+			proactiveDraftAutoSendFirst: true,
+		});
+		getSettingsOverviewMock.mockResolvedValue(overview);
+
+		const response = await GET();
+
+		expect(response.status).toBe(200);
+		const body = await response.json();
+		expect(body.settings.proactiveDraftTriggerMode).toBe("flow_completion");
+		expect(body.settings.proactiveDraftTriggerKeywords).toEqual([
+			"sent",
+			"inviato",
+		]);
+		expect(body.settings.proactiveDraftAutoSendFirst).toBe(true);
+	});
+
+	it("rejects invalid trigger modes and oversized keyword lists", async () => {
+		requireDeveloperConfigAccessMock.mockResolvedValue({
+			userId: "actor-1",
+			workspaceId: "ws-1",
+		});
+		getSettingsOverviewMock.mockResolvedValue(overview);
+
+		const basePayload = {
+			enabled: true,
+			draftReplyEnabled: true,
+			draftWithMeEnabled: false,
+			humanReviewPreviewEnabled: false,
+			accessMode: "all_members",
+			allowedUserIds: [],
+		};
+
+		for (const body of [
+			{ ...basePayload, proactiveDraftTriggerMode: "unknown_mode" },
+			{
+				...basePayload,
+				proactiveDraftTriggerKeywords: Array.from(
+					{ length: 21 },
+					(_, index) => `keyword-${index}`,
+				),
+			},
+		]) {
+			const response = await PATCH(patchRequest(body));
+			expect(response.status).toBe(400);
+			expect(await response.json()).toEqual({ error: "invalid_payload" });
+		}
+
+		expect(updateGbAgentWorkspaceSettingsMock).not.toHaveBeenCalled();
 	});
 
 	it("rejects invalid payloads, too many users, unknown access modes, and non-members", async () => {

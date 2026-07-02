@@ -944,7 +944,16 @@
 				"delayDescription": "Wait this many seconds before starting generation. Range 0-300.",
 				"labelFiltersLabel": "Label filters (comma-separated)",
 				"labelFiltersDescription": "Only trigger for conversations with these labels. Leave blank for all.",
-				"labelFiltersPlaceholder": "e.g. meta, campaign"
+				"labelFiltersPlaceholder": "e.g. meta, campaign",
+				"triggerModeLabel": "触发模式",
+				"triggerModeDescription": "选择何时生成主动草稿。",
+				"triggerModeAllInbound": "所有传入消息",
+				"triggerModeFlowCompletion": "仅 Flow 完成 / 关键词",
+				"triggerKeywordsLabel": "触发关键词（用逗号分隔）",
+				"triggerKeywordsDescription": "当客户完成 WhatsApp Flow 表单（例如显示为“Sent”的营销 Flow 回复）或发送与这些关键词完全匹配的消息时触发。",
+				"triggerKeywordsPlaceholder": "例如 sent",
+				"autoSendFirstLabel": "自动发送首条回复",
+				"autoSendFirstDescription": "警告：启用后，Flow 完成后首个成功生成的智能体草稿将自动发送给客户，无需操作员审核。该会话中的所有后续回复仍仅保存为草稿，供操作员审核。"
 			},
 			"roles": {
 				"owner": "Owner",

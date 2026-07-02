@@ -944,7 +944,16 @@
 				"delayDescription": "Wait this many seconds before starting generation. Range 0-300.",
 				"labelFiltersLabel": "Label filters (comma-separated)",
 				"labelFiltersDescription": "Only trigger for conversations with these labels. Leave blank for all.",
-				"labelFiltersPlaceholder": "e.g. meta, campaign"
+				"labelFiltersPlaceholder": "e.g. meta, campaign",
+				"triggerModeLabel": "Modo de acionamento",
+				"triggerModeDescription": "Escolha quando os rascunhos proativos são gerados.",
+				"triggerModeAllInbound": "Todas as mensagens recebidas",
+				"triggerModeFlowCompletion": "Conclusão de flow / apenas palavra-chave",
+				"triggerKeywordsLabel": "Palavras-chave de acionamento (separadas por vírgula)",
+				"triggerKeywordsDescription": "Dispara quando o cliente conclui um formulário do WhatsApp Flow (p. ex. a resposta do flow de campanha exibida como 'Sent') ou envia uma mensagem que corresponde exatamente a uma dessas palavras-chave.",
+				"triggerKeywordsPlaceholder": "ex. sent",
+				"autoSendFirstLabel": "Envio automático da primeira resposta",
+				"autoSendFirstDescription": "Atenção: quando ativado, o primeiro rascunho bem-sucedido do agente após a conclusão de um flow é enviado automaticamente ao cliente sem revisão do operador. Todas as respostas seguintes na conversa permanecem apenas como rascunhos para revisão."
 			},
 			"roles": {
 				"owner": "Owner",
