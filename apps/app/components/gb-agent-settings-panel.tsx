@@ -46,6 +46,7 @@ import {
 	useState,
 	useTransition,
 } from "react";
+import { toast } from "sonner";
 
 type ConnectorStatus = {
 	readonly id: string;
@@ -229,26 +230,32 @@ export const GbAgentSettingsPanel = () => {
 					}
 					setBearerToken("");
 					if (body.test) {
-						setConnectorMessage(
-							body.test.ok
-								? t("connector.testSucceeded", {
-										count: body.test.capabilitiesCount ?? 0,
-									})
-								: t("connector.testFailed", {
-										status: body.test.status,
-										error: body.test.error ?? "connection_failed",
-									}),
-						);
+						const message = body.test.ok
+							? t("connector.testSucceeded", {
+									count: body.test.capabilitiesCount ?? 0,
+								})
+							: t("connector.testFailed", {
+									status: body.test.status,
+									error: body.test.error ?? "connection_failed",
+								});
+						setConnectorMessage(message);
+						if (body.test.ok) {
+							toast.success(message);
+						} else {
+							toast.error(message);
+						}
 					} else {
-						setConnectorMessage(t("connector.saved"));
+						const message = t("connector.saved");
+						setConnectorMessage(message);
+						toast.success(message);
 					}
 				})
 				.catch((error) => {
-					setConnectorMessage(
-						t("errors.saveFailed", {
-							error: error instanceof Error ? error.message : "request_failed",
-						}),
-					);
+					const message = t("errors.saveFailed", {
+						error: error instanceof Error ? error.message : "request_failed",
+					});
+					setConnectorMessage(message);
+					toast.error(message);
 				});
 		});
 	};
@@ -279,14 +286,22 @@ export const GbAgentSettingsPanel = () => {
 				.then((body) => {
 					if (body.settings) setSettings(body.settings);
 					if (body.members) setMembers(body.members);
-					setSettingsMessage(t("settings.saved"));
+					const message = t("settings.saved");
+					setSettingsMessage(message);
+					// The Save button lives at the bottom of a long, multi-section
+					// form (access control, proactive draft, auto-send-first). A
+					// confirmation rendered inline mid-page is easy to miss because
+					// it's out of the operator's viewport when they click Save down
+					// here — surface a toast next to the action so it's impossible
+					// to miss regardless of scroll position.
+					toast.success(message);
 				})
 				.catch((error) => {
-					setSettingsMessage(
-						t("errors.saveFailed", {
-							error: error instanceof Error ? error.message : "request_failed",
-						}),
-					);
+					const message = t("errors.saveFailed", {
+						error: error instanceof Error ? error.message : "request_failed",
+					});
+					setSettingsMessage(message);
+					toast.error(message);
 				});
 		});
 	};
@@ -594,10 +609,6 @@ export const GbAgentSettingsPanel = () => {
 						) : null}
 					</section>
 
-					{settingsMessage ? (
-						<p className="text-muted-foreground text-sm">{settingsMessage}</p>
-					) : null}
-
 					<section className="space-y-3">
 						<div>
 							<h3 className="font-medium text-sm">
@@ -761,7 +772,7 @@ export const GbAgentSettingsPanel = () => {
 					</section>
 				</CardContent>
 
-				<CardFooter>
+				<CardFooter className="flex flex-col items-start gap-2">
 					<Button disabled={loading || settingsPending} onClick={saveSettings}>
 						{settingsPending ? (
 							<Loader2Icon className="size-4 animate-spin" />
@@ -770,6 +781,9 @@ export const GbAgentSettingsPanel = () => {
 						)}
 						{settingsPending ? t("settings.saving") : t("settings.save")}
 					</Button>
+					{settingsMessage ? (
+						<p className="text-muted-foreground text-sm">{settingsMessage}</p>
+					) : null}
 				</CardFooter>
 			</Card>
 		</div>

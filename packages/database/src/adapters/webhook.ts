@@ -1872,7 +1872,18 @@ export const processStoredWebhookEventInSupabase = async (
 		// for WhatsApp Flow completions (message.replyKind === 'interactive_flow',
 		// the same normalized signal used above to persist flowResponseRedacted)
 		// or for bodies exactly matching proactiveDraftTriggerKeywords.
-		if (isNew) {
+		//
+		// BUGFIX (2026-07-02): this previously gated on `isNew`, which is the
+		// *contact*-level novelty flag from upsertInboundContact (true only for
+		// a brand-new WhatsApp contact's very first-ever message). A Flow
+		// completion is by definition a mid-conversation event from an existing
+		// contact, so the proactive draft (and therefore auto-send-first) could
+		// never fire for the flow_completion trigger mode this feature exists
+		// for. The correct "new inbound message" signal is the same
+		// !existingMessage.data check used just above to route processedMessages
+		// vs duplicateMessages — use that instead so every new (non-duplicate)
+		// inbound message is eligible, matching the doc comment's stated intent.
+		if (!existingMessage.data) {
 			try {
 				const gbAgentSettings = await getGbAgentWorkspaceSettingsFromSupabase(
 					admin,

@@ -35,6 +35,8 @@ interface Store {
 	campaign_recipients: Row[];
 	tags: Row[];
 	contact_tag_links: Row[];
+	gb_agent_workspace_settings: Row[];
+	gb_agent_user_access: Row[];
 }
 
 const baseWebhookPayload = (message: Row) => ({
@@ -206,6 +208,8 @@ const buildFakeAdmin = (message: Row, seed: Partial<Store> = {}) => {
 		campaign_recipients: [],
 		tags: [],
 		contact_tag_links: [],
+		gb_agent_workspace_settings: [],
+		gb_agent_user_access: [],
 		...seed,
 	};
 
