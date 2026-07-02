@@ -11,6 +11,7 @@ import {
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useGbAgentDraftStream } from "@/hooks/use-gb-agent-draft-stream";
+import { useGbAgentDraftRunsStore } from "@/stores/gb-agent-draft-runs-store";
 import { getLatestInboundMessageId } from "./gb-agent-draft-run-action";
 
 const MAX_OPERATOR_GUIDANCE_LENGTH = 2000;
@@ -211,8 +212,6 @@ export const GbAgentDraftWithMeAction = ({
 	// "falling_back" while the deterministic non-stream draft-run runs.
 	const retrying = streaming && phase === "retrying";
 	const fallingBack = streaming && phase === "falling_back";
-	const inlineReadyNotifiedRef = useRef<string | null>(null);
-	const inlineErrorNotifiedRef = useRef<string | null>(null);
 
 	// ── Stale-context banner (BORD-740 #3) ────────────────────────────────────
 	// If a NEW inbound message arrives while the stream is active, the in-flight
@@ -321,8 +320,14 @@ export const GbAgentDraftWithMeAction = ({
 	useEffect(() => {
 		if (!onDraftReady || !ready || !finalDraftText) return;
 		const key = sessionId ?? `${conversationId}:${finalDraftText}`;
-		if (inlineReadyNotifiedRef.current === key) return;
-		inlineReadyNotifiedRef.current = key;
+		// Store-backed guard (survives this component unmounting when the
+		// operator switches tabs away and back — see readyNotifiedSessionId
+		// doc comment in gb-agent-draft-runs-store.ts for the bug this fixes).
+		const current = useGbAgentDraftRunsStore.getState().runs[conversationId];
+		if (current?.readyNotifiedSessionId === key) return;
+		useGbAgentDraftRunsStore
+			.getState()
+			.setRun(conversationId, { readyNotifiedSessionId: key });
 		onDraftReady(finalDraftText);
 	}, [conversationId, finalDraftText, onDraftReady, ready, sessionId]);
 
@@ -337,8 +342,11 @@ export const GbAgentDraftWithMeAction = ({
 				: null;
 		if (!failureMessage) return;
 		const key = sessionId ?? `${conversationId}:${failureMessage}`;
-		if (inlineErrorNotifiedRef.current === key) return;
-		inlineErrorNotifiedRef.current = key;
+		const current = useGbAgentDraftRunsStore.getState().runs[conversationId];
+		if (current?.errorNotifiedSessionId === key) return;
+		useGbAgentDraftRunsStore
+			.getState()
+			.setRun(conversationId, { errorNotifiedSessionId: key });
 		onDraftError(failureMessage);
 	}, [
 		conversationId,

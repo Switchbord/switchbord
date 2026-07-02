@@ -45,6 +45,7 @@ vi.mock("@/hooks/use-gb-agent-draft-stream", () => ({
 	}),
 }));
 
+import { useGbAgentDraftRunsStore } from "@/stores/gb-agent-draft-runs-store";
 import {
 	GbAgentDraftWithMeAction,
 	sanitizeDraftWithMeOperatorGuidance,
@@ -105,6 +106,12 @@ describe("GbAgentDraftWithMeAction", () => {
 		hookStateMock.lastError = null;
 		hookStateMock.inboundMessageId = null;
 		hookStateMock.sessionId = null;
+		// The onDraftReady/onDraftError dedup guards live in the real,
+		// module-level gb-agent-draft-runs-store (see the store's doc comment
+		// for why) — reset it between tests so runs from earlier tests using
+		// the same conversationId don't leak their readyNotifiedSessionId /
+		// errorNotifiedSessionId into a later test.
+		useGbAgentDraftRunsStore.getState().resetRun("conv-1");
 	});
 
 	afterEach(() => {
@@ -222,6 +229,62 @@ describe("GbAgentDraftWithMeAction", () => {
 		await waitFor(() =>
 			expect(onDraftReady).toHaveBeenCalledWith("Ciao Marco"),
 		);
+	});
+
+	// Regression test: switching away from a conversation's tab and back
+	// unmounts and remounts GbAgentDraftWithMeAction. The underlying run
+	// state (status/finalDraftText/sessionId) lives in the persistent
+	// gb-agent-draft-runs-store and is untouched by the remount, but a
+	// component-local useRef-based "already notified" guard used to reset to
+	// null on every mount — so onDraftReady fired AGAIN for the exact same
+	// already-completed run, re-writing the (already sent, cleared) draft
+	// text back into the composer and causing accidental double-sends. The
+	// guard now lives in the same persistent store the run state lives in,
+	// so it survives the remount.
+	it("does not re-fire onDraftReady for the same session after the trigger unmounts and remounts (tab switch)", async () => {
+		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(accessResponse(true)));
+		hookStateMock.status = "final";
+		hookStateMock.phase = "ready";
+		hookStateMock.inboundMessageId = "inbound-1";
+		hookStateMock.sessionId = "session-1";
+		hookStateMock.finalDraftText = "Ciao Marco";
+		const onDraftReady = vi.fn();
+
+		const { unmount } = renderWithIntl(
+			<GbAgentDraftWithMeAction
+				iconOnly
+				conversationId="conv-1"
+				messages={[message({ id: "inbound-1" })]}
+				onDraftReady={onDraftReady}
+			/>,
+		);
+		await screen.findByRole("button", { name: ACTION_LABEL });
+		await waitFor(() =>
+			expect(onDraftReady).toHaveBeenCalledWith("Ciao Marco"),
+		);
+		expect(onDraftReady).toHaveBeenCalledTimes(1);
+
+		// Simulate switching away to another conversation tab and back: the
+		// component unmounts (any component-local refs are lost) and a fresh
+		// instance mounts for the SAME conversationId/sessionId. The run
+		// itself is still "final" with the exact same finalDraftText because
+		// it lives in the persistent store, not local state.
+		unmount();
+		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(accessResponse(true)));
+		renderWithIntl(
+			<GbAgentDraftWithMeAction
+				iconOnly
+				conversationId="conv-1"
+				messages={[message({ id: "inbound-1" })]}
+				onDraftReady={onDraftReady}
+			/>,
+		);
+		await screen.findByRole("button", { name: ACTION_LABEL });
+
+		// Give any effects a chance to run, then assert onDraftReady was NOT
+		// called again for the same completed session.
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		expect(onDraftReady).toHaveBeenCalledTimes(1);
 	});
 
 	it("reports failures to the parent for bottom-of-composer errors", async () => {
