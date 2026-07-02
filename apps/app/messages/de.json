@@ -1400,7 +1400,8 @@
 			"detail": {
 				"contact": "Kontakt",
 				"notes": "Notizen",
-				"group": "Group"
+				"group": "Group",
+				"toggleContact": "Kontaktdetails umschalten"
 			},
 			"review": {
 				"request": "Review",

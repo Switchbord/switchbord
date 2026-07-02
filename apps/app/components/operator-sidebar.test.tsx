@@ -66,10 +66,10 @@ const workspace = {
 	logoUrl: null,
 };
 
-const renderSidebar = () =>
+const renderSidebar = (defaultOpen = true) =>
 	render(
 		<NextIntlClientProvider locale="en" messages={messages}>
-			<SidebarProvider>
+			<SidebarProvider defaultOpen={defaultOpen}>
 				<OperatorSidebar
 					environmentLabel="Local"
 					currentWorkspace={workspace}
@@ -112,6 +112,15 @@ describe("OperatorSidebar", () => {
 		const brand = screen.getByTestId("brand-Switchbord");
 		expect(brand.getAttribute("data-width")).toBe("193");
 		expect(brand.getAttribute("data-height")).toBe("55");
+	});
+
+	it("renders the collapsed brand icon 50 percent larger (42x42)", () => {
+		pathnameRef.current = "/inbox";
+		renderSidebar(false);
+
+		const brand = screen.getByTestId("brand-Switchbord");
+		expect(brand.getAttribute("data-width")).toBe("42");
+		expect(brand.getAttribute("data-height")).toBe("42");
 	});
 
 	it("does not mark index submenu items active on sibling subroutes", () => {

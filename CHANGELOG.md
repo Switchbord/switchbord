@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.49 — 2026-07-01
+
+- **feat(app):** Inbox aesthetic cleanup: the global left navigation rail now starts collapsed by default; the collapsed logo is rendered at 42×42 (50% larger than the previous 28×28 to balance against the nav icons and the expanded wordmark); the per-pane stats bar (threads / queued / Realtime on / New message / SavedViewsMenu) is removed and the sound toggle moves to the top-right of the conversation header; the right-side contact details pane now starts collapsed and can be toggled via a new lucide `Info` icon button placed to the right of the sound toggle.
+- **test(app):** Added regression coverage for the collapsed logo size, contact-pane default-collapsed state, and the info-toggle behavior.
+
 ## v0.18.48 — 2026-07-01
 
 - **docs:** Fixed a navigation split-brain in `apps/docs` — `docs.json` (the schema Mintlify's CLI actually reads) was missing 12 pages that existed on disk and were only referenced in the stale, no-longer-read `mint.json` (`features/knowledge-base`, `features/elevenlabs-kb`, `features/inbox-advanced`, `whatsapp/visual-builder`, `whatsapp/journey-editor`, `platform/webhook-setup`, `platform/gb-agent-connector`, `operations/broadcasts`, `operations/vault-configuration`, `operations/supabase-migration-reliability`, `security/workspace-management`, `security/vault-architecture`). These pages 404'd on the live nav despite being valid, written content. Deleted `mint.json` and restored all 12 pages into `docs.json`.

@@ -42,7 +42,6 @@ import type {
 	ConversationStatus,
 	DeliveryStatus,
 	Message,
-	RuntimeStatus,
 	Template,
 } from "@repo/domain";
 import {
@@ -53,14 +52,13 @@ import {
 	ArchiveIcon,
 	CheckIcon,
 	ClipboardIcon,
-	Clock3Icon,
 	ContactRoundIcon,
 	CornerUpLeftIcon,
 	FileIcon,
 	ImageIcon,
 	InboxIcon,
+	Info,
 	KeyboardIcon,
-	MessageSquareIcon,
 	MessageSquarePlusIcon,
 	PaperclipIcon,
 	PencilIcon,
@@ -91,12 +89,6 @@ import {
 	type RealtimeConnectionStatus,
 	useRealtimeKeepalive,
 } from "@/hooks/use-realtime-keepalive";
-import {
-	type BrowserNotificationPermission,
-	getBrowserMessageNotificationPermission,
-	hasGrantedBrowserNotificationDeviceRecord,
-	requestBrowserMessageNotificationPermission,
-} from "@/lib/browser-message-notifications";
 import {
 	extractConnectorDraftPreview,
 	shouldRenderHandoffPreview,
@@ -129,7 +121,6 @@ import {
 	type MsnPopupNotification,
 } from "@/lib/msn-popup-notifications";
 import { syncNotificationPrefsFromUserSettings } from "@/lib/notification-prefs";
-import type { SavedViewFilters } from "@/lib/saved-views";
 import {
 	getTemplateDisplayName,
 	groupTemplatesByCategory,
@@ -216,7 +207,6 @@ import { InboxMobileLayout } from "./inbox-mobile-layout";
 import { InboxSidebar } from "./inbox-sidebar";
 import { LabelPicker } from "./label-picker";
 import { ReplyPicker, type SavedReplyContext } from "./reply-picker";
-import { SavedViewsMenu } from "./saved-views-menu";
 import { ShortcutHelp } from "./shortcut-help";
 import { SLAIndicator } from "./sla-indicator";
 import {
@@ -1138,7 +1128,6 @@ export const notifyForInboundMessageRecord = async ({
 export const InboxWorkspace = ({
 	initialConversations,
 	templates,
-	runtimeStatus,
 	workspaceId,
 	channels = [],
 	currentOperator,
@@ -1150,7 +1139,6 @@ export const InboxWorkspace = ({
 }: {
 	initialConversations: Conversation[];
 	templates: Template[];
-	runtimeStatus: RuntimeStatus;
 	workspaceId?: string;
 	channels?: readonly ChannelSettingsSummary[];
 	currentOperator?: { id: string; name: string };
@@ -1461,7 +1449,7 @@ export const InboxWorkspace = ({
 		null,
 	);
 	const [sendError, setSendError] = useState<string | null>(null);
-	const [isRefreshingConversation, setIsRefreshingConversation] =
+	const [_isRefreshingConversation, setIsRefreshingConversation] =
 		useState(false);
 	const [unreadOnly, setUnreadOnly] = useState(false);
 	const [unrespondedOnly, setUnrespondedOnly] = useState(false);
@@ -1470,12 +1458,6 @@ export const InboxWorkspace = ({
 		(value: boolean) => setFilters({ groupsOnly: value }),
 		[setFilters],
 	);
-	const [notificationPermission, setNotificationPermission] =
-		useState<BrowserNotificationPermission>("unsupported");
-	const [hasNotificationDeviceRecord, setHasNotificationDeviceRecord] =
-		useState(false);
-	const [notificationPermissionMounted, setNotificationPermissionMounted] =
-		useState(false);
 	const [pendingDrafts, setPendingDrafts] = useState<readonly PendingDraft[]>(
 		[],
 	);
@@ -1518,10 +1500,9 @@ export const InboxWorkspace = ({
 	const [rejectingDraftId, setRejectingDraftId] = useState<string | null>(null);
 	const [rejectReason, setRejectReason] = useState<string>("");
 	const [shortcutsHelpOpen, setShortcutsHelpOpen] = useState(false);
-	const [savedViewFilters, setSavedViewFilters] = useState<SavedViewFilters>(
-		{},
-	);
 	const [detailTab, setDetailTab] = useState<"contact" | "notes">("contact");
+	// v0.18.49: bio/contact details pane is hidden by default — operator opens it with the Info button in the conversation header.
+	const [isContactPaneOpen, setIsContactPaneOpen] = useState(false);
 	const isMountedRef = useRef(true);
 	const refreshDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const pendingConversationRefreshIdsRef = useRef<Set<string>>(new Set());
@@ -1577,12 +1558,6 @@ export const InboxWorkspace = ({
 				// Non-fatal — worst case conversation stays unread in local state.
 			});
 	}, [selectedId]);
-
-	useEffect(() => {
-		setNotificationPermission(getBrowserMessageNotificationPermission());
-		setHasNotificationDeviceRecord(hasGrantedBrowserNotificationDeviceRecord());
-		setNotificationPermissionMounted(true);
-	}, []);
 
 	useEffect(() => {
 		void fetch("/api/labels", { cache: "no-store" })
@@ -1902,10 +1877,6 @@ export const InboxWorkspace = ({
 		onFocusSearch: () => searchInputRef.current?.focus(),
 		onShowHelp: () => setShortcutsHelpOpen(true),
 	});
-
-	const handleApplySavedView = useCallback((filters: SavedViewFilters) => {
-		setSavedViewFilters(filters);
-	}, []);
 
 	const handleConversationReady = useCallback(
 		(conversation: Conversation) => {
@@ -4333,105 +4304,6 @@ export const InboxWorkspace = ({
 		[storeDraft],
 	);
 
-	// Stats bar rendered above the sidebar layout
-	const notificationPermissionPrompt =
-		notificationPermissionMounted && prefs.popupEnabled ? (
-			notificationPermission === "default" ||
-			(notificationPermission === "granted" && !hasNotificationDeviceRecord) ? (
-				<Button
-					size="sm"
-					variant="outline"
-					className="h-8 border-emerald-500/30 bg-emerald-50 text-xs text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300 dark:hover:bg-emerald-500/15"
-					onClick={() => {
-						void requestBrowserMessageNotificationPermission().then(
-							(permission) => {
-								setNotificationPermission(permission);
-								setHasNotificationDeviceRecord(
-									hasGrantedBrowserNotificationDeviceRecord(),
-								);
-							},
-						);
-					}}
-				>
-					{t("notifications.enableDesktop")}
-				</Button>
-			) : notificationPermission === "denied" ? (
-				<span className="rounded-full border border-amber-500/30 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
-					{t("notifications.blocked")}
-				</span>
-			) : null
-		) : null;
-
-	const statsBar = (
-		<div className="flex w-full shrink-0 items-center gap-4 border-b border-border/70 bg-background/95 px-6 py-3 text-sm text-muted-foreground backdrop-blur supports-[backdrop-filter]:bg-background/80">
-			<div className="flex min-w-0 flex-wrap items-center gap-2">
-				<div className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-muted/30 px-3 py-1.5">
-					<MessageSquareIcon className="size-3.5" />
-					<span className="font-medium text-foreground tabular-nums">
-						{visibleConversations.length}
-					</span>
-					<span>{t("stats.threads")}</span>
-				</div>
-				<div className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-muted/30 px-3 py-1.5">
-					<Clock3Icon className="size-3.5" />
-					<span className="font-medium text-foreground tabular-nums">
-						{runtimeStatus.queueBacklog}
-					</span>
-					<span>{t("stats.queued")}</span>
-				</div>
-				<span className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-muted/30 px-3 py-1.5 text-xs font-medium text-muted-foreground">
-					<span
-						className={cn(
-							"size-1.5 rounded-full",
-							isRefreshingConversation
-								? "animate-pulse bg-emerald-500"
-								: "bg-emerald-500/80",
-						)}
-					/>
-					{isRefreshingConversation
-						? t("stats.refreshing")
-						: t("stats.syncCurrent")}
-				</span>
-			</div>
-			<div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-				{notificationPermissionPrompt}
-				<Button size="sm" onClick={() => setNewConversationOpen(true)}>
-					<MessageSquarePlusIcon data-icon="inline-start" />
-					{t("newMessage")}
-				</Button>
-				<Button
-					variant="ghost"
-					size="icon"
-					className="size-8"
-					onClick={() => {
-						warmAudio();
-						setPrefs({ ...prefs, soundEnabled: !prefs.soundEnabled });
-					}}
-					title={
-						prefs.soundEnabled
-							? t("shortcuts.muteNotifications")
-							: t("shortcuts.unmuteNotifications")
-					}
-				>
-					{prefs.soundEnabled ? (
-						<Volume1Icon className="size-4" />
-					) : (
-						<VolumeXIcon className="size-4" />
-					)}
-					<span className="sr-only">
-						{prefs.soundEnabled
-							? t("shortcuts.muteNotifications")
-							: t("shortcuts.unmuteNotifications")}
-					</span>
-				</Button>
-				<SavedViewsMenu
-					workspaceId={workspaceId ?? ""}
-					currentFilters={savedViewFilters}
-					onApplyView={handleApplySavedView}
-				/>
-			</div>
-		</div>
-	);
 	const slashShortcutPopover = slashMenuOpen ? (
 		<div
 			className="absolute bottom-full left-0 z-50 mb-2 w-96 max-w-[min(28rem,calc(100vw-2rem))] overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-md"
@@ -4574,7 +4446,6 @@ export const InboxWorkspace = ({
 					["--inbox-sidebar-width" as string]: `${inboxSidebarWidth}px`,
 				}}
 			>
-				{statsBar}
 				<InboxConnectionBanner
 					status={effectiveConnectionStatus}
 					reconnectingLabel={t("connection.reconnecting")}
@@ -4960,6 +4831,56 @@ export const InboxWorkspace = ({
 														]);
 													}}
 												/>
+												{/* v0.18.49: sound toggle (left) + Info toggle for the contact details pane (right). */}
+												<Button
+													aria-label={t("shortcuts.muteNotifications")}
+													className="ml-2 size-8"
+													onClick={() => {
+														warmAudio();
+														setPrefs({
+															...prefs,
+															soundEnabled: !prefs.soundEnabled,
+														});
+													}}
+													size="icon"
+													title={
+														prefs.soundEnabled
+															? t("shortcuts.muteNotifications")
+															: t("shortcuts.unmuteNotifications")
+													}
+													type="button"
+													variant="ghost"
+												>
+													{prefs.soundEnabled ? (
+														<Volume1Icon className="size-4" />
+													) : (
+														<VolumeXIcon className="size-4" />
+													)}
+													<span className="sr-only">
+														{prefs.soundEnabled
+															? t("shortcuts.muteNotifications")
+															: t("shortcuts.unmuteNotifications")}
+													</span>
+												</Button>
+												<Button
+													aria-label={t("detail.toggleContact")}
+													aria-pressed={isContactPaneOpen}
+													className={cn(
+														"size-8",
+														isContactPaneOpen &&
+															"bg-accent text-accent-foreground",
+													)}
+													onClick={() => setIsContactPaneOpen((v) => !v)}
+													size="icon"
+													title={t("detail.toggleContact")}
+													type="button"
+													variant={isContactPaneOpen ? "secondary" : "ghost"}
+												>
+													<Info className="size-4" />
+													<span className="sr-only">
+														{t("detail.toggleContact")}
+													</span>
+												</Button>
 											</div>
 										</div>
 									</div>
@@ -5825,187 +5746,196 @@ export const InboxWorkspace = ({
 									</div>
 								</div>
 
-								{/* Contact drawer / Notes tab */}
-								<div className={INBOX_CONTACT_PANE_CLASS}>
-									<div className="flex-none p-4">
-										<div className="flex items-center gap-1">
-											<Button
-												variant={
-													detailTab === "contact" ? "secondary" : "ghost"
-												}
-												size="sm"
-												className="gap-1.5"
-												onClick={() => setDetailTab("contact")}
-											>
-												{isGroupConversation ? (
-													<UsersRoundIcon className="size-3.5" />
-												) : (
-													<ContactRoundIcon className="size-3.5" />
-												)}
-												{isGroupConversation
-													? t("detail.group")
-													: t("detail.contact")}
-											</Button>
-											<Button
-												variant={detailTab === "notes" ? "secondary" : "ghost"}
-												size="sm"
-												className="gap-1.5"
-												onClick={() => setDetailTab("notes")}
-											>
-												<StickyNoteIcon className="size-3.5" />
-												{t("detail.notes")}
-											</Button>
-										</div>
-									</div>
-									<Separator />
-									{detailTab === "notes" ? (
-										<ConversationNotes
-											conversationId={selectedConversation.id}
-										/>
-									) : (
-										<div className={INBOX_CONTACT_SCROLL_REGION_CLASS}>
-											<ScrollArea className="h-full">
-												<div className="space-y-6 p-4">
-													<section className="space-y-2">
-														<div className="text-sm font-medium">
-															{isGroupConversation
-																? t("groups.profile")
-																: t("contact.profile")}
-														</div>
+								{isContactPaneOpen ? (
+									<>
+										{/* Contact drawer / Notes tab */}
+										<div className={INBOX_CONTACT_PANE_CLASS}>
+											<div className="flex-none p-4">
+												<div className="flex items-center gap-1">
+													<Button
+														variant={
+															detailTab === "contact" ? "secondary" : "ghost"
+														}
+														size="sm"
+														className="gap-1.5"
+														onClick={() => setDetailTab("contact")}
+													>
 														{isGroupConversation ? (
-															<div className="space-y-3 rounded-xl border border-border/70 p-4">
-																<div className="flex items-center gap-3">
-																	<div className="flex size-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">
-																		<UsersRoundIcon className="size-5" />
-																	</div>
-																	<div className="min-w-0">
-																		<div className="truncate text-sm font-medium">
-																			{selectedConversationTitle}
+															<UsersRoundIcon className="size-3.5" />
+														) : (
+															<ContactRoundIcon className="size-3.5" />
+														)}
+														{isGroupConversation
+															? t("detail.group")
+															: t("detail.contact")}
+													</Button>
+													<Button
+														variant={
+															detailTab === "notes" ? "secondary" : "ghost"
+														}
+														size="sm"
+														className="gap-1.5"
+														onClick={() => setDetailTab("notes")}
+													>
+														<StickyNoteIcon className="size-3.5" />
+														{t("detail.notes")}
+													</Button>
+												</div>
+											</div>
+											<Separator />
+											{detailTab === "notes" ? (
+												<ConversationNotes
+													conversationId={selectedConversation.id}
+												/>
+											) : (
+												<div className={INBOX_CONTACT_SCROLL_REGION_CLASS}>
+													<ScrollArea className="h-full">
+														<div className="space-y-6 p-4">
+															<section className="space-y-2">
+																<div className="text-sm font-medium">
+																	{isGroupConversation
+																		? t("groups.profile")
+																		: t("contact.profile")}
+																</div>
+																{isGroupConversation ? (
+																	<div className="space-y-3 rounded-xl border border-border/70 p-4">
+																		<div className="flex items-center gap-3">
+																			<div className="flex size-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">
+																				<UsersRoundIcon className="size-5" />
+																			</div>
+																			<div className="min-w-0">
+																				<div className="truncate text-sm font-medium">
+																					{selectedConversationTitle}
+																				</div>
+																				<div className="text-xs text-muted-foreground">
+																					{t("groups.participantCount", {
+																						count:
+																							selectedConversation.group
+																								?.participantCount ?? 0,
+																					})}
+																				</div>
+																			</div>
 																		</div>
-																		<div className="text-xs text-muted-foreground">
-																			{t("groups.participantCount", {
-																				count:
-																					selectedConversation.group
-																						?.participantCount ?? 0,
+																		<div className="space-y-1 text-sm text-muted-foreground">
+																			<div>
+																				{t("groups.id")}:{" "}
+																				{selectedConversation.group?.id ??
+																					t("groups.noId")}
+																			</div>
+																			<div>{t("groups.inviteHidden")}</div>
+																		</div>
+																	</div>
+																) : (
+																	<>
+																		<ContactAvatarEditor
+																			contactId={
+																				selectedConversation.contact.id
+																			}
+																			name={selectedConversation.contact.name}
+																			waId={selectedConversation.contact.waId}
+																			phoneE164={
+																				selectedConversation.contact.phoneNumber
+																			}
+																			avatarUrl={
+																				selectedConversation.contact.avatarUrl
+																			}
+																		/>
+																		<div className="text-sm text-muted-foreground">
+																			{selectedConversation.contact.name}
+																		</div>
+																		<div className="text-sm text-muted-foreground">
+																			{selectedConversation.contact.phoneNumber}
+																		</div>
+																		<div className="text-sm text-muted-foreground">
+																			{selectedConversation.contact.email ??
+																				t("contact.noEmail")}
+																		</div>
+																		<div className="text-sm text-muted-foreground">
+																			{t("contact.subscriberStatus", {
+																				status:
+																					selectedConversation.contact
+																						.subscriberStatus,
 																			})}
 																		</div>
-																	</div>
-																</div>
-																<div className="space-y-1 text-sm text-muted-foreground">
-																	<div>
-																		{t("groups.id")}:{" "}
-																		{selectedConversation.group?.id ??
-																			t("groups.noId")}
-																	</div>
-																	<div>{t("groups.inviteHidden")}</div>
-																</div>
-															</div>
-														) : (
-															<>
-																<ContactAvatarEditor
-																	contactId={selectedConversation.contact.id}
-																	name={selectedConversation.contact.name}
-																	waId={selectedConversation.contact.waId}
-																	phoneE164={
-																		selectedConversation.contact.phoneNumber
-																	}
-																	avatarUrl={
-																		selectedConversation.contact.avatarUrl
-																	}
-																/>
-																<div className="text-sm text-muted-foreground">
-																	{selectedConversation.contact.name}
-																</div>
-																<div className="text-sm text-muted-foreground">
-																	{selectedConversation.contact.phoneNumber}
-																</div>
-																<div className="text-sm text-muted-foreground">
-																	{selectedConversation.contact.email ??
-																		t("contact.noEmail")}
-																</div>
-																<div className="text-sm text-muted-foreground">
-																	{t("contact.subscriberStatus", {
-																		status:
-																			selectedConversation.contact
-																				.subscriberStatus,
-																	})}
-																</div>
-															</>
-														)}
-													</section>
-													{gbTravioClientContextEnabled &&
-													!isGroupConversation &&
-													selectedConversation.clientContext ? (
-														<>
-															<Separator />
-															<CampaignClientContextCard
-																context={selectedConversation.clientContext}
-															/>
-														</>
-													) : null}
-													<Separator />
-													<section className="grid grid-cols-2 gap-3">
-														<div className="rounded-lg border border-border/70 p-3">
-															<div className="text-xs text-muted-foreground">
-																{t("contact.orders")}
-															</div>
-															<div className="text-xl font-semibold">
-																{selectedConversation.contact.totalOrders}
-															</div>
-														</div>
-														<div className="rounded-lg border border-border/70 p-3">
-															<div className="text-xs text-muted-foreground">
-																LTV
-															</div>
-															<div className="text-xl font-semibold">
-																{formatCurrency(
-																	selectedConversation.contact.lifetimeValue,
+																	</>
 																)}
-															</div>
-														</div>
-													</section>
-													<Separator />
-													<section className="space-y-2">
-														<div className="flex items-center gap-2 text-sm font-medium">
-															<ContactRoundIcon className="size-4" />
-															{t("contact.tags")}
-														</div>
-														<div className="flex flex-wrap gap-2">
-															{selectedConversation.tags.map((tag) => (
-																<span
-																	className="rounded-full border border-border/70 px-2 py-1 text-xs text-muted-foreground"
-																	key={tag.id}
-																>
-																	{tag.label}
-																</span>
-															))}
-														</div>
-													</section>
-													<Separator />
-													<section className="space-y-3">
-														<div className="text-sm font-medium">
-															{t("detail.notes")}
-														</div>
-														{selectedConversation.notes.map((note) => (
-															<div
-																className="rounded-xl border border-border/70 p-3"
-																key={note.id}
-															>
-																<div className="text-xs text-muted-foreground">
-																	{note.authorName} ·{" "}
-																	{formatDateTime(note.createdAt)}
+															</section>
+															{gbTravioClientContextEnabled &&
+															!isGroupConversation &&
+															selectedConversation.clientContext ? (
+																<>
+																	<Separator />
+																	<CampaignClientContextCard
+																		context={selectedConversation.clientContext}
+																	/>
+																</>
+															) : null}
+															<Separator />
+															<section className="grid grid-cols-2 gap-3">
+																<div className="rounded-lg border border-border/70 p-3">
+																	<div className="text-xs text-muted-foreground">
+																		{t("contact.orders")}
+																	</div>
+																	<div className="text-xl font-semibold">
+																		{selectedConversation.contact.totalOrders}
+																	</div>
 																</div>
-																<div className="mt-2 text-sm leading-6">
-																	{note.body}
+																<div className="rounded-lg border border-border/70 p-3">
+																	<div className="text-xs text-muted-foreground">
+																		LTV
+																	</div>
+																	<div className="text-xl font-semibold">
+																		{formatCurrency(
+																			selectedConversation.contact
+																				.lifetimeValue,
+																		)}
+																	</div>
 																</div>
-															</div>
-														))}
-													</section>
+															</section>
+															<Separator />
+															<section className="space-y-2">
+																<div className="flex items-center gap-2 text-sm font-medium">
+																	<ContactRoundIcon className="size-4" />
+																	{t("contact.tags")}
+																</div>
+																<div className="flex flex-wrap gap-2">
+																	{selectedConversation.tags.map((tag) => (
+																		<span
+																			className="rounded-full border border-border/70 px-2 py-1 text-xs text-muted-foreground"
+																			key={tag.id}
+																		>
+																			{tag.label}
+																		</span>
+																	))}
+																</div>
+															</section>
+															<Separator />
+															<section className="space-y-3">
+																<div className="text-sm font-medium">
+																	{t("detail.notes")}
+																</div>
+																{selectedConversation.notes.map((note) => (
+																	<div
+																		className="rounded-xl border border-border/70 p-3"
+																		key={note.id}
+																	>
+																		<div className="text-xs text-muted-foreground">
+																			{note.authorName} ·{" "}
+																			{formatDateTime(note.createdAt)}
+																		</div>
+																		<div className="mt-2 text-sm leading-6">
+																			{note.body}
+																		</div>
+																	</div>
+																))}
+															</section>
+														</div>
+													</ScrollArea>
 												</div>
-											</ScrollArea>
+											)}
 										</div>
-									)}
-								</div>
+									</>
+								) : null}
 							</div>
 						) : (
 							<div className={INBOX_THREAD_COLUMN_CLASS}>

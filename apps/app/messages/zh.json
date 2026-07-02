@@ -1400,7 +1400,8 @@
 			"detail": {
 				"contact": "联系人",
 				"notes": "备注",
-				"group": "Group"
+				"group": "Group",
+				"toggleContact": "切换联系人详情"
 			},
 			"review": {
 				"request": "Review",

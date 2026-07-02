@@ -1400,7 +1400,8 @@
 			"detail": {
 				"contact": "Contacto",
 				"notes": "Notas",
-				"group": "Group"
+				"group": "Group",
+				"toggleContact": "Alternar detalles del contacto"
 			},
 			"review": {
 				"request": "Review",
