@@ -95,6 +95,7 @@ import {
 	shouldRenderHandoffPreview,
 } from "@/lib/connector-draft-preview";
 import { formatDateTime } from "@/lib/format-date";
+import { resolveGbAgentDraftGateMode } from "@/lib/gb-agent-draft-gates";
 import {
 	bridgeRealtimeBroadcastsToCache,
 	captureBridgeDispatch,
@@ -129,7 +130,10 @@ import {
 } from "@/lib/template-organization";
 import { useIsMobile } from "@/lib/use-media-query";
 import { useInboxStore } from "@/stores";
-import { useGbAgentDraftRunsStore } from "@/stores/gb-agent-draft-runs-store";
+import {
+	IDLE_RUN,
+	useGbAgentDraftRunsStore,
+} from "@/stores/gb-agent-draft-runs-store";
 import { ContactAvatarEditor } from "./contact-avatar-editor";
 import { ConversationAssign } from "./conversation-assign";
 import { ConversationNotes } from "./conversation-notes";
@@ -3351,27 +3355,56 @@ export const InboxWorkspace = ({
 					);
 				},
 				onConnectorDraftRunOutcome: (payload) => {
-					// BORD-738: a GB-Agent connector draft run reached a terminal
-					// state. Forward it to the trigger so it stops spinning, and on
-					// completion refresh pending drafts so a freshly-created draft
-					// surfaces without waiting on the next poll.
+					// BORD-738/BORD-909 connector-draft lifecycle broadcast. Worker
+					// proactive/auto-send-first jobs now surface in the same
+					// per-conversation Draft-with-me status store, so the header robot
+					// pulses purple while GBCA is in-flight, then flips green/amber/red
+					// once pending-draft refresh reveals the terminal route.
 					const cid =
 						typeof payload.conversationId === "string"
 							? payload.conversationId
 							: null;
 					const status =
-						payload.status === "completed" || payload.status === "failed"
+						payload.status === "started" ||
+						payload.status === "completed" ||
+						payload.status === "failed"
 							? payload.status
 							: null;
 					if (!cid || !status) return;
-					// BORD-738 connector-draft lifecycle broadcast. The dedicated
-					// inline trigger was retired in favor of the single composer
-					// "Draft with me" button (which owns its own streaming
-					// lifecycle), so we no longer surface an outcomeSignal — we
-					// just refresh the pending-draft review cards + conversation.
-					if (status === "completed") {
-						void fetchPendingDraftsRef.current(cid);
+					const runStore = useGbAgentDraftRunsStore.getState();
+					const runId =
+						typeof payload.runId === "string" ? payload.runId : null;
+					const inboundMessageId =
+						typeof payload.inboundMessageId === "string"
+							? payload.inboundMessageId
+							: null;
+					if (status === "started") {
+						runStore.setRun(cid, {
+							...IDLE_RUN,
+							status: "streaming",
+							phase: "thinking",
+							inboundMessageId,
+							sessionId: runId,
+						});
+						queueConversationRefresh(cid);
+						return;
 					}
+					if (status === "failed") {
+						runStore.setRun(cid, {
+							status: "error",
+							phase: "failed",
+							lastError: {
+								message:
+									typeof payload.reason === "string"
+										? payload.reason
+										: "connector_draft_run_failed",
+								at: new Date().toISOString(),
+							},
+						});
+						queueConversationRefresh(cid);
+						return;
+					}
+					void fetchPendingDraftsRef.current(cid);
 					queueConversationRefresh(cid);
 				},
 				onTypingStart: () => {
@@ -4139,6 +4172,27 @@ export const InboxWorkspace = ({
 				);
 				setPendingDrafts(pending);
 				const firstPendingDraft = pending[0];
+				const currentRun =
+					useGbAgentDraftRunsStore.getState().runs[conversationId];
+				if (firstPendingDraft) {
+					const mode = resolveGbAgentDraftGateMode(firstPendingDraft);
+					useGbAgentDraftRunsStore.getState().setRun(conversationId, {
+						status: "final",
+						phase: mode === "human_review_preview" ? "failed" : "ready",
+						// Server-side proactive drafts are seeded into the composer by the
+						// guarded block below only when the composer is empty. Do NOT mirror
+						// the body into finalDraftText here: GbAgentDraftWithMeAction treats a
+						// non-empty finalDraftText as a manual Draft-with-me completion and
+						// calls onDraftReady unconditionally, which would overwrite operator
+						// text that the safe seeding guard intentionally preserved.
+						finalDraftText: "",
+						handoffReason:
+							mode === "human_review_preview" ? "human_review" : null,
+					});
+				} else if (currentRun?.status === "final") {
+					useGbAgentDraftRunsStore.getState().resetRun(conversationId);
+				}
+
 				// Bulk/offline GB-Agent drafts are stored server-side in message_drafts,
 				// while the composer itself is browser-local Zustand state. Seed the
 				// composer only when it is empty, never overwriting operator text, and

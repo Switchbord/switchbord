@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.62 — 2026-07-03
+
+- **fix(gb-agent):** Align proactive drafts and auto-send-first generation with the operator-triggered Draft-with-me path. Proactive `draft.generate` requests now use the same full-agent GBCA mode and passthrough visible chat context as Draft-with-me, while keeping the strict connector schema, human-review boundaries, and existing auto-send gates. Worker draft-run lifecycle now broadcasts a started event so the inbox reuses the existing pulsing purple robot status while proactive generation is in flight, then resolves to the normal green/amber/red state on completion, human-review, or failure.
+- **test:** Added app, worker, realtime, and connector-request regression coverage for the canonical `draft.generate` action id, `context.fullAgentMode`, proactive passthrough context, and started/completed/failed draft-run lifecycle forwarding.
+
 ## v0.18.61 — 2026-07-03
 
 - **db:** Follow-up hardening for the v0.18.60 inbox search indexes: the contact trigram index migration now uses `CREATE INDEX CONCURRENTLY IF NOT EXISTS` and documents that it must stay non-transactional, avoiding write-blocking locks on the hot `contacts` table when replayed in live-sized environments. Production already had the indexes applied successfully; this makes the source migration safe for future environments/replays.

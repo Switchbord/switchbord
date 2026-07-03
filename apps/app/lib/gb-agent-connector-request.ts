@@ -11,6 +11,7 @@ import {
 	type CustomerTravelContext,
 	connectorDraftRunRequestV1Schema,
 	GB_AGENT_CONNECTOR_ID,
+	GB_AGENT_DRAFT_GENERATE_ACTION_ID,
 	isRecord,
 	type Message,
 	optionalTrimmedString,
@@ -43,6 +44,8 @@ export { GB_AGENT_CONNECTOR_ID };
 // NB: this is the app-layer action id ("draft.run") — intentionally distinct
 // from the worker job-payload action id GB_AGENT_DRAFT_RUN_ACTION_ID ("draft_run").
 export const CONNECTOR_DRAFT_RUN_ACTION_ID = "draft.run" as const;
+export const CONNECTOR_DRAFT_GENERATE_ACTION_ID =
+	GB_AGENT_DRAFT_GENERATE_ACTION_ID;
 export const DRAFT_RUN_ENDPOINT_PATH = "/api/agent/draft-run" as const;
 export const DRAFT_STREAM_ENDPOINT_PATH = "/api/agent/draft-stream" as const;
 
@@ -82,7 +85,9 @@ export type ConnectorDraftRunPayload = {
 	enabled: true;
 	connectorId: typeof GB_AGENT_CONNECTOR_ID;
 	connectorRunId: string;
-	actionId: typeof CONNECTOR_DRAFT_RUN_ACTION_ID;
+	actionId:
+		| typeof CONNECTOR_DRAFT_RUN_ACTION_ID
+		| typeof CONNECTOR_DRAFT_GENERATE_ACTION_ID;
 	endpointUrl: string;
 	expectedEndpointHost: string;
 	conversationId: string;
@@ -678,6 +683,7 @@ export const buildPayload = (input: {
 	readonly endpointUrl: URL;
 	readonly operatorInstructions?: string;
 	readonly mode: GbAgentDraftMode;
+	readonly redactionMode?: "redacted" | "passthrough";
 }): ConnectorDraftRunPayload => {
 	const {
 		conversation,
@@ -685,6 +691,7 @@ export const buildPayload = (input: {
 		endpointUrl,
 		operatorInstructions,
 		mode,
+		redactionMode: explicitRedactionMode,
 	} = input;
 	const clientContext = isRecord(conversation.clientContext)
 		? conversation.clientContext
@@ -698,11 +705,15 @@ export const buildPayload = (input: {
 	);
 	// Shared bounded context — the SINGLE source of truth (@repo/domain)
 	// that the proactive worker path also consumes, so the manual and proactive
-	// payloads can never diverge (BORD-853). Draft-with-me deliberately uses
-	// raw/passthrough message bodies to match Copy-chat → GBCA playground input.
+	// payloads can never diverge (BORD-853). Draft-with-me and proactive
+	// playground-style generation deliberately use raw/passthrough visible
+	// message bodies to match Copy-chat → GBCA playground input.
+	const redactionMode =
+		explicitRedactionMode ??
+		(mode === "draft_with_me" ? "passthrough" : "redacted");
 	const shared = buildSharedConnectorContext(
 		{ conversation, inboundMessage },
-		{ redactionMode: mode === "draft_with_me" ? "passthrough" : "redacted" },
+		{ redactionMode },
 	);
 	const customerTravelContext = buildCustomerTravelContext(
 		isRecord(clientContext?.travel)
@@ -714,7 +725,10 @@ export const buildPayload = (input: {
 		enabled: true,
 		connectorId: GB_AGENT_CONNECTOR_ID,
 		connectorRunId: randomUUID(),
-		actionId: CONNECTOR_DRAFT_RUN_ACTION_ID,
+		actionId:
+			mode === "draft_with_me"
+				? CONNECTOR_DRAFT_GENERATE_ACTION_ID
+				: CONNECTOR_DRAFT_RUN_ACTION_ID,
 		endpointUrl: endpointUrl.toString(),
 		expectedEndpointHost: endpointUrl.host,
 		conversationId: conversation.id,
@@ -750,8 +764,11 @@ export const buildPayload = (input: {
 export const buildConnectorDraftRunRequest = (
 	payload: ConnectorDraftRunPayload,
 	input: { readonly workspaceId: string; readonly fullAgentMode?: boolean },
-): ConnectorDraftRunRequestV1 =>
-	connectorDraftRunRequestV1Schema.parse({
+): ConnectorDraftRunRequestV1 => {
+	const fullAgentMode =
+		input.fullAgentMode === true ||
+		payload.actionId === CONNECTOR_DRAFT_GENERATE_ACTION_ID;
+	return connectorDraftRunRequestV1Schema.parse({
 		version: CONNECTOR_DRAFT_RUN_REQUEST_V1_VERSION,
 		connectorId: payload.connectorId,
 		actionId: payload.actionId,
@@ -768,9 +785,10 @@ export const buildConnectorDraftRunRequest = (
 		...(payload.contact ? { contact: payload.contact } : {}),
 		messages: payload.messages,
 		// Thread the playground-parity flag into the connector context when the
-		// caller (the Draft-with-me streaming proxy) opts in. The queued worker
-		// omits it, preserving the legacy gated path.
-		context: input.fullAgentMode
+		// caller opts in OR when actionId selects GBCA's playground-style
+		// `draft.generate` branch. The legacy queued `draft.run` path omits it.
+		context: fullAgentMode
 			? { ...payload.context, fullAgentMode: true }
 			: payload.context,
 	});
+};

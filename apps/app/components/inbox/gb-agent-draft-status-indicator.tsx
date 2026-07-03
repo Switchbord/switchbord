@@ -42,16 +42,20 @@ const resolveVisual = (
 	}
 	if (status === "final") {
 		// A handoff (human_review) is amber; a usable staged draft is green.
+		// Server-side proactive drafts keep the body in message_drafts/composer
+		// instead of mirroring it into finalDraftText (which would retrigger the
+		// manual Draft-with-me onDraftReady callback), so `phase: ready` is the
+		// canonical signal for a ready staged draft here.
 		if (handoffReason || phase === "failed") {
 			return { className: "text-amber-500 dark:text-amber-400", pulse: false };
 		}
-		if (finalDraftText.trim()) {
+		if (phase === "ready" || finalDraftText.trim()) {
 			return {
 				className: "text-emerald-500 dark:text-emerald-400",
 				pulse: false,
 			};
 		}
-		// final with no body and no explicit handoff → treat as failed.
+		// final with no ready phase/body and no explicit handoff → treat as failed.
 		return { className: "text-destructive", pulse: false };
 	}
 	if (status === "error") {

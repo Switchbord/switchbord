@@ -113,6 +113,74 @@ describe("subscribeToWorkspace", () => {
 		expect(statuses[0].channel).toContain("workspace:ws-1");
 	});
 
+	it("forwards connector draft-run started broadcasts to the lifecycle callback", async () => {
+		type BroadcastHandler = (message: {
+			event: string;
+			payload: unknown;
+		}) => void;
+		const handlers: { conversations?: BroadcastHandler } = {};
+		const outcomes: Record<string, unknown>[] = [];
+		const client = {
+			removeChannel: vi.fn(),
+			auth: {
+				getSession: vi.fn().mockResolvedValue({
+					data: { session: { access_token: "jwt" } },
+				}),
+				onAuthStateChange: vi.fn(() => ({
+					data: { subscription: { unsubscribe: vi.fn() } },
+				})),
+			},
+			realtime: { setAuth: vi.fn() },
+			channel: vi.fn((name: string) => {
+				const channel = {
+					name,
+					on: vi.fn(
+						(
+							_eventType: string,
+							_filter: unknown,
+							handler: (message: { event: string; payload: unknown }) => void,
+						) => {
+							if (name.endsWith(":conversations")) {
+								handlers.conversations = handler;
+							}
+							return channel;
+						},
+					),
+					subscribe: vi.fn(() => channel),
+				};
+				return channel;
+			}),
+		} as unknown as SupabaseClient;
+
+		subscribeToWorkspace(client, "ws-1", {
+			onConnectorDraftRunOutcome: (payload) => outcomes.push(payload),
+		});
+		await vi.waitFor(() => expect(handlers.conversations).toBeDefined());
+		const handler = handlers.conversations;
+		if (!handler) {
+			throw new Error("conversation broadcast handler was not registered");
+		}
+
+		handler({
+			event: "connector_draft_run_started",
+			payload: {
+				runId: "run-1",
+				conversationId: "conv-1",
+				inboundMessageId: "msg-1",
+				status: "started",
+			},
+		});
+
+		expect(outcomes).toEqual([
+			{
+				runId: "run-1",
+				conversationId: "conv-1",
+				inboundMessageId: "msg-1",
+				status: "started",
+			},
+		]);
+	});
+
 	it("reconnect() tears down channels and re-opens them", async () => {
 		let opened = 0;
 		const client = {

@@ -5,6 +5,10 @@
 
 export const GB_AGENT_CONNECTOR_ID = "gb-customer-agent" as const;
 export const GB_AGENT_DRAFT_RUN_ACTION_ID = "draft_run" as const;
+// GBCA playground-style generation branch. Used by Draft-with-me and by
+// proactive/auto-send-first drafts that must run with the same full-agent
+// mode instead of the legacy deterministic/heuristic pre-gates.
+export const GB_AGENT_DRAFT_GENERATE_ACTION_ID = "draft.generate" as const;
 export const CONNECTOR_DRAFT_RUN_JOB_TYPE = "connector.draft_run" as const;
 export const PROACTIVE_DRAFT_JOB_TYPE = "connector.proactive_draft" as const;
 export const GB_AGENT_SECRET_KIND = "gb-agent-tool-surface-token" as const;

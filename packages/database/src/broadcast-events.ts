@@ -18,6 +18,8 @@ export const MESSAGE_CLASSIFIED = "message_classified" as const;
  * instant the run resolves instead of waiting on the 60s client timeout or
  * the pending-draft banner. Published on the workspace :conversations channel.
  */
+export const CONNECTOR_DRAFT_RUN_STARTED =
+	"connector_draft_run_started" as const;
 export const CONNECTOR_DRAFT_RUN_COMPLETED =
 	"connector_draft_run_completed" as const;
 export const CONNECTOR_DRAFT_RUN_FAILED = "connector_draft_run_failed" as const;
@@ -33,5 +35,6 @@ export type BroadcastEventType =
 	| typeof CAMPAIGN_UPDATED
 	| typeof TEMPLATE_UPDATED
 	| typeof MESSAGE_CLASSIFIED
+	| typeof CONNECTOR_DRAFT_RUN_STARTED
 	| typeof CONNECTOR_DRAFT_RUN_COMPLETED
 	| typeof CONNECTOR_DRAFT_RUN_FAILED;

@@ -17,6 +17,7 @@ vi.mock("@repo/database", () => ({
 	recordConnectorDraftRunFailureInSupabase:
 		recordConnectorDraftRunFailureInSupabaseMock,
 	broadcastEvent: broadcastEventMock,
+	CONNECTOR_DRAFT_RUN_STARTED: "connector_draft_run_started",
 	CONNECTOR_DRAFT_RUN_COMPLETED: "connector_draft_run_completed",
 	CONNECTOR_DRAFT_RUN_FAILED: "connector_draft_run_failed",
 }));
@@ -368,6 +369,45 @@ describe("connector draft-run runtime", () => {
 		});
 	});
 
+	it("marks draft.generate requests as fullAgentMode for Draft-with-me/proactive parity", async () => {
+		readWorkspaceSecretMock.mockResolvedValue("connector-token");
+		const connectorResponse = {
+			version: "connector_draft_run_response_v1",
+			connectorId: "gb-customer-agent",
+			runId: "gb-run-1",
+			status: "draft_created",
+			draft: {
+				body: "Ciao, ti preparo una proposta completa.",
+				language: "it",
+				safeToAutoSend: false,
+				requiresHumanApproval: true,
+			},
+			evidence: [{ type: "message", id: "inbound-1" }],
+		};
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: true,
+			status: 200,
+			json: async () => connectorResponse,
+		});
+		vi.stubGlobal("fetch", fetchMock);
+		recordConnectorDraftRunInSupabaseMock.mockResolvedValue({
+			action: "created_draft",
+			draftId: "draft-1",
+			idempotencyKey: "idem-1",
+			route: "draft_reply",
+		});
+
+		await runConnectorDraftRunJob({
+			admin,
+			job,
+			payload: { ...payload, actionId: "draft.generate" },
+		});
+
+		const sentBody = JSON.parse(fetchMock.mock.calls[0][1].body);
+		expect(sentBody.actionId).toBe("draft.generate");
+		expect(sentBody.context.fullAgentMode).toBe(true);
+	});
+
 	it("rejects missing trusted host and host mismatches before reading the token", async () => {
 		const fetchMock = vi.fn();
 		vi.stubGlobal("fetch", fetchMock);
@@ -515,8 +555,20 @@ describe("connector draft-run runtime", () => {
 
 		await runConnectorDraftRunJob({ admin, job, payload });
 
-		expect(broadcastEventMock).toHaveBeenCalledTimes(1);
-		expect(broadcastEventMock).toHaveBeenCalledWith(
+		expect(broadcastEventMock).toHaveBeenCalledTimes(2);
+		expect(broadcastEventMock).toHaveBeenNthCalledWith(
+			1,
+			"workspace-1",
+			"connector_draft_run_started",
+			{
+				runId: "gb-run-1",
+				conversationId: "conversation-1",
+				inboundMessageId: "inbound-1",
+				status: "started",
+			},
+		);
+		expect(broadcastEventMock).toHaveBeenNthCalledWith(
+			2,
 			"workspace-1",
 			"connector_draft_run_completed",
 			{
@@ -560,9 +612,22 @@ describe("connector draft-run runtime", () => {
 			}),
 		);
 
-		// Broadcast: failed terminal event so the inbox stops spinning.
-		expect(broadcastEventMock).toHaveBeenCalledTimes(1);
-		expect(broadcastEventMock).toHaveBeenCalledWith(
+		// Broadcast: started event shows the same pulsing robot, then failed
+		// terminal event retires it.
+		expect(broadcastEventMock).toHaveBeenCalledTimes(2);
+		expect(broadcastEventMock).toHaveBeenNthCalledWith(
+			1,
+			"workspace-1",
+			"connector_draft_run_started",
+			expect.objectContaining({
+				runId: "gb-run-1",
+				conversationId: "conversation-1",
+				inboundMessageId: "inbound-1",
+				status: "started",
+			}),
+		);
+		expect(broadcastEventMock).toHaveBeenNthCalledWith(
+			2,
 			"workspace-1",
 			"connector_draft_run_failed",
 			expect.objectContaining({

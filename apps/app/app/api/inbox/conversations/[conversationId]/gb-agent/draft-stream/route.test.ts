@@ -339,7 +339,7 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 		expect(upstreamBody).toMatchObject({
 			version: "connector_draft_run_request_v1",
 			connectorId: "gb-customer-agent",
-			actionId: "draft.run",
+			actionId: "draft.generate",
 			workspaceId: "ws-1",
 			conversation: { id: "conv-1", channel: { provider: "whatsapp" } },
 			contact: {
