@@ -1205,6 +1205,9 @@ export const InboxWorkspace = ({
 	const handoffPreviewFeatureFlagEnabled = useFeatureFlag(
 		"inbox.gbAgentHandoffPreview",
 	);
+	const draftReviewCardFeatureFlagEnabled = useFeatureFlag(
+		"inbox.gbAgentDraftReviewCard",
+	);
 	const [
 		gbAgentHumanReviewPreviewAllowed,
 		setGbAgentHumanReviewPreviewAllowed,
@@ -1295,12 +1298,20 @@ export const InboxWorkspace = ({
 	// Tracks the previously selected conversation id so we can fire
 	// mark-read when the operator moves away from a conversation.
 	const prevSelectedIdRef = useRef<string>(selectedId);
-	// Slice 4 (B2): tracks the draft id whose content was edit-seeded into the
-	// composer via editPendingDraft. Only when accept is invoked for that same
-	// draft AND the composer text differs do we forward finalContent; otherwise
-	// the composer may hold unrelated text and we let the RPC send the stored
-	// draft body (sent_unmodified).
-	const editSeededDraftIdRef = useRef<string | null>(null);
+	// Slice 4 (B2): tracks the server-side draft id whose content was seeded into
+	// each conversation's composer. Only when accept is invoked for that same
+	// conversation+draft AND the composer text differs do we forward finalContent;
+	// otherwise the composer may hold unrelated text and we let the RPC send the
+	// stored draft body (sent_unmodified). Key by conversation so switching chats
+	// cannot make a stale draft id affect an unrelated send.
+	const editSeededDraftIdRef = useRef<Record<string, string | null>>({});
+	// The green pending-draft review card is now feature-flagged off by default,
+	// so the normal composer Send button must still be able to accept the hidden
+	// server-side draft. sendDraft is declared before acceptPendingDraft; bridge
+	// them with a ref instead of moving a large block of hooks.
+	const acceptSeededDraftRef = useRef<
+		((draft: PendingDraft) => boolean | Promise<boolean>) | null
+	>(null);
 	const {
 		getDraft,
 		setDraft: storeDraft,
@@ -1353,6 +1364,7 @@ export const InboxWorkspace = ({
 		(body: string) => {
 			const cid = selectedConversationIdRef.current;
 			if (!cid || !body.trim()) return;
+			editSeededDraftIdRef.current[cid] = null;
 			storeDraft(cid, body);
 			markComposerAmber(cid);
 			setDraftWithMeInlineError(null);
@@ -1390,6 +1402,7 @@ export const InboxWorkspace = ({
 		(message: Message) => {
 			const cid = selectedConversationIdRef.current;
 			if (!cid) return;
+			editSeededDraftIdRef.current[cid] = null;
 			storeDraft(cid, message.body);
 		},
 		[storeDraft],
@@ -1526,6 +1539,10 @@ export const InboxWorkspace = ({
 		if (selectedId && pendingDrafts.length > 0) ids.add(selectedId);
 		return ids;
 	}, [selectedId, pendingDrafts]);
+	const visiblePendingDrafts = useMemo(
+		() => (draftReviewCardFeatureFlagEnabled ? pendingDrafts : []),
+		[draftReviewCardFeatureFlagEnabled, pendingDrafts],
+	);
 	// Conversations with unread inbound messages, used to green-highlight their
 	// open tabs. The ACTIVE conversation is excluded — viewing it clears unread,
 	// so its tab should never show the unread highlight. This keeps an unread
@@ -3606,12 +3623,19 @@ export const InboxWorkspace = ({
 	);
 
 	const sendDraft = useCallback(
-		(mode: "freeform" | "template") => {
+		async (mode: "freeform" | "template") => {
 			const selectedConversationId = selectedConversationIdRef.current;
 			const trimmedDraft = draft.trim();
 			if (!selectedConversationId || !trimmedDraft) {
 				return;
 			}
+			const seededDraftId =
+				editSeededDraftIdRef.current[selectedConversationId] ?? null;
+			const seededDraft = seededDraftId
+				? pendingDrafts.find(
+						(pendingDraft) => pendingDraft.id === seededDraftId,
+					)
+				: undefined;
 
 			const selectedTemplate =
 				mode === "template" && selectedTemplateId !== NO_TEMPLATE_VALUE
@@ -3625,8 +3649,27 @@ export const InboxWorkspace = ({
 				return;
 			}
 
+			if (mode === "template" && seededDraft) {
+				setSendError(t("drafts.errors.sendSeededDraftAsTemplate"));
+				return;
+			}
+			if (seededDraftId && !seededDraft) {
+				editSeededDraftIdRef.current[selectedConversationId] = null;
+			}
+
 			if (mode === "template" && !selectedTemplate) {
 				setSendError(t("errors.selectTemplateBeforeSending"));
+				return;
+			}
+
+			if (mode === "freeform" && seededDraft) {
+				const acceptSeededDraft = acceptSeededDraftRef.current;
+				if (acceptSeededDraft) {
+					const accepted = await acceptSeededDraft(seededDraft);
+					if (accepted) setStagedReply(null);
+					return;
+				}
+				setSendError(t("drafts.errors.unableToAccept"));
 				return;
 			}
 
@@ -3660,6 +3703,7 @@ export const InboxWorkspace = ({
 		},
 		[
 			draft,
+			pendingDrafts,
 			inboxTemplates,
 			isWebsiteWidgetConversation,
 			queueDraftSend,
@@ -3667,6 +3711,7 @@ export const InboxWorkspace = ({
 			clearDraft,
 			clearComposerAmber,
 			stagedReply,
+			t,
 		],
 	);
 
@@ -3699,6 +3744,21 @@ export const InboxWorkspace = ({
 			if (!selectedTemplate) {
 				setSendError(t("errors.selectTemplateBeforeSending"));
 				return;
+			}
+
+			const seededDraftId =
+				editSeededDraftIdRef.current[selectedConversationId] ?? null;
+			const seededDraft = seededDraftId
+				? pendingDrafts.find(
+						(pendingDraft) => pendingDraft.id === seededDraftId,
+					)
+				: undefined;
+			if (seededDraft) {
+				setSendError(t("drafts.errors.sendSeededDraftAsTemplate"));
+				return;
+			}
+			if (seededDraftId && !seededDraft) {
+				editSeededDraftIdRef.current[selectedConversationId] = null;
 			}
 
 			queueDraftSend({
@@ -4075,7 +4135,10 @@ export const InboxWorkspace = ({
 	const _editDraft = useCallback(
 		(body: string) => {
 			const cid = selectedConversationIdRef.current;
-			if (cid) storeDraft(cid, body);
+			if (cid) {
+				editSeededDraftIdRef.current[cid] = null;
+				storeDraft(cid, body);
+			}
 		},
 		[storeDraft],
 	);
@@ -4096,6 +4159,7 @@ export const InboxWorkspace = ({
 		(text: string) => {
 			const cid = selectedConversationIdRef.current;
 			if (!cid) return;
+			editSeededDraftIdRef.current[cid] = null;
 			storeDraft(cid, text);
 			requestAnimationFrame(() => {
 				composeRef.current?.focus();
@@ -4199,7 +4263,7 @@ export const InboxWorkspace = ({
 				// leave the DB draft pending until an explicit operator send/accept/reject.
 				if (firstPendingDraft && !getDraft(conversationId).trim()) {
 					storeDraft(conversationId, firstPendingDraft.content);
-					editSeededDraftIdRef.current = firstPendingDraft.id;
+					editSeededDraftIdRef.current[conversationId] = firstPendingDraft.id;
 					// BORD-737 (Mode A): the generated answer was inserted into an
 					// empty composer through this safe, never-overwrite transition —
 					// mark the composer amber until the operator edits it.
@@ -4344,8 +4408,19 @@ export const InboxWorkspace = ({
 	const acceptPendingDraft = useCallback(
 		async (draft: PendingDraft) => {
 			const cid = selectedConversationIdRef.current;
-			if (!cid) return;
+			if (!cid) return false;
 			setDraftActionError(null);
+			setSendError(null);
+			// Slice 4 (B2): forward the operator's final composed body only when
+			// this draft was edit-seeded into the composer AND the text actually
+			// changed. Otherwise the composer may hold unrelated text, so we omit
+			// finalContent and let the RPC send the stored draft body.
+			const composerText =
+				editSeededDraftIdRef.current[cid] === draft.id ? getDraft(cid) : "";
+			const includeFinalContent =
+				editSeededDraftIdRef.current[cid] === draft.id &&
+				composerText.trim().length > 0 &&
+				composerText !== draft.content;
 			// Optimistically remove from banner + push optimistic message.
 			setPendingDrafts((current) => current.filter((d) => d.id !== draft.id));
 			const optimisticMessage: Message = {
@@ -4354,7 +4429,7 @@ export const InboxWorkspace = ({
 				deliveryStatus: "queued",
 				sendMode: "freeform",
 				authorLabel: "AI",
-				body: draft.content,
+				body: includeFinalContent ? composerText : draft.content,
 				createdAt: new Date().toISOString(),
 			};
 			setLocalConversations((current) =>
@@ -4369,16 +4444,6 @@ export const InboxWorkspace = ({
 				),
 			);
 			try {
-				// Slice 4 (B2): forward the operator's final composed body only when
-				// this draft was edit-seeded into the composer AND the text actually
-				// changed. Otherwise the composer may hold unrelated text, so we omit
-				// finalContent and let the RPC send the stored draft body.
-				const composerText =
-					editSeededDraftIdRef.current === draft.id ? getDraft(cid) : "";
-				const includeFinalContent =
-					editSeededDraftIdRef.current === draft.id &&
-					composerText.trim().length > 0 &&
-					composerText !== draft.content;
 				const response = await fetch(
 					`/api/conversations/${cid}/drafts/${draft.id}/accept`,
 					includeFinalContent
@@ -4392,11 +4457,14 @@ export const InboxWorkspace = ({
 				if (!response.ok) {
 					throw new Error(`accept_failed_${response.status}`);
 				}
-				if (editSeededDraftIdRef.current === draft.id) {
-					editSeededDraftIdRef.current = null;
+				if (editSeededDraftIdRef.current[cid] === draft.id) {
+					editSeededDraftIdRef.current[cid] = null;
+					clearDraft(cid);
+					clearComposerAmber();
 				}
 				await fetchPendingDrafts(cid);
 				await refreshConversations([cid]);
+				return true;
 			} catch (error) {
 				// Rollback optimistic changes.
 				setLocalConversations((current) =>
@@ -4416,17 +4484,32 @@ export const InboxWorkspace = ({
 						? current
 						: [...current, draft],
 				);
-				setDraftActionError(
+				const errorMessage =
 					error instanceof Error
 						? t("drafts.errors.unableToAcceptWithReason", {
 								reason: error.message,
 							})
-						: t("drafts.errors.unableToAccept"),
-				);
+						: t("drafts.errors.unableToAccept");
+				setDraftActionError(errorMessage);
+				setSendError(errorMessage);
+				return false;
 			}
 		},
-		[fetchPendingDrafts, refreshConversations, getDraft],
+		[
+			fetchPendingDrafts,
+			refreshConversations,
+			getDraft,
+			clearDraft,
+			clearComposerAmber,
+			t,
+		],
 	);
+	useEffect(() => {
+		acceptSeededDraftRef.current = acceptPendingDraft;
+		return () => {
+			acceptSeededDraftRef.current = null;
+		};
+	}, [acceptPendingDraft]);
 
 	const rejectPendingDraft = useCallback(
 		async (draft: PendingDraft, reason?: string) => {
@@ -4476,7 +4559,7 @@ export const InboxWorkspace = ({
 			const cid = selectedConversationIdRef.current;
 			if (!cid) return;
 			storeDraft(cid, draft.content);
-			editSeededDraftIdRef.current = draft.id;
+			editSeededDraftIdRef.current[cid] = draft.id;
 			// Leave the draft in "pending" state in the DB until operator sends or rejects.
 		},
 		[storeDraft],
@@ -5294,9 +5377,9 @@ export const InboxWorkspace = ({
 											);
 										})()}
 									</div>
-									{pendingDrafts.length > 0 ? (
+									{visiblePendingDrafts.length > 0 ? (
 										<div className="flex-none px-4 pb-0 pt-3 space-y-2">
-											{pendingDrafts.map((draft) => {
+											{visiblePendingDrafts.map((draft) => {
 												// Resolve metadata fields — prefer first-class columns, fall back to jsonb
 												const meta = draft.metadata as
 													| Record<string, unknown>
@@ -5655,6 +5738,11 @@ export const InboxWorkspace = ({
 												onFocus={deferComposerAudioWarmup}
 												onClick={clearComposerAmber}
 												onChange={(event) => {
+													if (!event.target.value.trim()) {
+														editSeededDraftIdRef.current[
+															selectedConversation.id
+														] = null;
+													}
 													setDraft(event.target.value);
 													// BORD-737 (Mode A): the first operator modification
 													// clears the amber GB-Agent draft state back to standard.
@@ -5683,6 +5771,9 @@ export const InboxWorkspace = ({
 																	),
 																);
 															} else if (slashAction.type === "dismiss") {
+																editSeededDraftIdRef.current[
+																	selectedConversation.id
+																] = null;
 																setDraft("");
 															}
 															return;

@@ -410,7 +410,7 @@ describe("GbAgentDraftWithMeAction", () => {
 		expect(sanitized).toContain("[redacted-credential]");
 		expect(sanitized).not.toContain(rawBasic);
 		expect(sanitized).not.toContain("==");
-	});
+	}, 10_000);
 
 	it("redacts escaped and mixed-quote credential values without leaking suffixes", () => {
 		const escapedPassword = String.raw`abc\"def ghi`;

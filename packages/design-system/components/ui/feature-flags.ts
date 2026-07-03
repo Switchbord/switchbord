@@ -2,10 +2,10 @@
  * Static client-side feature flag map.
  *
  * Most flags default ON because they have already been rolled out everywhere.
- * The `inbox.gbAgentHandoffPreview` flag defaults OFF and is read from a
- * `NEXT_PUBLIC_FLAG_INBOX_GB_AGENT_HANDOFF_PREVIEW` env var so it can be
- * flipped per-deployment without code changes. Setting the env var to "1" or
- * "true" enables it; any other value (including missing) keeps it OFF.
+ * The `inbox.gbAgentHandoffPreview` and `inbox.gbAgentDraftReviewCard` flags
+ * default OFF and are read from NEXT_PUBLIC env vars so they can be flipped
+ * per-deployment without code changes. Setting the env var to "1" or "true"
+ * enables it; any other value (including missing) keeps it OFF.
  *
  * Keys are namespaced with `.` (e.g. `inbox.gbAgentHandoffPreview`) and the
  * `useFeatureFlag` helper below resolves them against this map.
@@ -17,6 +17,7 @@ type FeatureFlagMap = {
   contactDrawer: boolean;
   realtimePresence: boolean;
   "inbox.gbAgentHandoffPreview": boolean;
+  "inbox.gbAgentDraftReviewCard": boolean;
 };
 
 const readPublicFlag = (envName: string): boolean => {
@@ -35,6 +36,11 @@ const buildFlagMap = (): FeatureFlagMap => ({
   // rendered when this is enabled.
   "inbox.gbAgentHandoffPreview": readPublicFlag(
     "NEXT_PUBLIC_FLAG_INBOX_GB_AGENT_HANDOFF_PREVIEW",
+  ),
+  // Default OFF. When disabled, server-side GB-Agent drafts are inserted into
+  // the composer only; the green review card / popup is hidden.
+  "inbox.gbAgentDraftReviewCard": readPublicFlag(
+    "NEXT_PUBLIC_FLAG_INBOX_GB_AGENT_DRAFT_REVIEW_CARD",
   ),
 });
 

@@ -902,23 +902,23 @@
 			},
 			"settings": {
 				"title": "Workspace availability",
-				"description": "These controls store availability and access settings only. Inbox route enforcement follows in a later PR.",
+				"description": "These controls are enforced in the inbox and worker paths.",
 				"workspaceEnabledLabel": "Enable GB-Agent in this workspace",
-				"workspaceEnabledDescription": "When disabled, future GB-Agent gates should deny all modes for this workspace.",
+				"workspaceEnabledDescription": "When disabled, GB-Agent modes are denied for this workspace.",
 				"saved": "GB-Agent settings saved.",
 				"saving": "Saving…",
 				"save": "Save settings"
 			},
 			"modes": {
 				"title": "Modes",
-				"description": "Choose which GB-Agent interaction modes are available once inbox gating is wired.",
+				"description": "Choose which GB-Agent interaction modes are available in the inbox.",
 				"draftReply": {
 					"title": "Draft reply",
 					"description": "Generate a draft reply for an operator to review before sending."
 				},
 				"draftWithMe": {
-					"title": "Draft with me streaming (future)",
-					"description": "Store the future collaborative streaming draft mode flag. No inbox UI mode is enabled in this PR."
+					"title": "Draft with me streaming",
+					"description": "Enable the collaborative streaming Draft with me button in the inbox composer."
 				},
 				"humanReview": {
 					"title": "Human-review preview",
@@ -927,11 +927,11 @@
 			},
 			"access": {
 				"title": "Access",
-				"description": "Choose the stored eligibility policy for GB-Agent. Inbox enforcement follows in the next gate PR.",
+				"description": "Choose the eligibility policy enforced by GB-Agent inbox actions.",
 				"allMembersLabel": "All workspace members",
-				"allMembersDescription": "Every current workspace member will be eligible once inbox gates are wired, subject to workspace and mode toggles.",
+				"allMembersDescription": "Every current workspace member is eligible, subject to workspace and mode toggles.",
 				"allowlistLabel": "Explicit allowlist",
-				"allowlistDescription": "Only checked workspace members will be eligible once inbox gates are wired.",
+				"allowlistDescription": "Only checked workspace members are eligible.",
 				"allowMember": "Allow {name}",
 				"noMembers": "No workspace members are available."
 			},
@@ -1364,7 +1364,8 @@
 					"unableToAcceptWithReason": "Impossible d’accepter le brouillon ({reason}).",
 					"unableToAccept": "Impossible d’accepter le brouillon.",
 					"unableToRejectWithReason": "Impossible de rejeter le brouillon ({reason}).",
-					"unableToReject": "Impossible de rejeter le brouillon."
+					"unableToReject": "Impossible de rejeter le brouillon.",
+					"sendSeededDraftAsTemplate": "This GB-Agent draft is staged as a freeform reply. Send it as a freeform message or clear it before choosing a template."
 				},
 				"gbAgentDraftAction": "Rédiger une réponse avec GB-Agent",
 				"gbAgentDraftQueueing": "Mise en file…",
