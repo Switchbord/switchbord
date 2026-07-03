@@ -43,7 +43,7 @@ import { sanitizeOperatorInfo } from "@/lib/inbox-cache";
 import { sortConversationsByInboxPriority } from "./inbox/conversation-actions-menu";
 import { useOperatorCache } from "./inbox/operator-cache-context";
 import { ConversationListRow } from "./inbox-conversation-list-row";
-import { MessageSearch } from "./message-search";
+import { MessageSearch, type SearchHitSelection } from "./message-search";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -597,6 +597,7 @@ interface InnerSidebarProps {
 	onSectionChange: (id: string) => void;
 	searchInputRef?: React.RefObject<HTMLInputElement | null>;
 	onSearchSelectConversation?: (id: string) => void;
+	onSearchSelectHit?: (selection: SearchHitSelection) => void;
 	conversationLabelsMap?: Record<string, ConversationLabel[]>;
 	workspaceLabels: readonly ConversationLabel[];
 	selectedLabelIds: readonly string[];
@@ -634,6 +635,7 @@ const InnerSidebar = ({
 	onSectionChange,
 	searchInputRef,
 	onSearchSelectConversation,
+	onSearchSelectHit,
 	conversationLabelsMap,
 	workspaceLabels,
 	selectedLabelIds,
@@ -890,9 +892,10 @@ const InnerSidebar = ({
 						</div>
 						<MessageSearch
 							searchInputRef={searchInputRef}
-							onSelectConversation={(id) => {
-								onSelect(id);
-								onSearchSelectConversation?.(id);
+							onSelectSearchHit={(selection) => {
+								onSelect(selection.conversationId);
+								onSearchSelectConversation?.(selection.conversationId);
+								onSearchSelectHit?.(selection);
 							}}
 						/>
 						<p className="mt-1.5 text-[10px] text-sidebar-foreground/40">
@@ -965,6 +968,7 @@ export interface InboxSidebarProps {
 	onGroupsToggle?: (v: boolean) => void;
 	searchInputRef?: React.RefObject<HTMLInputElement | null>;
 	onSearchSelectConversation?: (id: string) => void;
+	onSearchSelectHit?: (selection: SearchHitSelection) => void;
 	conversationLabelsMap?: Record<string, ConversationLabel[]>;
 	workspaceLabels?: readonly ConversationLabel[];
 	selectedLabelIds?: readonly string[];
@@ -1000,6 +1004,7 @@ export const InboxSidebar = ({
 	onGroupsToggle = () => undefined,
 	searchInputRef,
 	onSearchSelectConversation,
+	onSearchSelectHit,
 	conversationLabelsMap,
 	workspaceLabels = [],
 	selectedLabelIds = [],
@@ -1041,6 +1046,7 @@ export const InboxSidebar = ({
 				onSectionChange={handleSectionChange}
 				searchInputRef={searchInputRef}
 				onSearchSelectConversation={onSearchSelectConversation}
+				onSearchSelectHit={onSearchSelectHit}
 				conversationLabelsMap={conversationLabelsMap}
 				workspaceLabels={workspaceLabels}
 				selectedLabelIds={selectedLabelIds}

@@ -234,29 +234,33 @@ describe("isPhoneishQuery", () => {
 		expect(isPhoneishQuery("+44 20 7946 0958")).toBe(true);
 	});
 
-	it("rejects names and short tokens", () => {
+	it("accepts 3+ digit phone suffix searches but rejects non-phone text", () => {
 		expect(isPhoneishQuery("alice")).toBe(false);
 		expect(isPhoneishQuery("alice 4")).toBe(false);
-		expect(isPhoneishQuery("123")).toBe(false); // too few digits
+		expect(isPhoneishQuery("12")).toBe(false);
+		expect(isPhoneishQuery("123")).toBe(true);
+		expect(isPhoneishQuery("088")).toBe(true);
 		expect(isPhoneishQuery("")).toBe(false);
 	});
 });
 
 describe("searchConversationsByContact", () => {
-	it("routes phoneish queries to phone_e164 path", async () => {
+	it("routes phoneish queries to phone_e164 and wa_id suffix paths", async () => {
 		const { admin } = createFakeAdmin({
 			contacts: [
 				{
 					id: "c-1",
 					workspace_id: "ws-1",
 					name: "Alice Anderson",
-					phone_e164: "+15551234567",
+					phone_e164: "+155****4567",
+					wa_id: "15551234567",
 				},
 				{
 					id: "c-2",
 					workspace_id: "ws-1",
 					name: "Bob",
-					phone_e164: "+15559999999",
+					phone_e164: "+155****9999",
+					wa_id: "15559999999",
 				},
 			],
 			conversations: [
@@ -273,13 +277,14 @@ describe("searchConversationsByContact", () => {
 		const { results, total } = await searchConversationsByContact(
 			admin,
 			"ws-1",
-			"+1 (555) 123-4567",
+			"567",
 		);
 
 		expect(total).toBe(1);
 		expect(results[0].conversationId).toBe("conv-1");
-		expect(results[0].topMatch).toBe("+15551234567");
+		expect(results[0].topMatch).toBe("+155****4567");
 		expect(results[0].contactName).toBe("Alice Anderson");
+		expect(results[0].matchedFields).toEqual(["phone"]);
 	});
 
 	it("matches by saved contact name", async () => {
@@ -589,6 +594,47 @@ describe("searchConversations (unioned)", () => {
 		expect(total).toBe(1);
 		expect(results[0].conversationId).toBe("conv-1");
 		expect(results[0].matchCount).toBe(1);
+	});
+
+	it("gives recent conversations a heavy ranking premium", async () => {
+		const now = new Date().toISOString();
+		const old = "2020-01-01T00:00:00.000Z";
+		const { admin } = createFakeAdmin({
+			contacts: [
+				{
+					id: "c-old-exact",
+					workspace_id: "ws-1",
+					name: "Alice",
+					phone_e164: "+155****1111",
+				},
+				{
+					id: "c-recent-prefix",
+					workspace_id: "ws-1",
+					name: "Alice Recent",
+					phone_e164: "+155****2222",
+				},
+			],
+			conversations: [
+				{
+					id: "conv-old-exact",
+					workspace_id: "ws-1",
+					contact_id: "c-old-exact",
+					last_message_at: old,
+					archived_at: null,
+				},
+				{
+					id: "conv-recent-prefix",
+					workspace_id: "ws-1",
+					contact_id: "c-recent-prefix",
+					last_message_at: now,
+					archived_at: null,
+				},
+			],
+		});
+
+		const { results } = await searchConversations(admin, "ws-1", "alice");
+
+		expect(results[0].conversationId).toBe("conv-recent-prefix");
 	});
 
 	it("returns empty when nothing matches", async () => {

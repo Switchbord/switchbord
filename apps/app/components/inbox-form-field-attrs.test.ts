@@ -32,4 +32,15 @@ describe("inbox form field autofill hygiene", () => {
 
 		expect(violations).toEqual([]);
 	});
+
+	it("keeps mobile inbox search on the server-backed MessageSearch path", () => {
+		const source = readFileSync(
+			join(__dirname, "inbox-mobile-layout.tsx"),
+			"utf8",
+		);
+
+		expect(source).toContain("<MessageSearch");
+		expect(source).not.toContain("inbox-mobile-conversation-filter");
+		expect(source).not.toContain("setQuery");
+	});
 });

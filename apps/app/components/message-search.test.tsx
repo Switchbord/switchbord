@@ -58,6 +58,10 @@ describe("MessageSearch", () => {
 								lastMessageAt: "2026-05-08T10:00:00.000Z",
 								matchCount: 1,
 								topMatch: "alice@example.com",
+								topMessageId: "msg-1",
+								topMessageCreatedAt: "2026-05-08T09:58:00.000Z",
+								topMessageDirection: "outbound",
+								matchedFields: ["message"],
 							},
 						],
 						total: 1,
@@ -108,6 +112,31 @@ describe("MessageSearch", () => {
 			.calls[0]?.[0];
 		expect(String(firstCall)).toContain("type=conversations");
 		expect(String(firstCall)).toContain("q=alice");
+	});
+
+	it("passes message-anchor context when a search result is selected", async () => {
+		const onSelectSearchHit = vi.fn();
+		const { container } = render(
+			<MessageSearch onSelectSearchHit={onSelectSearchHit} />,
+		);
+
+		const input = within(container).getByPlaceholderText(
+			"Search messages or contacts",
+		);
+		fireEvent.change(input, { target: { value: "santa barbara" } });
+
+		await waitFor(() => {
+			expect(within(container).getByText("Alice")).toBeTruthy();
+		});
+		fireEvent.click(within(container).getByText("Alice"));
+
+		expect(onSelectSearchHit).toHaveBeenCalledWith({
+			conversationId: "conv-1",
+			messageId: "msg-1",
+			messageCreatedAt: "2026-05-08T09:58:00.000Z",
+			query: "santa barbara",
+			matchedFields: ["message"],
+		});
 	});
 
 	it("shows helper hint for no results on email-like query", async () => {

@@ -29,6 +29,9 @@ export interface ConversationSearchResult {
 	readonly lastMessageAt: string;
 	readonly matchCount: number;
 	readonly topMatch: string;
+	readonly topMessageId?: string | null;
+	readonly topMessageCreatedAt?: string | null;
+	readonly topMessageDirection?: string | null;
 	readonly score?: number;
 	readonly matchedFields?: readonly SearchMatchedField[];
 }
@@ -49,15 +52,16 @@ export interface SearchOptions {
 const digitsOnly = (value: string): string => value.replace(/\D+/g, "");
 
 /**
- * Treat a query as "phoneish" when it contains at least 4 digits and digits
+ * Treat a query as "phoneish" when it contains at least 3 digits and digits
  * make up >= 50% of the trimmed length. This catches things like
- * "+1 (555) 123-4567" but won't false-positive on "alice 4".
+ * "+1 (555) 123-4567" and operator suffix searches like "088", but won't
+ * false-positive on "alice 4".
  */
 export const isPhoneishQuery = (query: string): boolean => {
 	const trimmed = query.trim();
 	if (!trimmed) return false;
 	const digits = digitsOnly(trimmed);
-	if (digits.length < 4) return false;
+	if (digits.length < 3) return false;
 	return digits.length / trimmed.length >= 0.5;
 };
 
@@ -78,8 +82,9 @@ const escapeIlike = (value: string): string =>
 const sanitizeOrToken = (value: string): string =>
 	value.replace(/[(),"]/g, " ").trim();
 
-const CONTACT_HARD_CAP = 200;
+const CONTACT_HARD_CAP = 1000;
 const MESSAGE_BODY_SCAN_LIMIT = 500;
+const POSTGREST_IN_BATCH_SIZE = 80;
 
 const tokenizeSearchQuery = (query: string): string[] =>
 	query
@@ -114,6 +119,142 @@ const mergeMatchedFields = (
 	...fieldSets: readonly (readonly SearchMatchedField[] | undefined)[]
 ): SearchMatchedField[] =>
 	Array.from(new Set(fieldSets.flatMap((fields) => fields ?? [])));
+
+type ConversationLookupRow = {
+	readonly id: string;
+	readonly contact_id: string;
+	readonly last_message_at: string;
+	readonly archived_at?: string | null;
+};
+
+type ContactLookupRow = {
+	readonly id: string;
+	readonly name: string | null;
+	readonly phone_e164: string | null;
+	readonly wa_id?: string | null;
+	readonly email?: string | null;
+};
+
+const normalizeComparable = (value: string | null | undefined): string =>
+	(value ?? "")
+		.toLocaleLowerCase()
+		.normalize("NFKD")
+		.replace(/[\u0300-\u036f]/g, "")
+		.trim();
+
+const chunk = <T>(values: readonly T[], size: number): T[][] => {
+	const chunks: T[][] = [];
+	for (let i = 0; i < values.length; i += size) {
+		chunks.push(values.slice(i, i + size));
+	}
+	return chunks;
+};
+
+const fetchActiveConversationsByIds = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	conversationIds: readonly string[],
+): Promise<ConversationLookupRow[]> => {
+	const rows: ConversationLookupRow[] = [];
+	for (const batch of chunk(
+		Array.from(new Set(conversationIds)),
+		POSTGREST_IN_BATCH_SIZE,
+	)) {
+		if (batch.length === 0) continue;
+		// biome-ignore lint/suspicious/noExplicitAny: archived_at may lag generated types.
+		const result = await (admin as any)
+			.from("conversations")
+			.select("id, contact_id, last_message_at, archived_at")
+			.eq("workspace_id", workspaceId)
+			.in("id", batch)
+			.is("archived_at", null);
+		if (result.error) {
+			throw new Error(
+				`search conversations - fetch conversations: ${result.error.message}`,
+			);
+		}
+		rows.push(...((result.data ?? []) as ConversationLookupRow[]));
+	}
+	return rows;
+};
+
+const fetchActiveConversationsByContactIds = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	contactIds: readonly string[],
+): Promise<ConversationLookupRow[]> => {
+	const rows: ConversationLookupRow[] = [];
+	for (const batch of chunk(
+		Array.from(new Set(contactIds)),
+		POSTGREST_IN_BATCH_SIZE,
+	)) {
+		if (batch.length === 0) continue;
+		// biome-ignore lint/suspicious/noExplicitAny: archived_at may lag generated types.
+		const result = await (admin as any)
+			.from("conversations")
+			.select("id, contact_id, last_message_at, archived_at")
+			.eq("workspace_id", workspaceId)
+			.in("contact_id", batch)
+			.is("archived_at", null)
+			.order("last_message_at", { ascending: false });
+		if (result.error) {
+			throw new Error(
+				`search conversations - fetch conversations by contact: ${result.error.message}`,
+			);
+		}
+		rows.push(...((result.data ?? []) as ConversationLookupRow[]));
+	}
+	return rows;
+};
+
+const fetchContactsByIds = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	contactIds: readonly string[],
+): Promise<Map<string, ContactLookupRow>> => {
+	const contacts = new Map<string, ContactLookupRow>();
+	for (const batch of chunk(
+		Array.from(new Set(contactIds)),
+		POSTGREST_IN_BATCH_SIZE,
+	)) {
+		if (batch.length === 0) continue;
+		const result = await admin
+			.from("contacts")
+			.select("id, name, phone_e164, wa_id, email")
+			.eq("workspace_id", workspaceId)
+			.in("id", batch);
+		if (result.error) {
+			throw new Error(
+				`search conversations - fetch contacts: ${result.error.message}`,
+			);
+		}
+		for (const row of result.data ?? []) {
+			contacts.set(row.id, row as ContactLookupRow);
+		}
+	}
+	return contacts;
+};
+
+const contactDisplayName = (contact: ContactLookupRow): string =>
+	contact.name ?? contact.phone_e164 ?? contact.wa_id ?? "Unknown";
+
+const recencyBoost = (lastMessageAt: string): number => {
+	const ageMs = Date.now() - new Date(lastMessageAt).getTime();
+	if (!Number.isFinite(ageMs) || ageMs < 0) return 300;
+	const ageHours = ageMs / 3_600_000;
+	// Inbox search is operational recall, not a static document archive: recent
+	// active chats should beat older-but-technically-stronger matches. Keep the
+	// first 48h continuous so a chat from two hours ago outranks one from
+	// yesterday even when both are in the same coarse "recent" bucket.
+	if (ageHours <= 48) return Math.max(60, Math.round(300 - ageHours * 5));
+	if (ageHours <= 24 * 7) return 100;
+	if (ageHours <= 24 * 30) return 50;
+	if (ageHours <= 24 * 90) return 20;
+	return 0;
+};
+
+const searchSortScore = (result: ConversationSearchResult): number =>
+	(result.score ?? 0) + recencyBoost(result.lastMessageAt);
 
 // ─── searchMessages ─────────────────────────────────────────────────────────
 
@@ -195,21 +336,29 @@ export const searchConversationsByContact = async (
 	}
 
 	const shouldSearchEmail = trimmed.includes("@") || trimmed.includes(".");
+	const digits = digitsOnly(trimmed);
 	const phoneish = !shouldSearchEmail && isPhoneishQuery(trimmed);
+	const normalizedQuery = normalizeComparable(trimmed);
 
-	// 1) Find matching contacts in this workspace.
-	// Phoneish query → phone_e164.
-	// Text query → name, and (when query looks like an email) email too.
+	// 1) Find matching contacts in this workspace. Keep this contact prefetch
+	// deliberately broad (1k) and score AFTER joining conversations so common
+	// names like "Angela" do not get dropped by an arbitrary first-200 cap before
+	// recency/relevance can run.
 	const contactRowsByNameOrPhone = phoneish
 		? await admin
 				.from("contacts")
-				.select("id, name, phone_e164, email")
+				.select("id, name, phone_e164, wa_id, email")
 				.eq("workspace_id", workspaceId)
-				.ilike("phone_e164", `%${escapeIlike(digitsOnly(trimmed))}%`)
+				.or(
+					[
+						`phone_e164.ilike.%${escapeIlike(digits)}%`,
+						`wa_id.ilike.%${escapeIlike(digits)}%`,
+					].join(","),
+				)
 				.limit(CONTACT_HARD_CAP)
 		: await admin
 				.from("contacts")
-				.select("id, name, phone_e164, email")
+				.select("id, name, phone_e164, wa_id, email")
 				.eq("workspace_id", workspaceId)
 				.ilike("name", `%${escapeIlike(trimmed)}%`)
 				.limit(CONTACT_HARD_CAP);
@@ -223,7 +372,7 @@ export const searchConversationsByContact = async (
 	const contactRowsByEmail = shouldSearchEmail
 		? await admin
 				.from("contacts")
-				.select("id, name, phone_e164, email")
+				.select("id, name, phone_e164, wa_id, email")
 				.eq("workspace_id", workspaceId)
 				.ilike("email", `%${escapeIlike(trimmed)}%`)
 				.limit(CONTACT_HARD_CAP)
@@ -235,40 +384,63 @@ export const searchConversationsByContact = async (
 		);
 	}
 
-	const contactById = new Map<
-		string,
-		{ name: string | null; phone_e164: string; email: string | null }
-	>();
+	const contactById = new Map<string, ContactLookupRow>();
 	const matchedFieldByContactId = new Map<string, string>();
+	const matchedFieldKindByContactId = new Map<string, SearchMatchedField>();
+	const scoreByContactId = new Map<string, number>();
+
+	const addContact = (row: ContactLookupRow, fieldKind: SearchMatchedField) => {
+		if (contactById.size >= CONTACT_HARD_CAP && !contactById.has(row.id)) {
+			return;
+		}
+		contactById.set(row.id, row);
+
+		const phoneDigits = digitsOnly(row.phone_e164 ?? "");
+		const waDigits = digitsOnly(row.wa_id ?? "");
+		const normalizedName = normalizeComparable(row.name);
+		const normalizedEmail = normalizeComparable(row.email);
+
+		let matchedField = row.name ?? row.phone_e164 ?? row.wa_id ?? "";
+		let score = 120;
+		let kind = fieldKind;
+		if (phoneish) {
+			matchedField = row.phone_e164 ?? row.wa_id ?? "";
+			kind = "phone";
+			score =
+				phoneDigits === digits || waDigits === digits
+					? 190
+					: phoneDigits.endsWith(digits) || waDigits.endsWith(digits)
+						? 180
+						: 155;
+		} else if (shouldSearchEmail && normalizedEmail.includes(normalizedQuery)) {
+			matchedField = row.email ?? row.name ?? row.phone_e164 ?? "";
+			kind = "email";
+			score = normalizedEmail === normalizedQuery ? 175 : 150;
+		} else {
+			matchedField = row.name ?? row.phone_e164 ?? row.wa_id ?? "";
+			kind = "name";
+			score =
+				normalizedName === normalizedQuery
+					? 185
+					: normalizedName.startsWith(normalizedQuery)
+						? 150
+						: 135;
+		}
+
+		const previousScore =
+			scoreByContactId.get(row.id) ?? Number.NEGATIVE_INFINITY;
+		if (score >= previousScore) {
+			matchedFieldByContactId.set(row.id, matchedField);
+			matchedFieldKindByContactId.set(row.id, kind);
+			scoreByContactId.set(row.id, score);
+		}
+	};
 
 	for (const row of contactRowsByNameOrPhone.data ?? []) {
-		if (contactById.size >= CONTACT_HARD_CAP && !contactById.has(row.id)) {
-			continue;
-		}
-		contactById.set(row.id, {
-			name: row.name,
-			phone_e164: row.phone_e164,
-			email: row.email,
-		});
-		matchedFieldByContactId.set(
-			row.id,
-			phoneish ? row.phone_e164 : (row.name ?? row.phone_e164),
-		);
+		addContact(row as ContactLookupRow, phoneish ? "phone" : "name");
 	}
-
 	for (const row of contactRowsByEmail.data ?? []) {
-		if (contactById.size >= CONTACT_HARD_CAP && !contactById.has(row.id)) {
-			continue;
-		}
-		contactById.set(row.id, {
-			name: row.name,
-			phone_e164: row.phone_e164,
-			email: row.email,
-		});
-		matchedFieldByContactId.set(
-			row.id,
-			row.email ?? row.name ?? row.phone_e164,
-		);
+		addContact(row as ContactLookupRow, "email");
 	}
 
 	if (contactById.size === 0) {
@@ -276,28 +448,11 @@ export const searchConversationsByContact = async (
 	}
 
 	// 2) Find conversations belonging to those contacts in this workspace.
-	// Tolerantly select archived_at as the generated types may lag.
-	// biome-ignore lint/suspicious/noExplicitAny: archived_at column is not yet in generated types
-	const conversationsResult = await (admin as any)
-		.from("conversations")
-		.select("id, contact_id, last_message_at, archived_at")
-		.eq("workspace_id", workspaceId)
-		.in("contact_id", Array.from(contactById.keys()))
-		.is("archived_at", null)
-		.order("last_message_at", { ascending: false });
-
-	if (conversationsResult.error) {
-		throw new Error(
-			`search conversations by contact - fetch conversations: ${conversationsResult.error.message}`,
-		);
-	}
-
-	const conversations = (conversationsResult.data ?? []) as Array<{
-		id: string;
-		contact_id: string;
-		last_message_at: string;
-		archived_at?: string | null;
-	}>;
+	const conversations = await fetchActiveConversationsByContactIds(
+		admin,
+		workspaceId,
+		Array.from(contactById.keys()),
+	);
 
 	// 3) Build one result per conversation, deduped by conversation id.
 	const seen = new Set<string>();
@@ -307,20 +462,11 @@ export const searchConversationsByContact = async (
 		const contact = contactById.get(conv.contact_id);
 		if (!contact) continue;
 		seen.add(conv.id);
-		const displayName = contact.name ?? contact.phone_e164;
-		// `matchedFieldByContactId` is populated for every contact in
-		// `contactById` (both the name/phone insertion loop and the email
-		// loop set it before this point), so the fallback only fires for
-		// future call sites that might add new contact-source loops without
-		// updating the matched-field map. Use displayName as a safe default
-		// rather than guessing which field matched.
+		const displayName = contactDisplayName(contact);
 		const matchedField =
 			matchedFieldByContactId.get(conv.contact_id) ?? displayName;
-		const matchedFieldKind: SearchMatchedField = phoneish
-			? "phone"
-			: contact.email && matchedField === contact.email
-				? "email"
-				: "name";
+		const matchedFieldKind =
+			matchedFieldKindByContactId.get(conv.contact_id) ?? "name";
 		results.push({
 			conversationId: conv.id,
 			contactName: displayName,
@@ -328,12 +474,7 @@ export const searchConversationsByContact = async (
 			matchCount: 1,
 			topMatch: matchedField,
 			matchedFields: [matchedFieldKind],
-			score:
-				matchedFieldKind === "phone"
-					? 90
-					: matchedFieldKind === "email"
-						? 85
-						: 75,
+			score: scoreByContactId.get(conv.contact_id) ?? 120,
 		});
 	}
 
@@ -355,18 +496,22 @@ export const searchConversations = async (
 		return { results: [], total: 0 };
 	}
 
+	const tokens = tokenizeSearchQuery(query);
 	const tokenBodyResults = await searchConversationsByTokens(
 		admin,
 		workspaceId,
 		query,
 		options,
 	);
-	const messageBodyResults = await searchConversationsByMessageBody(
-		admin,
-		workspaceId,
-		query,
-		options,
-	);
+	const messageBodyResults =
+		tokens.length >= 2
+			? await searchConversationsByMessageBody(
+					admin,
+					workspaceId,
+					query,
+					options,
+				)
+			: { results: [], total: 0 };
 	const contactResults = await searchConversationsByContact(
 		admin,
 		workspaceId,
@@ -397,21 +542,36 @@ export const searchConversations = async (
 			});
 			return;
 		}
+		const boostedResultScore = (result.score ?? 0) + boost;
+		const existingScore = existing.score ?? 0;
 		const resultHasMessage = result.matchedFields?.includes("message") ?? false;
 		const existingHasMessage =
 			existing.matchedFields?.includes("message") ?? false;
+		const preferResultForDisplayedMatch = resultHasMessage
+			? !existingHasMessage || boostedResultScore >= existingScore
+			: existingHasMessage
+				? false
+				: boostedResultScore > existingScore;
 		merged.set(result.conversationId, {
 			...existing,
 			matchCount: existing.matchCount + result.matchCount,
-			topMatch:
-				resultHasMessage && !existingHasMessage
-					? result.topMatch
-					: existing.topMatch || result.topMatch,
+			topMatch: preferResultForDisplayedMatch
+				? result.topMatch
+				: existing.topMatch || result.topMatch,
+			topMessageId: preferResultForDisplayedMatch
+				? (result.topMessageId ?? existing.topMessageId)
+				: existing.topMessageId,
+			topMessageCreatedAt: preferResultForDisplayedMatch
+				? (result.topMessageCreatedAt ?? existing.topMessageCreatedAt)
+				: existing.topMessageCreatedAt,
+			topMessageDirection: preferResultForDisplayedMatch
+				? (result.topMessageDirection ?? existing.topMessageDirection)
+				: existing.topMessageDirection,
 			matchedFields: mergeMatchedFields(
 				existing.matchedFields,
 				result.matchedFields,
 			),
-			score: (existing.score ?? 0) + (result.score ?? 0) + boost,
+			score: existingScore + boostedResultScore,
 		});
 	};
 	for (const r of tokenBodyResults.results) mergeResult(r);
@@ -420,7 +580,7 @@ export const searchConversations = async (
 	for (const r of combinedResults.results) mergeResult(r, 40);
 
 	const ordered = Array.from(merged.values()).sort((a, b) => {
-		const scoreDelta = (b.score ?? 0) - (a.score ?? 0);
+		const scoreDelta = searchSortScore(b) - searchSortScore(a);
 		if (scoreDelta !== 0) return scoreDelta;
 		if (b.matchCount !== a.matchCount) return b.matchCount - a.matchCount;
 		const aMs = new Date(a.lastMessageAt).getTime();
@@ -476,7 +636,7 @@ export const searchConversationsCombined = async (
 
 	// 1) Candidate contacts: match ANY token against name / phone / email.
 	const candidateContactIds = new Set<string>();
-	const contactNameById = new Map<string, string>();
+	const contactById = new Map<string, ContactLookupRow>();
 	const contactMatchedTokensById = new Map<string, Set<string>>();
 	for (const token of tokens) {
 		if (candidateContactIds.size >= CONTACT_HARD_CAP) break;
@@ -487,14 +647,16 @@ export const searchConversationsCombined = async (
 		if (!safeToken) continue;
 		const escaped = escapeIlike(safeToken);
 		const digits = digitsOnly(safeToken);
-		// Build OR of name/email (and phone when the token has enough digits).
+		// Build OR of name/email (and phone/wa_id when the token has enough
+		// digits). Three-digit suffixes are common operator lookups ("088").
 		const orClauses = [`name.ilike.%${escaped}%`, `email.ilike.%${escaped}%`];
-		if (digits.length >= 4) {
+		if (digits.length >= 3) {
 			orClauses.push(`phone_e164.ilike.%${escapeIlike(digits)}%`);
+			orClauses.push(`wa_id.ilike.%${escapeIlike(digits)}%`);
 		}
 		const { data, error } = await admin
 			.from("contacts")
-			.select("id, name, phone_e164")
+			.select("id, name, phone_e164, wa_id, email")
 			.eq("workspace_id", workspaceId)
 			.or(orClauses.join(","))
 			.limit(CONTACT_HARD_CAP);
@@ -511,7 +673,7 @@ export const searchConversationsCombined = async (
 				continue;
 			}
 			candidateContactIds.add(row.id);
-			contactNameById.set(row.id, row.name ?? row.phone_e164 ?? "Unknown");
+			contactById.set(row.id, row as ContactLookupRow);
 			const normalizedToken = normalizeSearchToken(safeToken);
 			if (normalizedToken) {
 				if (!contactMatchedTokensById.has(row.id)) {
@@ -527,23 +689,13 @@ export const searchConversationsCombined = async (
 	}
 
 	// 2) Conversations for those contacts (non-archived), workspace-scoped.
-	// biome-ignore lint/suspicious/noExplicitAny: archived_at may lag generated types
-	const conversationsResult = await (admin as any)
-		.from("conversations")
-		.select("id, contact_id, last_message_at, archived_at")
-		.eq("workspace_id", workspaceId)
-		.in("contact_id", Array.from(candidateContactIds))
-		.is("archived_at", null);
-	if (conversationsResult.error) {
-		throw new Error(
-			`search conversations combined - fetch conversations: ${conversationsResult.error.message}`,
-		);
-	}
-	const candidateConversations = (conversationsResult.data ?? []) as Array<{
-		id: string;
-		contact_id: string;
-		last_message_at: string;
-	}>;
+	// Batch this lookup; common contact tokens can otherwise build a huge
+	// PostgREST `.in(...)` URL and fail before ranking starts.
+	const candidateConversations = await fetchActiveConversationsByContactIds(
+		admin,
+		workspaceId,
+		Array.from(candidateContactIds),
+	);
 	if (candidateConversations.length === 0) {
 		return { results: [], total: 0 };
 	}
@@ -553,7 +705,9 @@ export const searchConversationsCombined = async (
 		lastMessageAtByConversation.set(conv.id, conv.last_message_at);
 		contactIdByConversation.set(conv.id, conv.contact_id);
 	}
-	const candidateConversationIds = candidateConversations.map((c) => c.id);
+	const candidateConversationIds = candidateConversations.map(
+		(conversation) => conversation.id,
+	);
 
 	// 3) Message-body FTS constrained to candidate conversations. We OR the
 	// tokens (websearch syntax) rather than AND them: the contact already
@@ -565,6 +719,14 @@ export const searchConversationsCombined = async (
 	// to keep URLs bounded.
 	const websearchQuery = tokens.join(" OR ");
 	const topMatchByConversation = new Map<string, string>();
+	const topMessageByConversation = new Map<
+		string,
+		{
+			id: string;
+			created_at: string;
+			direction: string;
+		}
+	>();
 	const messageMatchedTokensByConversation = new Map<string, Set<string>>();
 	for (
 		let i = 0;
@@ -577,7 +739,7 @@ export const searchConversationsCombined = async (
 		);
 		const { data, error } = await admin
 			.from("messages")
-			.select("id, conversation_id, body, created_at")
+			.select("id, conversation_id, body, direction, created_at")
 			.eq("workspace_id", workspaceId)
 			.in("conversation_id", batch)
 			.textSearch("search_vector", websearchQuery, {
@@ -608,6 +770,11 @@ export const searchConversationsCombined = async (
 			}
 			if (!topMatchByConversation.has(msg.conversation_id)) {
 				topMatchByConversation.set(msg.conversation_id, msg.body ?? "");
+				topMessageByConversation.set(msg.conversation_id, {
+					id: msg.id,
+					created_at: msg.created_at,
+					direction: msg.direction,
+				});
 			}
 			if (!messageMatchedTokensByConversation.has(msg.conversation_id)) {
 				messageMatchedTokensByConversation.set(msg.conversation_id, new Set());
@@ -628,10 +795,11 @@ export const searchConversationsCombined = async (
 	const results: ConversationSearchResult[] = [];
 	for (const [conversationId, topMatch] of topMatchByConversation) {
 		const contactId = contactIdByConversation.get(conversationId);
+		const contact = contactId ? contactById.get(contactId) : undefined;
+		const topMessage = topMessageByConversation.get(conversationId);
 		results.push({
 			conversationId,
-			contactName:
-				(contactId ? contactNameById.get(contactId) : undefined) ?? "Unknown",
+			contactName: contact ? contactDisplayName(contact) : "Unknown",
 			lastMessageAt:
 				lastMessageAtByConversation.get(conversationId) ??
 				new Date(0).toISOString(),
@@ -640,8 +808,11 @@ export const searchConversationsCombined = async (
 			// even when it is the only entry for this conversation.
 			matchCount: 2,
 			topMatch,
+			topMessageId: topMessage?.id,
+			topMessageCreatedAt: topMessage?.created_at,
+			topMessageDirection: topMessage?.direction,
 			matchedFields: ["name", "message"],
-			score: 130,
+			score: 80,
 		});
 	}
 
@@ -662,7 +833,7 @@ const searchConversationsByTokens = async (
 	const websearchQuery = tokens.join(" OR ");
 	const messageQuery = admin
 		.from("messages")
-		.select("id, conversation_id, body, created_at")
+		.select("id, conversation_id, body, direction, created_at")
 		.eq("workspace_id", workspaceId)
 		.textSearch("search_vector", websearchQuery, {
 			type: "websearch",
@@ -692,7 +863,9 @@ const searchConversationsByTokens = async (
 		{
 			matchCount: number;
 			topMatch: string;
-			lastMessageAt: string;
+			topMessageId: string;
+			topMessageCreatedAt: string;
+			topMessageDirection: string;
 			matchedTokens: Set<string>;
 		}
 	>();
@@ -710,7 +883,9 @@ const searchConversationsByTokens = async (
 			conversationMap.set(msg.conversation_id, {
 				matchCount: 1,
 				topMatch: msg.body ?? "",
-				lastMessageAt: msg.created_at,
+				topMessageId: msg.id,
+				topMessageCreatedAt: msg.created_at,
+				topMessageDirection: msg.direction,
 				matchedTokens: new Set(matchedTokens),
 			});
 		}
@@ -721,63 +896,29 @@ const searchConversationsByTokens = async (
 		return { results: [], total: 0 };
 	}
 
-	// biome-ignore lint/suspicious/noExplicitAny: archived_at may lag generated types.
-	const conversationResult = await (admin as any)
-		.from("conversations")
-		.select("id, contact_id, last_message_at, archived_at")
-		.eq("workspace_id", workspaceId)
-		.in("id", conversationIds)
-		.is("archived_at", null);
-
-	if (conversationResult.error) {
-		throw new Error(
-			`search conversations by tokens - fetch conversations: ${conversationResult.error.message}`,
-		);
-	}
-
-	const conversationRows = (conversationResult.data ?? []) as Array<{
-		id: string;
-		contact_id: string;
-		last_message_at: string;
-	}>;
-	const contactIds = [
-		...new Set(conversationRows.map((c) => c.contact_id).filter(Boolean)),
-	];
-
-	const contactResult =
-		contactIds.length > 0
-			? await admin
-					.from("contacts")
-					.select("id, name, phone_e164")
-					.eq("workspace_id", workspaceId)
-					.in("id", contactIds)
-			: {
-					data: [] as { id: string; name: string | null; phone_e164: string }[],
-					error: null,
-				};
-
-	if (contactResult.error) {
-		throw new Error(
-			`search conversations by tokens - fetch contacts: ${contactResult.error.message}`,
-		);
-	}
-
-	const contactNameMap = new Map<string, string>();
-	for (const contact of contactResult.data ?? []) {
-		contactNameMap.set(contact.id, contact.name ?? contact.phone_e164);
-	}
+	const conversationRows = await fetchActiveConversationsByIds(
+		admin,
+		workspaceId,
+		conversationIds,
+	);
+	const contactIds = conversationRows.map((c) => c.contact_id).filter(Boolean);
+	const contactsById = await fetchContactsByIds(admin, workspaceId, contactIds);
 
 	const results: ConversationSearchResult[] = [];
 	for (const conv of conversationRows) {
 		const match = conversationMap.get(conv.id);
 		if (!match) continue;
 		const tokenCoverage = match.matchedTokens.size;
+		const contact = contactsById.get(conv.contact_id);
 		results.push({
 			conversationId: conv.id,
-			contactName: contactNameMap.get(conv.contact_id) ?? "Unknown",
+			contactName: contact ? contactDisplayName(contact) : "Unknown",
 			lastMessageAt: conv.last_message_at,
 			matchCount: Math.max(match.matchCount, tokenCoverage),
 			topMatch: match.topMatch,
+			topMessageId: match.topMessageId,
+			topMessageCreatedAt: match.topMessageCreatedAt,
+			topMessageDirection: match.topMessageDirection,
 			matchedFields: ["message"],
 			score: 25 + tokenCoverage * 10 + Math.min(match.matchCount, 5),
 		});
@@ -800,7 +941,7 @@ const searchConversationsByMessageBody = async (
 ): Promise<{ results: ConversationSearchResult[]; total: number }> => {
 	const messageQuery = admin
 		.from("messages")
-		.select("id, conversation_id, body, created_at")
+		.select("id, conversation_id, body, direction, created_at")
 		.eq("workspace_id", workspaceId)
 		.textSearch("search_vector", query, {
 			type: "plain",
@@ -817,10 +958,9 @@ const searchConversationsByMessageBody = async (
 		messageQuery.lte("created_at", options.endDate);
 	}
 
-	const { data: messageData, error: messageError } = await messageQuery.order(
-		"created_at",
-		{ ascending: false },
-	);
+	const { data: messageData, error: messageError } = await messageQuery
+		.order("created_at", { ascending: false })
+		.limit(MESSAGE_BODY_SCAN_LIMIT);
 
 	if (messageError) {
 		throw new Error(`search conversations: ${messageError.message}`);
@@ -831,7 +971,9 @@ const searchConversationsByMessageBody = async (
 		{
 			matchCount: number;
 			topMatch: string;
-			lastMessageAt: string;
+			topMessageId: string;
+			topMessageCreatedAt: string;
+			topMessageDirection: string;
 		}
 	>();
 
@@ -843,7 +985,9 @@ const searchConversationsByMessageBody = async (
 			conversationMap.set(msg.conversation_id, {
 				matchCount: 1,
 				topMatch: msg.body ?? "",
-				lastMessageAt: msg.created_at,
+				topMessageId: msg.id,
+				topMessageCreatedAt: msg.created_at,
+				topMessageDirection: msg.direction,
 			});
 		}
 	}
@@ -853,60 +997,35 @@ const searchConversationsByMessageBody = async (
 		return { results: [], total: 0 };
 	}
 
-	const conversationResult = await admin
-		.from("conversations")
-		.select("id, contact_id, last_message_at")
-		.eq("workspace_id", workspaceId)
-		.in("id", conversationIds);
+	const conversationRows = await fetchActiveConversationsByIds(
+		admin,
+		workspaceId,
+		conversationIds,
+	);
+	const contactsById = await fetchContactsByIds(
+		admin,
+		workspaceId,
+		conversationRows.map((conversation) => conversation.contact_id),
+	);
 
-	if (conversationResult.error) {
-		throw new Error(
-			`search conversations - fetch conversations: ${conversationResult.error.message}`,
-		);
+	const results: ConversationSearchResult[] = [];
+	for (const conv of conversationRows) {
+		const match = conversationMap.get(conv.id);
+		if (!match) continue;
+		const contact = contactsById.get(conv.contact_id);
+		results.push({
+			conversationId: conv.id,
+			contactName: contact ? contactDisplayName(contact) : "Unknown",
+			lastMessageAt: conv.last_message_at,
+			matchCount: match.matchCount,
+			topMatch: match.topMatch,
+			topMessageId: match.topMessageId,
+			topMessageCreatedAt: match.topMessageCreatedAt,
+			topMessageDirection: match.topMessageDirection,
+			matchedFields: ["message"],
+			score: 90 + Math.min(match.matchCount, 10),
+		});
 	}
-
-	const contactIds = [
-		...new Set(
-			(conversationResult.data ?? []).map((c) => c.contact_id).filter(Boolean),
-		),
-	];
-
-	const contactResult =
-		contactIds.length > 0
-			? await admin
-					.from("contacts")
-					.select("id, name, phone_e164")
-					.eq("workspace_id", workspaceId)
-					.in("id", contactIds)
-			: {
-					data: [] as { id: string; name: string | null; phone_e164: string }[],
-					error: null,
-				};
-
-	if (contactResult.error) {
-		throw new Error(
-			`search conversations - fetch contacts: ${contactResult.error.message}`,
-		);
-	}
-
-	const contactNameMap = new Map<string, string>();
-	for (const contact of contactResult.data ?? []) {
-		contactNameMap.set(contact.id, contact.name ?? contact.phone_e164);
-	}
-
-	const results: ConversationSearchResult[] = (conversationResult.data ?? [])
-		.map((conv) => {
-			const match = conversationMap.get(conv.id);
-			if (!match) return null;
-			return {
-				conversationId: conv.id,
-				contactName: contactNameMap.get(conv.contact_id) ?? "Unknown",
-				lastMessageAt: conv.last_message_at,
-				matchCount: match.matchCount,
-				topMatch: match.topMatch,
-			};
-		})
-		.filter((r): r is ConversationSearchResult => r !== null);
 
 	return { results, total: results.length };
 };

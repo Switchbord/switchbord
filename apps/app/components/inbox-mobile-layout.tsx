@@ -82,6 +82,7 @@ import { TypingIndicator } from "./inbox/typing-indicator";
 import { useOperatorTyping } from "./inbox/use-operator-typing";
 import { resolveComposerKeyAction, useSendMode } from "./inbox/use-send-mode";
 import { getLatestConversationMessage } from "./inbox-sidebar";
+import { MessageSearch } from "./message-search";
 
 // ── Types ─────────────────────────────────────────────────────────────
 
@@ -146,6 +147,7 @@ const ConversationListPane = ({
 	conversations,
 	selectedId,
 	onSelect,
+	onSearchSelectConversation,
 	unreadOnly,
 	onUnreadToggle,
 	unrespondedOnly,
@@ -154,6 +156,7 @@ const ConversationListPane = ({
 	conversations: Conversation[];
 	selectedId: string | null;
 	onSelect: (id: string) => void;
+	onSearchSelectConversation?: (id: string) => void;
 	unreadOnly: boolean;
 	onUnreadToggle: (v: boolean) => void;
 	unrespondedOnly: boolean;
@@ -161,7 +164,6 @@ const ConversationListPane = ({
 }) => {
 	const t = useTranslations("inbox.mobile");
 	const [activeSection, setActiveSection] = useState<SectionId>("all");
-	const [query, setQuery] = useState("");
 
 	const sectionConversations = filterConversations(
 		conversations,
@@ -173,11 +175,7 @@ const ConversationListPane = ({
 			const lastMsg = getLatestConversationMessage(c);
 			if (lastMsg?.direction !== "inbound") return false;
 		}
-		if (!query) return true;
-		const target = [c.contact.name, c.subject, c.queue, c.contact.phoneNumber]
-			.join(" ")
-			.toLowerCase();
-		return target.includes(query.toLowerCase());
+		return true;
 	});
 
 	return (
@@ -238,16 +236,13 @@ const ConversationListPane = ({
 				</button>
 			</div>
 
-			{/* Search */}
+			{/* Server-backed global search (same path as desktop). */}
 			<div className="px-3 py-2 border-b border-border/60 shrink-0">
-				<input
-					id="inbox-mobile-conversation-filter"
-					name="inbox-mobile-conversation-filter"
-					type="text"
-					placeholder={t("searchPlaceholder")}
-					value={query}
-					onChange={(e) => setQuery(e.target.value)}
-					className="h-8 w-full rounded-md border border-border bg-background px-3 text-xs placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-emerald-500"
+				<MessageSearch
+					onSelectConversation={(conversationId) => {
+						onSearchSelectConversation?.(conversationId);
+						onSelect(conversationId);
+					}}
 				/>
 			</div>
 
@@ -1248,11 +1243,13 @@ export const InboxMobileLayout = ({
 	templates,
 	currentOperator,
 	flowResponseBubbleEnabled = true,
+	onSearchSelectConversation,
 }: {
 	conversations: Conversation[];
 	templates: Template[];
 	currentOperator?: { id: string; name: string } | null;
 	flowResponseBubbleEnabled?: boolean;
+	onSearchSelectConversation?: (id: string) => void;
 }) => {
 	const t = useTranslations("inbox.mobile");
 	const [selectedId, setSelectedId] = useState(conversations[0]?.id ?? "");
@@ -1380,6 +1377,7 @@ export const InboxMobileLayout = ({
 					conversations={conversations}
 					selectedId={selectedId}
 					onSelect={handleSelect}
+					onSearchSelectConversation={onSearchSelectConversation}
 					unreadOnly={unreadOnly}
 					onUnreadToggle={setUnreadOnly}
 					unrespondedOnly={unrespondedOnly}

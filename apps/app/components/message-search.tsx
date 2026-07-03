@@ -8,16 +8,27 @@ import { formatDate } from "@/lib/format-date";
 
 // ─── Types ────────────────────────────────────────────────────────────────
 
+export type SearchMatchedField = "message" | "name" | "phone" | "email";
+
 interface ConversationSearchResultItem {
 	readonly conversationId: string;
 	readonly contactName: string;
 	readonly lastMessageAt: string;
 	readonly matchCount: number;
 	readonly topMatch: string;
+	readonly topMessageId?: string | null;
+	readonly topMessageCreatedAt?: string | null;
+	readonly topMessageDirection?: string | null;
 	readonly score?: number;
-	readonly matchedFields?: ReadonlyArray<
-		"message" | "name" | "phone" | "email"
-	>;
+	readonly matchedFields?: readonly SearchMatchedField[];
+}
+
+export interface SearchHitSelection {
+	readonly conversationId: string;
+	readonly messageId?: string | null;
+	readonly messageCreatedAt?: string | null;
+	readonly query: string;
+	readonly matchedFields?: readonly SearchMatchedField[];
 }
 
 // ─── Phoneish query detection (mirrors server-side adapter) ────────────────
@@ -28,7 +39,7 @@ const isPhoneishQuery = (value: string): boolean => {
 	const trimmed = value.trim();
 	if (!trimmed) return false;
 	const digits = digitsOnly(trimmed);
-	if (digits.length < 4) return false;
+	if (digits.length < 3) return false;
 	return digits.length / trimmed.length >= 0.5;
 };
 
@@ -122,7 +133,9 @@ const fieldLabelKey = (
 
 interface MessageSearchProps {
 	/** Called when a result is clicked; passes conversationId to navigate to */
-	onSelectConversation: (conversationId: string) => void;
+	onSelectConversation?: (conversationId: string) => void;
+	/** Called with the full search result context, including message anchors. */
+	onSelectSearchHit?: (selection: SearchHitSelection) => void;
 	/** External ref for the search input (e.g. for keyboard shortcut focus) */
 	searchInputRef?: React.RefObject<HTMLInputElement | null>;
 	/** Optional className for the wrapper */
@@ -133,6 +146,7 @@ interface MessageSearchProps {
 
 export const MessageSearch = ({
 	onSelectConversation,
+	onSelectSearchHit,
 	searchInputRef,
 	className,
 }: MessageSearchProps) => {
@@ -253,8 +267,15 @@ export const MessageSearch = ({
 		inputRef.current?.focus();
 	};
 
-	const handleSelectMessage = (conversationId: string) => {
-		onSelectConversation(conversationId);
+	const handleSelectMessage = (result: ConversationSearchResultItem) => {
+		onSelectSearchHit?.({
+			conversationId: result.conversationId,
+			messageId: result.topMessageId,
+			messageCreatedAt: result.topMessageCreatedAt,
+			query,
+			matchedFields: result.matchedFields,
+		});
+		onSelectConversation?.(result.conversationId);
 		handleClear();
 	};
 
@@ -317,7 +338,7 @@ export const MessageSearch = ({
 								<button
 									key={result.conversationId}
 									type="button"
-									onClick={() => handleSelectMessage(result.conversationId)}
+									onClick={() => handleSelectMessage(result)}
 									className="flex flex-col gap-1 px-3 py-2 text-left transition-colors hover:bg-sidebar-accent/60 border-b border-sidebar-border/30 last:border-b-0"
 								>
 									<div className="flex items-center justify-between gap-2">
