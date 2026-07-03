@@ -34,6 +34,7 @@ import {
 	CONNECTOR_DRAFT_RUN_JOB_TYPE,
 	type Conversation,
 	GB_AGENT_CONNECTOR_ID,
+	GB_AGENT_DRAFT_GENERATE_ACTION_ID,
 	type GbAgentWorkspaceSettings,
 	type Message,
 	type OutboxJob,
@@ -273,6 +274,7 @@ export const buildProactivePayload = (input: {
 	readonly attribution?: RawAttribution;
 	readonly campaign?: RawCampaign;
 	readonly clientContext?: RawClientContext;
+	readonly redactionMode?: "redacted" | "passthrough";
 }): ConnectorDraftRunJobPayload | null => {
 	// endpointUrl comes from the workspaces.metadata JSON blob — it was
 	// validated at settings-save time but nothing guarantees the stored value
@@ -286,10 +288,10 @@ export const buildProactivePayload = (input: {
 	}
 
 	// Map the lean raw rows into the domain shape and run the SAME shared builder
-	// the manual path uses. This gives the proactive payload identical
-	// campaignSummary / activeInquiry / contact.email(+source/opt-out) /
-	// redaction (redactMessageText) / bounding (<=30 messages, body <=4096,
-	// masked phone) — the whole point of BORD-853.
+	// the manual path uses. Proactive drafts intentionally use passthrough visible
+	// message context for parity with Draft-with-me / Copy-chat → GBCA playground;
+	// the connector request still remains bounded, schema-validated, and stripped
+	// of raw provider payloads.
 	const conversation = toDomainConversation({
 		conversationId: input.conversationId,
 		channelId: input.channelId,
@@ -304,7 +306,10 @@ export const buildProactivePayload = (input: {
 	);
 	if (!inboundMessage) return null;
 
-	const shared = buildSharedConnectorContext({ conversation, inboundMessage });
+	const shared = buildSharedConnectorContext(
+		{ conversation, inboundMessage },
+		{ redactionMode: input.redactionMode ?? "passthrough" },
+	);
 
 	const clientContext =
 		input.clientContext && typeof input.clientContext === "object"
@@ -330,7 +335,7 @@ export const buildProactivePayload = (input: {
 		// playground-quality offers operators expect. GBCA still stages the draft with
 		// safeToAutoSend:false / requiresHumanApproval:true — never auto-sends. Same
 		// /api/agent/draft-run endpoint; only the actionId selects the generation branch.
-		actionId: "draft.generate",
+		actionId: GB_AGENT_DRAFT_GENERATE_ACTION_ID,
 		endpointUrl: input.endpointUrl,
 		expectedEndpointHost: url.host,
 		conversationId: input.conversationId,

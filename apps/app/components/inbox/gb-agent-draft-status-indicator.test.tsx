@@ -61,6 +61,21 @@ describe("GbAgentDraftStatusIndicator", () => {
 		expect(svg?.getAttribute("class")).not.toContain("animate-pulse");
 	});
 
+	it("shows a green bot icon for server-staged ready drafts without mirroring text", () => {
+		setRun("conv-1", {
+			status: "final",
+			phase: "ready",
+			finalDraftText: "",
+		});
+		const { getByTestId } = render(
+			<GbAgentDraftStatusIndicator conversationId="conv-1" />,
+		);
+		const svg = getByTestId("gb-agent-draft-status-indicator").querySelector(
+			"svg",
+		);
+		expect(svg?.getAttribute("class")).toContain("text-emerald-500");
+	});
+
 	it("shows an amber bot icon on a human-review handoff", () => {
 		setRun("conv-1", {
 			status: "final",

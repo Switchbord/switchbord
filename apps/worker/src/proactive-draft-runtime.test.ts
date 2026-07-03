@@ -82,7 +82,7 @@ describe("buildProactivePayload", () => {
 		expect(payload).toBeNull();
 	});
 
-	it("filters internal messages and redacts emails/phones in bodies", () => {
+	it("filters internal messages but preserves visible message bodies for Draft-with-me parity", () => {
 		const payload = buildProactivePayload({
 			...baseInput,
 			messages: [
@@ -98,12 +98,26 @@ describe("buildProactivePayload", () => {
 		expect(payload).not.toBeNull();
 		const messages = payload?.messages ?? [];
 		expect(messages.map((m) => m.id)).toEqual(["inbound-1"]);
-		expect(messages[0]?.body).not.toContain("maria@example.com");
-		expect(messages[0]?.body).not.toContain("4567");
-		// BORD-853: shared @repo/domain redactor uses type-specific tokens
-		// (richer than the prior single "[redacted]"); assert both kinds caught.
-		expect(messages[0]?.body).toContain("[redacted-email]");
-		expect(messages[0]?.body).toContain("[redacted-phone]");
+		expect(messages[0]?.body).toContain("maria@example.com");
+		expect(messages[0]?.body).toContain("+39 333 123 4567");
+	});
+
+	it("keeps the legacy redaction mode available for non-generate callers", () => {
+		const payload = buildProactivePayload({
+			...baseInput,
+			redactionMode: "redacted",
+			messages: [
+				msg(
+					"inbound-1",
+					"inbound",
+					"scrivimi a maria@example.com o al +39 333 123 4567",
+					"2026-06-12T08:01:00Z",
+				),
+			],
+		});
+		expect(payload).not.toBeNull();
+		expect(payload?.messages[0]?.body).toContain("[redacted-email]");
+		expect(payload?.messages[0]?.body).toContain("[redacted-phone]");
 	});
 
 	it("bounds the thread to 30 newest visible messages in chronological order", () => {

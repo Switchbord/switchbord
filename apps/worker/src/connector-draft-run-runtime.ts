@@ -5,6 +5,7 @@ import {
 	broadcastEvent,
 	CONNECTOR_DRAFT_RUN_COMPLETED,
 	CONNECTOR_DRAFT_RUN_FAILED,
+	CONNECTOR_DRAFT_RUN_STARTED,
 	type createAdminClient,
 	readWorkspaceSecret,
 	recordConnectorDraftRunFailureInSupabase,
@@ -15,6 +16,7 @@ import {
 	type ConnectorDraftRunRequestV1,
 	connectorDraftRunRequestV1Schema,
 	connectorDraftRunResponseV1Schema,
+	GB_AGENT_DRAFT_GENERATE_ACTION_ID,
 	GB_AGENT_SECRET_KIND,
 	type OutboxJob,
 } from "@repo/domain";
@@ -807,7 +809,8 @@ const buildRequest = (
 export type ConnectorDraftRunOutcomeBroadcast = {
 	readonly runId: string;
 	readonly conversationId: string;
-	readonly status: "completed" | "failed";
+	readonly status: "started" | "completed" | "failed";
+	readonly inboundMessageId?: string;
 	readonly reason?: string;
 };
 
@@ -822,13 +825,18 @@ const broadcastConnectorDraftRunOutcome = async (
 	outcome: ConnectorDraftRunOutcomeBroadcast,
 ): Promise<void> => {
 	const event =
-		outcome.status === "completed"
-			? CONNECTOR_DRAFT_RUN_COMPLETED
-			: CONNECTOR_DRAFT_RUN_FAILED;
+		outcome.status === "started"
+			? CONNECTOR_DRAFT_RUN_STARTED
+			: outcome.status === "completed"
+				? CONNECTOR_DRAFT_RUN_COMPLETED
+				: CONNECTOR_DRAFT_RUN_FAILED;
 	const payload: ConnectorDraftRunOutcomeBroadcast = {
 		runId: outcome.runId,
 		conversationId: outcome.conversationId,
 		status: outcome.status,
+		...(outcome.inboundMessageId
+			? { inboundMessageId: outcome.inboundMessageId }
+			: {}),
 		...(outcome.reason
 			? { reason: redactConnectorText(outcome.reason).slice(0, 300) }
 			: {}),
@@ -914,14 +922,27 @@ const executeConnectorDraftRunJob = async (input: {
 	}
 
 	const request = buildRequest(job, payload);
+	if (payload.actionId === GB_AGENT_DRAFT_GENERATE_ACTION_ID) {
+		request.context.fullAgentMode = true;
+	}
 	const started = Date.now();
+	// BORD-909: publish an explicit STARTED signal once the worker has passed
+	// validation/secret lookup and is about to call GBCA. The inbox maps this
+	// into the same per-conversation pulsing purple robot status used by
+	// Draft-with-me, including proactive/auto-send-first jobs.
+	await broadcastConnectorDraftRunOutcome(job.workspaceId, {
+		runId: payload.connectorRunId,
+		conversationId: payload.conversationId,
+		inboundMessageId: payload.inboundMessageId,
+		status: "started",
+	});
 	// Playground-style generation (actionId "draft.generate") runs a multi-step
 	// Travio price-sweep that legitimately takes 30-60s; the deterministic path
 	// (default actionId) stays on the tight 30s bound. A 30s cap on the generate
 	// path would abort mid-sweep -> throw -> retry -> abort again (cost + reliability
 	// blow-up on a 25k campaign). 240s matches the app draft-run proxy UPSTREAM_TIMEOUT_MS.
 	const connectorTimeoutMs =
-		payload.actionId === "draft.generate" ? 240_000 : 30_000;
+		payload.actionId === GB_AGENT_DRAFT_GENERATE_ACTION_ID ? 240_000 : 30_000;
 	const controller = new AbortController();
 	const timeout = setTimeout(() => controller.abort(), connectorTimeoutMs);
 	input.signal?.addEventListener("abort", () => controller.abort(), {

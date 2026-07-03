@@ -11,6 +11,7 @@ import {
 	assertPublicEndpointHost,
 	buildConnectorDraftRunRequest,
 	buildPayload,
+	CONNECTOR_DRAFT_GENERATE_ACTION_ID,
 	getConfiguredGbAgentIntegration,
 	MAX_IDENTIFIER_LENGTH,
 	MAX_OPERATOR_INSTRUCTIONS_LENGTH,
@@ -196,16 +197,10 @@ export const POST = async (request: Request, context: RouteContext) => {
 			mode: body.data.mode,
 			operatorInstructions: body.data.operatorInstructions,
 		});
-		const connectorRequest = {
-			...buildConnectorDraftRunRequest(payload, {
-				workspaceId,
-			}),
-			// Signal GBCA's one-shot draft-run to run the SAME playground-style
-			// generation as the SSE stream (drained to a single envelope) rather than
-			// the deterministic ack/checkout path. actionId is a free string in the
-			// connector_draft_run_request_v1 schema, so this is schema-legal.
-			actionId: "draft.generate",
-		};
+		const connectorRequest = buildConnectorDraftRunRequest(
+			{ ...payload, actionId: CONNECTOR_DRAFT_GENERATE_ACTION_ID },
+			{ workspaceId },
+		);
 
 		const upstreamController = new AbortController();
 		const timeout = setTimeout(
