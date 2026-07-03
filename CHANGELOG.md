@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.61 — 2026-07-03
+
+- **db:** Follow-up hardening for the v0.18.60 inbox search indexes: the contact trigram index migration now uses `CREATE INDEX CONCURRENTLY IF NOT EXISTS` and documents that it must stay non-transactional, avoiding write-blocking locks on the hot `contacts` table when replayed in live-sized environments. Production already had the indexes applied successfully; this makes the source migration safe for future environments/replays.
+
 ## v0.18.60 — 2026-07-03
 
 - **fix(inbox):** Rebuilt the `/inbox` global search path into a unified conversation-first search that can actually find the chats operators expect. Three-digit phone suffixes such as `088` now route to phone search, `wa_id` participates alongside `phone_e164`, common-name searches no longer drop candidates at the old arbitrary first-200 contact cap, broad message hits avoid oversized PostgREST `.in(...)` requests, active/archived filtering is consistent, and result ranking gives a high premium to recent `last_message_at` so operationally-current chats surface ahead of stale archive-like matches.
