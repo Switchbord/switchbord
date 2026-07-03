@@ -2,6 +2,13 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.60 — 2026-07-03
+
+- **fix(inbox):** Rebuilt the `/inbox` global search path into a unified conversation-first search that can actually find the chats operators expect. Three-digit phone suffixes such as `088` now route to phone search, `wa_id` participates alongside `phone_e164`, common-name searches no longer drop candidates at the old arbitrary first-200 contact cap, broad message hits avoid oversized PostgREST `.in(...)` requests, active/archived filtering is consistent, and result ranking gives a high premium to recent `last_message_at` so operationally-current chats surface ahead of stale archive-like matches.
+- **fix(inbox):** Message-content search results now carry `topMessageId` / timestamp / direction metadata through the API and search UI. Selecting a result preserves the anchor context so the desktop thread can scroll to the matched bubble instead of merely opening the conversation at the latest/bottom state. Mobile now uses the same server-backed `MessageSearch` component as desktop instead of filtering only the already-loaded local conversation snapshot.
+- **db:** Added trigram indexes for contact name, email, `phone_e164`, and `wa_id` to support the hardened search path while the longer-term `conversation_search_documents` / hybrid search design is built.
+- **test:** Added regression coverage for 3-digit phone suffix routing and message-anchor selection; refreshed search source-contract coverage for the mobile/desktop unified path.
+
 ## v0.18.59 — 2026-07-02
 
 - **fix(inbox):** "Draft with me" could silently re-inject an already-sent draft back into the composer, causing accidental double-sends. Root cause: the ready/error notification dedup guard lived in a component-local `useRef` inside `GbAgentDraftWithMeAction`, but the underlying run state (`status`/`finalDraftText`/`sessionId`) lives in the persistent, per-conversation `gb-agent-draft-runs-store` that survives switching away from a conversation's tab. Switching tabs away and back unmounts and remounts the trigger component — resetting the `useRef` guard to `null` while the run itself was untouched and still `"final"` — so the ready-notification effect re-fired for the exact same completed run and wrote the same (already sent, cleared) draft text straight back into the now-empty composer. An operator returning to the tab and hitting Send again would resend the same message. Fixed by moving the dedup guards (`readyNotifiedSessionId` / `errorNotifiedSessionId`) into the persistent store itself, keyed per-run alongside the state they gate.

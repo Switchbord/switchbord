@@ -205,6 +205,7 @@ import { resolveComposerKeyAction, useSendMode } from "./inbox/use-send-mode";
 import { InboxMobileLayout } from "./inbox-mobile-layout";
 import { InboxSidebar } from "./inbox-sidebar";
 import { LabelPicker } from "./label-picker";
+import type { SearchHitSelection } from "./message-search";
 import { ReplyPicker, type SavedReplyContext } from "./reply-picker";
 import { ShortcutHelp } from "./shortcut-help";
 import { SLAIndicator } from "./sla-indicator";
@@ -1285,6 +1286,8 @@ export const InboxWorkspace = ({
 	} = useInboxNotifications(selectedId || null);
 	const selectedConversationIdRef = useRef(selectedId);
 	const searchSelectedConversationIdRef = useRef<string | null>(null);
+	const [pendingSearchAnchor, setPendingSearchAnchor] =
+		useState<SearchHitSelection | null>(null);
 	// Tracks the previously selected conversation id so we can fire
 	// mark-read when the operator moves away from a conversation.
 	const prevSelectedIdRef = useRef<string>(selectedId);
@@ -2026,6 +2029,33 @@ export const InboxWorkspace = ({
 	});
 
 	const selectedThreadItemCount = selectedMessageRenderModel?.items.length ?? 0;
+	const pendingSearchAnchorItemIndex = useMemo(() => {
+		const anchor = pendingSearchAnchor;
+		if (
+			!anchor?.messageId ||
+			anchor.conversationId !== selectedConversation?.id
+		) {
+			return null;
+		}
+		const items = selectedMessageRenderModel?.items ?? [];
+		const index = items.findIndex((item) => {
+			if (item.kind === "message") return item.message.id === anchor.messageId;
+			if (item.kind === "group") {
+				return item.group.messages.some(
+					(message) => message.id === anchor.messageId,
+				);
+			}
+			if (item.kind === "ctwa-inline-attribution") {
+				return item.messageId === anchor.messageId;
+			}
+			return false;
+		});
+		return index >= 0 ? index : null;
+	}, [
+		pendingSearchAnchor,
+		selectedConversation?.id,
+		selectedMessageRenderModel,
+	]);
 
 	const selectedConversationAssigneeIds = useMemo(
 		() =>
@@ -4227,7 +4257,15 @@ export const InboxWorkspace = ({
 			intent,
 			rememberedIndex,
 		});
-		if (command && renderItemCount > 0) {
+		const searchAnchorIndex = pendingSearchAnchorItemIndex;
+		if (typeof searchAnchorIndex === "number" && renderItemCount > 0) {
+			messageVirtuosoRef.current?.scrollToIndex({
+				index: searchAnchorIndex,
+				align: "center",
+				behavior: "auto",
+			});
+			setPendingSearchAnchor(null);
+		} else if (command && renderItemCount > 0) {
 			messageVirtuosoRef.current?.scrollToIndex({
 				index: command.index === "LAST" ? renderItemCount - 1 : command.index,
 				align: command.align,
@@ -4246,6 +4284,7 @@ export const InboxWorkspace = ({
 		selectedConversation?.messages.length,
 		selectedConversation?.messages,
 		selectedThreadItemCount,
+		pendingSearchAnchorItemIndex,
 	]);
 
 	const acceptPendingDraft = useCallback(
@@ -4464,6 +4503,12 @@ export const InboxWorkspace = ({
 						templates={templates}
 						currentOperator={currentOperator ?? null}
 						flowResponseBubbleEnabled={flowResponseBubbleEnabled}
+						onSearchSelectConversation={(conversationId) => {
+							searchSelectedConversationIdRef.current = conversationId;
+							selectedConversationIdRef.current = conversationId;
+							setSelectedId(conversationId);
+							void refreshConversations([conversationId]);
+						}}
 					/>
 				</div>
 				{newConversationDialog}
@@ -4552,6 +4597,9 @@ export const InboxWorkspace = ({
 						selectedConversationIdRef.current = conversationId;
 						setSelectedId(conversationId);
 						void refreshConversations([conversationId]);
+					}}
+					onSearchSelectHit={(selection) => {
+						setPendingSearchAnchor(selection.messageId ? selection : null);
 					}}
 					unreadOnly={unreadOnly}
 					onUnreadToggle={setUnreadOnly}
