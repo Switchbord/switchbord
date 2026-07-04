@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
 	buildInboxConversationTab,
 	getInboxVisibleConversations,
+	getSelectedPendingDrafts,
 	notifyForInboundMessageRecord,
 	resolveInboxSelectedConversation,
 	resolveSelectedConversationAfterFilterChange,
@@ -50,6 +51,30 @@ const inboundRecord = (
 	body: "Hello from WhatsApp",
 	created_at: "2026-04-30T12:01:00.000Z",
 	...overrides,
+});
+
+describe("getSelectedPendingDrafts", () => {
+	it("filters stale pending drafts from previously selected conversations", () => {
+		const selected = {
+			id: "draft-selected",
+			conversation_id: "conversation-selected",
+			source: "ai_agent",
+			content: "correct draft",
+			proposed_at: "2026-07-04T12:53:23.609Z",
+			status: "pending" as const,
+		};
+		const stale = {
+			...selected,
+			id: "draft-stale",
+			conversation_id: "conversation-stale",
+			content: "stale draft from another tab",
+		};
+
+		expect(
+			getSelectedPendingDrafts([stale, selected], "conversation-selected"),
+		).toEqual([selected]);
+		expect(getSelectedPendingDrafts([stale, selected], null)).toEqual([]);
+	});
 });
 
 const tabCopy = {

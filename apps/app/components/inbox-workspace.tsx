@@ -226,7 +226,7 @@ import { TemplateVariablesDialog } from "./template-variables-dialog";
 
 // ── AI draft types (from message_drafts table) ─────────────────────────────
 
-interface PendingDraft {
+export interface PendingDraft {
 	readonly id: string;
 	readonly conversation_id: string;
 	readonly source: string;
@@ -241,6 +241,16 @@ interface PendingDraft {
 	readonly confidence?: number | null;
 	readonly handoff_reason?: string | null;
 }
+
+export const getSelectedPendingDrafts = (
+	pendingDrafts: readonly PendingDraft[],
+	selectedConversationId: string | null | undefined,
+): readonly PendingDraft[] =>
+	selectedConversationId
+		? pendingDrafts.filter(
+				(draft) => draft.conversation_id === selectedConversationId,
+			)
+		: [];
 
 const formatCurrency = (value: number) =>
 	new Intl.NumberFormat("en-US", {
@@ -1527,6 +1537,10 @@ export const InboxWorkspace = ({
 	const [pendingDrafts, setPendingDrafts] = useState<readonly PendingDraft[]>(
 		[],
 	);
+	const selectedPendingDrafts = useMemo(
+		() => getSelectedPendingDrafts(pendingDrafts, selectedId),
+		[pendingDrafts, selectedId],
+	);
 	// BORD-740 orange tint: conversation ids that currently carry a pending GB-Agent
 	// draft, so sidebar rows tint orange ("a draft is waiting"). The workspace only
 	// realtime-tracks message_drafts for the SELECTED conversation, so today this
@@ -1536,12 +1550,12 @@ export const InboxWorkspace = ({
 	// now without a risky list-query change.
 	const pendingDraftConversationIds = useMemo(() => {
 		const ids = new Set<string>();
-		if (selectedId && pendingDrafts.length > 0) ids.add(selectedId);
+		if (selectedId && selectedPendingDrafts.length > 0) ids.add(selectedId);
 		return ids;
-	}, [selectedId, pendingDrafts]);
+	}, [selectedId, selectedPendingDrafts]);
 	const visiblePendingDrafts = useMemo(
-		() => (draftReviewCardFeatureFlagEnabled ? pendingDrafts : []),
-		[draftReviewCardFeatureFlagEnabled, pendingDrafts],
+		() => (draftReviewCardFeatureFlagEnabled ? selectedPendingDrafts : []),
+		[draftReviewCardFeatureFlagEnabled, selectedPendingDrafts],
 	);
 	// Conversations with unread inbound messages, used to green-highlight their
 	// open tabs. The ACTIVE conversation is excluded — viewing it clears unread,
@@ -2134,7 +2148,7 @@ export const InboxWorkspace = ({
 				messages: threadMessages.map(withLocalMessageMetadata),
 				origin: window.location.origin,
 				workspaceId,
-				pendingDrafts,
+				pendingDrafts: selectedPendingDrafts,
 				draftWithMe: draftRun,
 				composer: {
 					text: draft,
@@ -2162,7 +2176,7 @@ export const InboxWorkspace = ({
 		attachedFile,
 		draft,
 		inboxTemplates,
-		pendingDrafts,
+		selectedPendingDrafts,
 		selectedConversation,
 		selectedTemplateId,
 		sendMode,
@@ -3654,7 +3668,7 @@ export const InboxWorkspace = ({
 			const seededDraftId =
 				editSeededDraftIdRef.current[selectedConversationId] ?? null;
 			const seededDraft = seededDraftId
-				? pendingDrafts.find(
+				? selectedPendingDrafts.find(
 						(pendingDraft) => pendingDraft.id === seededDraftId,
 					)
 				: undefined;
@@ -3725,7 +3739,7 @@ export const InboxWorkspace = ({
 		},
 		[
 			draft,
-			pendingDrafts,
+			selectedPendingDrafts,
 			inboxTemplates,
 			isWebsiteWidgetConversation,
 			queueDraftSend,
@@ -3771,7 +3785,7 @@ export const InboxWorkspace = ({
 			const seededDraftId =
 				editSeededDraftIdRef.current[selectedConversationId] ?? null;
 			const seededDraft = seededDraftId
-				? pendingDrafts.find(
+				? selectedPendingDrafts.find(
 						(pendingDraft) => pendingDraft.id === seededDraftId,
 					)
 				: undefined;
@@ -3804,6 +3818,7 @@ export const InboxWorkspace = ({
 			selectedTemplateId,
 			inboxTemplates,
 			isWebsiteWidgetConversation,
+			selectedPendingDrafts,
 			queueDraftSend,
 			clearDraft,
 			clearComposerAmber,

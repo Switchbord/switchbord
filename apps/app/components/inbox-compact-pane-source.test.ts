@@ -48,7 +48,7 @@ describe("compact inbox chat pane source contracts", () => {
 			'useFeatureFlag(\n		"inbox.gbAgentDraftReviewCard",\n	)',
 		);
 		expect(text).toContain(
-			"() => (draftReviewCardFeatureFlagEnabled ? pendingDrafts : [])",
+			"() => (draftReviewCardFeatureFlagEnabled ? selectedPendingDrafts : [])",
 		);
 		expect(text).toContain("{visiblePendingDrafts.length > 0 ? (");
 		expect(text).toContain("{visiblePendingDrafts.map((draft) => {");
