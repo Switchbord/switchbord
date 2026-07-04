@@ -42,6 +42,38 @@ describe("compact inbox chat pane source contracts", () => {
 		expect(text.match(/<GbAgentDraftWithMeAction/g) ?? []).toHaveLength(1);
 	});
 
+	it("hides the legacy green AI draft review card unless its kill-switch flag is enabled", () => {
+		const text = source();
+		expect(text).toContain(
+			'useFeatureFlag(\n		"inbox.gbAgentDraftReviewCard",\n	)',
+		);
+		expect(text).toContain(
+			"() => (draftReviewCardFeatureFlagEnabled ? pendingDrafts : [])",
+		);
+		expect(text).toContain("{visiblePendingDrafts.length > 0 ? (");
+		expect(text).toContain("{visiblePendingDrafts.map((draft) => {");
+		expect(text).not.toContain("{pendingDrafts.length > 0 ? (");
+		expect(text).not.toContain("{pendingDrafts.map((draft) => {");
+	});
+
+	it("uses normal composer Send to accept hidden seeded GB-Agent drafts", () => {
+		const text = source();
+		expect(text).toContain("acceptSeededDraftRef");
+		expect(text).toContain('if (mode === "freeform" && seededDraft)');
+		expect(text).toContain("const seededDraft = seededDraftId");
+		expect(text).toContain(
+			"const accepted = await acceptSeededDraft(seededDraft);",
+		);
+		expect(text).toContain('setSendError(t("drafts.errors.unableToAccept"));');
+		expect(text).toContain(
+			'setSendError(t("drafts.errors.sendSeededDraftAsTemplate"));',
+		);
+		expect(text).toContain("sendDraftWithComponents");
+		expect(text).toContain(
+			"editSeededDraftIdRef.current[selectedConversationId]",
+		);
+	});
+
 	it("uses a single send button (label + dropdown arrow) with a Template drop-up menu and a Draft-with-me icon to its left", () => {
 		// v0.18.51: the composer collapsed to a single send button — the label
 		// is `composer.send`, the dropdown trigger is `composer.sendOptions`, and

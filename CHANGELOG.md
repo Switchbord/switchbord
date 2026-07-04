@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.63 — 2026-07-03
+
+- **fix(inbox):** Hide the legacy green GB-Agent pending-draft review card by default behind `inbox.gbAgentDraftReviewCard` (`NEXT_PUBLIC_FLAG_INBOX_GB_AGENT_DRAFT_REVIEW_CARD=1`). Proactive drafts still land directly in the composer with the purple/green robot status, but the extra `✨ AI draft` approval popup no longer renders unless explicitly re-enabled.
+- **fix(inbox):** When a hidden server-side GB-Agent draft has been seeded into the composer, the normal freeform Send button now accepts that draft through the existing draft-accept RPC instead of bypassing it with a parallel send path, preserving idempotency, audit, and auto-send/draft outcome telemetry. Template sends are blocked while a seeded freeform GB-Agent draft is active.
+- **copy:** Updated stale GB-Agent settings copy that still claimed inbox route enforcement and Draft-with-me UI were future work.
+
 ## v0.18.62 — 2026-07-03
 
 - **fix(gb-agent):** Align proactive drafts and auto-send-first generation with the operator-triggered Draft-with-me path. Proactive `draft.generate` requests now use the same full-agent GBCA mode and passthrough visible chat context as Draft-with-me, while keeping the strict connector schema, human-review boundaries, and existing auto-send gates. Worker draft-run lifecycle now broadcasts a started event so the inbox reuses the existing pulsing purple robot status while proactive generation is in flight, then resolves to the normal green/amber/red state on completion, human-review, or failure.
