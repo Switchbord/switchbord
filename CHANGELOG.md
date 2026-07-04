@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.65 — 2026-07-04
+
+- **docs(gb-agent):** Qualify the GB-Agent dry-run boundary so it no longer contradicts the explicit `proactive_draft_auto_send_first` exception. The docs now state that connector effects are manual by default, with only the first successful Flow/keyword proactive `draft_reply` allowed to auto-dispatch when the workspace has opted in.
+- **fix(inbox):** Limit modified composer shortcuts (`Ctrl/Cmd+E`, `Ctrl/Cmd+.` and tab traversal) to the main message composer or non-typing inbox chrome, so search/reject/other text inputs do not accidentally archive or start Draft with me.
+
 ## v0.18.64 — 2026-07-04
 
 - **docs(gb-agent):** Documented the proven GB campaign Flow completion shape (`body='Sent'`, `payload.replyKind='interactive_flow'`, redacted Flow response present), plus the exact toggle matrix for silent mode, draft-in-composer mode, and first-reply auto-send mode. The docs now describe `proactive_draft_auto_send_first` truthfully instead of claiming all proactive drafts can never send.

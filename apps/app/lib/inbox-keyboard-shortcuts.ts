@@ -88,6 +88,8 @@ export interface InboxShortcutKeyLike {
 	readonly altKey: boolean;
 	readonly shiftKey: boolean;
 	readonly isTyping: boolean;
+	/** True only for the main message composer textarea. */
+	readonly isComposer: boolean;
 }
 
 export const resolveInboxShortcutAction = (
@@ -95,18 +97,20 @@ export const resolveInboxShortcutAction = (
 ): InboxShortcutAction => {
 	const key = event.key;
 	const commandModifier = event.ctrlKey || event.metaKey;
+	const composerOrChrome = !event.isTyping || event.isComposer;
 
 	// Always-available escape.
 	if (key === "Escape") return "escape";
 
-	// Composer-safe shortcuts: these intentionally work while a textarea is
-	// focused. Plain "e" still types an e; Ctrl/Cmd+E archives. Alt+[ / Alt+]
-	// traverse tabs. Ctrl/Cmd+. triggers Draft with me.
-	if (event.altKey && !event.ctrlKey && !event.metaKey) {
+	// Composer-aware shortcuts: these intentionally work in the main message
+	// composer, but not in other typing surfaces (search boxes, reject-reason
+	// fields, etc.). Plain "e" still types an e; Ctrl/Cmd+E archives.
+	// Alt+[ / Alt+] traverse tabs. Ctrl/Cmd+. triggers Draft with me.
+	if (composerOrChrome && event.altKey && !event.ctrlKey && !event.metaKey) {
 		if (key === "]") return "nextTab";
 		if (key === "[") return "previousTab";
 	}
-	if (commandModifier && !event.altKey) {
+	if (composerOrChrome && commandModifier && !event.altKey) {
 		if (key.toLowerCase() === "e") return "archive";
 		if (key === ".") return "draftWithMe";
 	}
@@ -208,6 +212,10 @@ export function useInboxShortcuts({
 				tagName === "TEXTAREA" ||
 				tagName === "SELECT" ||
 				target.isContentEditable;
+			const isComposer =
+				target.closest?.(
+					'#inbox-message-composer, [name="inbox-message-composer"]',
+				) != null;
 
 			const action = resolveInboxShortcutAction({
 				key: event.key,
@@ -216,6 +224,7 @@ export function useInboxShortcuts({
 				altKey: event.altKey,
 				shiftKey: event.shiftKey,
 				isTyping,
+				isComposer,
 			});
 
 			if (action === "none") return;
