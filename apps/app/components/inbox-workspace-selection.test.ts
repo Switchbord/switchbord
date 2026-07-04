@@ -10,6 +10,7 @@ import {
 	notifyForInboundMessageRecord,
 	resolveInboxSelectedConversation,
 	resolveSelectedConversationAfterFilterChange,
+	shouldClearDisappearedSeededDraft,
 } from "./inbox-workspace";
 
 const buildConversation = (
@@ -111,6 +112,21 @@ describe("duplicate composer send helpers", () => {
 		expect(
 			hasDuplicateOutboundMessageBody([inboundSameText], outbound.body),
 		).toBe(false);
+	});
+});
+
+describe("disappeared seeded draft clearing", () => {
+	it("clears only untouched seeded composer content", () => {
+		expect(shouldClearDisappearedSeededDraft("AI draft", "AI draft")).toBe(
+			true,
+		);
+		expect(
+			shouldClearDisappearedSeededDraft(
+				"AI draft with operator edit",
+				"AI draft",
+			),
+		).toBe(false);
+		expect(shouldClearDisappearedSeededDraft("AI draft", null)).toBe(false);
 	});
 });
 

@@ -715,9 +715,14 @@ describe("auto-send-first via runProactiveDraftJob", () => {
 		expect(result.summary).not.toContain("auto-sent");
 	});
 
-	it("skips when a human manually sent the same seeded draft before auto-send accepts", async () => {
+	it("delegates duplicate-race handling to the accept RPC so the draft can be settled", async () => {
 		getSettingsMock.mockResolvedValue(autoSendSettings());
 		happyDraftRun();
+		acceptAutoSendMock.mockResolvedValue({
+			accepted: false,
+			messageId: null,
+			reason: "send_blocked:duplicate_outbound_already_sent",
+		});
 		const result = await runProactiveDraftJob({
 			job: flowJob(),
 			admin: gateAdmin({
@@ -726,15 +731,12 @@ describe("auto-send-first via runProactiveDraftJob", () => {
 				),
 				conversations: conversationRow(),
 				messageDraftResults: [emptyRows, emptyRows, pendingSendableDraft],
-				messageResults: [
-					emptyRows,
-					{ data: [{ id: "manual-dup" }], error: null },
-				],
+				messageResults: [emptyRows],
 			}),
 		});
-		expect(acceptAutoSendMock).not.toHaveBeenCalled();
+		expect(acceptAutoSendMock).toHaveBeenCalledTimes(1);
 		expect(result.summary).toContain(
-			"auto-send skipped: duplicate outbound already sent",
+			"auto-send skipped: send_blocked:duplicate_outbound_already_sent",
 		);
 	});
 

@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.68 — 2026-07-04
+
+- **fix(gb-agent):** Settle duplicate-skipped auto-send drafts inside the accept RPC by marking the draft accepted and linking it to the existing outbound message, so a skipped duplicate cannot remain pending and reseed the composer.
+- **fix(inbox):** Preserve operator-edited seeded GB-Agent composer text when the server draft disappears; only untouched seeded content is auto-cleared.
+- **fix(worker):** Route duplicate-race handling through the accept RPC instead of short-circuiting in the worker, ensuring DB state is settled transactionally.
+
 ## v0.18.67 — 2026-07-04
 
 - **fix(gb-agent):** Add worker and RPC-level duplicate guards so proactive auto-send cannot send a GB-Agent draft if an operator already sent the same seeded composer text while the worker was racing to accept it.

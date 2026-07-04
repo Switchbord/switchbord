@@ -29,7 +29,8 @@ import { Sentry } from "./sentry";
 // packages (packages/database, packages/whatsapp, etc.) change code the
 // worker depends on. Railway watches packages/**, but keeping this marker
 // visible in startup logs makes it easy to prove which worker build is live.
-const WORKER_BUILD_MARKER = "gb-agent-ux-autosend-guard-v01867" as const;
+const WORKER_BUILD_MARKER =
+	"gb-agent-autosend-settle-duplicate-v01868" as const;
 
 // Slow, loop-occupying job types: LLM generation that holds a dispatch loop for
 // 30-60s each. A reserved subset of loops (WORKER_FAST_LANE_RESERVED) excludes
