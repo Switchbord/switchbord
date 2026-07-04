@@ -203,6 +203,21 @@ describe("mapMessageRow", () => {
 		});
 	});
 
+	it("marks outbound draft-derived messages as AI generated for persistent robot attribution", () => {
+		const message = mapMessageRow(
+			makeRow({
+				direction: "outbound",
+				author_label: "GB Agent",
+				payload: { sourceDraftId: "draft-1" },
+			}),
+		);
+
+		expect(message.meta).toMatchObject({
+			sourceDraftId: "draft-1",
+			aiGenerated: true,
+		});
+	});
+
 	it("exposes redacted WhatsApp Flow response metadata for temporary inbox rendering", () => {
 		const message = mapMessageRow(
 			makeRow({

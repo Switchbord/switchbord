@@ -744,6 +744,13 @@ export const mapMessageRow = (
 		typeof payload?.quotedProviderMessageId === "string"
 			? payload.quotedProviderMessageId
 			: undefined;
+	const sourceDraftId =
+		typeof payload?.sourceDraftId === "string"
+			? payload.sourceDraftId
+			: undefined;
+	const aiGenerated =
+		row.direction === "outbound" &&
+		(Boolean(sourceDraftId) || row.author_label === "GB Agent");
 
 	// Per-message CTWA referral (BORD: inline return-ad boxes). Referrals only
 	// ride inbound messages; guard on direction so an outbound echo could never
@@ -827,6 +834,8 @@ export const mapMessageRow = (
 				typeof payload?.mediaType === "string" ? payload.mediaType : undefined,
 			clientMessageId: row.client_message_id ?? undefined,
 			client_message_id: row.client_message_id ?? undefined,
+			sourceDraftId,
+			aiGenerated,
 			replyKind,
 			flowResponseRedacted,
 			flowResponseParseError:

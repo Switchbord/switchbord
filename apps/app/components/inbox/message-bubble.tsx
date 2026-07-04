@@ -36,6 +36,7 @@ import { LinkifiedText } from "@repo/design-system/components/whatsapp/linkified
 import { cn } from "@repo/design-system/lib/utils";
 import type { Message } from "@repo/domain";
 import {
+	BotMessageSquareIcon,
 	CheckCheckIcon,
 	CheckIcon,
 	ChevronDownIcon,
@@ -501,6 +502,8 @@ const areMessageMetaFieldsEqual = (
 	prev?.mediaType === next?.mediaType &&
 	prev?.clientMessageId === next?.clientMessageId &&
 	prev?.client_message_id === next?.client_message_id &&
+	prev?.sourceDraftId === next?.sourceDraftId &&
+	prev?.aiGenerated === next?.aiGenerated &&
 	prev?.replyKind === next?.replyKind &&
 	stringifyComparableValue(prev?.flowResponseRedacted) ===
 		stringifyComparableValue(next?.flowResponseRedacted) &&
@@ -552,6 +555,12 @@ const areQuotedPreviewsEqual = (
 		prev.authorLabel === next.authorLabel &&
 		prev.body === next.body &&
 		prev.direction === next.direction);
+
+export const isAiAuthoredMessage = (message: Message): boolean =>
+	message.direction === "outbound" &&
+	(Boolean(message.meta?.aiGenerated) ||
+		Boolean(message.meta?.sourceDraftId) ||
+		message.authorLabel === "GB Agent");
 
 type InteractiveReplyKind = "button" | "list";
 
@@ -621,6 +630,7 @@ const MessageBubbleComponent = ({
 }: MessageBubbleProps) => {
 	const t = useTranslations("inbox.messageBubble");
 	const isOutbound = message.direction === "outbound";
+	const aiAuthored = isAiAuthoredMessage(message);
 	const isDraft = message.deliveryStatus === "draft";
 	const isSticker = message.media?.type === "sticker";
 	const messageType = message.meta?.mediaType;
@@ -903,8 +913,14 @@ const MessageBubbleComponent = ({
 				{/* Author label — shown for the first in a run (muted, small).
 				     Outbound: visible only to operators (agent attribution). */}
 				{isRunStart ? (
-					<div className="mb-0.5 text-[11px] font-medium text-muted-foreground">
-						{message.authorLabel}
+					<div className="mb-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+						{aiAuthored ? (
+							<BotMessageSquareIcon
+								aria-label="AI-authored reply"
+								className="size-3 text-emerald-600 dark:text-emerald-400"
+							/>
+						) : null}
+						<span>{message.authorLabel}</span>
 					</div>
 				) : null}
 

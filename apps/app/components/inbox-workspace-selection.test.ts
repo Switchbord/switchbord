@@ -5,6 +5,8 @@ import {
 	buildInboxConversationTab,
 	getInboxVisibleConversations,
 	getSelectedPendingDrafts,
+	hasDuplicateOutboundMessageBody,
+	normalizeDuplicateMessageBody,
 	notifyForInboundMessageRecord,
 	resolveInboxSelectedConversation,
 	resolveSelectedConversationAfterFilterChange,
@@ -74,6 +76,41 @@ describe("getSelectedPendingDrafts", () => {
 			getSelectedPendingDrafts([stale, selected], "conversation-selected"),
 		).toEqual([selected]);
 		expect(getSelectedPendingDrafts([stale, selected], null)).toEqual([]);
+	});
+});
+
+describe("duplicate composer send helpers", () => {
+	it("normalizes whitespace and case before comparing duplicate outbound bodies", () => {
+		expect(normalizeDuplicateMessageBody("  Ciao   Marco\nCome stai? ")).toBe(
+			"ciao marco come stai?",
+		);
+	});
+
+	it("detects only outbound duplicate bodies in the loaded thread", () => {
+		const outbound = {
+			id: "outbound-1",
+			direction: "outbound" as const,
+			deliveryStatus: "sent" as const,
+			authorLabel: "GB Agent",
+			body: "Ciao Marco, ecco il preventivo aggiornato.",
+			createdAt: "2026-07-04T12:53:23.609Z",
+		};
+		const inboundSameText = {
+			...outbound,
+			id: "inbound-1",
+			direction: "inbound" as const,
+			authorLabel: "Customer",
+		};
+
+		expect(
+			hasDuplicateOutboundMessageBody(
+				[inboundSameText, outbound],
+				" ciao marco,  ecco il preventivo aggiornato. ",
+			),
+		).toBe(true);
+		expect(
+			hasDuplicateOutboundMessageBody([inboundSameText], outbound.body),
+		).toBe(false);
 	});
 });
 

@@ -244,6 +244,33 @@ describe("inbox local cache primitives", () => {
 		});
 	});
 
+	it("preserves AI-authored source-draft metadata for cached chat rendering", async () => {
+		const store = createMemoryInboxCacheStore();
+		const scope = {
+			store,
+			workspaceId: "workspace-a",
+			cacheOwnerId: "owner-a",
+			conversationId: "conversation-1",
+		};
+
+		await upsertMessages({
+			...scope,
+			messages: [
+				message({
+					body: "GB-Agent reply",
+					meta: { sourceDraftId: "draft-1", aiGenerated: true },
+				}),
+			],
+		});
+
+		const [cached] = await getConversationMessagesFromCache(scope);
+
+		expect(cached?.raw.meta).toEqual({
+			sourceDraftId: "draft-1",
+			aiGenerated: true,
+		});
+	});
+
 	it("preserves unsupported-message metadata for cached chat rendering", async () => {
 		const store = createMemoryInboxCacheStore();
 		const scope = {

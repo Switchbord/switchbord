@@ -13,6 +13,7 @@ import messages from "../../messages/en.json";
 import {
 	areMessageBubblePropsEqual,
 	FlowResponseBubble,
+	isAiAuthoredMessage,
 	MessageBubble,
 	type MessageBubbleProps,
 	parseWhatsAppTextFormatting,
@@ -296,6 +297,19 @@ describe("MessageBubble", () => {
 			/>,
 		);
 		expect(screen.getByText("Bob (Agent)")).toBeTruthy();
+	});
+	it("marks persisted AI-authored outbound replies with a bot icon", () => {
+		const aiMessage = baseMessage({
+			direction: "outbound",
+			deliveryStatus: "sent",
+			authorLabel: "GB Agent",
+			meta: { sourceDraftId: "draft-1", aiGenerated: true },
+		});
+		expect(isAiAuthoredMessage(aiMessage)).toBe(true);
+
+		renderWithIntl(<MessageBubble message={aiMessage} isRunStart isRunEnd />);
+		expect(screen.getByLabelText("AI-authored reply")).toBeTruthy();
+		expect(screen.getByText("GB Agent")).toBeTruthy();
 	});
 	it("styles outbound bubbles with theme token utilities instead of app-only palette utilities", () => {
 		const { container } = renderWithIntl(

@@ -1962,6 +1962,10 @@ export const appendOutboundMessage = async (
 				message.meta?.clientMessageId ?? message.meta?.client_message_id,
 			client_message_id:
 				message.meta?.client_message_id ?? message.meta?.clientMessageId,
+			sourceDraftId: message.meta?.sourceDraftId,
+			source_draft_id: message.meta?.sourceDraftId,
+			aiGenerated: message.meta?.aiGenerated,
+			ai_generated: message.meta?.aiGenerated,
 			mediaType: message.media?.type,
 			media_type: message.media?.type,
 			mediaUrl: message.media?.url,

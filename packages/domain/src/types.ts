@@ -120,6 +120,10 @@ export interface Message {
 		readonly mediaType?: string;
 		readonly clientMessageId?: string;
 		readonly client_message_id?: string;
+		/** Draft row that produced this outbound message, when it came from GB-Agent / Response AI. */
+		readonly sourceDraftId?: string;
+		/** True when the outbound was authored by, or materially derived from, an AI draft. */
+		readonly aiGenerated?: boolean;
 		readonly replyKind?: string;
 		readonly flowResponseRedacted?: Record<string, unknown>;
 		readonly flowResponseParseError?: string;

@@ -491,6 +491,7 @@ describe("auto-send-first via runProactiveDraftJob", () => {
 				const chain = {
 					select: () => chain,
 					eq: () => chain,
+					gte: () => chain,
 					not: () => chain,
 					limit: () => chain,
 					order: (column: string) => {
@@ -546,7 +547,15 @@ describe("auto-send-first via runProactiveDraftJob", () => {
 	};
 
 	const pendingSendableDraft: FakeTableResult = {
-		data: [{ id: "draft-1", route: "draft_reply", status: "pending" }],
+		data: [
+			{
+				id: "draft-1",
+				route: "draft_reply",
+				status: "pending",
+				content: "Ciao, ecco il preventivo aggiornato.",
+				proposed_at: "2026-07-04T12:53:23.609Z",
+			},
+		],
 		error: null,
 	};
 	const emptyRows: FakeTableResult = { data: [], error: null };
@@ -571,7 +580,7 @@ describe("auto-send-first via runProactiveDraftJob", () => {
 			conversations: conversationRow(),
 			// gate order: prior autoSent → prior accepted → sendable draft
 			messageDraftResults: [emptyRows, emptyRows, pendingSendableDraft],
-			messageResults: [emptyRows],
+			messageResults: [emptyRows, emptyRows],
 		});
 		const result = await runProactiveDraftJob({
 			job: flowJob(),
@@ -704,6 +713,29 @@ describe("auto-send-first via runProactiveDraftJob", () => {
 		});
 		expect(acceptAutoSendMock).not.toHaveBeenCalled();
 		expect(result.summary).not.toContain("auto-sent");
+	});
+
+	it("skips when a human manually sent the same seeded draft before auto-send accepts", async () => {
+		getSettingsMock.mockResolvedValue(autoSendSettings());
+		happyDraftRun();
+		const result = await runProactiveDraftJob({
+			job: flowJob(),
+			admin: gateAdmin({
+				workspaces: workspaceWithEndpoint(
+					"https://gb-agent.example.com/api/agent/draft-run",
+				),
+				conversations: conversationRow(),
+				messageDraftResults: [emptyRows, emptyRows, pendingSendableDraft],
+				messageResults: [
+					emptyRows,
+					{ data: [{ id: "manual-dup" }], error: null },
+				],
+			}),
+		});
+		expect(acceptAutoSendMock).not.toHaveBeenCalled();
+		expect(result.summary).toContain(
+			"auto-send skipped: duplicate outbound already sent",
+		);
 	});
 
 	it("skips when the run produced a human_review (non-sendable) draft", async () => {

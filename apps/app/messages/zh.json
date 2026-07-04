@@ -1327,7 +1327,8 @@
 				"sendFailedWithStatus": "发送失败，状态 {status}",
 				"failedToSendAttachment": "附件发送失败",
 				"attachmentsFailed": "{totalCount} 个附件中有 {failedCount} 个发送失败 — 请重试。",
-				"failedToSendAttachments": "附件发送失败"
+				"failedToSendAttachments": "附件发送失败",
+				"confirmDuplicateMessageSend": "This exact message already appears in this conversation. Send it again anyway?"
 			},
 			"drafts": {
 				"aiDraft": "✨ AI 草稿",

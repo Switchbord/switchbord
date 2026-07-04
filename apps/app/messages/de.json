@@ -1327,7 +1327,8 @@
 				"sendFailedWithStatus": "Senden fehlgeschlagen mit Status {status}",
 				"failedToSendAttachment": "Anhang konnte nicht gesendet werden",
 				"attachmentsFailed": "{failedCount} von {totalCount} Anhängen konnten nicht gesendet werden — bitte erneut versuchen.",
-				"failedToSendAttachments": "Anhänge konnten nicht gesendet werden"
+				"failedToSendAttachments": "Anhänge konnten nicht gesendet werden",
+				"confirmDuplicateMessageSend": "This exact message already appears in this conversation. Send it again anyway?"
 			},
 			"drafts": {
 				"aiDraft": "✨ KI-Entwurf",

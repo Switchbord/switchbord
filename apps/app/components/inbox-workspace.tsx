@@ -252,6 +252,22 @@ export const getSelectedPendingDrafts = (
 			)
 		: [];
 
+export const normalizeDuplicateMessageBody = (body: string): string =>
+	body.trim().replace(/\s+/g, " ").toLowerCase();
+
+export const hasDuplicateOutboundMessageBody = (
+	messages: readonly Message[],
+	body: string,
+): boolean => {
+	const normalized = normalizeDuplicateMessageBody(body);
+	if (!normalized) return false;
+	return messages.some(
+		(message) =>
+			message.direction === "outbound" &&
+			normalizeDuplicateMessageBody(message.body) === normalized,
+	);
+};
+
 const formatCurrency = (value: number) =>
 	new Intl.NumberFormat("en-US", {
 		style: "currency",
@@ -567,6 +583,8 @@ const conversationRowFieldsEqual = (a: Conversation, b: Conversation) => {
 			message.meta?.mediaType === next.meta?.mediaType &&
 			message.meta?.clientMessageId === next.meta?.clientMessageId &&
 			message.meta?.client_message_id === next.meta?.client_message_id &&
+			message.meta?.sourceDraftId === next.meta?.sourceDraftId &&
+			message.meta?.aiGenerated === next.meta?.aiGenerated &&
 			message.meta?.replyKind === next.meta?.replyKind &&
 			message.meta?.flowResponseParseError ===
 				next.meta?.flowResponseParseError &&
@@ -863,6 +881,15 @@ export const buildMessageFromRealtimeRecord = (
 		"quotedProviderMessageId",
 		"quoted_provider_message_id",
 	);
+	const sourceDraftId = getStringField(
+		record,
+		"sourceDraftId",
+		"source_draft_id",
+	);
+	const authorLabel = getStringField(record, "author_label", "authorLabel");
+	const aiGenerated =
+		direction === "outbound" &&
+		(Boolean(sourceDraftId) || authorLabel === "GB Agent");
 	const replyKind = getStringField(record, "replyKind", "reply_kind");
 	const interactiveReplyId =
 		getStringField(record, "interactiveReplyId", "interactive_reply_id") ??
@@ -907,6 +934,12 @@ export const buildMessageFromRealtimeRecord = (
 	if (clientMessageId) {
 		metaDraft.clientMessageId = clientMessageId;
 		metaDraft.client_message_id = clientMessageId;
+	}
+	if (sourceDraftId) {
+		metaDraft.sourceDraftId = sourceDraftId;
+	}
+	if (aiGenerated) {
+		metaDraft.aiGenerated = true;
 	}
 	if (reactionTargetProviderMessageId) {
 		metaDraft.reactionTargetProviderMessageId = reactionTargetProviderMessageId;
@@ -959,7 +992,7 @@ export const buildMessageFromRealtimeRecord = (
 				? sendMode
 				: undefined,
 		authorLabel:
-			getStringField(record, "author_label", "authorLabel") ??
+			authorLabel ||
 			(direction === "inbound"
 				? (conversation?.contact.name ?? "Customer")
 				: "Operator"),
@@ -1541,18 +1574,13 @@ export const InboxWorkspace = ({
 		() => getSelectedPendingDrafts(pendingDrafts, selectedId),
 		[pendingDrafts, selectedId],
 	);
-	// BORD-740 orange tint: conversation ids that currently carry a pending GB-Agent
-	// draft, so sidebar rows tint orange ("a draft is waiting"). The workspace only
-	// realtime-tracks message_drafts for the SELECTED conversation, so today this
-	// lights the open conversation the instant a proactive / draft-with-me draft
-	// lands. A full cross-list tint needs a server-side has_pending_draft flag on the
-	// conversation list query — tracked as a follow-up; this makes the signal real
-	// now without a risky list-query change.
-	const pendingDraftConversationIds = useMemo(() => {
-		const ids = new Set<string>();
-		if (selectedId && selectedPendingDrafts.length > 0) ids.add(selectedId);
-		return ids;
-	}, [selectedId, selectedPendingDrafts]);
+	// The row-level orange pending-draft tint is intentionally disabled until the
+	// conversation list has a durable server-backed flag. The previous implementation
+	// derived it from selectedPendingDrafts, so it only turned orange AFTER an
+	// operator clicked/opened the chat — too late to be a useful list signal, and
+	// visually confusing next to the real unread green state. Keep passing an empty
+	// set so ConversationListRow remains ready for a future list-level signal.
+	const pendingDraftConversationIds = useMemo(() => new Set<string>(), []);
 	const visiblePendingDrafts = useMemo(
 		() => (draftReviewCardFeatureFlagEnabled ? selectedPendingDrafts : []),
 		[draftReviewCardFeatureFlagEnabled, selectedPendingDrafts],
@@ -3698,6 +3726,15 @@ export const InboxWorkspace = ({
 				return;
 			}
 
+			if (
+				mode === "freeform" &&
+				hasDuplicateOutboundMessageBody(threadMessages, trimmedDraft) &&
+				typeof window !== "undefined" &&
+				!window.confirm(t("errors.confirmDuplicateMessageSend"))
+			) {
+				return;
+			}
+
 			if (mode === "freeform" && seededDraft) {
 				const acceptSeededDraft = acceptSeededDraftRef.current;
 				if (acceptSeededDraft) {
@@ -3747,6 +3784,7 @@ export const InboxWorkspace = ({
 			clearDraft,
 			clearComposerAmber,
 			stagedReply,
+			threadMessages,
 			t,
 		],
 	);
@@ -4292,6 +4330,18 @@ export const InboxWorkspace = ({
 					});
 				} else if (currentRun?.status === "final") {
 					useGbAgentDraftRunsStore.getState().resetRun(conversationId);
+					const seededDraftId =
+						editSeededDraftIdRef.current[conversationId] ?? null;
+					// If the server-side pending draft disappeared (accepted by auto-send,
+					// accepted by another operator, rejected, etc.) while its untouched
+					// content was still seeded in this browser-local composer, clear it.
+					// Operator edits clear editSeededDraftIdRef at the edit site, so this
+					// does not wipe intentional human text.
+					if (seededDraftId) {
+						editSeededDraftIdRef.current[conversationId] = null;
+						clearDraft(conversationId);
+						clearComposerAmber();
+					}
 				}
 
 				// Bulk/offline GB-Agent drafts are stored server-side in message_drafts,
@@ -4310,7 +4360,14 @@ export const InboxWorkspace = ({
 				// Ignore network errors; realtime will re-trigger.
 			}
 		},
-		[draftsEndpointMissing, getDraft, storeDraft, markComposerAmber],
+		[
+			draftsEndpointMissing,
+			getDraft,
+			storeDraft,
+			clearDraft,
+			markComposerAmber,
+			clearComposerAmber,
+		],
 	);
 
 	// BORD-738: mirror fetchPendingDrafts into a ref so the workspace broadcast
