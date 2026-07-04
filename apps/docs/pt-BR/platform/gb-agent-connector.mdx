@@ -49,9 +49,9 @@ Veja [Operations → Feature Flags](/pt-BR/operations/feature-flags) para o cat�
 
 ## O limite de dry-run
 
-O conector gb-agent é restrito a **propor** — nunca a **agir**. Isso é reforçado em três camadas (UI, worker e o próprio schema de resposta) e é o contrato em que você pode confiar:
+Por padrão, o conector gb-agent é restrito a **propor** — não a **agir**. Isso é reforçado em três camadas (UI, worker e schema de resposta) e é o contrato para Draft with me manual, rascunhos connector iniciados manualmente, handoffs `human_review` e modo proativo quando `proactive_draft_auto_send_first=false`:
 
-| O conector **não pode** | O que acontece em vez disso |
+| O conector **por padrão não pode** | O que acontece em vez disso |
 | --- | --- |
 | Enviar uma mensagem visível ao cliente | O operador deve clicar em Accept & send (draft_reply) ou compor manualmente (human_review) |
 | Escrever no CRM / registros de contato | A resposta do conector é metadado somente leitura; não existem caminhos de escrita |
@@ -61,7 +61,7 @@ O conector gb-agent é restrito a **propor** — nunca a **agir**. Isso é refor
 | Abrir URLs externas automaticamente | URLs de evidência são somente https, sem `target="_blank"` em fontes que não sejam https |
 | Expor seu endpoint, runId ou token de tool-surface | O mapper de UI remove todos os campos sensíveis a segredos antes de renderizar |
 
-Todos os efeitos são ações manuais do operador dentro do Switchbord. Se você algum dia ver a inbox agir por conta própria como resultado de uma resposta do conector, isso é um bug — por favor, registre-o.
+A única exceção intencional é o opt-in explícito documentado abaixo: `proactive_draft_auto_send_first=true` pode aceitar e despachar o primeiro rascunho proativo `draft_reply` bem-sucedido de trigger Flow/keyword pelo mesmo RPC `accept_message_draft_for_dispatch` usado pelo operador. Fora desse caminho restrito, os efeitos continuam sendo ações manuais do operador dentro do Switchbord. Se você vir qualquer outra ação autônoma da inbox como resultado de uma resposta do conector, isso é um bug — por favor, registre-o.
 
 ## "Draft with me" (assistência por streaming, por conversa)
 

@@ -49,9 +49,9 @@ See [Operations → Feature Flags](/operations/feature-flags) for the broader fl
 
 ## The dry-run boundary
 
-The gb-agent connector is restricted to **proposing** — never **acting**. This is enforced in three layers (UI, worker, and the response schema itself) and is the contract you can rely on:
+By default, the gb-agent connector is restricted to **proposing** — not **acting**. This is enforced in three layers (UI, worker, and the response schema itself) and is the contract you can rely on for manual Draft with me, manually queued connector drafts, `human_review` handoffs, and proactive draft mode when `proactive_draft_auto_send_first=false`:
 
-| The connector **cannot** | What happens instead |
+| The connector **cannot by default** | What happens instead |
 | --- | --- |
 | Send a customer-visible message | Operator must click Accept & send (draft_reply) or compose manually (human_review) |
 | Write to CRM / contact records | The connector response is read-only metadata; no write paths exist |
@@ -61,7 +61,7 @@ The gb-agent connector is restricted to **proposing** — never **acting**. This
 | Open external URLs automatically | Evidence URLs are https-only with no `target="_blank"` on non-https sources |
 | Expose its endpoint, runId, or tool-surface token | The UI mapper strips all secret-sensitive fields before rendering |
 
-All effects are manual operator actions inside Switchbord. If you ever see the inbox act on its own as a result of a connector response, that is a bug — please file it.
+The only intentional exception is the explicit workspace opt-in documented below: `proactive_draft_auto_send_first=true` may accept and dispatch the first successful Flow/keyword-triggered proactive `draft_reply` through the same `accept_message_draft_for_dispatch` RPC an operator uses. Outside that narrow path, effects remain manual operator actions inside Switchbord. If you see any other autonomous inbox action as a result of a connector response, that is a bug — please file it.
 
 ## "Draft with me" (per-conversation streaming assist)
 

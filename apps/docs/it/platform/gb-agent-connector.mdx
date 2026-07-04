@@ -49,9 +49,9 @@ Vedi [Operations → Feature Flags](/it/operations/feature-flags) per il catalog
 
 ## Il limite del dry-run
 
-Il connettore gb-agent è limitato a **proporre** — mai ad **agire**. Questo è imposto su tre livelli (UI, worker e lo schema di risposta stesso) ed è il contratto su cui puoi contare:
+Di default il connettore gb-agent è limitato a **proporre** — non ad **agire**. Questo è imposto su tre livelli (UI, worker e schema di risposta) ed è il contratto per Draft with me manuale, bozze connector avviate manualmente, handoff `human_review` e modalità proattiva quando `proactive_draft_auto_send_first=false`:
 
-| Il connettore **non può** | Cosa succede invece |
+| Il connettore **di default non può** | Cosa succede invece |
 | --- | --- |
 | Inviare un messaggio visibile al cliente | L'operatore deve cliccare Accetta e invia (draft_reply) o comporre manualmente (human_review) |
 | Scrivere su CRM / record contatto | La risposta del connettore è metadata di sola lettura; non esistono percorsi di scrittura |
@@ -61,7 +61,7 @@ Il connettore gb-agent è limitato a **proporre** — mai ad **agire**. Questo �
 | Aprire URL esterni automaticamente | Gli URL delle evidenze sono solo https, senza `target="_blank"` su fonti non-https |
 | Esporre il proprio endpoint, runId, o token della superficie tool | Il mapper UI rimuove tutti i campi sensibili ai secret prima del rendering |
 
-Tutti gli effetti sono azioni manuali dell'operatore all'interno di Switchbord. Se noti mai l'inbox agire autonomamente come risultato di una risposta del connettore, è un bug — segnalalo.
+L'unica eccezione intenzionale è l'opt-in esplicito documentato sotto: `proactive_draft_auto_send_first=true` può accettare e inviare la prima bozza proattiva `draft_reply` riuscita da trigger Flow/keyword usando lo stesso RPC `accept_message_draft_for_dispatch` del pulsante operatore. Fuori da quel percorso ristretto, gli effetti restano azioni manuali dell'operatore dentro Switchbord. Se noti qualsiasi altra azione autonoma dell'inbox come risultato di una risposta del connettore, è un bug — segnalalo.
 
 ## "Draft with me" (assistenza streaming per singola conversazione)
 
