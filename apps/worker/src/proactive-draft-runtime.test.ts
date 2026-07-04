@@ -477,7 +477,9 @@ describe("auto-send-first via runProactiveDraftJob", () => {
 	}) => {
 		const draftQueue = [...input.messageDraftResults];
 		const messageQueue = [...(input.messageResults ?? [])];
+		const orderCalls: Array<{ table: string; column: string }> = [];
 		return {
+			orderCalls,
 			from: (table: string) => {
 				let result: FakeTableResult = { data: null, error: null };
 				if (table === "workspaces") result = input.workspaces;
@@ -491,7 +493,21 @@ describe("auto-send-first via runProactiveDraftJob", () => {
 					eq: () => chain,
 					not: () => chain,
 					limit: () => chain,
-					order: () => chain,
+					order: (column: string) => {
+						orderCalls.push({ table, column });
+						// Production message_drafts has proposed_at, not created_at. Make
+						// the fake reject the bad column so the live auto-send miss from
+						// conversation 6c3c9e6d cannot regress silently.
+						if (table === "message_drafts" && column === "created_at") {
+							result = {
+								data: null,
+								error: {
+									message: "column message_drafts.created_at does not exist",
+								},
+							};
+						}
+						return chain;
+					},
 					update: () => chain,
 					maybeSingle: () => Promise.resolve(result),
 					// biome-ignore lint/suspicious/noThenProperty: intentional thenable — mimics Supabase's awaitable query builder for limit-only gate queries
@@ -548,17 +564,22 @@ describe("auto-send-first via runProactiveDraftJob", () => {
 			messageId: "msg-out-1",
 			reason: null,
 		});
+		const admin = gateAdmin({
+			workspaces: workspaceWithEndpoint(
+				"https://gb-agent.example.com/api/agent/draft-run",
+			),
+			conversations: conversationRow(),
+			// gate order: prior autoSent → prior accepted → sendable draft
+			messageDraftResults: [emptyRows, emptyRows, pendingSendableDraft],
+			messageResults: [emptyRows],
+		});
 		const result = await runProactiveDraftJob({
 			job: flowJob(),
-			admin: gateAdmin({
-				workspaces: workspaceWithEndpoint(
-					"https://gb-agent.example.com/api/agent/draft-run",
-				),
-				conversations: conversationRow(),
-				// gate order: prior autoSent → prior accepted → sendable draft
-				messageDraftResults: [emptyRows, emptyRows, pendingSendableDraft],
-				messageResults: [emptyRows],
-			}),
+			admin,
+		});
+		expect(admin.orderCalls).toContainEqual({
+			table: "message_drafts",
+			column: "proposed_at",
 		});
 		expect(acceptAutoSendMock).toHaveBeenCalledTimes(1);
 		expect(acceptAutoSendMock.mock.calls[0]?.[1]).toMatchObject({

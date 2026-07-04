@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.66 — 2026-07-04
+
+- **fix(gb-agent):** Fix proactive Flow auto-send-first's pending-draft lookup by ordering `message_drafts` on the real `proposed_at` column instead of nonexistent `created_at`. This lets the worker accept/send the first successful Flow-triggered `draft_reply` instead of degrading to a pending composer draft.
+- **fix(inbox):** Filter pending GB-Agent drafts by the selected conversation before rendering, accepting, or copying chat JSON so stale drafts from a previously selected tab cannot leak into another conversation's export/composer state.
+- **ops(worker):** Bump the worker build marker so the Railway worker deploy for this fix is easy to prove live.
+
 ## v0.18.65 — 2026-07-04
 
 - **docs(gb-agent):** Qualify the GB-Agent dry-run boundary so it no longer contradicts the explicit `proactive_draft_auto_send_first` exception. The docs now state that connector effects are manual by default, with only the first successful Flow/keyword proactive `draft_reply` allowed to auto-dispatch when the workspace has opted in.

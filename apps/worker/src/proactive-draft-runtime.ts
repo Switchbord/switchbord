@@ -488,7 +488,7 @@ const maybeAutoSendFirstProactiveDraft = async (input: {
 				.eq("conversation_id", conversationId)
 				.eq("inbound_message_id", inboundMessageId)
 				.eq("status", "pending")
-				.order("created_at", { ascending: false })
+				.order("proposed_at", { ascending: false })
 				.limit(1),
 			"auto-send gate: pending draft lookup",
 		);
