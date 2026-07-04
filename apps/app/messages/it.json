@@ -1327,7 +1327,8 @@
 				"sendFailedWithStatus": "Invio non riuscito con stato {status}",
 				"failedToSendAttachment": "Impossibile inviare l’allegato",
 				"attachmentsFailed": "{failedCount} allegati su {totalCount} non sono stati inviati — riprova.",
-				"failedToSendAttachments": "Impossibile inviare gli allegati"
+				"failedToSendAttachments": "Impossibile inviare gli allegati",
+				"confirmDuplicateMessageSend": "This exact message already appears in this conversation. Send it again anyway?"
 			},
 			"drafts": {
 				"aiDraft": "✨ Bozza AI",

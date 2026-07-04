@@ -1332,7 +1332,8 @@
 				"sendFailedWithStatus": "Send failed with status {status}",
 				"failedToSendAttachment": "Failed to send attachment",
 				"attachmentsFailed": "{failedCount} of {totalCount} attachments failed to send — please retry.",
-				"failedToSendAttachments": "Failed to send attachments"
+				"failedToSendAttachments": "Failed to send attachments",
+				"confirmDuplicateMessageSend": "This exact message already appears in this conversation. Send it again anyway?"
 			},
 			"drafts": {
 				"aiDraft": "✨ AI draft",

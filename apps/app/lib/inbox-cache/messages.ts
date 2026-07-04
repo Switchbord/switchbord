@@ -222,6 +222,8 @@ const META_FIELDS = [
 	"mediaType",
 	"clientMessageId",
 	"client_message_id",
+	"sourceDraftId",
+	"aiGenerated",
 	"replyKind",
 	"flowResponseRedacted",
 	"flowResponseParseError",

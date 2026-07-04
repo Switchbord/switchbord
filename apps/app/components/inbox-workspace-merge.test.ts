@@ -227,6 +227,23 @@ describe("mergeConversations preview refresh hardening", () => {
 });
 
 describe("realtime message materialization", () => {
+	it("builds persistent AI-authored metadata from outbound realtime sourceDraftId", () => {
+		const message = buildMessageFromRealtimeRecord({
+			id: "msg-ai",
+			direction: "outbound",
+			status: "sent",
+			authorLabel: "GB Agent",
+			body: "Auto reply",
+			createdAt: "2026-07-04T12:00:00.000Z",
+			sourceDraftId: "draft-1",
+		});
+
+		expect(message?.meta).toMatchObject({
+			sourceDraftId: "draft-1",
+			aiGenerated: true,
+		});
+	});
+
 	it("immediately appends inbound messages and increments unread off the selected thread", () => {
 		const current = makeConversation({
 			id: "thread",

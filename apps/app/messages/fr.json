@@ -1327,7 +1327,8 @@
 				"sendFailedWithStatus": "Échec de l’envoi avec le statut {status}",
 				"failedToSendAttachment": "Échec de l’envoi de la pièce jointe",
 				"attachmentsFailed": "{failedCount} pièce(s) jointe(s) sur {totalCount} n’ont pas été envoyées — réessayez.",
-				"failedToSendAttachments": "Échec de l’envoi des pièces jointes"
+				"failedToSendAttachments": "Échec de l’envoi des pièces jointes",
+				"confirmDuplicateMessageSend": "This exact message already appears in this conversation. Send it again anyway?"
 			},
 			"drafts": {
 				"aiDraft": "✨ Brouillon IA",

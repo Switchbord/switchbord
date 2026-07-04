@@ -1327,7 +1327,8 @@
 				"sendFailedWithStatus": "Envio falhou com status {status}",
 				"failedToSendAttachment": "Falha ao enviar anexo",
 				"attachmentsFailed": "{failedCount} de {totalCount} anexos falharam ao enviar — tente novamente.",
-				"failedToSendAttachments": "Falha ao enviar anexos"
+				"failedToSendAttachments": "Falha ao enviar anexos",
+				"confirmDuplicateMessageSend": "This exact message already appears in this conversation. Send it again anyway?"
 			},
 			"drafts": {
 				"aiDraft": "✨ Rascunho de IA",

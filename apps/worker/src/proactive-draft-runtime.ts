@@ -483,7 +483,7 @@ const maybeAutoSendFirstProactiveDraft = async (input: {
 		const draftRow = await firstRowOrNull(
 			db
 				.from("message_drafts")
-				.select("id, route, status")
+				.select("id, route, status, content, proposed_at")
 				.eq("workspace_id", workspaceId)
 				.eq("conversation_id", conversationId)
 				.eq("inbound_message_id", inboundMessageId)
@@ -494,6 +494,34 @@ const maybeAutoSendFirstProactiveDraft = async (input: {
 		);
 		const draftId = typeof draftRow?.id === "string" ? draftRow.id : null;
 		if (!draftId || draftRow?.route !== "draft_reply") return "";
+
+		// Final race guard: an operator may manually send the same composer-seeded
+		// draft after the connector creates it but before the worker reaches the
+		// auto-accept call. The human outbound gate above catches most cases, but
+		// run it before the pending-draft lookup; a same-text send can land in the
+		// tiny window after that check. If an outbound with the exact draft content
+		// exists after the draft was proposed, leave the draft pending/draft-only
+		// instead of making Switchbord send the same text twice.
+		const draftContent =
+			typeof draftRow?.content === "string" ? draftRow.content.trim() : "";
+		const proposedAt =
+			typeof draftRow?.proposed_at === "string" ? draftRow.proposed_at : null;
+		if (draftContent && proposedAt) {
+			const duplicateOutbound = await firstRowOrNull(
+				db
+					.from("messages")
+					.select("id")
+					.eq("workspace_id", workspaceId)
+					.eq("conversation_id", conversationId)
+					.eq("direction", "outbound")
+					.eq("body", draftContent)
+					.gte("created_at", proposedAt)
+					.limit(1),
+				"auto-send gate: duplicate outbound body after draft proposal",
+			);
+			if (duplicateOutbound)
+				return " [auto-send skipped: duplicate outbound already sent]";
+		}
 
 		// All gates passed: accept atomically as the system (NULL user), which
 		// also merges {autoSent: true, autoSendReason} into the draft metadata.

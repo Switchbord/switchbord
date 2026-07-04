@@ -2,6 +2,14 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.67 — 2026-07-04
+
+- **fix(gb-agent):** Add worker and RPC-level duplicate guards so proactive auto-send cannot send a GB-Agent draft if an operator already sent the same seeded composer text while the worker was racing to accept it.
+- **fix(inbox):** Clear untouched browser-local composer text when its seeded server-side GB-Agent draft disappears after auto-send/accept/reject, preventing stale AI text from being sent later as a duplicate.
+- **ux(inbox):** Persist AI-authored message attribution from `sourceDraftId`/`GB Agent` metadata and render a robot icon on actual AI-authored outbound bubbles, instead of relying only on transient Draft-with-me run state.
+- **ux(inbox):** Disable the misleading selected-only orange conversation-row tint until a durable server-backed list-level pending-draft signal exists.
+- **ux(inbox):** Warn operators with a confirmation prompt before sending a composer message whose normalized body already appears as an outbound in the loaded thread.
+
 ## v0.18.66 — 2026-07-04
 
 - **fix(gb-agent):** Fix proactive Flow auto-send-first's pending-draft lookup by ordering `message_drafts` on the real `proposed_at` column instead of nonexistent `created_at`. This lets the worker accept/send the first successful Flow-triggered `draft_reply` instead of degrading to a pending composer draft.
