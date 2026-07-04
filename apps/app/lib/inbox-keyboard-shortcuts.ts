@@ -21,8 +21,12 @@ export const INBOX_SHORTCUTS: readonly ShortcutDefinition[] = [
 	{ label: "Previous conversation", key: "↑", category: "navigation" },
 	{ label: "Open conversation", key: "Enter", category: "navigation" },
 	{ label: "Close detail / Back to list", key: "Esc", category: "navigation" },
+	{ label: "Next tab", key: "Alt+]", category: "navigation" },
+	{ label: "Previous tab", key: "Alt+[", category: "navigation" },
 	// Actions
 	{ label: "Archive conversation", key: "e", category: "action" },
+	{ label: "Archive from composer", key: "Ctrl/Cmd+E", category: "action" },
+	{ label: "Draft with me", key: "Ctrl/Cmd+.", category: "action" },
 	{ label: "Reply / Focus compose", key: "r", category: "action" },
 	{ label: "Star / Unstar", key: "s", category: "action" },
 	// Search
@@ -52,17 +56,97 @@ export interface UseInboxShortcutsOptions {
 	onFocusSearch: () => void;
 	/** Called when the user presses `?` (show help) */
 	onShowHelp: () => void;
-	/** Whether shortcuts are currently enabled (e.g. no input focused) */
+	/** Called when the user presses `Alt+]` */
+	onNextTab?: () => void;
+	/** Called when the user presses `Alt+[` */
+	onPreviousTab?: () => void;
+	/** Called when the user presses `Ctrl/Cmd+.` */
+	onDraftWithMe?: () => void;
+	/** Whether shortcuts are currently enabled (e.g. no modal focused) */
 	enabled?: boolean;
 }
+
+export type InboxShortcutAction =
+	| "navigateDown"
+	| "navigateUp"
+	| "open"
+	| "escape"
+	| "archive"
+	| "reply"
+	| "star"
+	| "focusSearch"
+	| "showHelp"
+	| "nextTab"
+	| "previousTab"
+	| "draftWithMe"
+	| "none";
+
+export interface InboxShortcutKeyLike {
+	readonly key: string;
+	readonly ctrlKey: boolean;
+	readonly metaKey: boolean;
+	readonly altKey: boolean;
+	readonly shiftKey: boolean;
+	readonly isTyping: boolean;
+}
+
+export const resolveInboxShortcutAction = (
+	event: InboxShortcutKeyLike,
+): InboxShortcutAction => {
+	const key = event.key;
+	const commandModifier = event.ctrlKey || event.metaKey;
+
+	// Always-available escape.
+	if (key === "Escape") return "escape";
+
+	// Composer-safe shortcuts: these intentionally work while a textarea is
+	// focused. Plain "e" still types an e; Ctrl/Cmd+E archives. Alt+[ / Alt+]
+	// traverse tabs. Ctrl/Cmd+. triggers Draft with me.
+	if (event.altKey && !event.ctrlKey && !event.metaKey) {
+		if (key === "]") return "nextTab";
+		if (key === "[") return "previousTab";
+	}
+	if (commandModifier && !event.altKey) {
+		if (key.toLowerCase() === "e") return "archive";
+		if (key === ".") return "draftWithMe";
+	}
+
+	if (event.isTyping) return "none";
+
+	const hasModifier = event.ctrlKey || event.altKey || event.metaKey;
+	switch (key) {
+		case "j":
+		case "ArrowDown":
+			return hasModifier ? "none" : "navigateDown";
+		case "k":
+		case "ArrowUp":
+			return hasModifier ? "none" : "navigateUp";
+		case "Enter":
+			return hasModifier ? "none" : "open";
+		case "e":
+			return hasModifier ? "none" : "archive";
+		case "r":
+			return hasModifier ? "none" : "reply";
+		case "s":
+			return hasModifier ? "none" : "star";
+		case "/":
+			return hasModifier ? "none" : "focusSearch";
+		case "?":
+			return event.ctrlKey || event.altKey || event.metaKey
+				? "none"
+				: "showHelp";
+		default:
+			return "none";
+	}
+};
 
 /**
  * Registers global keyboard shortcuts for the inbox workspace.
  *
- * Shortcuts are only active when `enabled` is true (default) and the
+ * Letter shortcuts are only active when `enabled` is true (default) and the
  * active element is **not** an `<input>`, `<textarea>`, or `[contenteditable]`.
- * The only exception is `Escape` which fires regardless so the user can
- * always exit a focused input.
+ * Exceptions are Escape, tab traversal, Draft-with-me, and Ctrl/Cmd+E archive,
+ * which are intentionally composer-safe.
  */
 export function useInboxShortcuts({
 	onNavigateDown,
@@ -74,6 +158,9 @@ export function useInboxShortcuts({
 	onStar,
 	onFocusSearch,
 	onShowHelp,
+	onNextTab = () => undefined,
+	onPreviousTab = () => undefined,
+	onDraftWithMe = () => undefined,
 	enabled = true,
 }: UseInboxShortcutsOptions): void {
 	const handlersRef = useRef({
@@ -86,6 +173,9 @@ export function useInboxShortcuts({
 		onStar,
 		onFocusSearch,
 		onShowHelp,
+		onNextTab,
+		onPreviousTab,
+		onDraftWithMe,
 	});
 
 	// Keep the ref in sync so the effect doesn't need to re-attach on every
@@ -100,6 +190,9 @@ export function useInboxShortcuts({
 		onStar,
 		onFocusSearch,
 		onShowHelp,
+		onNextTab,
+		onPreviousTab,
+		onDraftWithMe,
 	};
 
 	const handleKeyDown = useCallback(
@@ -109,10 +202,6 @@ export function useInboxShortcuts({
 			const target = event.target as HTMLElement | null;
 			if (!target) return;
 
-			// Ignore shortcuts when typing in inputs, textareas, or
-			// contenteditable elements so we don't interfere with normal typing.
-			// Exception: Escape fires even when typing so the user can always
-			// exit a focused input.
 			const tagName = target.tagName;
 			const isTyping =
 				tagName === "INPUT" ||
@@ -120,66 +209,54 @@ export function useInboxShortcuts({
 				tagName === "SELECT" ||
 				target.isContentEditable;
 
-			const key = event.key;
+			const action = resolveInboxShortcutAction({
+				key: event.key,
+				ctrlKey: event.ctrlKey,
+				metaKey: event.metaKey,
+				altKey: event.altKey,
+				shiftKey: event.shiftKey,
+				isTyping,
+			});
 
-			// Escape always fires — it's the universal "get me out" key.
-			if (key === "Escape") {
-				event.preventDefault();
-				handlersRef.current.onEscape();
-				return;
-			}
+			if (action === "none") return;
+			event.preventDefault();
 
-			if (isTyping) return;
-
-			// Ignore when modifier keys are held (except for ? which
-			// requires Shift on US keyboards).
-			const hasModifier = event.ctrlKey || event.altKey || event.metaKey;
-
-			switch (key) {
-				case "j":
-				case "ArrowDown":
-					if (hasModifier) return;
-					event.preventDefault();
+			switch (action) {
+				case "navigateDown":
 					handlersRef.current.onNavigateDown();
 					break;
-				case "k":
-				case "ArrowUp":
-					if (hasModifier) return;
-					event.preventDefault();
+				case "navigateUp":
 					handlersRef.current.onNavigateUp();
 					break;
-				case "Enter":
-					if (hasModifier) return;
-					event.preventDefault();
+				case "open":
 					handlersRef.current.onOpen();
 					break;
-				case "e":
-					if (hasModifier) return;
-					event.preventDefault();
+				case "escape":
+					handlersRef.current.onEscape();
+					break;
+				case "archive":
 					handlersRef.current.onArchive();
 					break;
-				case "r":
-					if (hasModifier) return;
-					event.preventDefault();
+				case "reply":
 					handlersRef.current.onReply();
 					break;
-				case "s":
-					if (hasModifier) return;
-					event.preventDefault();
+				case "star":
 					handlersRef.current.onStar();
 					break;
-				case "/":
-					if (hasModifier) return;
-					event.preventDefault();
+				case "focusSearch":
 					handlersRef.current.onFocusSearch();
 					break;
-				case "?":
-					// ? is Shift+/ on US keyboards. Allow Shift modifier.
-					if (event.ctrlKey || event.altKey || event.metaKey) return;
-					event.preventDefault();
+				case "showHelp":
 					handlersRef.current.onShowHelp();
 					break;
-				default:
+				case "nextTab":
+					handlersRef.current.onNextTab();
+					break;
+				case "previousTab":
+					handlersRef.current.onPreviousTab();
+					break;
+				case "draftWithMe":
+					handlersRef.current.onDraftWithMe();
 					break;
 			}
 		},

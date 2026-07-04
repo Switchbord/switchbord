@@ -9,7 +9,14 @@ import {
 	XIcon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type Ref,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { useGbAgentDraftStream } from "@/hooks/use-gb-agent-draft-stream";
 import { useGbAgentDraftRunsStore } from "@/stores/gb-agent-draft-runs-store";
 import { getLatestInboundMessageId } from "./gb-agent-draft-run-action";
@@ -117,6 +124,7 @@ export const GbAgentDraftWithMeAction = ({
 	onDraftReady,
 	onDraftStart,
 	onPresence,
+	triggerButtonRef,
 }: {
 	readonly compact?: boolean;
 	// v0.18.51: alias of `compact` — the floating-bubble composer needs the
@@ -130,6 +138,7 @@ export const GbAgentDraftWithMeAction = ({
 	readonly onDraftError?: (message: string) => void;
 	readonly onDraftReady?: (body: string) => void;
 	readonly onDraftStart?: () => void;
+	readonly triggerButtonRef?: Ref<HTMLButtonElement>;
 	// BORD-740: parent-provided presence broadcaster (typing/agent-thinking on
 	// the conversation channel). Called with `true` while the panel is active
 	// and `false` once it reaches a terminal state / unmounts.
@@ -375,6 +384,7 @@ export const GbAgentDraftWithMeAction = ({
 		<Button
 			aria-label={label}
 			aria-busy={streaming ? "true" : undefined}
+			ref={triggerButtonRef}
 			className={
 				compact || iconOnly
 					? cn(

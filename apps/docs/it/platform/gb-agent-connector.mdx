@@ -109,16 +109,34 @@ Il pulsante **Copy chat** del pannello della chat (in alto a destra, icona appun
 
 Questo permette a un operatore di ottenere una bozza più tutto il necessario per fare il triage di un problema senza aprire i devtools.
 
-### Bozze proattive (auto-generate)
+### Bozze proattive per Flow campagna e auto-send-first
 
-Indipendentemente dal trigger manuale "Draft with me", un workspace può attivare la generazione **proattiva** delle bozze (v0.18.12, BORD-818): una bozza GB-Agent viene generata e messa in stato automaticamente prima ancora che l'operatore apra la conversazione, per ogni nuovo messaggio WhatsApp in entrata.
+Indipendentemente dal trigger manuale "Draft with me", un workspace può attivare la generazione **proattiva** delle bozze (v0.18.12, BORD-818): GB-Agent genera una bozza in background e la mette nel composer prima che l'operatore apra la conversazione.
 
-- Configurabile per workspace: `proactive_draft_enabled` (default off), `proactive_draft_delay_seconds` (0–300, default 10), `proactive_draft_label_filters` (vuoto = tutte le conversazioni).
-- Un ulteriore messaggio in entrata annulla il job proattivo ancora in attesa e riavvia il ritardo a partire dal messaggio più recente — la bozza non viene mai generata su un messaggio obsoleto.
-- Il percorso proattivo eredita tutti i gate di sicurezza no-auto-send del percorso manuale (`safeToAutoSend=false`, `requiresHumanApproval=true`, il blocco 409 per `human_review`, la validazione dell'endpoint contro SSRF prima della lettura del token dal Vault) e condivide lo stesso codice di costruzione del contesto del trigger manuale (BORD-853) — le bozze proattive non hanno un contesto più povero di una attivata manualmente.
+Per i Flow di campagna GB, la forma reale in produzione è:
+
+- Webhook Meta: `type: "interactive"`, `interactive.type: "nfm_reply"`, `interactive.nfm_reply.name: "flow"`.
+- Placeholder visibile nel messaggio: `"Sent"`.
+- Messaggio normalizzato in Switchbord: `body = "Sent"`, `payload.messageType = "interactive"`, `payload.replyKind = "interactive_flow"`, e `payload.flowResponseRedacted` presente.
+- Le conversazioni originate da campagna di solito hanno label `campaign`/`Campaign`, ma il trigger Flow deve basarsi su `payload.replyKind = "interactive_flow"`; la keyword `sent` è solo fallback per payload degradati.
+
+Set di toggle consigliati:
+
+| Risultato | Settings → Integrations → GB-Agent |
+| --- | --- |
+| Silenzio sui submit Flow | `proactive_draft_enabled = false` (master off). GB-Agent non fa nulla quando arriva `Sent`. |
+| Bozza nel composer, nessun invio automatico | `enabled = true`, `mode_draft_reply_enabled = true`, `proactive_draft_enabled = true`, `proactive_draft_trigger_mode = flow_completion`, `proactive_draft_trigger_keywords = ['sent']`, opzionale `proactive_draft_label_filters = ['campaign']`, `proactive_draft_auto_send_first = false`. |
+| Invio automatico della prima risposta Flow completata | Come draft mode, più `proactive_draft_auto_send_first = true` e il kill switch worker non deve essere `GB_AGENT_PROACTIVE_AUTO_SEND_ENABLED=false`. |
+
+Note operative:
+
+- `proactive_draft_delay_seconds` (0–300, default 10) attende dopo il messaggio inbound prima di generare. Un nuovo inbound cancella un job proattivo ancora pending e riavvia il delay sul messaggio più recente.
+- `proactive_draft_label_filters` è case-insensitive; `campaign` matcha label come `Campaign`. Lascia vuoto per consentire qualunque Flow completion.
+- `proactive_draft_auto_send_first` è stretto: solo la prima bozza proattiva `draft_reply` da trigger `flow_completion`/`keyword` in una conversazione può essere accettata automaticamente. Job legacy `all_inbound`, bozze `human_review`, conversazioni con draft già accettato, outbound umano, o blocchi RPC degradano a draft-only.
+- L'auto-send usa comunque lo stesso RPC `accept_message_draft_for_dispatch` del pulsante Send operatore, preservando idempotenza, audit, gate consenso/finestra servizio e outbox `message.dispatch`.
 
 <Warning>
-Le bozze proattive restano solo dry-run: mettono in stato una bozza per la revisione dell'operatore, non inviano mai. Il limite di dry-run nella tabella sopra si applica identicamente alle run proattive e manuali.
+Tieni `proactive_draft_auto_send_first` off per la modalità review con bozza nel composer. Attivalo solo quando il workspace vuole inviare automaticamente la prima bozza Flow riuscita; le risposte successive restano draft-only.
 </Warning>
 
 ## GB-Agent Insights

@@ -109,16 +109,34 @@ The chat pane's **Copy chat** button (top-right, clipboard icon) writes a struct
 
 This lets an operator grab a draft plus everything needed to triage an issue without opening devtools.
 
-### Proactive (auto-generated) drafts
+### Proactive campaign Flow drafts and auto-send-first
 
-Independent of the manual "Draft with me" trigger, a workspace can opt in to **proactive** draft generation (v0.18.12, BORD-818): a GB-Agent draft is automatically generated and staged before the operator even opens the conversation, on every new inbound WhatsApp message.
+Independent of the manual "Draft with me" trigger, a workspace can opt in to **proactive** draft generation (v0.18.12, BORD-818): GB-Agent generates a draft in the background and stages it in the inbox composer before the operator opens the conversation.
 
-- Configurable per workspace: `proactive_draft_enabled` (default off), `proactive_draft_delay_seconds` (0–300, default 10), `proactive_draft_label_filters` (empty = all conversations).
-- A follow-up inbound message cancels the still-pending proactive job and restarts the delay against the newest message — the draft is never generated against a stale message.
-- The proactive path inherits every no-auto-send safety gate from the manual path (`safeToAutoSend=false`, `requiresHumanApproval=true`, the `human_review` 409 block, SSRF endpoint validation before the Vault token read) and shares the same context-building code as the manual trigger (BORD-853) — proactive drafts are not thinner on context than a manually-triggered one.
+For GB campaign Flow forms, the production WhatsApp shape is:
+
+- Meta webhook: `type: "interactive"`, `interactive.type: "nfm_reply"`, `interactive.nfm_reply.name: "flow"`.
+- Customer-visible/message body placeholder: `"Sent"`.
+- Switchbord normalized message: `body = "Sent"`, `payload.messageType = "interactive"`, `payload.replyKind = "interactive_flow"`, and `payload.flowResponseRedacted` present.
+- Campaign-origin conversations usually carry a `campaign`/`Campaign` label, but the Flow trigger itself should key on `payload.replyKind = "interactive_flow"`; the `sent` keyword is a fallback for degraded payloads, not the primary proof.
+
+Recommended toggle sets:
+
+| Outcome | Settings → Integrations → GB-Agent |
+| --- | --- |
+| Silent on Flow submissions | `proactive_draft_enabled = false` (master off). GB-Agent does nothing when `Sent` arrives. |
+| Draft in composer, no automatic customer reply | `enabled = true`, `mode_draft_reply_enabled = true`, `proactive_draft_enabled = true`, `proactive_draft_trigger_mode = flow_completion`, `proactive_draft_trigger_keywords = ['sent']`, optional `proactive_draft_label_filters = ['campaign']`, `proactive_draft_auto_send_first = false`. |
+| Auto-send the first completed Flow reply | Same as draft mode, plus `proactive_draft_auto_send_first = true` and the worker env kill switch must not be `GB_AGENT_PROACTIVE_AUTO_SEND_ENABLED=false`. |
+
+Operational notes:
+
+- `proactive_draft_delay_seconds` (0–300, default 10) waits after the inbound message before generation. A follow-up inbound message cancels a still-pending proactive job and restarts the delay against the newest message.
+- `proactive_draft_label_filters` is case-insensitive; `campaign` matches labels such as `Campaign`. Leave it empty to allow any Flow completion, including Meta ad/organic Flow completions.
+- `proactive_draft_auto_send_first` is deliberately narrow: only the first `flow_completion`/`keyword` proactive `draft_reply` in a conversation may be accepted automatically. Legacy `all_inbound` jobs, `human_review` drafts, conversations with a prior accepted draft, conversations with a human-authored outbound message, and any RPC send block degrade to draft-only.
+- Auto-send still uses the same `accept_message_draft_for_dispatch` RPC as the operator Send button. That preserves idempotency, audit, consent/service-window guards, and the normal `message.dispatch` outbox path.
 
 <Warning>
-Proactive drafts are still dry-run-only: they stage a draft for operator review, they never send. The dry-run boundary in the table below applies identically to proactive and manual runs.
+Keep `proactive_draft_auto_send_first` off for draft-in-composer review mode. Enable it only when the workspace explicitly wants the first successful Flow-response draft sent automatically; subsequent replies remain draft-only.
 </Warning>
 
 ## GB-Agent Insights

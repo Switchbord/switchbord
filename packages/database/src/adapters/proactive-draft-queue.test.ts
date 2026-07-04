@@ -533,6 +533,11 @@ describe("resolveProactiveTriggerReason", () => {
 	});
 
 	it("fires for a WhatsApp Flow completion (replyKind interactive_flow)", () => {
+		// Live GB campaign Flow replies persist exactly this way: Meta sends an
+		// interactive nfm_reply whose body is the placeholder "Sent", while
+		// normalization stores payload.replyKind = "interactive_flow" and
+		// flowResponseRedacted. The normalized replyKind is the primary trigger;
+		// the keyword is only a fallback for degraded payloads.
 		expect(
 			resolveProactiveTriggerReason({
 				settings: triggerSettings("flow_completion"),

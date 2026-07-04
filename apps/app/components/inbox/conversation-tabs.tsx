@@ -183,14 +183,18 @@ export const ConversationTabs = ({
 	}, [scrollable, syncScrollState, tabs.length]);
 
 	useEffect(() => {
-		if (!scrollable) return;
 		const activeTab = scrollContainerRef.current?.querySelector<HTMLElement>(
 			'[data-active="true"]',
 		);
 		if (typeof activeTab?.scrollIntoView === "function") {
-			activeTab.scrollIntoView({ block: "nearest", inline: "nearest" });
+			activeTab.scrollIntoView({
+				block: "nearest",
+				inline: "center",
+				behavior: scrollable ? "smooth" : "auto",
+			});
 		}
-	}, [activeId, scrollable]);
+		window.setTimeout(syncScrollState, 0);
+	}, [activeId, scrollable, syncScrollState]);
 
 	const scrollByPage = useCallback(
 		(direction: -1 | 1) => {
@@ -243,7 +247,7 @@ export const ConversationTabs = ({
 								className={cn(
 									"group relative flex h-10 min-w-0 items-center rounded-t-xl border border-b-0 transition-colors",
 									active
-										? "z-[1] border-border bg-background text-foreground shadow-sm"
+										? "z-[2] border-emerald-500/60 border-t-2 border-t-emerald-500 bg-emerald-50 text-emerald-950 shadow-sm ring-1 ring-emerald-500/20 dark:bg-emerald-500/15 dark:text-emerald-50"
 										: unread
 											? // Match the conversation-pane unread treatment exactly: the
 												// emerald fill (unreadThreadHighlight) + an emerald accent on
@@ -290,7 +294,7 @@ export const ConversationTabs = ({
 										<span
 											className={cn(
 												"block truncate leading-4",
-												unread ? "font-semibold" : "font-medium",
+												active || unread ? "font-semibold" : "font-medium",
 											)}
 										>
 											{tab.title}
