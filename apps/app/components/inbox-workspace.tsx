@@ -1596,6 +1596,7 @@ export const InboxWorkspace = ({
 	const searchInputRef = useRef<HTMLInputElement | null>(null);
 	const fileInputRef = useRef<HTMLInputElement | null>(null);
 	const messageVirtuosoRef = useRef<VirtuosoHandle | null>(null);
+	const draftWithMeShortcutButtonRef = useRef<HTMLButtonElement | null>(null);
 
 	// Mark the conversation the operator just left as read.
 	// This fires AFTER selectedId has already changed so the operator is
@@ -1928,25 +1929,6 @@ export const InboxWorkspace = ({
 			console.error("Star toggle error:", err);
 		}
 	}, [localConversations]);
-
-	useInboxShortcuts({
-		onNavigateDown: navigateDown,
-		onNavigateUp: navigateUp,
-		onOpen: openSelected,
-		onEscape: () => {
-			// Close shortcuts help if open, otherwise deselect conversation
-			if (shortcutsHelpOpen) {
-				setShortcutsHelpOpen(false);
-			} else {
-				selectConversation("");
-			}
-		},
-		onArchive: archiveConversation,
-		onReply: focusCompose,
-		onStar: toggleStar,
-		onFocusSearch: () => searchInputRef.current?.focus(),
-		onShowHelp: () => setShortcutsHelpOpen(true),
-	});
 
 	const handleConversationReady = useCallback(
 		(conversation: Conversation) => {
@@ -2596,6 +2578,46 @@ export const InboxWorkspace = ({
 		},
 		[conversationTabs, refreshConversations],
 	);
+
+	const selectAdjacentConversationTab = useCallback(
+		(direction: -1 | 1) => {
+			if (conversationTabs.length === 0) return;
+			const currentId = selectedConversationIdRef.current;
+			const currentIndex = conversationTabs.findIndex(
+				(tab) => tab.id === currentId,
+			);
+			const baseIndex = currentIndex >= 0 ? currentIndex : 0;
+			const nextIndex =
+				(baseIndex + direction + conversationTabs.length) %
+				conversationTabs.length;
+			const nextId = conversationTabs[nextIndex]?.id;
+			if (!nextId || nextId === currentId) return;
+			selectConversationTab(nextId);
+		},
+		[conversationTabs, selectConversationTab],
+	);
+
+	useInboxShortcuts({
+		onNavigateDown: navigateDown,
+		onNavigateUp: navigateUp,
+		onOpen: openSelected,
+		onEscape: () => {
+			// Close shortcuts help if open, otherwise deselect conversation
+			if (shortcutsHelpOpen) {
+				setShortcutsHelpOpen(false);
+			} else {
+				selectConversation("");
+			}
+		},
+		onArchive: archiveConversation,
+		onReply: focusCompose,
+		onStar: toggleStar,
+		onFocusSearch: () => searchInputRef.current?.focus(),
+		onShowHelp: () => setShortcutsHelpOpen(true),
+		onNextTab: () => selectAdjacentConversationTab(1),
+		onPreviousTab: () => selectAdjacentConversationTab(-1),
+		onDraftWithMe: () => draftWithMeShortcutButtonRef.current?.click(),
+	});
 
 	const handleRequestReview = useCallback(async () => {
 		if (!selectedConversation || isReviewActionSubmitting) return;
@@ -5904,6 +5926,7 @@ export const InboxWorkspace = ({
 														onDraftReady={handleDraftWithMeReady}
 														onDraftStart={handleDraftWithMeStart}
 														onPresence={notifyAgentThinking}
+														triggerButtonRef={draftWithMeShortcutButtonRef}
 													/>
 													{attachedFile ? (
 														<Button

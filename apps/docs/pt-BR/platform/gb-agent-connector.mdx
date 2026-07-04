@@ -109,16 +109,34 @@ O botão **Copy chat** do painel de chat (canto superior direito, ícone de clip
 
 Isso permite que um operador capture um rascunho, além de tudo o que é necessário para investigar um problema, sem abrir as devtools.
 
-### Rascunhos proativos (gerados automaticamente)
+### Rascunhos proativos de Flow de campanha e auto-send-first
 
-Independentemente do gatilho manual "Draft with me", um workspace pode optar por participar da geração **proativa** de rascunhos (v0.18.12, BORD-818): um rascunho do GB-Agent é gerado e mantido em espera automaticamente antes mesmo de o operador abrir a conversa, a cada nova mensagem de WhatsApp de entrada.
+Independentemente do gatilho manual "Draft with me", um workspace pode optar pela geração **proativa** de rascunhos (v0.18.12, BORD-818): o GB-Agent gera um rascunho em background e o coloca no composer antes de o operador abrir a conversa.
 
-- Configurável por workspace: `proactive_draft_enabled` (desativado por padrão), `proactive_draft_delay_seconds` (0–300, padrão 10), `proactive_draft_label_filters` (vazio = todas as conversas).
-- Uma mensagem de entrada subsequente cancela o job proativo ainda pendente e reinicia o atraso em relação à mensagem mais recente — o rascunho nunca é gerado com base em uma mensagem obsoleta.
-- O caminho proativo herda todos os gates de segurança de não envio automático do caminho manual (`safeToAutoSend=false`, `requiresHumanApproval=true`, o bloqueio 409 de `human_review`, validação de endpoint contra SSRF antes da leitura do token no Vault) e compartilha o mesmo código de construção de contexto do gatilho manual (BORD-853) — rascunhos proativos não têm menos contexto do que um disparado manualmente.
+Para os Flows de campanha GB, o formato real em produção é:
+
+- Webhook Meta: `type: "interactive"`, `interactive.type: "nfm_reply"`, `interactive.nfm_reply.name: "flow"`.
+- Placeholder visível no corpo da mensagem: `"Sent"`.
+- Mensagem normalizada no Switchbord: `body = "Sent"`, `payload.messageType = "interactive"`, `payload.replyKind = "interactive_flow"`, e `payload.flowResponseRedacted` presente.
+- Conversas originadas de campanha geralmente têm label `campaign`/`Campaign`, mas o gatilho Flow deve usar `payload.replyKind = "interactive_flow"`; a keyword `sent` é apenas fallback para payloads degradados.
+
+Conjuntos de toggles recomendados:
+
+| Resultado | Settings → Integrations → GB-Agent |
+| --- | --- |
+| Silêncio em submits de Flow | `proactive_draft_enabled = false` (master off). GB-Agent não faz nada quando `Sent` chega. |
+| Rascunho no composer, sem envio automático | `enabled = true`, `mode_draft_reply_enabled = true`, `proactive_draft_enabled = true`, `proactive_draft_trigger_mode = flow_completion`, `proactive_draft_trigger_keywords = ['sent']`, opcional `proactive_draft_label_filters = ['campaign']`, `proactive_draft_auto_send_first = false`. |
+| Enviar automaticamente a primeira resposta Flow completa | Mesmo que draft mode, mais `proactive_draft_auto_send_first = true` e o kill switch do worker não pode ser `GB_AGENT_PROACTIVE_AUTO_SEND_ENABLED=false`. |
+
+Notas operacionais:
+
+- `proactive_draft_delay_seconds` (0–300, padrão 10) espera depois da mensagem inbound antes de gerar. Um novo inbound cancela um job proativo ainda pending e reinicia o delay na mensagem mais recente.
+- `proactive_draft_label_filters` é case-insensitive; `campaign` corresponde a labels como `Campaign`. Deixe vazio para permitir qualquer Flow completion.
+- `proactive_draft_auto_send_first` é restrito: só o primeiro rascunho proativo `draft_reply` de trigger `flow_completion`/`keyword` em uma conversa pode ser aceito automaticamente. Jobs legados `all_inbound`, rascunhos `human_review`, conversas com draft já aceito, outbound humano, ou bloqueios do RPC degradam para draft-only.
+- O auto-send ainda usa o mesmo RPC `accept_message_draft_for_dispatch` do botão Send do operador, preservando idempotência, auditoria, gates de consentimento/janela de serviço e outbox `message.dispatch`.
 
 <Warning>
-Rascunhos proativos ainda são somente dry-run: eles mantêm um rascunho em espera para revisão do operador, mas nunca enviam. O limite de dry-run na tabela abaixo se aplica igualmente a execuções proativas e manuais.
+Mantenha `proactive_draft_auto_send_first` desligado para o modo de revisão com rascunho no composer. Ative apenas quando o workspace quiser enviar automaticamente o primeiro rascunho Flow bem-sucedido; respostas seguintes continuam draft-only.
 </Warning>
 
 ## GB-Agent Insights

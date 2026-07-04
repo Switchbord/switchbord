@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.64 — 2026-07-04
+
+- **docs(gb-agent):** Documented the proven GB campaign Flow completion shape (`body='Sent'`, `payload.replyKind='interactive_flow'`, redacted Flow response present), plus the exact toggle matrix for silent mode, draft-in-composer mode, and first-reply auto-send mode. The docs now describe `proactive_draft_auto_send_first` truthfully instead of claiming all proactive drafts can never send.
+- **feat(inbox):** Added composer-safe inbox shortcuts: `Ctrl/Cmd+E` archives even while the composer is focused (plain `e` still types), `Ctrl/Cmd+.` starts Draft with me when available, and `Alt+[` / `Alt+]` moves across open conversation tabs.
+- **fix(inbox):** Active conversation tabs now scroll into view and render with a stronger emerald active state so operators can always tell which chat tab is selected during campaign-response triage.
+
 ## v0.18.63 — 2026-07-03
 
 - **fix(inbox):** Hide the legacy green GB-Agent pending-draft review card by default behind `inbox.gbAgentDraftReviewCard` (`NEXT_PUBLIC_FLAG_INBOX_GB_AGENT_DRAFT_REVIEW_CARD=1`). Proactive drafts still land directly in the composer with the purple/green robot status, but the extra `✨ AI draft` approval popup no longer renders unless explicitly re-enabled.
