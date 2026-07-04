@@ -268,6 +268,11 @@ export const hasDuplicateOutboundMessageBody = (
 	);
 };
 
+export const shouldClearDisappearedSeededDraft = (
+	currentDraft: string,
+	seededContent: string | null | undefined,
+): boolean => Boolean(seededContent && currentDraft === seededContent);
+
 const formatCurrency = (value: number) =>
 	new Intl.NumberFormat("en-US", {
 		style: "currency",
@@ -1348,6 +1353,7 @@ export const InboxWorkspace = ({
 	// stored draft body (sent_unmodified). Key by conversation so switching chats
 	// cannot make a stale draft id affect an unrelated send.
 	const editSeededDraftIdRef = useRef<Record<string, string | null>>({});
+	const editSeededDraftContentRef = useRef<Record<string, string | null>>({});
 	// The green pending-draft review card is now feature-flagged off by default,
 	// so the normal composer Send button must still be able to accept the hidden
 	// server-side draft. sendDraft is declared before acceptPendingDraft; bridge
@@ -1408,6 +1414,7 @@ export const InboxWorkspace = ({
 			const cid = selectedConversationIdRef.current;
 			if (!cid || !body.trim()) return;
 			editSeededDraftIdRef.current[cid] = null;
+			editSeededDraftContentRef.current[cid] = null;
 			storeDraft(cid, body);
 			markComposerAmber(cid);
 			setDraftWithMeInlineError(null);
@@ -1446,6 +1453,7 @@ export const InboxWorkspace = ({
 			const cid = selectedConversationIdRef.current;
 			if (!cid) return;
 			editSeededDraftIdRef.current[cid] = null;
+			editSeededDraftContentRef.current[cid] = null;
 			storeDraft(cid, message.body);
 		},
 		[storeDraft],
@@ -3719,6 +3727,7 @@ export const InboxWorkspace = ({
 			}
 			if (seededDraftId && !seededDraft) {
 				editSeededDraftIdRef.current[selectedConversationId] = null;
+				editSeededDraftContentRef.current[selectedConversationId] = null;
 			}
 
 			if (mode === "template" && !selectedTemplate) {
@@ -3833,6 +3842,7 @@ export const InboxWorkspace = ({
 			}
 			if (seededDraftId && !seededDraft) {
 				editSeededDraftIdRef.current[selectedConversationId] = null;
+				editSeededDraftContentRef.current[selectedConversationId] = null;
 			}
 
 			queueDraftSend({
@@ -4212,6 +4222,7 @@ export const InboxWorkspace = ({
 			const cid = selectedConversationIdRef.current;
 			if (cid) {
 				editSeededDraftIdRef.current[cid] = null;
+				editSeededDraftContentRef.current[cid] = null;
 				storeDraft(cid, body);
 			}
 		},
@@ -4235,6 +4246,7 @@ export const InboxWorkspace = ({
 			const cid = selectedConversationIdRef.current;
 			if (!cid) return;
 			editSeededDraftIdRef.current[cid] = null;
+			editSeededDraftContentRef.current[cid] = null;
 			storeDraft(cid, text);
 			requestAnimationFrame(() => {
 				composeRef.current?.focus();
@@ -4338,8 +4350,18 @@ export const InboxWorkspace = ({
 					// Operator edits clear editSeededDraftIdRef at the edit site, so this
 					// does not wipe intentional human text.
 					if (seededDraftId) {
+						const seededContent =
+							editSeededDraftContentRef.current[conversationId] ?? "";
+						const currentDraft = getDraft(conversationId);
 						editSeededDraftIdRef.current[conversationId] = null;
-						clearDraft(conversationId);
+						editSeededDraftContentRef.current[conversationId] = null;
+						// Only clear an untouched seed. If the operator edited it, preserve
+						// their text and just detach it from the disappeared server draft.
+						if (
+							shouldClearDisappearedSeededDraft(currentDraft, seededContent)
+						) {
+							clearDraft(conversationId);
+						}
 						clearComposerAmber();
 					}
 				}
@@ -4351,6 +4373,8 @@ export const InboxWorkspace = ({
 				if (firstPendingDraft && !getDraft(conversationId).trim()) {
 					storeDraft(conversationId, firstPendingDraft.content);
 					editSeededDraftIdRef.current[conversationId] = firstPendingDraft.id;
+					editSeededDraftContentRef.current[conversationId] =
+						firstPendingDraft.content;
 					// BORD-737 (Mode A): the generated answer was inserted into an
 					// empty composer through this safe, never-overwrite transition —
 					// mark the composer amber until the operator edits it.
@@ -4553,6 +4577,7 @@ export const InboxWorkspace = ({
 				}
 				if (editSeededDraftIdRef.current[cid] === draft.id) {
 					editSeededDraftIdRef.current[cid] = null;
+					editSeededDraftContentRef.current[cid] = null;
 					clearDraft(cid);
 					clearComposerAmber();
 				}
@@ -4654,6 +4679,7 @@ export const InboxWorkspace = ({
 			if (!cid) return;
 			storeDraft(cid, draft.content);
 			editSeededDraftIdRef.current[cid] = draft.id;
+			editSeededDraftContentRef.current[cid] = draft.content;
 			// Leave the draft in "pending" state in the DB until operator sends or rejects.
 		},
 		[storeDraft],
@@ -5832,12 +5858,23 @@ export const InboxWorkspace = ({
 												onFocus={deferComposerAudioWarmup}
 												onClick={clearComposerAmber}
 												onChange={(event) => {
-													if (!event.target.value.trim()) {
+													const nextValue = event.target.value;
+													const seededContent =
+														editSeededDraftContentRef.current[
+															selectedConversation.id
+														];
+													if (
+														!nextValue.trim() ||
+														(seededContent && nextValue !== seededContent)
+													) {
 														editSeededDraftIdRef.current[
 															selectedConversation.id
 														] = null;
+														editSeededDraftContentRef.current[
+															selectedConversation.id
+														] = null;
 													}
-													setDraft(event.target.value);
+													setDraft(nextValue);
 													// BORD-737 (Mode A): the first operator modification
 													// clears the amber GB-Agent draft state back to standard.
 													clearComposerAmber();

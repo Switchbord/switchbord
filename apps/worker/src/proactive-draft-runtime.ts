@@ -495,33 +495,10 @@ const maybeAutoSendFirstProactiveDraft = async (input: {
 		const draftId = typeof draftRow?.id === "string" ? draftRow.id : null;
 		if (!draftId || draftRow?.route !== "draft_reply") return "";
 
-		// Final race guard: an operator may manually send the same composer-seeded
-		// draft after the connector creates it but before the worker reaches the
-		// auto-accept call. The human outbound gate above catches most cases, but
-		// run it before the pending-draft lookup; a same-text send can land in the
-		// tiny window after that check. If an outbound with the exact draft content
-		// exists after the draft was proposed, leave the draft pending/draft-only
-		// instead of making Switchbord send the same text twice.
-		const draftContent =
-			typeof draftRow?.content === "string" ? draftRow.content.trim() : "";
-		const proposedAt =
-			typeof draftRow?.proposed_at === "string" ? draftRow.proposed_at : null;
-		if (draftContent && proposedAt) {
-			const duplicateOutbound = await firstRowOrNull(
-				db
-					.from("messages")
-					.select("id")
-					.eq("workspace_id", workspaceId)
-					.eq("conversation_id", conversationId)
-					.eq("direction", "outbound")
-					.eq("body", draftContent)
-					.gte("created_at", proposedAt)
-					.limit(1),
-				"auto-send gate: duplicate outbound body after draft proposal",
-			);
-			if (duplicateOutbound)
-				return " [auto-send skipped: duplicate outbound already sent]";
-		}
+		// All remaining duplicate/race checks live inside the accept RPC. Do not
+		// short-circuit here: the RPC can settle a duplicate-skipped draft
+		// transactionally so it does not remain pending and reseed the composer.
+		// This worker only finds the candidate draft and delegates the final decision.
 
 		// All gates passed: accept atomically as the system (NULL user), which
 		// also merges {autoSent: true, autoSendReason} into the draft metadata.
