@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.69 — 2026-07-04
+
+- **fix(gb-agent):** Scope proactive auto-send “prior human/accepted draft” gates to the triggering Flow completion timestamp so resurrected re-engage conversations with historical operator replies can still auto-send their new Flow-completion draft.
+- **ops(gb-agent):** Production GB-Agent proactive label filter was updated from `{campaign}` to `{campaign,hp-reengage-options-requested}` so the high-propensity re-engage campaign label qualifies for proactive drafts.
+
 ## v0.18.68 — 2026-07-04
 
 - **fix(gb-agent):** Settle duplicate-skipped auto-send drafts inside the accept RPC by marking the draft accepted and linking it to the existing outbound message, so a skipped duplicate cannot remain pending and reseed the composer.

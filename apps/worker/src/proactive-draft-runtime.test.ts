@@ -476,10 +476,16 @@ describe("auto-send-first via runProactiveDraftJob", () => {
 		readonly messageResults?: FakeTableResult[];
 	}) => {
 		const draftQueue = [...input.messageDraftResults];
-		const messageQueue = [...(input.messageResults ?? [])];
+		const messageQueue = [
+			triggerMessageResult,
+			...(input.messageResults ?? []),
+		];
 		const orderCalls: Array<{ table: string; column: string }> = [];
+		const gteCalls: Array<{ table: string; column: string; value: string }> =
+			[];
 		return {
 			orderCalls,
+			gteCalls,
 			from: (table: string) => {
 				let result: FakeTableResult = { data: null, error: null };
 				if (table === "workspaces") result = input.workspaces;
@@ -491,7 +497,10 @@ describe("auto-send-first via runProactiveDraftJob", () => {
 				const chain = {
 					select: () => chain,
 					eq: () => chain,
-					gte: () => chain,
+					gte: (column: string, value: string) => {
+						gteCalls.push({ table, column, value });
+						return chain;
+					},
 					not: () => chain,
 					limit: () => chain,
 					order: (column: string) => {
@@ -558,6 +567,15 @@ describe("auto-send-first via runProactiveDraftJob", () => {
 		],
 		error: null,
 	};
+	const triggerMessageResult: FakeTableResult = {
+		data: [
+			{
+				id: "inbound-1",
+				created_at: "2026-07-04T12:53:00.000Z",
+			},
+		],
+		error: null,
+	};
 	const emptyRows: FakeTableResult = { data: [], error: null };
 
 	beforeEach(() => {
@@ -578,9 +596,9 @@ describe("auto-send-first via runProactiveDraftJob", () => {
 				"https://gb-agent.example.com/api/agent/draft-run",
 			),
 			conversations: conversationRow(),
-			// gate order: prior autoSent → prior accepted → sendable draft
+			// gate order: trigger message → prior autoSent → prior accepted → human outbound → sendable draft
 			messageDraftResults: [emptyRows, emptyRows, pendingSendableDraft],
-			messageResults: [emptyRows, emptyRows],
+			messageResults: [emptyRows],
 		});
 		const result = await runProactiveDraftJob({
 			job: flowJob(),
@@ -590,6 +608,20 @@ describe("auto-send-first via runProactiveDraftJob", () => {
 			table: "message_drafts",
 			column: "proposed_at",
 		});
+		expect(admin.gteCalls).toEqual(
+			expect.arrayContaining([
+				{
+					table: "message_drafts",
+					column: "proposed_at",
+					value: "2026-07-04T12:53:00.000Z",
+				},
+				{
+					table: "messages",
+					column: "created_at",
+					value: "2026-07-04T12:53:00.000Z",
+				},
+			]),
+		);
 		expect(acceptAutoSendMock).toHaveBeenCalledTimes(1);
 		expect(acceptAutoSendMock.mock.calls[0]?.[1]).toMatchObject({
 			workspaceId: "workspace-1",

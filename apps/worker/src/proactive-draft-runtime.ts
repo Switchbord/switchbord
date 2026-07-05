@@ -425,19 +425,35 @@ const maybeAutoSendFirstProactiveDraft = async (input: {
 	if (!isProactiveAutoSendEnabled(input.env)) return "";
 
 	try {
-		// Gate (d): FIRST auto-send for this conversation. "First" means:
-		//   1. No prior draft in this conversation carries the durable
-		//      metadata.autoSent='true' marker (we already auto-sent once);
-		//   2. No prior ACCEPTED message_drafts row (an operator — or a prior
-		//      auto-send whose marker write was lost — already sent a draft);
-		//   3. No outbound messages row with created_by set (a human already
-		//      engaged the conversation via the composer).
+		const triggerMessage = await firstRowOrNull(
+			db
+				.from("messages")
+				.select("id, created_at")
+				.eq("workspace_id", workspaceId)
+				.eq("conversation_id", conversationId)
+				.eq("id", inboundMessageId)
+				.limit(1),
+			"auto-send gate: trigger message lookup",
+		);
+		const triggerCreatedAt =
+			typeof triggerMessage?.created_at === "string"
+				? triggerMessage.created_at
+				: null;
+		if (!triggerCreatedAt) return "";
+
+		// Gate (d): FIRST auto-send after THIS trigger. "First" means:
+		//   1. No draft proposed after the trigger carries the durable
+		//      metadata.autoSent='true' marker;
+		//   2. No ACCEPTED message_drafts row proposed after the trigger (an
+		//      operator — or a prior auto-send whose marker write was lost — already
+		//      sent a draft for this trigger window);
+		//   3. No outbound messages row with created_by set after the trigger (a
+		//      human already engaged via the composer after the Flow completion).
 		// Deliberately NOT gated on "any outbound after the first inbound":
 		// campaign/template sends have created_by NULL and must not block the
-		// first auto-send. Because this gate can only ever pass once (a
-		// successful accept creates an accepted row AND the autoSent marker),
-		// every SUBSEQUENT inbound in the conversation is draft-only by
-		// construction — no extra state machine needed.
+		// first auto-send. Historical human/operator replies from an old booking
+		// thread must also not block a new re-engage Flow completion; scope the
+		// gates to triggerCreatedAt so resurrected conversations can auto-send.
 		const priorAutoSent = await firstRowOrNull(
 			db
 				.from("message_drafts")
@@ -445,6 +461,7 @@ const maybeAutoSendFirstProactiveDraft = async (input: {
 				.eq("workspace_id", workspaceId)
 				.eq("conversation_id", conversationId)
 				.eq("metadata->>autoSent", "true")
+				.gte("proposed_at", triggerCreatedAt)
 				.limit(1),
 			"auto-send gate: prior autoSent draft",
 		);
@@ -457,6 +474,7 @@ const maybeAutoSendFirstProactiveDraft = async (input: {
 				.eq("workspace_id", workspaceId)
 				.eq("conversation_id", conversationId)
 				.eq("status", "accepted")
+				.gte("proposed_at", triggerCreatedAt)
 				.limit(1),
 			"auto-send gate: prior accepted draft",
 		);
@@ -470,6 +488,7 @@ const maybeAutoSendFirstProactiveDraft = async (input: {
 				.eq("conversation_id", conversationId)
 				.eq("direction", "outbound")
 				.not("created_by", "is", null)
+				.gte("created_at", triggerCreatedAt)
 				.limit(1),
 			"auto-send gate: human outbound message",
 		);
