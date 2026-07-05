@@ -31,6 +31,7 @@ const settings = {
 	proactiveDraftTriggerMode: "all_inbound" as const,
 	proactiveDraftTriggerKeywords: [],
 	proactiveDraftAutoSendFirst: false,
+	proactiveDraftAutoSendMaxDepth: 1,
 };
 
 const updatedSettings = {
@@ -128,6 +129,7 @@ describe("/api/settings/connectors/gb-agent/settings", () => {
 				proactiveDraftTriggerMode: "all_inbound",
 				proactiveDraftTriggerKeywords: [],
 				proactiveDraftAutoSendFirst: false,
+				proactiveDraftAutoSendMaxDepth: 1,
 			},
 			members: [
 				{
@@ -196,6 +198,7 @@ describe("/api/settings/connectors/gb-agent/settings", () => {
 			proactiveDraftEnabled: false,
 			proactiveDraftDelaySeconds: 10,
 			proactiveDraftLabelFilters: [],
+			proactiveDraftAutoSendMaxDepth: 1,
 		});
 	});
 
@@ -211,6 +214,7 @@ describe("/api/settings/connectors/gb-agent/settings", () => {
 			proactiveDraftTriggerMode: "flow_completion" as const,
 			proactiveDraftTriggerKeywords: ["sent"],
 			proactiveDraftAutoSendFirst: true,
+			proactiveDraftAutoSendMaxDepth: 2,
 		});
 
 		const response = await PATCH(
@@ -227,6 +231,7 @@ describe("/api/settings/connectors/gb-agent/settings", () => {
 				proactiveDraftTriggerMode: "flow_completion",
 				proactiveDraftTriggerKeywords: ["sent"],
 				proactiveDraftAutoSendFirst: true,
+				proactiveDraftAutoSendMaxDepth: 2,
 			}),
 		);
 
@@ -246,11 +251,13 @@ describe("/api/settings/connectors/gb-agent/settings", () => {
 			proactiveDraftTriggerMode: "flow_completion",
 			proactiveDraftTriggerKeywords: ["sent"],
 			proactiveDraftAutoSendFirst: true,
+			proactiveDraftAutoSendMaxDepth: 2,
 		});
 		const body = await response.json();
 		expect(body.settings.proactiveDraftTriggerMode).toBe("flow_completion");
 		expect(body.settings.proactiveDraftTriggerKeywords).toEqual(["sent"]);
 		expect(body.settings.proactiveDraftAutoSendFirst).toBe(true);
+		expect(body.settings.proactiveDraftAutoSendMaxDepth).toBe(2);
 	});
 
 	it("returns proactive trigger fields on GET", async () => {
@@ -260,6 +267,7 @@ describe("/api/settings/connectors/gb-agent/settings", () => {
 			proactiveDraftTriggerMode: "flow_completion" as const,
 			proactiveDraftTriggerKeywords: ["sent", "inviato"],
 			proactiveDraftAutoSendFirst: true,
+			proactiveDraftAutoSendMaxDepth: 3,
 		});
 		getSettingsOverviewMock.mockResolvedValue(overview);
 
@@ -273,6 +281,7 @@ describe("/api/settings/connectors/gb-agent/settings", () => {
 			"inviato",
 		]);
 		expect(body.settings.proactiveDraftAutoSendFirst).toBe(true);
+		expect(body.settings.proactiveDraftAutoSendMaxDepth).toBe(3);
 	});
 
 	it("rejects invalid trigger modes and oversized keyword lists", async () => {
@@ -293,6 +302,7 @@ describe("/api/settings/connectors/gb-agent/settings", () => {
 
 		for (const body of [
 			{ ...basePayload, proactiveDraftTriggerMode: "unknown_mode" },
+			{ ...basePayload, proactiveDraftAutoSendMaxDepth: 4 },
 			{
 				...basePayload,
 				proactiveDraftTriggerKeywords: Array.from(

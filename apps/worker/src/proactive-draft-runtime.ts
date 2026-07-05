@@ -13,10 +13,10 @@
  * Design invariants:
  *  - Draft-first: the resulting message_drafts row has safeToAutoSend = false and
  *    requiresHumanApproval = true, same as manually-triggered draft_run jobs.
- *    The ONLY exception is the explicitly opted-in auto-send-first path below
- *    (proactiveDraftAutoSendFirst + flow_completion/keyword trigger + first
- *    draft in the conversation), which accepts the draft through the SAME
- *    atomic accept RPC operators use — never a parallel send path.
+ *    The ONLY exception is the explicitly opted-in auto-send path below
+ *    (proactiveDraftAutoSendFirst + flow_completion/keyword/continuation trigger
+ *    + bounded autonomous depth), which accepts the draft through the SAME atomic
+ *    accept RPC operators use — never a parallel send path.
  *  - The inbox surfaces the draft in the composer amber state via the existing
  *    pending-draft polling/realtime path — no UI change needed for the draft itself.
  *  - If the job is cancelled before the worker claims it (follow-up message arrived),
@@ -65,6 +65,7 @@ const TRIGGER_REASONS: ReadonlySet<string> = new Set([
 	"all_inbound",
 	"flow_completion",
 	"keyword",
+	"continuation",
 ]);
 
 export const parseProactiveDraftJobPayload = (
@@ -410,12 +411,13 @@ const maybeAutoSendFirstProactiveDraft = async (input: {
 	// Gate (a): workspace explicitly opted in to auto-send-first.
 	if (input.settings.proactiveDraftAutoSendFirst !== true) return "";
 
-	// Gate (b): only flow_completion / keyword triggers may auto-send.
+	// Gate (b): only flow_completion / keyword / continuation triggers may auto-send.
 	// Plain all_inbound proactive drafts (including legacy jobs whose payload
 	// carries no triggerReason) are ALWAYS draft-only.
 	if (
 		input.triggerReason !== "flow_completion" &&
-		input.triggerReason !== "keyword"
+		input.triggerReason !== "keyword" &&
+		input.triggerReason !== "continuation"
 	) {
 		return "";
 	}
@@ -514,6 +516,90 @@ const maybeAutoSendFirstProactiveDraft = async (input: {
 		const draftId = typeof draftRow?.id === "string" ? draftRow.id : null;
 		if (!draftId || draftRow?.route !== "draft_reply") return "";
 
+		// Gate (f): bounded autonomous depth for continuation replies only.
+		// Flow/keyword triggers remain chain starters, preserving the existing
+		// trigger-scoped auto-send-first behavior for resurrected conversations
+		// that may have ancient autoSent history. A configured depth >1 lets a
+		// customer reply after a prior GB-Agent auto-send trigger/send another draft,
+		// but only until a real human operator sends an outbound message.
+		const maxDepth = Math.max(
+			1,
+			Math.min(3, Math.round(input.settings.proactiveDraftAutoSendMaxDepth)),
+		);
+		let previousAutoSentCount = 0;
+		if (input.triggerReason === "continuation") {
+			const latestHumanBeforeTrigger = await firstRowOrNull(
+				db
+					.from("messages")
+					.select("id, created_at")
+					.eq("workspace_id", workspaceId)
+					.eq("conversation_id", conversationId)
+					.eq("direction", "outbound")
+					.not("created_by", "is", null)
+					.lt("created_at", triggerCreatedAt)
+					.order("created_at", { ascending: false })
+					.limit(1),
+				"auto-send gate: latest human outbound before trigger",
+			);
+			let starterQuery = db
+				.from("message_drafts")
+				.select("id, proposed_at, metadata")
+				.eq("workspace_id", workspaceId)
+				.eq("conversation_id", conversationId)
+				.eq("metadata->>autoSent", "true")
+				.lt("proposed_at", triggerCreatedAt)
+				.order("proposed_at", { ascending: false })
+				.limit(10);
+			if (typeof latestHumanBeforeTrigger?.created_at === "string") {
+				starterQuery = starterQuery.gte(
+					"proposed_at",
+					latestHumanBeforeTrigger.created_at,
+				);
+			}
+			const starterResult = await starterQuery;
+			if (starterResult.error) {
+				throw new Error(
+					`auto-send gate: autonomous starter lookup: ${starterResult.error.message}`,
+				);
+			}
+			const starterRow = Array.isArray(starterResult.data)
+				? starterResult.data.find((row: Record<string, unknown>) => {
+						const metadata =
+							typeof row.metadata === "object" && row.metadata !== null
+								? (row.metadata as Record<string, unknown>)
+								: {};
+						const reason = metadata.autoSendReason;
+						return reason === "flow_completion" || reason === "keyword";
+					})
+				: null;
+			const starterProposedAt =
+				typeof starterRow?.proposed_at === "string"
+					? starterRow.proposed_at
+					: null;
+			if (!starterProposedAt) return "";
+
+			const previousAutoSentResult = await db
+				.from("message_drafts")
+				.select("id")
+				.eq("workspace_id", workspaceId)
+				.eq("conversation_id", conversationId)
+				.eq("metadata->>autoSent", "true")
+				.gte("proposed_at", starterProposedAt)
+				.lt("proposed_at", triggerCreatedAt)
+				.order("proposed_at", { ascending: true })
+				.limit(maxDepth);
+			if (previousAutoSentResult.error) {
+				throw new Error(
+					`auto-send gate: prior autonomous depth count: ${previousAutoSentResult.error.message}`,
+				);
+			}
+			previousAutoSentCount = Array.isArray(previousAutoSentResult.data)
+				? previousAutoSentResult.data.length
+				: 0;
+			if (previousAutoSentCount === 0) return "";
+			if (previousAutoSentCount >= maxDepth) return "";
+		}
+
 		// All remaining duplicate/race checks live inside the accept RPC. Do not
 		// short-circuit here: the RPC can settle a duplicate-skipped draft
 		// transactionally so it does not remain pending and reseed the composer.
@@ -540,11 +626,13 @@ const maybeAutoSendFirstProactiveDraft = async (input: {
 		}
 
 		// Single structured success line — IDs only, no PII.
-		console.log("[proactive-draft] auto-sent first draft", {
+		console.log("[proactive-draft] auto-sent draft", {
 			workspaceId,
 			conversationId,
 			draftId,
 			triggerReason: input.triggerReason,
+			previousAutoSentCount,
+			maxDepth,
 		});
 		return ` [auto-sent draft=${draftId}]`;
 	} catch (error) {

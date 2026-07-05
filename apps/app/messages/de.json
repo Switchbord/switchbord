@@ -953,7 +953,12 @@
 				"triggerKeywordsDescription": "Wird ausgelöst, wenn der Kunde ein WhatsApp-Flow-Formular abschließt (z. B. die Kampagnen-Flow-Antwort, die als „Sent“ angezeigt wird) oder eine Nachricht sendet, die genau einem dieser Schlüsselwörter entspricht.",
 				"triggerKeywordsPlaceholder": "z. B. sent",
 				"autoSendFirstLabel": "Erste Antwort automatisch senden",
-				"autoSendFirstDescription": "Achtung: Wenn aktiviert, wird der erste erfolgreiche Agent-Entwurf nach einem Flow-Abschluss automatisch ohne Prüfung durch den Operator an den Kunden gesendet. Alle weiteren Antworten in der Konversation bleiben Entwürfe zur Prüfung."
+				"autoSendFirstDescription": "Warning: when enabled, successful agent drafts after a Flow completion/keyword trigger are accepted through the normal draft-send RPC and sent automatically to the client without operator review, up to the depth below. Keep off for draft-in-composer only.",
+				"autoSendMaxDepthLabel": "Autonomous response depth",
+				"autoSendMaxDepthDescription": "Maximum number of GB-Agent messages that can be auto-sent in one chain before a human operator replies. Use 1 for the current first-reply-only behavior; 2 allows one follow-up after the customer answers.",
+				"autoSendMaxDepthOne": "1 response (first reply only)",
+				"autoSendMaxDepthTwo": "2 responses",
+				"autoSendMaxDepthThree": "3 responses"
 			},
 			"roles": {
 				"owner": "Owner",

@@ -36,6 +36,7 @@ import {
 	getGbAgentWorkspaceSettingsFromSupabase,
 	queueProactiveDraftInSupabase,
 	replaceProactiveDraftInSupabase,
+	resolveProactiveContinuationTriggerReason,
 	resolveProactiveTriggerReason,
 } from "./gb-agent-settings";
 import type { JourneyRunWaitSnapshot } from "./journey-engine";
@@ -1891,15 +1892,25 @@ export const processStoredWebhookEventInSupabase = async (
 				);
 
 				if (gbAgentSettings.enabled && gbAgentSettings.proactiveDraftEnabled) {
-					const triggerReason = resolveProactiveTriggerReason({
+					const initialTriggerReason = resolveProactiveTriggerReason({
 						settings: gbAgentSettings,
 						replyKind: message.replyKind,
 						body: message.body,
 					});
+					const triggerReason =
+						initialTriggerReason ??
+						(await resolveProactiveContinuationTriggerReason(admin, {
+							workspaceId: context.workspaceId,
+							conversationId: conversation.id,
+							messageType: message.type,
+							replyKind: message.replyKind,
+							settings: gbAgentSettings,
+						}));
 					if (triggerReason !== null) {
 						// (triggerReason === null means flow_completion mode and this
-						// inbound is neither a Flow completion nor a trigger keyword —
-						// skip silently.)
+						// inbound is neither a Flow completion, trigger keyword, nor an
+						// eligible continuation after a prior autonomous send — skip
+						// silently.)
 						// Check whether a pending proactive draft already exists for a
 						// prior message in this conversation and replace it atomically.
 						// NOTE: a parallel-webhook race (rapid double-sends) can leave more

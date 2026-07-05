@@ -44,7 +44,8 @@ export type GbAgentProactiveTriggerMode =
 export type ProactiveDraftTriggerReason =
 	| "all_inbound"
 	| "flow_completion"
-	| "keyword";
+	| "keyword"
+	| "continuation";
 
 /**
  * Case-insensitive exact-match of an inbound message body against the
@@ -98,10 +99,16 @@ export interface GbAgentWorkspaceSettings {
 	 */
 	readonly proactiveDraftTriggerKeywords: readonly string[];
 	/**
-	 * When true, the worker may auto-send the FIRST successful flow-triggered
-	 * draft per conversation instead of leaving it in the inbox composer.
+	 * When true, the worker may auto-send the first successful flow/keyword
+	 * proactive draft, plus bounded continuation replies up to
+	 * proactiveDraftAutoSendMaxDepth.
 	 */
 	readonly proactiveDraftAutoSendFirst: boolean;
+	/**
+	 * Max autonomous GB-Agent sends in one no-human-intervention chain. Default 1
+	 * preserves auto-send-first behavior. Range 1–3.
+	 */
+	readonly proactiveDraftAutoSendMaxDepth: number;
 }
 
 export interface GbAgentWorkspaceSettingsUpdate {
@@ -119,6 +126,7 @@ export interface GbAgentWorkspaceSettingsUpdate {
 	readonly proactiveDraftTriggerMode?: GbAgentProactiveTriggerMode;
 	readonly proactiveDraftTriggerKeywords?: readonly string[];
 	readonly proactiveDraftAutoSendFirst?: boolean;
+	readonly proactiveDraftAutoSendMaxDepth?: number;
 }
 
 export type GbAgentAccessDeniedReason =
@@ -150,4 +158,5 @@ export const DEFAULT_GB_AGENT_WORKSPACE_SETTINGS = {
 	proactiveDraftTriggerMode: "all_inbound" as const,
 	proactiveDraftTriggerKeywords: [] as const,
 	proactiveDraftAutoSendFirst: false,
+	proactiveDraftAutoSendMaxDepth: 1,
 };

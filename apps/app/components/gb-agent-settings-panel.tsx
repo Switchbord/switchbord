@@ -77,6 +77,7 @@ type GbAgentSettings = {
 	readonly proactiveDraftTriggerMode: GbAgentProactiveTriggerMode;
 	readonly proactiveDraftTriggerKeywords: readonly string[];
 	readonly proactiveDraftAutoSendFirst: boolean;
+	readonly proactiveDraftAutoSendMaxDepth: number;
 };
 
 type EligibleMember = {
@@ -116,6 +117,7 @@ const emptySettings: GbAgentSettings = {
 	proactiveDraftTriggerMode: "all_inbound",
 	proactiveDraftTriggerKeywords: [],
 	proactiveDraftAutoSendFirst: false,
+	proactiveDraftAutoSendMaxDepth: 1,
 };
 
 const emptyConnector: ConnectorStatus = {
@@ -280,6 +282,8 @@ export const GbAgentSettingsPanel = () => {
 					proactiveDraftTriggerMode: settings.proactiveDraftTriggerMode,
 					proactiveDraftTriggerKeywords: settings.proactiveDraftTriggerKeywords,
 					proactiveDraftAutoSendFirst: settings.proactiveDraftAutoSendFirst,
+					proactiveDraftAutoSendMaxDepth:
+						settings.proactiveDraftAutoSendMaxDepth,
 				}),
 			})
 				.then((response) => parseResponse<SettingsResponse>(response))
@@ -767,6 +771,41 @@ export const GbAgentSettingsPanel = () => {
 										}
 									/>
 								</div>
+
+								{settings.proactiveDraftAutoSendFirst ? (
+									<div className="space-y-2 rounded-lg border border-amber-500/30 px-3 py-3">
+										<FieldLabel htmlFor="gb-agent-proactive-auto-send-max-depth">
+											{t("proactiveDraft.autoSendMaxDepthLabel")}
+										</FieldLabel>
+										<FieldDescription className="text-amber-600">
+											{t("proactiveDraft.autoSendMaxDepthDescription")}
+										</FieldDescription>
+										<Select
+											disabled={loading || settingsPending}
+											onValueChange={(value) =>
+												updateSettings({
+													proactiveDraftAutoSendMaxDepth: Number(value),
+												})
+											}
+											value={String(settings.proactiveDraftAutoSendMaxDepth)}
+										>
+											<SelectTrigger id="gb-agent-proactive-auto-send-max-depth">
+												<SelectValue />
+											</SelectTrigger>
+											<SelectContent>
+												<SelectItem value="1">
+													{t("proactiveDraft.autoSendMaxDepthOne")}
+												</SelectItem>
+												<SelectItem value="2">
+													{t("proactiveDraft.autoSendMaxDepthTwo")}
+												</SelectItem>
+												<SelectItem value="3">
+													{t("proactiveDraft.autoSendMaxDepthThree")}
+												</SelectItem>
+											</SelectContent>
+										</Select>
+									</div>
+								) : null}
 							</>
 						) : null}
 					</section>

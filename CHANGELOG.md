@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.71 — 2026-07-05
+
+- **feat(gb-agent):** Add a bounded autonomous response depth setting for proactive Flow auto-send. Workspaces can keep the default first-reply-only behavior (`1`) or allow up to `2`/`3` GB-Agent auto-sends in one no-human-intervention chain, so a first auto-send can ask for missing details and a customer follow-up can receive the next GB-Agent draft automatically.
+- **safe(gb-agent):** Continuation auto-sends only queue after a prior GB-Agent `autoSent` draft, stop at the configured depth, and reset once a real human/operator outbound exists; `human_review` remains non-sendable and all sends still go through the existing accept RPC.
+- **ux(settings):** GB-Agent settings now exposes “Autonomous response depth” next to the auto-send toggle with warning copy explaining the 1/2/3 response cap.
+
 ## v0.18.70 — 2026-07-05
 
 - **ux(inbox):** Surface server-backed GB-Agent proactive draft outcomes directly in the conversation list. Chats where GB-Agent tried but returned a non-sendable `human_review` packet now show the amber robot indicator and actionable row tint before an operator opens the thread, while sendable pending drafts show the existing green robot state.

@@ -68,6 +68,7 @@ describe("GbAgentSettingsPanel", () => {
 		proactiveDraftTriggerMode: "all_inbound",
 		proactiveDraftTriggerKeywords: [],
 		proactiveDraftAutoSendFirst: false,
+		proactiveDraftAutoSendMaxDepth: 1,
 	};
 
 	const stubFetch = (settingsOverrides: Record<string, unknown> = {}) => {
@@ -252,6 +253,7 @@ describe("GbAgentSettingsPanel", () => {
 
 		const autoSendSwitch = screen.getByLabelText("Auto-send first reply");
 		fireEvent.click(autoSendSwitch);
+		expect(screen.getByText("Autonomous response depth")).toBeDefined();
 
 		fireEvent.click(screen.getByRole("button", { name: /save settings/i }));
 
@@ -272,6 +274,7 @@ describe("GbAgentSettingsPanel", () => {
 		expect(payload.proactiveDraftTriggerMode).toBe("flow_completion");
 		expect(payload.proactiveDraftTriggerKeywords).toEqual(["sent", "inviato"]);
 		expect(payload.proactiveDraftAutoSendFirst).toBe(true);
+		expect(payload.proactiveDraftAutoSendMaxDepth).toBe(1);
 	});
 
 	it("surfaces a toast confirmation on save, not just an inline message that can scroll out of view", async () => {

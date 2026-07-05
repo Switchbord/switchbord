@@ -33,6 +33,7 @@ type GbAgentWorkspaceSettingsRow = {
 	readonly proactive_draft_trigger_mode?: string | null;
 	readonly proactive_draft_trigger_keywords?: string[] | null;
 	readonly proactive_draft_auto_send_first?: boolean | null;
+	readonly proactive_draft_auto_send_max_depth?: number | null;
 };
 
 type UserIdRow = { readonly user_id: string };
@@ -41,7 +42,7 @@ const GB_AGENT_MODE_SET = new Set<string>(GB_AGENT_MODES);
 const GB_AGENT_ACCESS_MODE_SET = new Set<string>(["all_members", "allowlist"]);
 
 const SETTINGS_SELECT =
-	"workspace_id, enabled, mode_draft_reply_enabled, mode_draft_with_me_enabled, mode_human_review_preview_enabled, access_mode, proactive_draft_enabled, proactive_draft_delay_seconds, proactive_draft_label_filters, proactive_draft_trigger_mode, proactive_draft_trigger_keywords, proactive_draft_auto_send_first";
+	"workspace_id, enabled, mode_draft_reply_enabled, mode_draft_with_me_enabled, mode_human_review_preview_enabled, access_mode, proactive_draft_enabled, proactive_draft_delay_seconds, proactive_draft_label_filters, proactive_draft_trigger_mode, proactive_draft_trigger_keywords, proactive_draft_auto_send_first, proactive_draft_auto_send_max_depth";
 
 const safeExpectData = <T>(
 	data: T | null,
@@ -131,9 +132,121 @@ export const resolveProactiveTriggerReason = (input: {
 	return null;
 };
 
+export const resolveProactiveContinuationTriggerReason = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly conversationId: string;
+		readonly messageType: string | null | undefined;
+		readonly replyKind: string | null | undefined;
+		readonly settings: Pick<
+			GbAgentWorkspaceSettings,
+			| "proactiveDraftTriggerMode"
+			| "proactiveDraftAutoSendFirst"
+			| "proactiveDraftAutoSendMaxDepth"
+		>;
+	},
+): Promise<ProactiveDraftTriggerReason | null> => {
+	if (input.settings.proactiveDraftTriggerMode !== "flow_completion")
+		return null;
+	if (input.settings.proactiveDraftAutoSendFirst !== true) return null;
+	if (input.settings.proactiveDraftAutoSendMaxDepth <= 1) return null;
+	// Continuation is intentionally plain-text only. Interactive replies,
+	// buttons/lists, media placeholders, reactions, and Flow replies should not
+	// extend an autonomous chain; Flow/keyword starters are handled by
+	// resolveProactiveTriggerReason before this fallback is considered.
+	if (input.messageType !== "text") return null;
+	if (input.replyKind !== null && input.replyKind !== undefined) return null;
+
+	// A continuation is allowed only inside an existing GB-Agent autonomous
+	// chain: at least one prior autoSent draft exists after the last real human
+	// operator outbound, and the chain has not reached the configured cap.
+	// Automated journey acknowledgements have created_by NULL and deliberately do
+	// not break the chain.
+	// biome-ignore lint/suspicious/noExplicitAny: messages.created_by pending generated types refresh.
+	const latestHumanOutbound = await (admin as any)
+		.from("messages")
+		.select("created_at")
+		.eq("workspace_id", input.workspaceId)
+		.eq("conversation_id", input.conversationId)
+		.eq("direction", "outbound")
+		.not("created_by", "is", null)
+		.order("created_at", { ascending: false })
+		.limit(1);
+	if (latestHumanOutbound.error) {
+		throw new Error(
+			`resolve proactive continuation latest human outbound failed: ${latestHumanOutbound.error.message}`,
+		);
+	}
+	const boundary = Array.isArray(latestHumanOutbound.data)
+		? latestHumanOutbound.data[0]?.created_at
+		: null;
+
+	// Chain boundary: count only auto-sends from the latest Flow/keyword starter,
+	// not ancient auto-send history. This preserves the trigger-scoped re-engage
+	// behavior from v0.18.69 while still bounding each autonomous chain.
+	// biome-ignore lint/suspicious/noExplicitAny: metadata JSONB not in generated types.
+	let starterQuery = (admin as any)
+		.from("message_drafts")
+		.select("id, proposed_at, metadata")
+		.eq("workspace_id", input.workspaceId)
+		.eq("conversation_id", input.conversationId)
+		.eq("metadata->>autoSent", "true")
+		.order("proposed_at", { ascending: false })
+		.limit(10);
+	if (typeof boundary === "string") {
+		starterQuery = starterQuery.gte("proposed_at", boundary);
+	}
+	const starter = await starterQuery;
+	if (starter.error) {
+		throw new Error(
+			`resolve proactive continuation starter lookup failed: ${starter.error.message}`,
+		);
+	}
+	const starterRow = Array.isArray(starter.data)
+		? starter.data.find((row: Record<string, unknown>) => {
+				const metadata =
+					typeof row.metadata === "object" && row.metadata !== null
+						? (row.metadata as Record<string, unknown>)
+						: {};
+				const reason = metadata.autoSendReason;
+				return reason === "flow_completion" || reason === "keyword";
+			})
+		: null;
+	const starterProposedAt =
+		typeof starterRow?.proposed_at === "string" ? starterRow.proposed_at : null;
+	if (!starterProposedAt) return null;
+
+	// biome-ignore lint/suspicious/noExplicitAny: metadata JSONB not in generated types.
+	const autoSent = await (admin as any)
+		.from("message_drafts")
+		.select("id")
+		.eq("workspace_id", input.workspaceId)
+		.eq("conversation_id", input.conversationId)
+		.eq("metadata->>autoSent", "true")
+		.gte("proposed_at", starterProposedAt)
+		.order("proposed_at", { ascending: true })
+		.limit(input.settings.proactiveDraftAutoSendMaxDepth);
+	if (autoSent.error) {
+		throw new Error(
+			`resolve proactive continuation autoSent lookup failed: ${autoSent.error.message}`,
+		);
+	}
+	const autoSentCount = Array.isArray(autoSent.data) ? autoSent.data.length : 0;
+	return autoSentCount > 0 &&
+		autoSentCount < input.settings.proactiveDraftAutoSendMaxDepth
+		? "continuation"
+		: null;
+};
+
 const normalizeProactiveDraftDelaySeconds = (value: unknown): number => {
 	const n = typeof value === "number" ? value : 10;
 	return Math.max(0, Math.min(300, Math.round(n)));
+};
+
+const normalizeProactiveAutoSendMaxDepth = (value: unknown): number => {
+	const n = typeof value === "number" ? value : 1;
+	return Math.max(1, Math.min(3, Math.round(n)));
 };
 
 const rowToSettings = (
@@ -164,6 +277,9 @@ const rowToSettings = (
 			row.proactive_draft_trigger_keywords,
 		),
 		proactiveDraftAutoSendFirst: row.proactive_draft_auto_send_first === true,
+		proactiveDraftAutoSendMaxDepth: normalizeProactiveAutoSendMaxDepth(
+			row.proactive_draft_auto_send_max_depth,
+		),
 	};
 };
 
@@ -314,6 +430,10 @@ export const updateGbAgentWorkspaceSettingsInSupabase = async (
 		),
 		proactive_draft_auto_send_first:
 			input.proactiveDraftAutoSendFirst ?? current.proactiveDraftAutoSendFirst,
+		proactive_draft_auto_send_max_depth: normalizeProactiveAutoSendMaxDepth(
+			input.proactiveDraftAutoSendMaxDepth ??
+				current.proactiveDraftAutoSendMaxDepth,
+		),
 	};
 
 	// biome-ignore lint/suspicious/noExplicitAny: generated Database types may lag this additive migration.
