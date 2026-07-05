@@ -40,33 +40,47 @@ const trimTrailing = (raw: string): string => {
 	let url = raw;
 	// Strip trailing sentence punctuation first.
 	url = url.replace(TRAILING_PUNCT, "");
-	// Then drop an unbalanced trailing ) ] } if there is no matching opener.
+	// Then drop unbalanced trailing ) ] } with no matching opener.
+	//
+	// STABILITY: this used to re-`split()` the whole string per removed
+	// character (O(n²) — measured 6.5s on a URL with 30K trailing brackets,
+	// a main-thread pin for any message body carrying such a run). Count
+	// bracket balances ONCE, then walk backwards decrementing counts —
+	// single pass, O(n).
 	const pairs: ReadonlyArray<readonly [string, string]> = [
 		["(", ")"],
 		["[", "]"],
 		["{", "}"],
 	];
+	const balance = new Map<string, number>();
+	for (const [open, close] of pairs) {
+		let opens = 0;
+		let closes = 0;
+		for (let i = 0; i < url.length; i += 1) {
+			if (url[i] === open) opens += 1;
+			else if (url[i] === close) closes += 1;
+		}
+		balance.set(close, closes - opens);
+	}
+	let end = url.length;
 	let changed = true;
-	while (changed) {
+	while (changed && end > 0) {
 		changed = false;
-		for (const [open, close] of pairs) {
-			if (url.endsWith(close)) {
-				const opens = url.split(open).length - 1;
-				const closes = url.split(close).length - 1;
-				if (closes > opens) {
-					url = url.slice(0, -1);
-					changed = true;
-				}
-			}
+		const last = url[end - 1];
+		const excess = balance.get(last);
+		if (typeof excess === "number" && excess > 0) {
+			balance.set(last, excess - 1);
+			end -= 1;
+			changed = true;
+			continue;
 		}
 		// Re-trim punctuation that a bracket removal may have exposed.
-		const trimmed = url.replace(TRAILING_PUNCT, "");
-		if (trimmed !== url) {
-			url = trimmed;
+		if (TRAILING_PUNCT.test(url[end - 1] ?? "")) {
+			end -= 1;
 			changed = true;
 		}
 	}
-	return url;
+	return url.slice(0, end);
 };
 
 const toHref = (url: string): string =>

@@ -401,6 +401,42 @@ describe("GbAgentDraftWithMeAction", () => {
 		expect(sanitizeDraftWithMeOperatorGuidance(guidance)).toBe(guidance);
 	});
 
+	it("sanitizes pathological long lowercase runs in linear time (ReDoS regression)", () => {
+		// Regression for the `(?:[a-z0-9]+[_-]?)*token` nested-quantifier
+		// ReDoS: a benign long lowercase run (long word / URL slug / booking
+		// code) triggered EXPONENTIAL backtracking — ~10s at 30 chars and a
+		// hard main-thread pin (Chrome "Page unresponsive") beyond that,
+		// fired synchronously from the Draft-with-me click handler with the
+		// operator's composer text as input.
+		const inputs = [
+			`please reply mentioning ${"a".repeat(500)} thanks`,
+			`slug ${"ab1".repeat(400)} end`,
+			`${"a_".repeat(500)}tail`,
+			`code ${"z9".repeat(600)}`,
+		];
+		const startedAt = performance.now();
+		for (const input of inputs) {
+			expect(sanitizeDraftWithMeOperatorGuidance(input)).toBeTruthy();
+		}
+		// Exponential blowup fails this by orders of magnitude; linear-time
+		// patterns finish in single-digit milliseconds.
+		expect(performance.now() - startedAt).toBeLessThan(1_000);
+	});
+
+	it("still redacts token labels after the ReDoS-safe pattern rewrite", () => {
+		const cases = [
+			["token abc123", true],
+			["api_token = xyz", true],
+			["my-access-token: hunter2", true],
+			["apitoken s3cret", true],
+			["refresh_token=REFRESH", true],
+		] as const;
+		for (const [input] of cases) {
+			const sanitized = sanitizeDraftWithMeOperatorGuidance(input);
+			expect(sanitized).toContain("[redacted-credential]");
+		}
+	});
+
 	it("redacts padded Basic auth credentials without leaving suffix padding", () => {
 		const rawBasic = "QWxhZGRpbjpvcGVuIHNlc2FtZQ==";
 		const sanitized = sanitizeDraftWithMeOperatorGuidance(

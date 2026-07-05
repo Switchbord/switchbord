@@ -68,6 +68,33 @@ describe("detectLinks", () => {
 		]);
 	});
 
+	it("trims mixed unbalanced trailing brackets and re-exposed punctuation", () => {
+		// ).] after the URL: unbalanced ) and ] are trimmed, the . between
+		// them is punctuation re-exposed by the bracket removal.
+		expect(detectLinks("x https://ex.com/a).] y")).toEqual([
+			{ type: "text", value: "x " },
+			{ type: "link", value: "https://ex.com/a", href: "https://ex.com/a" },
+			{ type: "text", value: ").] y" },
+		]);
+	});
+
+	it("handles a URL with thousands of trailing brackets in linear time (regression)", () => {
+		// Regression: trimTrailing re-split() the whole candidate per removed
+		// char — O(n²), measured ~6.5s at 30K trailing brackets. That ran on
+		// the main thread for every rendered message body. Must be linear now.
+		const raw = `https://example.com/a${")".repeat(30_000)}`;
+		const startedAt = performance.now();
+		const segments = detectLinks(`see ${raw} ok`);
+		expect(performance.now() - startedAt).toBeLessThan(1_000);
+		expect(segments.filter((s) => s.type === "link")).toEqual([
+			{
+				type: "link",
+				value: "https://example.com/a",
+				href: "https://example.com/a",
+			},
+		]);
+	});
+
 	it("detects multiple URLs in one string", () => {
 		const segments = detectLinks("a https://one.com b http://two.com c");
 		expect(segments.filter((s) => s.type === "link")).toEqual([

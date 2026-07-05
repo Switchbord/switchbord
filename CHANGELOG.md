@@ -2,6 +2,13 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.75 — 2026-07-05
+
+- **fix(inbox):** Eliminate the Draft-with-me browser freeze (Chrome "Page unresponsive", 100%+ CPU pin). Root cause: the operator-guidance sanitizer's `(?:[a-z0-9]+[_-]?)*token` pattern was a nested-quantifier ReDoS — any ~28+ char lowercase run in the composer (long words, slugs, booking codes) triggered exponential regex backtracking synchronously in the Draft-with-me click handler (measured 2.6s at 28 chars, 10s at 30, minutes beyond). Rewritten with deterministic iteration boundaries (linear time), plus the length cap now applies before the regex chain instead of after.
+- **perf(inbox):** Coalesce GB-Agent draft-stream `draft_delta` store writes on an 80ms trailing timer. Token-rate deltas previously re-rendered every run-store subscriber (panel + header/tab/list status indicators) once per streamed token, which could saturate the main thread during fast generations.
+- **perf(inbox):** Make `LinkifiedText` URL trailing-bracket trimming linear. The old loop re-split the full URL candidate per removed character (O(n²) — ~6.5s on a 30K-bracket run), running on the main thread for every rendered message body.
+- **test(inbox):** Regression tests for all three: linear-time sanitizer on pathological runs (with semantics preserved for token/api_token/access-token labels), linear-time bracket trimming, and the existing draft-stream suite green over the coalesced flush path.
+
 ## v0.18.74 — 2026-07-05
 
 - **fix(inbox):** Apply the GB-Agent green hachure/effective-read treatment to the mobile inbox list as well as desktop, so successful auto-sends no longer render as solid unread rows on mobile.
