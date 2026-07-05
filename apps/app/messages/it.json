@@ -1182,6 +1182,8 @@
 			"muted": "Silenz.,",
 			"mutedIndefinitely": "Silenz. a tempo indeterminato",
 			"metaAdLabel": "From Meta ad",
+			"gbAgentDraftNeedsHuman": "GB-Agent tried — human review needed",
+			"gbAgentDraftReady": "GB-Agent draft ready",
 			"assignedTo": "Assegnata a {name}",
 			"moreLabels": "+{count} altre",
 			"showMoreLabels": "Mostra altre {count} etichette della conversazione",

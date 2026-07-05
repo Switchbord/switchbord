@@ -68,23 +68,32 @@ const resolveVisual = (
 export const GbAgentDraftStatusIndicator = ({
 	conversationId,
 	className,
+	fallbackStatus,
 	title,
 }: {
 	readonly conversationId: string;
 	readonly className?: string;
+	readonly fallbackStatus?: "ready" | "human_review" | null;
 	// Optional accessible label/tooltip; callers may pass a localized string.
 	readonly title?: string;
 }) => {
 	const run = useGbAgentDraftRunsStore((state) => state.runs[conversationId]);
-	if (!run) return null;
-
-	const visual = resolveVisual(
-		run.status,
-		run.phase,
-		run.handoffReason,
-		run.finalDraftText,
-	);
-	if (!visual) return null;
+	const visual = run
+		? resolveVisual(
+				run.status,
+				run.phase,
+				run.handoffReason,
+				run.finalDraftText,
+			)
+		: null;
+	const fallbackVisual =
+		!visual && fallbackStatus === "human_review"
+			? { className: "text-amber-500 dark:text-amber-400", pulse: false }
+			: !visual && fallbackStatus === "ready"
+				? { className: "text-emerald-500 dark:text-emerald-400", pulse: false }
+				: null;
+	const resolvedVisual = visual ?? fallbackVisual;
+	if (!resolvedVisual) return null;
 
 	const label = title ?? "GB-Agent draft";
 
@@ -93,13 +102,13 @@ export const GbAgentDraftStatusIndicator = ({
 			aria-label={label}
 			className={`inline-flex shrink-0 items-center ${className ?? ""}`}
 			data-testid="gb-agent-draft-status-indicator"
-			data-status={run.status}
-			data-phase={run.phase}
+			data-status={visual && run ? run.status : "server"}
+			data-phase={visual && run ? run.phase : fallbackStatus}
 			role="img"
 			title={label}
 		>
 			<BotMessageSquareIcon
-				className={`size-3.5 ${visual.className} ${visual.pulse ? "animate-pulse" : ""}`}
+				className={`size-3.5 ${resolvedVisual.className} ${resolvedVisual.pulse ? "animate-pulse" : ""}`}
 			/>
 		</span>
 	);

@@ -660,6 +660,8 @@ const InnerSidebar = ({
 	const mutedLabel = t("muted");
 	const mutedIndefinitelyLabel = t("mutedIndefinitely");
 	const metaAdLabel = t("metaAdLabel");
+	const gbAgentDraftNeedsHumanLabel = t("gbAgentDraftNeedsHuman");
+	const gbAgentDraftReadyLabel = t("gbAgentDraftReady");
 	const assignedToLabel = useCallback(
 		({ name }: { name: string }) => t("assignedTo", { name }),
 		[t],
@@ -932,6 +934,8 @@ const InnerSidebar = ({
 										mutedLabel={mutedLabel}
 										mutedIndefinitelyLabel={mutedIndefinitelyLabel}
 										metaAdLabel={metaAdLabel}
+										gbAgentDraftNeedsHumanLabel={gbAgentDraftNeedsHumanLabel}
+										gbAgentDraftReadyLabel={gbAgentDraftReadyLabel}
 										assignedToLabel={assignedToLabel}
 										unreadCountLabel={unreadCountLabel}
 										showMoreLabelsLabel={showMoreLabelsLabel}

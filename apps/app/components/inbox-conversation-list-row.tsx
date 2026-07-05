@@ -32,6 +32,8 @@ export interface ConversationListRowProps {
 	readonly mutedLabel: string;
 	readonly mutedIndefinitelyLabel: string;
 	readonly metaAdLabel: string;
+	readonly gbAgentDraftNeedsHumanLabel: string;
+	readonly gbAgentDraftReadyLabel: string;
 	readonly assignedToLabel: (input: { name: string }) => string;
 	readonly unreadCountLabel: (input: { count: string }) => string;
 	readonly showMoreLabelsLabel: (input: { count: string }) => string;
@@ -178,6 +180,8 @@ const ConversationListRowComponent = ({
 	mutedLabel,
 	mutedIndefinitelyLabel,
 	metaAdLabel,
+	gbAgentDraftNeedsHumanLabel,
+	gbAgentDraftReadyLabel,
 	assignedToLabel,
 	unreadCountLabel,
 	showMoreLabelsLabel,
@@ -189,6 +193,9 @@ const ConversationListRowComponent = ({
 	const previewAlignmentClass =
 		preview.direction === "outbound" ? "text-right" : "text-left";
 	const hasUnread = conversation.unreadCount > 0;
+	const gbAgentDraftStatus = conversation.gbAgentDraft?.status ?? null;
+	const hasActionableGbAgentDraft =
+		hasPendingDraft || gbAgentDraftStatus !== null;
 	const hasActiveReview = Boolean(
 		conversation.review && !conversation.review.closedAt,
 	);
@@ -221,10 +228,10 @@ const ConversationListRowComponent = ({
 			data-selected={isSelected}
 			data-review={hasActiveReview ? "true" : undefined}
 			data-unread={hasUnread ? "true" : undefined}
-			data-pending-draft={hasPendingDraft ? "true" : undefined}
+			data-pending-draft={hasActionableGbAgentDraft ? "true" : undefined}
 			className={desktopConversationThreadRowClassName({
 				hasLabels: hasRowLabels,
-				hasPendingDraft,
+				hasPendingDraft: hasActionableGbAgentDraft,
 				hasReview: hasActiveReview,
 				hasUnread,
 				isSelected,
@@ -290,7 +297,17 @@ const ConversationListRowComponent = ({
 					    live + per-conversation (runs persist across chat switches),
 					    so the operator sees a chat's draft is generating / ready /
 					    handed-off / failed even while viewing another conversation. */}
-					<GbAgentDraftStatusIndicator conversationId={conversation.id} />
+					<GbAgentDraftStatusIndicator
+						conversationId={conversation.id}
+						fallbackStatus={gbAgentDraftStatus}
+						title={
+							gbAgentDraftStatus === "human_review"
+								? gbAgentDraftNeedsHumanLabel
+								: gbAgentDraftStatus === "ready"
+									? gbAgentDraftReadyLabel
+									: undefined
+						}
+					/>
 				</div>
 				{conversation.isGroup && groupParticipantCount != null ? (
 					<span className="line-clamp-1 truncate text-[10px] text-sidebar-foreground/45">

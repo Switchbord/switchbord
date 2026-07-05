@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.70 — 2026-07-05
+
+- **ux(inbox):** Surface server-backed GB-Agent proactive draft outcomes directly in the conversation list. Chats where GB-Agent tried but returned a non-sendable `human_review` packet now show the amber robot indicator and actionable row tint before an operator opens the thread, while sendable pending drafts show the existing green robot state.
+- **db(inbox):** Hydrate a non-sensitive `gbAgentDraft` summary (`id`, `status`, `proposedAt`) from pending GB-Agent `message_drafts` for list and selected-conversation payloads, without exposing draft content or connector evidence on the list path.
+
 ## v0.18.69 — 2026-07-04
 
 - **fix(gb-agent):** Scope proactive auto-send “prior human/accepted draft” gates to the triggering Flow completion timestamp so resurrected re-engage conversations with historical operator replies can still auto-send their new Flow-completion draft.

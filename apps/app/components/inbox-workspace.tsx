@@ -527,6 +527,9 @@ const conversationRowFieldsEqual = (a: Conversation, b: Conversation) => {
 		a.review?.assignedAt !== b.review?.assignedAt ||
 		a.review?.closedAt !== b.review?.closedAt ||
 		a.review?.noteId !== b.review?.noteId ||
+		a.gbAgentDraft?.id !== b.gbAgentDraft?.id ||
+		a.gbAgentDraft?.status !== b.gbAgentDraft?.status ||
+		a.gbAgentDraft?.proposedAt !== b.gbAgentDraft?.proposedAt ||
 		a.campaign?.id !== b.campaign?.id ||
 		a.campaign?.name !== b.campaign?.name ||
 		a.attribution?.sourceType !== b.attribution?.sourceType ||
