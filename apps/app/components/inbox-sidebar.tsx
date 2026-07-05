@@ -40,7 +40,10 @@ import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CachedOperatorInfo } from "@/lib/inbox-cache";
 import { sanitizeOperatorInfo } from "@/lib/inbox-cache";
-import { sortConversationsByInboxPriority } from "./inbox/conversation-actions-menu";
+import {
+	isLatestMessageGbAgentAutoOutbound,
+	sortConversationsByInboxPriority,
+} from "./inbox/conversation-actions-menu";
 import { useOperatorCache } from "./inbox/operator-cache-context";
 import { ConversationListRow } from "./inbox-conversation-list-row";
 import { MessageSearch, type SearchHitSelection } from "./message-search";
@@ -702,7 +705,12 @@ const InnerSidebar = ({
 	);
 	const selectedLabelSet = new Set(selectedLabelIds);
 	const filtered = sectionConversations.filter((c) => {
-		if (unreadOnly && c.unreadCount === 0) return false;
+		if (
+			unreadOnly &&
+			(c.unreadCount === 0 || isLatestMessageGbAgentAutoOutbound(c))
+		) {
+			return false;
+		}
 		if (unrespondedOnly) {
 			const lastMsg = getLatestConversationMessage(c);
 			if (lastMsg?.direction !== "inbound") return false;

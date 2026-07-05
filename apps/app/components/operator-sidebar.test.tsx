@@ -1,5 +1,5 @@
 import { SidebarProvider } from "@repo/design-system/components/ui/sidebar";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import messages from "../messages/en.json";
@@ -188,5 +188,16 @@ describe("OperatorSidebar", () => {
 
 		expect(screen.queryByPlaceholderText("Search navigation…")).toBeNull();
 		expect(screen.getByRole("button", { name: /Search/i })).toBeDefined();
+	});
+
+	it("expands the collapsed nav rail when a nav icon is pressed", () => {
+		pathnameRef.current = "/contacts";
+		const { container } = renderSidebar(false);
+		const sidebar = container.querySelector('[data-slot="sidebar"]');
+		expect(sidebar?.getAttribute("data-state")).toBe("collapsed");
+
+		fireEvent.click(screen.getByRole("link", { name: "Inbox" }));
+
+		expect(sidebar?.getAttribute("data-state")).toBe("expanded");
 	});
 });

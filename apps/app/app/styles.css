@@ -30,6 +30,68 @@
 		overflow-x: hidden;
 	}
 
+	/* Excalidraw-style hachure fill for GB-Agent row states. */
+	.inbox-hachure-fill {
+		background-color: var(--inbox-hachure-bg);
+		background-image: repeating-linear-gradient(
+			135deg,
+			var(--inbox-hachure-line) 0 1px,
+			transparent 1px 7px
+		);
+	}
+
+	.inbox-hachure-fill:hover {
+		background-color: var(--inbox-hachure-hover-bg);
+	}
+
+	.inbox-hachure-violet {
+		--inbox-hachure-bg: rgb(245 243 255 / 78%);
+		--inbox-hachure-hover-bg: rgb(245 243 255 / 92%);
+		--inbox-hachure-line: rgb(124 58 237 / 22%);
+	}
+
+	.inbox-hachure-amber {
+		--inbox-hachure-bg: rgb(255 251 235 / 82%);
+		--inbox-hachure-hover-bg: rgb(255 251 235 / 96%);
+		--inbox-hachure-line: rgb(217 119 6 / 24%);
+	}
+
+	.inbox-hachure-red {
+		--inbox-hachure-bg: rgb(254 242 242 / 82%);
+		--inbox-hachure-hover-bg: rgb(254 242 242 / 96%);
+		--inbox-hachure-line: rgb(220 38 38 / 24%);
+	}
+
+	.inbox-hachure-green {
+		--inbox-hachure-bg: rgb(236 253 245 / 78%);
+		--inbox-hachure-hover-bg: rgb(236 253 245 / 92%);
+		--inbox-hachure-line: rgb(5 150 105 / 22%);
+	}
+
+	.dark .inbox-hachure-violet {
+		--inbox-hachure-bg: rgb(139 92 246 / 12%);
+		--inbox-hachure-hover-bg: rgb(139 92 246 / 18%);
+		--inbox-hachure-line: rgb(196 181 253 / 24%);
+	}
+
+	.dark .inbox-hachure-amber {
+		--inbox-hachure-bg: rgb(245 158 11 / 12%);
+		--inbox-hachure-hover-bg: rgb(245 158 11 / 18%);
+		--inbox-hachure-line: rgb(252 211 77 / 26%);
+	}
+
+	.dark .inbox-hachure-red {
+		--inbox-hachure-bg: rgb(239 68 68 / 12%);
+		--inbox-hachure-hover-bg: rgb(239 68 68 / 18%);
+		--inbox-hachure-line: rgb(252 165 165 / 26%);
+	}
+
+	.dark .inbox-hachure-green {
+		--inbox-hachure-bg: rgb(16 185 129 / 12%);
+		--inbox-hachure-hover-bg: rgb(16 185 129 / 18%);
+		--inbox-hachure-line: rgb(110 231 183 / 24%);
+	}
+
 	/* Floating scroll pill for the inbox message pane. Replaces the native
 	   scrollbar (light track + arrow buttons) with a thin rounded overlay
 	   thumb on a transparent track. Applied to the scroll region wrapper and

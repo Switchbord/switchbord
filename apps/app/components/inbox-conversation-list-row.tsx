@@ -12,9 +12,16 @@ import { BellOff, UsersRoundIcon } from "lucide-react";
 import Image from "next/image";
 import { memo, useEffect, useMemo, useState } from "react";
 import { formatInboxActivityTimestamp } from "@/lib/inbox-activity-time";
-import { isMutedAt } from "./inbox/conversation-actions-menu";
+import { useGbAgentDraftRunsStore } from "@/stores/gb-agent-draft-runs-store";
+import {
+	isLatestMessageGbAgentAutoOutbound,
+	isMutedAt,
+} from "./inbox/conversation-actions-menu";
 import { GbAgentDraftStatusIndicator } from "./inbox/gb-agent-draft-status-indicator";
-import { desktopConversationThreadRowClassName } from "./inbox/thread-row-styles";
+import {
+	type ConversationThreadHachureTone,
+	desktopConversationThreadRowClassName,
+} from "./inbox/thread-row-styles";
 import { resolveConversationPreview } from "./inbox-sidebar";
 import { LabelBadge } from "./label-badge";
 import { SLAIndicator } from "./sla-indicator";
@@ -141,6 +148,36 @@ export const resolveConversationRowLabelOverflow = (
 	overflowLabels: labels.slice(1),
 });
 
+export const resolveGbAgentConversationRowHachureTone = ({
+	gbAgentDraftStatus,
+	hasLatestGbAgentAutoOutbound,
+	run,
+}: {
+	readonly gbAgentDraftStatus: Conversation["gbAgentDraft"] extends infer Draft
+		? Draft extends { readonly status: infer Status }
+			? Status | null
+			: null
+		: null;
+	readonly hasLatestGbAgentAutoOutbound: boolean;
+	readonly run?: {
+		readonly status: string;
+		readonly phase: string;
+		readonly handoffReason: string | null;
+	} | null;
+}): ConversationThreadHachureTone | null => {
+	if (run?.status === "streaming") return "violet";
+	if (run?.status === "error") return "red";
+	if (
+		run?.status === "final" &&
+		(run.handoffReason || run.phase === "failed")
+	) {
+		return "amber";
+	}
+	if (gbAgentDraftStatus === "human_review") return "amber";
+	if (hasLatestGbAgentAutoOutbound) return "green";
+	return null;
+};
+
 const InboxActivityTime = ({
 	value,
 	locale,
@@ -194,6 +231,17 @@ const ConversationListRowComponent = ({
 		preview.direction === "outbound" ? "text-right" : "text-left";
 	const hasUnread = conversation.unreadCount > 0;
 	const gbAgentDraftStatus = conversation.gbAgentDraft?.status ?? null;
+	const gbAgentRun = useGbAgentDraftRunsStore(
+		(state) => state.runs[conversation.id],
+	);
+	const hasLatestGbAgentAutoOutbound =
+		isLatestMessageGbAgentAutoOutbound(conversation);
+	const effectiveHasUnread = hasUnread && !hasLatestGbAgentAutoOutbound;
+	const hachureTone = resolveGbAgentConversationRowHachureTone({
+		gbAgentDraftStatus,
+		hasLatestGbAgentAutoOutbound,
+		run: gbAgentRun,
+	});
 	const hasActionableGbAgentDraft =
 		hasPendingDraft || gbAgentDraftStatus !== null;
 	const hasActiveReview = Boolean(
@@ -227,13 +275,15 @@ const ConversationListRowComponent = ({
 			data-testid="conversation-row"
 			data-selected={isSelected}
 			data-review={hasActiveReview ? "true" : undefined}
-			data-unread={hasUnread ? "true" : undefined}
+			data-unread={effectiveHasUnread ? "true" : undefined}
+			data-hachure-tone={hachureTone ?? undefined}
 			data-pending-draft={hasActionableGbAgentDraft ? "true" : undefined}
 			className={desktopConversationThreadRowClassName({
 				hasLabels: hasRowLabels,
+				hachureTone,
 				hasPendingDraft: hasActionableGbAgentDraft,
 				hasReview: hasActiveReview,
-				hasUnread,
+				hasUnread: effectiveHasUnread,
 				isSelected,
 			})}
 		>
@@ -248,7 +298,7 @@ const ConversationListRowComponent = ({
 					<span
 						className={cn(
 							"truncate text-sm leading-tight",
-							hasUnread
+							effectiveHasUnread
 								? "font-medium text-sidebar-foreground"
 								: "text-sidebar-foreground/80",
 						)}
@@ -390,7 +440,7 @@ const ConversationListRowComponent = ({
 					slaFirstResponseAt={conversation.slaFirstResponseAt}
 					size="sm"
 				/>
-				{hasUnread ? (
+				{effectiveHasUnread ? (
 					<span
 						role="img"
 						className="size-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400"

@@ -2,6 +2,13 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.72 — 2026-07-05
+
+- **ux(inbox):** Replace solid GB-Agent row fills with Excalidraw-style diagonal hachure states: violet while generating, amber for human-review handoff, red for hard failure, and green after a successful AI send.
+- **ux(inbox):** Treat successful GB-Agent outbound replies as read for conversation-list priority/filtering so AI-answered rows leave the unread cluster while retaining a green hachure trace.
+- **ux(nav):** Expand the collapsed global nav rail when an operator presses a nav icon, so the destination labels are immediately visible.
+- **ux(tabs):** Remove carousel-like smooth centering from overflow conversation tabs; active tabs now stay visible with nearest-position, instant Chrome-like scrolling.
+
 ## v0.18.71 — 2026-07-05
 
 - **feat(gb-agent):** Add a bounded autonomous response depth setting for proactive Flow auto-send. Workspaces can keep the default first-reply-only behavior (`1`) or allow up to `2`/`3` GB-Agent auto-sends in one no-human-intervention chain, so a first auto-send can ask for missing details and a customer follow-up can receive the next GB-Agent draft automatically.
