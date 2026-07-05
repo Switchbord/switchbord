@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { deriveConversationCursorFrontier } from "./inbox-workspace";
+import {
+	deriveConversationCursorFrontier,
+	hasMoreInitialInboxConversations,
+	INITIAL_INBOX_PAGE_SIZE,
+} from "./inbox-workspace";
 
 // The keyset frontier helper picks the oldest (last_message_at, id) pair among
 // loaded conversations — the boundary the next "load more" page continues after.
@@ -55,5 +59,16 @@ describe("deriveConversationCursorFrontier", () => {
 			id: "real",
 			lastMessageAt: "2026-05-30T10:00:00Z",
 		});
+	});
+});
+
+describe("hasMoreInitialInboxConversations", () => {
+	it("keeps load-more armed when the SSR inbox page is exactly full", () => {
+		expect(hasMoreInitialInboxConversations(INITIAL_INBOX_PAGE_SIZE)).toBe(
+			true,
+		);
+		expect(hasMoreInitialInboxConversations(INITIAL_INBOX_PAGE_SIZE - 1)).toBe(
+			false,
+		);
 	});
 });

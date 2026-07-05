@@ -280,9 +280,16 @@ const formatCurrency = (value: number) =>
 		maximumFractionDigits: 0,
 	}).format(value);
 
+// SSR intentionally ships a small first page for fast first paint. The client
+// must compare the initial payload against THIS value — not the larger broad
+// refresh page size below — or exactly-full SSR pages (60 rows) incorrectly
+// disable the sentinel and hide older/unread conversations until a hard refresh.
+export const INITIAL_INBOX_PAGE_SIZE = 60;
 const DEFAULT_INBOX_PAGE_SIZE = 250;
+export const hasMoreInitialInboxConversations = (count: number): boolean =>
+	count >= INITIAL_INBOX_PAGE_SIZE;
 // Keyset (cursor) page size for client-driven "load more". Smaller than the
-// SSR initial window because pages now append reliably via the
+// broad refresh window because pages now append reliably via the
 // (last_message_at, id) cursor instead of an offset that drifts under realtime
 // reordering.
 const INBOX_KEYSET_PAGE_SIZE = 40;
@@ -1540,7 +1547,7 @@ export const InboxWorkspace = ({
 	const [localConversations, setLocalConversations] =
 		useState(initialConversations);
 	const [hasMoreConversations, setHasMoreConversations] = useState(
-		initialConversations.length >= DEFAULT_INBOX_PAGE_SIZE,
+		hasMoreInitialInboxConversations(initialConversations.length),
 	);
 	// Monotonic server-provided keyset cursor for the next "load more" page.
 	// null means "no server page fetched yet" — the first keyset request seeds
@@ -2880,7 +2887,7 @@ export const InboxWorkspace = ({
 			mergeConversations(current, initialConversations),
 		);
 		setHasMoreConversations(
-			initialConversations.length >= DEFAULT_INBOX_PAGE_SIZE,
+			hasMoreInitialInboxConversations(initialConversations.length),
 		);
 		// A fresh SSR snapshot resets the list to the top, so the keyset cursor
 		// must restart too (keep the "list reset ⟺ cursor reset" invariant); the
