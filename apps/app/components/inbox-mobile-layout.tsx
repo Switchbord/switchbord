@@ -34,6 +34,7 @@ import {
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatDateTime } from "@/lib/format-date";
+import { useGbAgentDraftRunsStore } from "@/stores/gb-agent-draft-runs-store";
 import {
 	extractFilesFromClipboard,
 	gateAttachmentFiles,
@@ -78,7 +79,10 @@ import {
 	type PendingSendRequest,
 	sendPendingMessage,
 } from "./inbox/send-queue";
-import { mobileConversationThreadRowClassName } from "./inbox/thread-row-styles";
+import {
+	type ConversationThreadHachureTone,
+	mobileConversationThreadRowClassName,
+} from "./inbox/thread-row-styles";
 import { TypingIndicator } from "./inbox/typing-indicator";
 import { useOperatorTyping } from "./inbox/use-operator-typing";
 import { resolveComposerKeyAction, useSendMode } from "./inbox/use-send-mode";
@@ -142,6 +146,39 @@ const filterConversations = (
 	return sortConversationsByInboxPriority(filtered);
 };
 
+export const resolveMobileConversationRowVisualState = (
+	conversation: Pick<Conversation, "gbAgentDraft" | "messages" | "unreadCount">,
+	run?: {
+		readonly status: string;
+		readonly phase: string;
+		readonly handoffReason: string | null;
+	} | null,
+): {
+	readonly effectiveHasUnread: boolean;
+	readonly hachureTone: ConversationThreadHachureTone | null;
+} => {
+	const hasLatestGbAgentAutoOutbound =
+		isLatestMessageGbAgentAutoOutbound(conversation);
+	const hachureTone: ConversationThreadHachureTone | null =
+		run?.status === "streaming"
+			? "violet"
+			: run?.status === "error"
+				? "red"
+				: run?.status === "final" &&
+						(run.handoffReason || run.phase === "failed")
+					? "amber"
+					: conversation.gbAgentDraft?.status === "human_review"
+						? "amber"
+						: hasLatestGbAgentAutoOutbound
+							? "green"
+							: null;
+	return {
+		effectiveHasUnread:
+			conversation.unreadCount > 0 && !hasLatestGbAgentAutoOutbound,
+		hachureTone,
+	};
+};
+
 // ── Sub-components ────────────────────────────────────────────────────
 
 const ConversationListPane = ({
@@ -165,6 +202,7 @@ const ConversationListPane = ({
 }) => {
 	const t = useTranslations("inbox.mobile");
 	const [activeSection, setActiveSection] = useState<SectionId>("all");
+	const gbAgentRuns = useGbAgentDraftRunsStore((state) => state.runs);
 
 	const sectionConversations = filterConversations(
 		conversations,
@@ -267,7 +305,11 @@ const ConversationListPane = ({
 					const lastMsg =
 						conversation.messages[conversation.messages.length - 1];
 					const preview = lastMsg?.body ?? conversation.subject;
-					const hasUnread = conversation.unreadCount > 0;
+					const { effectiveHasUnread, hachureTone } =
+						resolveMobileConversationRowVisualState(
+							conversation,
+							gbAgentRuns[conversation.id],
+						);
 					const hasReview = Boolean(
 						conversation.review && !conversation.review.closedAt,
 					);
@@ -279,8 +321,9 @@ const ConversationListPane = ({
 							type="button"
 							onClick={() => onSelect(conversation.id)}
 							className={mobileConversationThreadRowClassName({
+								hachureTone,
 								hasReview,
-								hasUnread,
+								hasUnread: effectiveHasUnread,
 								isSelected,
 							})}
 						>
@@ -289,7 +332,7 @@ const ConversationListPane = ({
 									<span
 										className={cn(
 											"truncate text-sm leading-tight",
-											hasUnread
+											effectiveHasUnread
 												? "font-semibold text-foreground"
 												: "text-foreground/80",
 										)}
@@ -317,7 +360,7 @@ const ConversationListPane = ({
 									title="Last message activity"
 									className="text-[10px] text-muted-foreground/60"
 								/>
-								{hasUnread ? (
+								{effectiveHasUnread ? (
 									<span className="size-2 rounded-full bg-emerald-500 dark:bg-emerald-400" />
 								) : null}
 							</div>

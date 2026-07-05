@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.74 — 2026-07-05
+
+- **fix(inbox):** Apply the GB-Agent green hachure/effective-read treatment to the mobile inbox list as well as desktop, so successful auto-sends no longer render as solid unread rows on mobile.
+
 ## v0.18.73 — 2026-07-05
 
 - **test(settings):** Harden the GB-Agent settings-panel test against async settings hydration by waiting for the trigger-mode control before asserting the flow/keyword label, matching the production/Vercel test timing.
