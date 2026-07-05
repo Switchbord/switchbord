@@ -189,8 +189,8 @@ export const ConversationTabs = ({
 		if (typeof activeTab?.scrollIntoView === "function") {
 			activeTab.scrollIntoView({
 				block: "nearest",
-				inline: "center",
-				behavior: scrollable ? "smooth" : "auto",
+				inline: "nearest",
+				behavior: "auto",
 			});
 		}
 		window.setTimeout(syncScrollState, 0);
@@ -203,7 +203,7 @@ export const ConversationTabs = ({
 			const delta =
 				direction * Math.max(160, Math.floor(node.clientWidth * 0.8));
 			if (typeof node.scrollBy === "function") {
-				node.scrollBy({ left: delta, behavior: "smooth" });
+				node.scrollBy({ left: delta, behavior: "auto" });
 			} else {
 				node.scrollLeft += delta;
 			}
@@ -233,7 +233,7 @@ export const ConversationTabs = ({
 					className={cn(
 						"flex min-w-0 flex-1 items-end gap-1",
 						scrollable
-							? "overflow-x-auto overscroll-x-contain scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+							? "overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 							: "overflow-hidden",
 					)}
 					data-scrollable={scrollable ? "true" : undefined}

@@ -149,6 +149,34 @@ describe("ConversationTabs", () => {
 		expect(screen.getAllByTestId("inbox-conversation-tab")).toHaveLength(11);
 	});
 
+	it("keeps the active overflow tab visible without carousel-style smooth centering", () => {
+		const scrollIntoView = vi.fn();
+		const original = HTMLElement.prototype.scrollIntoView;
+		HTMLElement.prototype.scrollIntoView = scrollIntoView;
+		try {
+			render(
+				<ConversationTabs
+					tabs={Array.from(
+						{ length: COMPRESSED_INBOX_CONVERSATION_TAB_COUNT + 2 },
+						(_, i) => tab(`t${i}`),
+					)}
+					activeId="t11"
+					labels={labels}
+					onSelect={() => {}}
+					onClose={() => {}}
+				/>,
+			);
+
+			expect(scrollIntoView).toHaveBeenCalledWith({
+				block: "nearest",
+				inline: "nearest",
+				behavior: "auto",
+			});
+		} finally {
+			HTMLElement.prototype.scrollIntoView = original;
+		}
+	});
+
 	it("lets operators switch to and close a remembered tab", () => {
 		const onSelect = vi.fn();
 		const onClose = vi.fn();

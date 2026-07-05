@@ -108,6 +108,37 @@ describe("sortConversationsByInboxPriority", () => {
 			otherIds.indexOf("read-with-outbound"),
 		);
 	});
+
+	it("treats successful GB-Agent outbound replies as read for inbox priority", () => {
+		const items = [
+			{
+				id: "ai-answered",
+				lastMessageAt: "2026-04-01T10:00:00Z",
+				unreadCount: 1,
+				messages: [
+					{
+						direction: "outbound",
+						createdAt: "2026-04-01T10:00:00Z",
+						authorLabel: "GB Agent",
+						meta: { aiGenerated: true, sourceDraftId: "draft-1" },
+					},
+				],
+			},
+			{
+				id: "human-unread",
+				lastMessageAt: "2026-04-01T09:00:00Z",
+				unreadCount: 1,
+				messages: [{ direction: "inbound", createdAt: "2026-04-01T09:00:00Z" }],
+			},
+		];
+
+		const sorted = sortConversationsByInboxPriority(items);
+
+		expect(sorted.map((item) => item.id)).toEqual([
+			"human-unread",
+			"ai-answered",
+		]);
+	});
 });
 
 describe("isMutedAt", () => {

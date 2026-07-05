@@ -298,6 +298,12 @@ export const OperatorSidebar = ({
 	);
 	const [isOperationsOpen, setIsOperationsOpen] = useState(false);
 	const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+	const {
+		isMobile,
+		setOpen,
+		setOpenMobile,
+		state: sidebarState,
+	} = useSidebar();
 	const { open: openCommandPalette } = useCommandPalette();
 	const t = useTranslations();
 	const currentRole = currentWorkspace.role as WorkspaceMemberRole;
@@ -343,6 +349,13 @@ export const OperatorSidebar = ({
 		canSeeSettings &&
 		(visibleSettingsGroups.length > 0 || showGettingStartedItem);
 	const settingsOpen = isSettingsOpen || isActivePath(pathname, "/settings");
+	const expandCollapsedSidebar = () => {
+		if (isMobile) {
+			setOpenMobile(true);
+			return;
+		}
+		if (sidebarState === "collapsed") setOpen(true);
+	};
 
 	return (
 		<Sidebar
@@ -374,7 +387,10 @@ export const OperatorSidebar = ({
 				px-1 put them at 4+8 = 12px. Padding stays symmetric, so collapsed
 				(icon) mode centering is unaffected.
 			*/}
-			<SidebarContent className="px-0 pb-2">
+			<SidebarContent
+				className="px-0 pb-2"
+				onClickCapture={expandCollapsedSidebar}
+			>
 				{/* Main nav items (flat) */}
 				<SidebarGroup>
 					<SidebarGroupContent>

@@ -383,26 +383,61 @@ export const sortConversationsPinnedFirst = <
 	});
 };
 
+type InboxPriorityMessage = {
+	readonly direction: string;
+	readonly createdAt: string;
+	readonly authorLabel?: string;
+};
+
+const getLatestInboxPriorityMessage = (conversation: {
+	readonly messages?: readonly InboxPriorityMessage[];
+}) =>
+	(conversation.messages ?? []).reduce<InboxPriorityMessage | null>(
+		(current, message) => {
+			if (!current) return message;
+			return parseTimestamp(message.createdAt) >
+				parseTimestamp(current.createdAt)
+				? message
+				: current;
+		},
+		null,
+	);
+
+export const isLatestMessageGbAgentAutoOutbound = (conversation: {
+	readonly messages?: readonly InboxPriorityMessage[];
+}) => {
+	const latest = getLatestInboxPriorityMessage(conversation);
+	return latest?.direction === "outbound" && latest.authorLabel === "GB Agent";
+};
+
 /**
  * Inbox list order: the most recent activity wins. Pinned state is a visual
  * affordance, not an override for the operator's "latest at top" expectation.
+ * Successful GB-Agent auto-sends (author_label="GB Agent") are treated as read
+ * for ranking so the row leaves the unread cluster once the AI has answered for
+ * the operator. Operator-accepted AI drafts still behave like normal human
+ * outbounds.
  */
 export const sortConversationsByInboxPriority = <
 	T extends {
 		lastMessageAt: string;
 		unreadCount?: number;
-		messages?: readonly { direction: string; createdAt: string }[];
+		messages?: readonly InboxPriorityMessage[];
 	},
 >(
 	items: readonly T[],
 ): T[] => {
 	const now = Date.now();
 	const score = (item: T) => {
-		if ((item.unreadCount ?? 0) > 0) return 3;
+		const lastMessage = getLatestInboxPriorityMessage(item);
+		if (
+			(item.unreadCount ?? 0) > 0 &&
+			!isLatestMessageGbAgentAutoOutbound(item)
+		) {
+			return 3;
+		}
 		const last = parseTimestamp(item.lastMessageAt);
 		if (now - last <= 60 * 60 * 1000) return 2;
-		const messages = item.messages ?? [];
-		const lastMessage = messages[messages.length - 1];
 		if (lastMessage?.direction === "outbound") return 0;
 		return 1;
 	};

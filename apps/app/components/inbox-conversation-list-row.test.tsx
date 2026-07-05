@@ -8,6 +8,7 @@ import {
 	ConversationListRow,
 	resolveConversationRowLabelOverflow,
 	resolveConversationRowMacroLabels,
+	resolveGbAgentConversationRowHachureTone,
 } from "./inbox-conversation-list-row";
 
 vi.mock("@repo/design-system/components/ui/relative-time", () => ({
@@ -302,6 +303,69 @@ describe("ConversationListRow macro labels", () => {
 });
 
 describe("ConversationListRow GB-Agent draft indicator", () => {
+	it("renders a green hachure row and suppresses unread affordance after a successful GB-Agent auto-send", () => {
+		cleanup();
+		const conversation = makeConversation({
+			id: "gb-agent-auto-sent",
+			lastMessageAt: "2026-07-05T08:06:00Z",
+			unreadCount: 1,
+			messages: [
+				{
+					id: "inbound-1",
+					direction: "inbound",
+					deliveryStatus: "delivered",
+					authorLabel: "Customer",
+					body: "Siamo in 4",
+					createdAt: "2026-07-05T08:05:00Z",
+				},
+				{
+					id: "outbound-ai-1",
+					direction: "outbound",
+					deliveryStatus: "sent",
+					authorLabel: "GB Agent",
+					body: "Perfetto, ti mando la proposta aggiornata.",
+					createdAt: "2026-07-05T08:06:00Z",
+					meta: { aiGenerated: true, sourceDraftId: "draft-1" },
+				},
+			],
+		});
+
+		const { container } = renderWithIntl(
+			<ConversationListRow {...baseProps} conversation={conversation} />,
+		);
+		const row = container.querySelector('[data-testid="conversation-row"]');
+
+		expect(row?.getAttribute("data-hachure-tone")).toBe("green");
+		expect(row?.getAttribute("data-unread")).toBeFalsy();
+		expect(row?.className).toContain("inbox-hachure-fill");
+		expect(row?.className).toContain("inbox-hachure-green");
+		expect(container.querySelector('[aria-label="1 unread"]')).toBeNull();
+	});
+
+	it("maps GB-Agent generation and failures to hachure tones", () => {
+		expect(
+			resolveGbAgentConversationRowHachureTone({
+				gbAgentDraftStatus: null,
+				hasLatestGbAgentAutoOutbound: false,
+				run: { status: "streaming", phase: "thinking", handoffReason: null },
+			}),
+		).toBe("violet");
+		expect(
+			resolveGbAgentConversationRowHachureTone({
+				gbAgentDraftStatus: null,
+				hasLatestGbAgentAutoOutbound: false,
+				run: { status: "final", phase: "failed", handoffReason: "blocked" },
+			}),
+		).toBe("amber");
+		expect(
+			resolveGbAgentConversationRowHachureTone({
+				gbAgentDraftStatus: null,
+				hasLatestGbAgentAutoOutbound: false,
+				run: { status: "error", phase: "failed", handoffReason: null },
+			}),
+		).toBe("red");
+	});
+
 	it("shows an amber robot and actionable row tint for server-backed human-review drafts", () => {
 		cleanup();
 		const conversation = makeConversation({

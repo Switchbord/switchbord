@@ -48,6 +48,7 @@ import {
 import { ContactContextRowsCard } from "./inbox/contact-context-rows-card";
 import {
 	ConversationActionsMenu,
+	isLatestMessageGbAgentAutoOutbound,
 	isMutedAt,
 	sortConversationsByInboxPriority,
 } from "./inbox/conversation-actions-menu";
@@ -170,7 +171,12 @@ const ConversationListPane = ({
 		activeSection,
 	);
 	const filtered = sectionConversations.filter((c) => {
-		if (unreadOnly && c.unreadCount === 0) return false;
+		if (
+			unreadOnly &&
+			(c.unreadCount === 0 || isLatestMessageGbAgentAutoOutbound(c))
+		) {
+			return false;
+		}
 		if (unrespondedOnly) {
 			const lastMsg = getLatestConversationMessage(c);
 			if (lastMsg?.direction !== "inbound") return false;
