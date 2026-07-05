@@ -17,6 +17,8 @@ const MAX_TRIGGER_KEYWORD_COUNT = 20;
 const MAX_TRIGGER_KEYWORD_LENGTH = 64;
 const MIN_PROACTIVE_DELAY_SECONDS = 0;
 const MAX_PROACTIVE_DELAY_SECONDS = 300;
+const MIN_AUTO_SEND_MAX_DEPTH = 1;
+const MAX_AUTO_SEND_MAX_DEPTH = 3;
 const ACCESS_MODES = ["all_members", "allowlist"] as const;
 const PROACTIVE_TRIGGER_MODES = ["all_inbound", "flow_completion"] as const;
 
@@ -60,6 +62,13 @@ const settingsPatchSchema = z
 			.max(MAX_TRIGGER_KEYWORD_COUNT)
 			.optional(),
 		proactiveDraftAutoSendFirst: z.boolean().optional(),
+		proactiveDraftAutoSendMaxDepth: z
+			.number()
+			.int()
+			.min(MIN_AUTO_SEND_MAX_DEPTH)
+			.max(MAX_AUTO_SEND_MAX_DEPTH)
+			.optional()
+			.default(1),
 	})
 	.strict();
 
@@ -76,6 +85,7 @@ type SafeGbAgentSettings = {
 	readonly proactiveDraftTriggerMode: (typeof PROACTIVE_TRIGGER_MODES)[number];
 	readonly proactiveDraftTriggerKeywords: readonly string[];
 	readonly proactiveDraftAutoSendFirst: boolean;
+	readonly proactiveDraftAutoSendMaxDepth: number;
 };
 
 type EligibleGbAgentMember = {
@@ -106,6 +116,7 @@ const toSafeSettings = (
 	proactiveDraftTriggerMode: settings.proactiveDraftTriggerMode,
 	proactiveDraftTriggerKeywords: settings.proactiveDraftTriggerKeywords,
 	proactiveDraftAutoSendFirst: settings.proactiveDraftAutoSendFirst,
+	proactiveDraftAutoSendMaxDepth: settings.proactiveDraftAutoSendMaxDepth,
 });
 
 const toEligibleMembers = (
@@ -208,6 +219,7 @@ export const PATCH = async (request: Request) => {
 			proactiveDraftTriggerMode: payload.proactiveDraftTriggerMode,
 			proactiveDraftTriggerKeywords: payload.proactiveDraftTriggerKeywords,
 			proactiveDraftAutoSendFirst: payload.proactiveDraftAutoSendFirst,
+			proactiveDraftAutoSendMaxDepth: payload.proactiveDraftAutoSendMaxDepth,
 		});
 
 		return NextResponse.json({ settings: toSafeSettings(settings), members });

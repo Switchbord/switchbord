@@ -953,7 +953,12 @@
 				"triggerKeywordsDescription": "当客户完成 WhatsApp Flow 表单（例如显示为“Sent”的营销 Flow 回复）或发送与这些关键词完全匹配的消息时触发。",
 				"triggerKeywordsPlaceholder": "例如 sent",
 				"autoSendFirstLabel": "自动发送首条回复",
-				"autoSendFirstDescription": "警告：启用后，Flow 完成后首个成功生成的智能体草稿将自动发送给客户，无需操作员审核。该会话中的所有后续回复仍仅保存为草稿，供操作员审核。"
+				"autoSendFirstDescription": "Warning: when enabled, successful agent drafts after a Flow completion/keyword trigger are accepted through the normal draft-send RPC and sent automatically to the client without operator review, up to the depth below. Keep off for draft-in-composer only.",
+				"autoSendMaxDepthLabel": "Autonomous response depth",
+				"autoSendMaxDepthDescription": "Maximum number of GB-Agent messages that can be auto-sent in one chain before a human operator replies. Use 1 for the current first-reply-only behavior; 2 allows one follow-up after the customer answers.",
+				"autoSendMaxDepthOne": "1 response (first reply only)",
+				"autoSendMaxDepthTwo": "2 responses",
+				"autoSendMaxDepthThree": "3 responses"
 			},
 			"roles": {
 				"owner": "Owner",

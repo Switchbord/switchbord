@@ -4,6 +4,7 @@ import {
 	getGbAgentWorkspaceSettingsFromSupabase,
 	queueProactiveDraftInSupabase,
 	replaceProactiveDraftInSupabase,
+	resolveProactiveContinuationTriggerReason,
 	resolveProactiveTriggerReason,
 } from "./gb-agent-settings";
 
@@ -21,6 +22,8 @@ type FakeDb = {
 	conversation_label_links: Row[];
 	gb_agent_workspace_settings: Row[];
 	gb_agent_user_access: Row[];
+	message_drafts: Row[];
+	messages: Row[];
 };
 
 const createDb = (overrides: Partial<FakeDb> = {}): FakeDb => ({
@@ -28,6 +31,8 @@ const createDb = (overrides: Partial<FakeDb> = {}): FakeDb => ({
 	conversation_label_links: [],
 	gb_agent_workspace_settings: [],
 	gb_agent_user_access: [],
+	message_drafts: [],
+	messages: [],
 	...overrides,
 });
 
@@ -39,6 +44,8 @@ const createFakeAdmin = (db: FakeDb) => {
 			options?: { onConflict?: string; ignoreDuplicates?: boolean };
 		} | null = null;
 		private pendingUpdate: Row | null = null;
+		private orderBy: { column: string; ascending: boolean } | null = null;
+		private limitCount: number | null = null;
 
 		private selectClause = "*";
 
@@ -59,6 +66,20 @@ const createFakeAdmin = (db: FakeDb) => {
 			return this;
 		}
 
+		gte(column: string, value: unknown) {
+			this.filters.push((row) => String(row[column] ?? "") >= String(value));
+			return this;
+		}
+
+		not(column: string, operator: string, value: unknown) {
+			if (operator === "is" && value === null) {
+				this.filters.push(
+					(row) => row[column] !== null && row[column] !== undefined,
+				);
+			}
+			return this;
+		}
+
 		like(column: string, pattern: string) {
 			const regex = new RegExp(
 				`^${pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*")}$`,
@@ -67,11 +88,13 @@ const createFakeAdmin = (db: FakeDb) => {
 			return this;
 		}
 
-		order(_column: string, _options?: { ascending?: boolean }) {
+		order(column: string, options?: { ascending?: boolean }) {
+			this.orderBy = { column, ascending: options?.ascending ?? true };
 			return this;
 		}
 
-		limit(_count: number) {
+		limit(count: number) {
+			this.limitCount = count;
 			return this;
 		}
 
@@ -163,9 +186,20 @@ const createFakeAdmin = (db: FakeDb) => {
 					// biome-ignore lint/suspicious/noExplicitAny: matches the shape onrejected expects
 				} as any).then(onfulfilled, onrejected);
 			}
-			const matching = db[this.table].filter((row) =>
+			let matching = db[this.table].filter((row) =>
 				this.filters.every((filter) => filter(row)),
 			);
+			if (this.orderBy) {
+				const { column, ascending } = this.orderBy;
+				matching = [...matching].sort((left, right) => {
+					const a = String(left[column] ?? "");
+					const b = String(right[column] ?? "");
+					return ascending ? a.localeCompare(b) : b.localeCompare(a);
+				});
+			}
+			if (this.limitCount !== null) {
+				matching = matching.slice(0, this.limitCount);
+			}
 			if (this.pendingUpdate) {
 				for (const row of matching) Object.assign(row, this.pendingUpdate);
 				this.pendingUpdate = null;
@@ -441,6 +475,7 @@ describe("gb-agent workspace settings trigger-mode round-trip", () => {
 					proactive_draft_trigger_mode: "flow_completion",
 					proactive_draft_trigger_keywords: ["Sent", "  CONFIRMED  ", ""],
 					proactive_draft_auto_send_first: true,
+					proactive_draft_auto_send_max_depth: 2,
 				}),
 			],
 		});
@@ -452,6 +487,7 @@ describe("gb-agent workspace settings trigger-mode round-trip", () => {
 		// Keywords are trimmed, lowercased, and empties dropped.
 		expect(loaded.proactiveDraftTriggerKeywords).toEqual(["sent", "confirmed"]);
 		expect(loaded.proactiveDraftAutoSendFirst).toBe(true);
+		expect(loaded.proactiveDraftAutoSendMaxDepth).toBe(2);
 	});
 
 	it("falls back to all_inbound defaults for legacy rows without the new columns", async () => {
@@ -465,6 +501,7 @@ describe("gb-agent workspace settings trigger-mode round-trip", () => {
 		expect(loaded.proactiveDraftTriggerMode).toBe("all_inbound");
 		expect(loaded.proactiveDraftTriggerKeywords).toEqual([]);
 		expect(loaded.proactiveDraftAutoSendFirst).toBe(false);
+		expect(loaded.proactiveDraftAutoSendMaxDepth).toBe(1);
 	});
 
 	it("rejects an unknown trigger mode value by falling back to all_inbound", async () => {
@@ -565,5 +602,138 @@ describe("resolveProactiveTriggerReason", () => {
 				body: "Option A",
 			}),
 		).toBeNull();
+	});
+});
+
+describe("resolveProactiveContinuationTriggerReason", () => {
+	const continuationSettings = (overrides: Record<string, unknown> = {}) =>
+		settings({
+			proactiveDraftTriggerMode: "flow_completion",
+			proactiveDraftAutoSendFirst: true,
+			proactiveDraftAutoSendMaxDepth: 2,
+			...overrides,
+		});
+
+	it("fires for a plain-text follow-up after a prior GB-Agent auto-send", async () => {
+		const db = createDb({
+			message_drafts: [
+				{
+					workspace_id: "ws-1",
+					conversation_id: "conv-1",
+					id: "prior-auto",
+					metadata: { autoSent: true, autoSendReason: "flow_completion" },
+					"metadata->>autoSent": "true",
+					proposed_at: "2026-07-05T10:00:00.000Z",
+				},
+			],
+		});
+
+		await expect(
+			resolveProactiveContinuationTriggerReason(createFakeAdmin(db), {
+				workspaceId: "ws-1",
+				conversationId: "conv-1",
+				messageType: "text",
+				replyKind: null,
+				settings: continuationSettings(),
+			}),
+		).resolves.toBe("continuation");
+	});
+
+	it("does not fire after a human operator outbound resets the chain", async () => {
+		const db = createDb({
+			messages: [
+				{
+					workspace_id: "ws-1",
+					conversation_id: "conv-1",
+					direction: "outbound",
+					created_by: "operator-1",
+					created_at: "2026-07-05T10:10:00.000Z",
+				},
+			],
+			message_drafts: [
+				{
+					workspace_id: "ws-1",
+					conversation_id: "conv-1",
+					id: "prior-auto",
+					"metadata->>autoSent": "true",
+					proposed_at: "2026-07-05T10:00:00.000Z",
+				},
+			],
+		});
+
+		await expect(
+			resolveProactiveContinuationTriggerReason(createFakeAdmin(db), {
+				workspaceId: "ws-1",
+				conversationId: "conv-1",
+				messageType: "text",
+				replyKind: null,
+				settings: continuationSettings(),
+			}),
+		).resolves.toBeNull();
+	});
+
+	it("does not fire once the configured autonomous depth is already reached", async () => {
+		const db = createDb({
+			message_drafts: [
+				{
+					workspace_id: "ws-1",
+					conversation_id: "conv-1",
+					id: "auto-1",
+					metadata: { autoSendReason: "flow_completion" },
+					"metadata->>autoSent": "true",
+					proposed_at: "2026-07-05T10:00:00.000Z",
+				},
+				{
+					workspace_id: "ws-1",
+					conversation_id: "conv-1",
+					id: "auto-2",
+					metadata: { autoSendReason: "continuation" },
+					"metadata->>autoSent": "true",
+					proposed_at: "2026-07-05T10:05:00.000Z",
+				},
+			],
+		});
+
+		await expect(
+			resolveProactiveContinuationTriggerReason(createFakeAdmin(db), {
+				workspaceId: "ws-1",
+				conversationId: "conv-1",
+				messageType: "text",
+				replyKind: null,
+				settings: continuationSettings({ proactiveDraftAutoSendMaxDepth: 2 }),
+			}),
+		).resolves.toBeNull();
+	});
+
+	it("does not fire for interactive replies or media even when autonomous depth allows it", async () => {
+		const db = createDb({
+			message_drafts: [
+				{
+					workspace_id: "ws-1",
+					conversation_id: "conv-1",
+					id: "prior-auto",
+					metadata: { autoSendReason: "flow_completion" },
+					"metadata->>autoSent": "true",
+					proposed_at: "2026-07-05T10:00:00.000Z",
+				},
+			],
+		});
+
+		for (const input of [
+			{ messageType: "interactive", replyKind: "interactive_list" },
+			{ messageType: "button", replyKind: "template_button" },
+			{ messageType: "image", replyKind: null },
+			{ messageType: "audio", replyKind: null },
+		]) {
+			await expect(
+				resolveProactiveContinuationTriggerReason(createFakeAdmin(db), {
+					workspaceId: "ws-1",
+					conversationId: "conv-1",
+					messageType: input.messageType,
+					replyKind: input.replyKind,
+					settings: continuationSettings(),
+				}),
+			).resolves.toBeNull();
+		}
 	});
 });

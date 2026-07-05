@@ -483,9 +483,11 @@ describe("auto-send-first via runProactiveDraftJob", () => {
 		const orderCalls: Array<{ table: string; column: string }> = [];
 		const gteCalls: Array<{ table: string; column: string; value: string }> =
 			[];
+		const ltCalls: Array<{ table: string; column: string; value: string }> = [];
 		return {
 			orderCalls,
 			gteCalls,
+			ltCalls,
 			from: (table: string) => {
 				let result: FakeTableResult = { data: null, error: null };
 				if (table === "workspaces") result = input.workspaces;
@@ -499,6 +501,10 @@ describe("auto-send-first via runProactiveDraftJob", () => {
 					eq: () => chain,
 					gte: (column: string, value: string) => {
 						gteCalls.push({ table, column, value });
+						return chain;
+					},
+					lt: (column: string, value: string) => {
+						ltCalls.push({ table, column, value });
 						return chain;
 					},
 					not: () => chain,
@@ -532,11 +538,13 @@ describe("auto-send-first via runProactiveDraftJob", () => {
 		} as any;
 	};
 
-	const autoSendSettings = () =>
+	const autoSendSettings = (overrides: Record<string, unknown> = {}) =>
 		enabledSettings({
 			proactiveDraftTriggerMode: "flow_completion",
 			proactiveDraftTriggerKeywords: ["sent"],
 			proactiveDraftAutoSendFirst: true,
+			proactiveDraftAutoSendMaxDepth: 1,
+			...overrides,
 		});
 
 	const flowJob = () =>
@@ -577,6 +585,16 @@ describe("auto-send-first via runProactiveDraftJob", () => {
 		error: null,
 	};
 	const emptyRows: FakeTableResult = { data: [], error: null };
+	const priorAutoSentRows: FakeTableResult = {
+		data: [
+			{
+				id: "prior-auto",
+				proposed_at: "2026-07-04T12:52:00.000Z",
+				metadata: { autoSendReason: "flow_completion" },
+			},
+		],
+		error: null,
+	};
 
 	beforeEach(() => {
 		acceptAutoSendMock.mockReset();
@@ -631,6 +649,92 @@ describe("auto-send-first via runProactiveDraftJob", () => {
 			autoSendReason: "flow_completion",
 		});
 		expect(result.summary).toContain("[auto-sent draft=draft-1]");
+	});
+
+	it("auto-sends a continuation reply when prior autonomous depth is below the configured cap", async () => {
+		getSettingsMock.mockResolvedValue(
+			autoSendSettings({ proactiveDraftAutoSendMaxDepth: 2 }),
+		);
+		happyDraftRun();
+		acceptAutoSendMock.mockResolvedValue({
+			accepted: true,
+			messageId: "msg-out-2",
+			reason: null,
+		});
+		const admin = gateAdmin({
+			workspaces: workspaceWithEndpoint(
+				"https://gb-agent.example.com/api/agent/draft-run",
+			),
+			conversations: conversationRow(),
+			messageDraftResults: [
+				emptyRows,
+				emptyRows,
+				pendingSendableDraft,
+				priorAutoSentRows,
+				priorAutoSentRows,
+			],
+			messageResults: [emptyRows, emptyRows],
+		});
+
+		const result = await runProactiveDraftJob({
+			job: proactiveJob({
+				payload: {
+					conversationId: "conversation-1",
+					inboundMessageId: "inbound-1",
+					triggerReason: "continuation",
+				},
+			}),
+			admin,
+		});
+
+		expect(acceptAutoSendMock).toHaveBeenCalledTimes(1);
+		expect(acceptAutoSendMock.mock.calls[0]?.[1]).toMatchObject({
+			draftId: "draft-1",
+			autoSendReason: "continuation",
+		});
+		expect(admin.ltCalls).toEqual(
+			expect.arrayContaining([
+				{
+					table: "message_drafts",
+					column: "proposed_at",
+					value: "2026-07-04T12:53:00.000Z",
+				},
+			]),
+		);
+		expect(result.summary).toContain("[auto-sent draft=draft-1]");
+	});
+
+	it("keeps continuation replies draft-only once the configured autonomous depth is reached", async () => {
+		getSettingsMock.mockResolvedValue(
+			autoSendSettings({ proactiveDraftAutoSendMaxDepth: 1 }),
+		);
+		happyDraftRun();
+		const result = await runProactiveDraftJob({
+			job: proactiveJob({
+				payload: {
+					conversationId: "conversation-1",
+					inboundMessageId: "inbound-1",
+					triggerReason: "continuation",
+				},
+			}),
+			admin: gateAdmin({
+				workspaces: workspaceWithEndpoint(
+					"https://gb-agent.example.com/api/agent/draft-run",
+				),
+				conversations: conversationRow(),
+				messageDraftResults: [
+					emptyRows,
+					emptyRows,
+					pendingSendableDraft,
+					priorAutoSentRows,
+					priorAutoSentRows,
+				],
+				messageResults: [emptyRows, emptyRows],
+			}),
+		});
+
+		expect(acceptAutoSendMock).not.toHaveBeenCalled();
+		expect(result.summary).not.toContain("auto-sent");
 	});
 
 	it("never auto-sends for all_inbound trigger reason", async () => {

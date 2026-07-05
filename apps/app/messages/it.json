@@ -953,7 +953,12 @@
 				"triggerKeywordsDescription": "Si attiva quando il cliente completa un modulo WhatsApp Flow (ad es. la risposta del flow di campagna che appare come 'Sent') o invia un messaggio che corrisponde esattamente a una di queste parole chiave.",
 				"triggerKeywordsPlaceholder": "es. sent",
 				"autoSendFirstLabel": "Invio automatico della prima risposta",
-				"autoSendFirstDescription": "Attenzione: se attivo, la prima bozza generata con successo dopo il completamento di un flow viene inviata automaticamente al cliente senza revisione dell'operatore. Tutte le risposte successive nella conversazione restano solo bozze da revisionare."
+				"autoSendFirstDescription": "Attenzione: se attivo, le bozze riuscite dopo un flow/keyword vengono inviate automaticamente al cliente senza revisione dell'operatore, fino alla profondità sotto. Lascia disattivo per avere solo bozze nel composer.",
+				"autoSendMaxDepthLabel": "Profondità risposte autonome",
+				"autoSendMaxDepthDescription": "Numero massimo di messaggi GB-Agent che possono essere inviati automaticamente nella stessa catena prima che risponda un operatore umano. Usa 1 per il comportamento attuale; 2 consente un follow-up dopo la risposta del cliente.",
+				"autoSendMaxDepthOne": "1 risposta (solo la prima)",
+				"autoSendMaxDepthTwo": "2 risposte",
+				"autoSendMaxDepthThree": "3 risposte"
 			},
 			"roles": {
 				"owner": "Owner",

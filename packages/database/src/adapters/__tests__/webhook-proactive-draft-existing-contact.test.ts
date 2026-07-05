@@ -41,6 +41,7 @@ interface Store {
 	consent_events: Row[];
 	audit_logs: Row[];
 	outbox_jobs: Row[];
+	message_drafts: Row[];
 	journey_run_waits: Row[];
 	journeys: Row[];
 	campaigns: Row[];
@@ -69,6 +70,31 @@ const flowCompletionMessage = (): Row => ({
 				flow_token: "journey_run:run-1:node:send_flow",
 				month: "August",
 			}),
+		},
+	},
+});
+
+const buttonReplyMessage = (): Row => ({
+	id: "wamid.button-reply",
+	from: "15551234567",
+	timestamp: "1711111600",
+	type: "button",
+	button: {
+		payload: "not_ready",
+		text: "Not yet",
+	},
+});
+
+const listReplyMessage = (): Row => ({
+	id: "wamid.list-reply",
+	from: "15551234567",
+	timestamp: "1711111700",
+	type: "interactive",
+	interactive: {
+		type: "list_reply",
+		list_reply: {
+			id: "option-a",
+			title: "Option A",
 		},
 	},
 });
@@ -191,6 +217,7 @@ const buildFakeAdmin = (message: Row, seed: Partial<Store> = {}) => {
 		consent_events: [],
 		audit_logs: [],
 		outbox_jobs: [],
+		message_drafts: [],
 		journey_run_waits: [],
 		journeys: [],
 		campaigns: [],
@@ -508,5 +535,50 @@ describe("processStoredWebhookEventInSupabase — proactive draft trigger keys o
 				(job) => job.job_type === PROACTIVE_DRAFT_JOB_TYPE,
 			),
 		).toBe(false);
+	});
+
+	it("does not queue a continuation proactive draft for non-text replies even when prior auto-send depth allows it", async () => {
+		for (const message of [buttonReplyMessage(), listReplyMessage()]) {
+			const { admin, store } = buildFakeAdmin(message, {
+				gb_agent_workspace_settings: [
+					{
+						workspace_id: "ws-1",
+						enabled: true,
+						mode_draft_reply_enabled: true,
+						mode_draft_with_me_enabled: false,
+						mode_human_review_preview_enabled: false,
+						access_mode: "all_members",
+						proactive_draft_enabled: true,
+						proactive_draft_delay_seconds: 0,
+						proactive_draft_label_filters: [],
+						proactive_draft_trigger_mode: "flow_completion",
+						proactive_draft_trigger_keywords: [],
+						proactive_draft_auto_send_first: true,
+						proactive_draft_auto_send_max_depth: 2,
+					},
+				],
+				message_drafts: [
+					{
+						id: "draft-auto-1",
+						workspace_id: "ws-1",
+						conversation_id: "conv-1",
+						metadata: {
+							autoSent: true,
+							autoSendReason: "flow_completion",
+						},
+						"metadata->>autoSent": "true",
+						proposed_at: "2026-07-02T15:00:00.000Z",
+					},
+				],
+			});
+
+			await processStoredWebhookEventInSupabase(admin, "wh-1");
+
+			expect(
+				store.outbox_jobs.some(
+					(job) => job.job_type === PROACTIVE_DRAFT_JOB_TYPE,
+				),
+			).toBe(false);
+		}
 	});
 });
