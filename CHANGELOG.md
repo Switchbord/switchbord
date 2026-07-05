@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.76 — 2026-07-05
+
+- **fix(inbox):** Keep conversation-list load-more armed after the intentionally small 60-row SSR payload, restoring access to older/unread conversations beyond the first visible page.
+
 ## v0.18.75 — 2026-07-05
 
 - **fix(inbox):** Eliminate the Draft-with-me browser freeze (Chrome "Page unresponsive", 100%+ CPU pin). Root cause: the operator-guidance sanitizer's `(?:[a-z0-9]+[_-]?)*token` pattern was a nested-quantifier ReDoS — any ~28+ char lowercase run in the composer (long words, slugs, booking codes) triggered exponential regex backtracking synchronously in the Draft-with-me click handler (measured 2.6s at 28 chars, 10s at 30, minutes beyond). Rewritten with deterministic iteration boundaries (linear time), plus the length cap now applies before the regex chain instead of after.
