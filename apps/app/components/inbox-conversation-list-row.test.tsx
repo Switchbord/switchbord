@@ -74,6 +74,8 @@ const baseProps = {
 	mutedLabel: "Muted",
 	mutedIndefinitelyLabel: "Muted indefinitely",
 	metaAdLabel: "From Meta ad",
+	gbAgentDraftNeedsHumanLabel: "GB-Agent tried — human review needed",
+	gbAgentDraftReadyLabel: "GB-Agent draft ready",
 	assignedToLabel: ({ name }: { name: string }) => `Assigned to ${name}`,
 	unreadCountLabel: ({ count }: { count: string }) => `${count} unread`,
 	showMoreLabelsLabel: ({ count }: { count: string }) =>
@@ -296,5 +298,57 @@ describe("ConversationListRow macro labels", () => {
 		expect(getByLabelText("From Meta ad")).toBeTruthy();
 		expect(queryByText("q2")).toBeNull();
 		expect(queryByText("meta")).toBeNull();
+	});
+});
+
+describe("ConversationListRow GB-Agent draft indicator", () => {
+	it("shows an amber robot and actionable row tint for server-backed human-review drafts", () => {
+		cleanup();
+		const conversation = makeConversation({
+			id: "gb-agent-human-review",
+			lastMessageAt: "2026-07-05T08:04:00Z",
+			gbAgentDraft: {
+				id: "draft-1",
+				status: "human_review",
+				proposedAt: "2026-07-05T08:04:00Z",
+			},
+		});
+
+		const { container, getByLabelText } = renderWithIntl(
+			<ConversationListRow {...baseProps} conversation={conversation} />,
+		);
+
+		const row = container.querySelector('[data-testid="conversation-row"]');
+		expect(row?.getAttribute("data-pending-draft")).toBe("true");
+		const indicator = getByLabelText("GB-Agent tried — human review needed");
+		expect(indicator.getAttribute("data-status")).toBe("server");
+		expect(indicator.getAttribute("data-phase")).toBe("human_review");
+		expect(indicator.querySelector("svg")?.getAttribute("class")).toContain(
+			"text-amber-500",
+		);
+	});
+
+	it("shows a green robot for server-backed ready drafts", () => {
+		cleanup();
+		const conversation = makeConversation({
+			id: "gb-agent-ready",
+			lastMessageAt: "2026-07-05T08:04:00Z",
+			gbAgentDraft: {
+				id: "draft-2",
+				status: "ready",
+				proposedAt: "2026-07-05T08:04:00Z",
+			},
+		});
+
+		const { getByLabelText } = renderWithIntl(
+			<ConversationListRow {...baseProps} conversation={conversation} />,
+		);
+
+		const indicator = getByLabelText("GB-Agent draft ready");
+		expect(indicator.getAttribute("data-status")).toBe("server");
+		expect(indicator.getAttribute("data-phase")).toBe("ready");
+		expect(indicator.querySelector("svg")?.getAttribute("class")).toContain(
+			"text-emerald-500",
+		);
 	});
 });

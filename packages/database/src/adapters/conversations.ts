@@ -8,6 +8,7 @@ import type {
 	Tag,
 	Template,
 } from "@repo/domain";
+import { GB_AGENT_CONNECTOR_ID } from "@repo/domain";
 import { isServiceWindowOpen } from "@repo/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Row } from "../../types";
@@ -34,6 +35,139 @@ type ConversationChannelSummaryRow = {
 	readonly id: string;
 	readonly provider: ChannelProvider;
 	readonly display_name?: string | null;
+};
+
+type PendingGbAgentDraftRow = {
+	readonly id: string;
+	readonly conversation_id: string;
+	readonly route?: string | null;
+	readonly proposed_at: string;
+	readonly metadata?: Record<string, unknown> | null;
+};
+
+const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
+	typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isGbAgentConnectorDraftMetadata = (
+	metadata: Record<string, unknown> | null | undefined,
+): boolean => {
+	if (!metadata) return false;
+	const connector = isPlainRecord(metadata.connector)
+		? metadata.connector
+		: null;
+	if (connector?.id === GB_AGENT_CONNECTOR_ID) return true;
+	const connectorResponse = isPlainRecord(metadata.connectorResponse)
+		? metadata.connectorResponse
+		: null;
+	return connectorResponse?.connectorId === GB_AGENT_CONNECTOR_ID;
+};
+
+const mapPendingGbAgentDraftSummary = (
+	row: PendingGbAgentDraftRow,
+): Conversation["gbAgentDraft"] | null => {
+	const metadata = isPlainRecord(row.metadata) ? row.metadata : null;
+	if (!isGbAgentConnectorDraftMetadata(metadata)) return null;
+	const metadataStatus =
+		typeof metadata?.status === "string" ? metadata.status : null;
+	const status =
+		row.route === "human_review" || metadataStatus === "human_review"
+			? "human_review"
+			: row.route === "draft_reply"
+				? "ready"
+				: null;
+	if (!status) return null;
+	return { id: row.id, status, proposedAt: row.proposed_at };
+};
+
+const fetchPendingGbAgentDraftsByConversationIds = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	conversationIds: readonly string[],
+): Promise<Map<string, NonNullable<Conversation["gbAgentDraft"]>>> => {
+	const uniqueConversationIds = [...new Set(conversationIds.filter(Boolean))];
+	const candidateSummaries = new Map<
+		string,
+		NonNullable<Conversation["gbAgentDraft"]>
+	>();
+	if (uniqueConversationIds.length === 0) return candidateSummaries;
+
+	// message_drafts generated types can lag connector metadata columns. This is
+	// a list-level, non-PII summary only: id/status/proposedAt for an operator
+	// visibility badge, never draft content or connector evidence. Batch the .in()
+	// filter to avoid oversized PostgREST URLs on 500-row inbox pages.
+	const BATCH_SIZE = 100;
+	for (let i = 0; i < uniqueConversationIds.length; i += BATCH_SIZE) {
+		const batch = uniqueConversationIds.slice(i, i + BATCH_SIZE);
+		// biome-ignore lint/suspicious/noExplicitAny: connector metadata shape is JSONB.
+		const result = await (admin as any)
+			.from("message_drafts")
+			.select("id, conversation_id, route, proposed_at, metadata")
+			.eq("workspace_id", workspaceId)
+			.eq("status", "pending")
+			.in("conversation_id", batch)
+			.order("proposed_at", { ascending: false })
+			.limit(1000);
+
+		if (result.error || !Array.isArray(result.data)) continue;
+		for (const row of result.data as PendingGbAgentDraftRow[]) {
+			if (candidateSummaries.has(row.conversation_id)) continue;
+			const summary = mapPendingGbAgentDraftSummary(row);
+			if (summary) candidateSummaries.set(row.conversation_id, summary);
+		}
+	}
+
+	const proposedAtValues = [...candidateSummaries.values()].map(
+		(summary) => summary.proposedAt,
+	);
+	if (proposedAtValues.length === 0) return candidateSummaries;
+	const earliestCandidateProposedAt = proposedAtValues.reduce((min, value) =>
+		value < min ? value : min,
+	);
+	const latestHumanOutboundByConversation = new Map<string, string>();
+	const candidateConversationIds = [...candidateSummaries.keys()];
+	for (let i = 0; i < candidateConversationIds.length; i += BATCH_SIZE) {
+		const batch = candidateConversationIds.slice(i, i + BATCH_SIZE);
+		// A real operator/manual outbound means the human already intervened after
+		// the GB-Agent handoff. Keep automated journey acknowledgements (created_by
+		// NULL) from clearing the flag.
+		// biome-ignore lint/suspicious/noExplicitAny: created_by is generated-type lagged in some environments.
+		const result = await (admin as any)
+			.from("messages")
+			.select("conversation_id, created_at")
+			.eq("workspace_id", workspaceId)
+			.eq("direction", "outbound")
+			.not("created_by", "is", null)
+			.in("conversation_id", batch)
+			.gte("created_at", earliestCandidateProposedAt)
+			.order("created_at", { ascending: false })
+			.limit(1000);
+		if (result.error || !Array.isArray(result.data)) continue;
+		for (const row of result.data as Array<{
+			readonly conversation_id?: string | null;
+			readonly created_at?: string | null;
+		}>) {
+			if (!row.conversation_id || !row.created_at) continue;
+			if (!latestHumanOutboundByConversation.has(row.conversation_id)) {
+				latestHumanOutboundByConversation.set(
+					row.conversation_id,
+					row.created_at,
+				);
+			}
+		}
+	}
+
+	const summaries = new Map<
+		string,
+		NonNullable<Conversation["gbAgentDraft"]>
+	>();
+	for (const [conversationId, summary] of candidateSummaries) {
+		const latestHumanOutbound =
+			latestHumanOutboundByConversation.get(conversationId);
+		if (latestHumanOutbound && latestHumanOutbound >= summary.proposedAt)
+			continue;
+		summaries.set(conversationId, summary);
+	}
+	return summaries;
 };
 
 const mapConversationChannelSummary = (
@@ -1472,20 +1606,27 @@ const hydrateConversationRows = async (
 		}
 	}
 
-	const [labelsByConversation, activeReviewsByConversation] = await Promise.all(
-		[
-			fetchConversationLabelsByConversationIds(
-				admin,
-				resolvedWorkspaceId,
-				conversationIds,
-			),
-			fetchActiveReviewRequestsByConversationIds(
-				admin,
-				resolvedWorkspaceId,
-				conversationIds,
-			),
-		],
-	);
+	const [
+		labelsByConversation,
+		activeReviewsByConversation,
+		pendingGbAgentDraftsByConversation,
+	] = await Promise.all([
+		fetchConversationLabelsByConversationIds(
+			admin,
+			resolvedWorkspaceId,
+			conversationIds,
+		),
+		fetchActiveReviewRequestsByConversationIds(
+			admin,
+			resolvedWorkspaceId,
+			conversationIds,
+		),
+		fetchPendingGbAgentDraftsByConversationIds(
+			admin,
+			resolvedWorkspaceId,
+			conversationIds,
+		),
+	]);
 	const channelsById = await fetchConversationChannelsByIds(
 		admin,
 		resolvedWorkspaceId,
@@ -1564,6 +1705,8 @@ const hydrateConversationRows = async (
 			review: mapConversationReviewState(
 				activeReviewsByConversation.get(conversation.id),
 			),
+			gbAgentDraft:
+				pendingGbAgentDraftsByConversation.get(conversation.id) ?? null,
 			// clientContext intentionally omitted on the list path so the inbox
 			// cache does not persist PII (kids ages, prices) and the merge
 			// reducer can distinguish a list refresh from an authoritative
@@ -1877,6 +2020,7 @@ const hydrateConversationRow = async (
 		messageResult,
 		labelsByConversation,
 		activeReviewsByConversation,
+		pendingGbAgentDraftsByConversation,
 		clientContextsByConversation,
 		travelContextsByContact,
 		contactContextRowsByContact,
@@ -1897,6 +2041,11 @@ const hydrateConversationRow = async (
 			conversation.id,
 		]),
 		fetchActiveReviewRequestsByConversationIds(
+			admin,
+			conversation.workspace_id,
+			[conversation.id],
+		),
+		fetchPendingGbAgentDraftsByConversationIds(
 			admin,
 			conversation.workspace_id,
 			[conversation.id],
@@ -2004,6 +2153,8 @@ const hydrateConversationRow = async (
 		review: mapConversationReviewState(
 			activeReviewsByConversation.get(conversation.id),
 		),
+		gbAgentDraft:
+			pendingGbAgentDraftsByConversation.get(conversation.id) ?? null,
 		clientContext: clientContext ?? null,
 		contactContextRows:
 			contactContextRowsByContact.get(conversation.contact_id) ?? null,

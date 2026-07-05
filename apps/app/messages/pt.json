@@ -1182,6 +1182,8 @@
 			"muted": "Muted",
 			"mutedIndefinitely": "Muted indefinitely",
 			"metaAdLabel": "From Meta ad",
+			"gbAgentDraftNeedsHuman": "GB-Agent tried — human review needed",
+			"gbAgentDraftReady": "GB-Agent draft ready",
 			"assignedTo": "Assigned to {name}",
 			"moreLabels": "+{count} more",
 			"showMoreLabels": "Mostrar mais {count} etiquetas da conversa",

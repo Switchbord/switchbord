@@ -391,6 +391,12 @@ export interface ContactContextRow {
 	readonly sortOrder: number;
 }
 
+export interface ConversationGbAgentDraftSummary {
+	readonly id: string;
+	readonly status: "ready" | "human_review";
+	readonly proposedAt: string;
+}
+
 export interface Conversation {
 	readonly id: string;
 	readonly contact: Contact;
@@ -406,6 +412,7 @@ export interface Conversation {
 	readonly campaign?: ConversationCampaignSummary | null;
 	readonly attribution?: ConversationAttributionSummary | null;
 	readonly review?: ConversationReviewState | null;
+	readonly gbAgentDraft?: ConversationGbAgentDraftSummary | null;
 	readonly clientContext?: ConversationClientContext | null;
 	readonly contactContextRows?: readonly ContactContextRow[] | null;
 	readonly isGroup?: boolean;
