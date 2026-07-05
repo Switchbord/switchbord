@@ -243,7 +243,9 @@ describe("GbAgentSettingsPanel", () => {
 		renderPanel();
 
 		await screen.findByText("GB-Agent connector");
-		expect(screen.getByText("Flow completion / keyword only")).toBeDefined();
+		expect(
+			await screen.findByText("Flow completion / keyword only"),
+		).toBeDefined();
 
 		const keywordsInput = screen.getByLabelText(
 			"Trigger keywords (comma-separated)",
