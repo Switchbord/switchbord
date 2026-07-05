@@ -171,7 +171,18 @@ type RunController = {
 	handoffRequested: boolean;
 	draftText: string;
 	autoInsert: boolean;
+	// STABILITY: trailing-edge coalesce handle for draft_delta store writes.
+	// GBCA can emit token-level deltas at a high rate; writing zustand per
+	// frame re-renders every subscriber (panel, status indicators, tab
+	// badges) per token. We accumulate into `draftText` synchronously and
+	// flush to the store at most every DELTA_FLUSH_MS.
+	deltaFlushTimer: ReturnType<typeof setTimeout> | null;
 };
+
+// Flush cadence for streamed draft_delta text → store. 80ms ≈ 12fps for the
+// live-growing panel text, imperceptible visually, and caps store fan-out at
+// ~12 writes/sec regardless of upstream token rate.
+const DELTA_FLUSH_MS = 80;
 
 const runRegistry = new Map<string, RunController>();
 
@@ -183,7 +194,23 @@ const freshController = (autoInsert: boolean): RunController => ({
 	handoffRequested: false,
 	draftText: "",
 	autoInsert,
+	deltaFlushTimer: null,
 });
+
+// Flush the accumulated delta text into the rendered run state and clear any
+// pending trailing flush. Called on the coalesce timer, and synchronously
+// before any terminal/authoritative write so the panel never shows stale text.
+// No-ops (beyond clearing the timer) when `run` is no longer the registered
+// controller for the conversation — a superseded/aborted run must never write
+// its stale text over the run that replaced it.
+const flushDeltaText = (conversationId: string, run: RunController): void => {
+	if (run.deltaFlushTimer !== null) {
+		clearTimeout(run.deltaFlushTimer);
+		run.deltaFlushTimer = null;
+	}
+	if (runRegistry.get(conversationId) !== run) return;
+	setRun(conversationId, { finalDraftText: run.draftText });
+};
 
 const setRun = (
 	conversationId: string,
@@ -200,6 +227,11 @@ const commitDraftBody = (
 	run: RunController,
 	body: string,
 ): void => {
+	// Cancel any pending coalesced delta flush — this write is authoritative.
+	if (run.deltaFlushTimer !== null) {
+		clearTimeout(run.deltaFlushTimer);
+		run.deltaFlushTimer = null;
+	}
 	setRun(conversationId, { finalDraftText: body });
 	run.draftText = body;
 	run.committedDraft = true;
@@ -228,11 +260,30 @@ const handleFrame = (
 			const text = typeof frame.text === "string" ? frame.text : "";
 			if (text) {
 				run.draftText += text;
-				setRun(conversationId, { finalDraftText: run.draftText });
+				// STABILITY: coalesce store writes on a trailing 80ms timer.
+				// Token-rate deltas previously produced one zustand write —
+				// and therefore one re-render of every run-store subscriber
+				// (panel + header/tab/list status indicators) — PER TOKEN.
+				// Combined with any expensive subscriber render, a fast
+				// stream could saturate the main thread. The accumulator
+				// (`run.draftText`) stays synchronously exact; only the
+				// rendered mirror is throttled.
+				if (run.deltaFlushTimer === null) {
+					run.deltaFlushTimer = setTimeout(() => {
+						run.deltaFlushTimer = null;
+						// Guard against a superseded run's trailing flush
+						// stomping the run that replaced it.
+						if (runRegistry.get(conversationId) !== run) return;
+						setRun(conversationId, { finalDraftText: run.draftText });
+					}, DELTA_FLUSH_MS);
+				}
 			}
 			return false;
 		}
 		case "final": {
+			// Make the panel text authoritative before terminal handling so a
+			// pending coalesced flush can't land after the final frame.
+			flushDeltaText(conversationId, run);
 			const draftBody = asString(frame.response?.draft?.body);
 			const usableBody = draftBody ?? asString(run.draftText);
 			if (frame.status === "draft_created" && usableBody) {
@@ -358,6 +409,9 @@ const runStreamAttempt = async (
 		return "empty";
 	} finally {
 		run.abort = null;
+		// Ensure any partial streamed text pending on the coalesce timer is
+		// visible (and no dangling timer survives the attempt).
+		flushDeltaText(conversationId, run);
 	}
 };
 

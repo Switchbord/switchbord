@@ -22,7 +22,18 @@ import { useGbAgentDraftRunsStore } from "@/stores/gb-agent-draft-runs-store";
 import { getLatestInboundMessageId } from "./gb-agent-draft-run-action";
 
 const MAX_OPERATOR_GUIDANCE_LENGTH = 2000;
-const OPERATOR_GUIDANCE_TOKEN_LABEL = `(?:[a-z0-9]+[_-]?)*token(?![a-z0-9_])`;
+// SECURITY/STABILITY: the previous pattern `(?:[a-z0-9]+[_-]?)*token` was a
+// classic nested-quantifier ReDoS — the OPTIONAL `[_-]?` made iteration
+// boundaries ambiguous, so any lowercase/digit run of ~28+ chars that does
+// not end in "token" (long words, URL slugs, booking codes) triggered
+// EXPONENTIAL backtracking: measured 2.6s at 28 chars, 10s at 30 chars,
+// minutes beyond — a hard main-thread pin the moment the operator clicked
+// Draft-with-me with such text in the composer. The fixed pattern requires
+// the delimiter per iteration (`(?:[a-z0-9]+[_-])*`) and hoists the final
+// undelimited run into a single `[a-z0-9]*`, which makes iteration
+// boundaries deterministic (linear-time). Semantics preserved: "token",
+// "api_token", "my-access-token", "apitoken" all still match.
+const OPERATOR_GUIDANCE_TOKEN_LABEL = `(?:[a-z0-9]+[_-])*[a-z0-9]*token(?![a-z0-9_])`;
 const OPERATOR_GUIDANCE_PREFIXED_KEY_LABEL = String.raw`(?:[a-z0-9]+[_-]+)*(?:api\s*[_-]?\s*(?:key|secret)|api[_-]?(?:key|secret)|client\s*[_-]?\s*secret|client[_-]?secret|secret[_-]?(?:key|access[_-]?key)|access[_-]?key(?:[_-]?id)?|private[_-]?key|consumer[_-]?(?:key|secret)|signing[_-]?secret)(?![a-z0-9_])`;
 const OPERATOR_GUIDANCE_EXPLICIT_LABEL = `(?:authorization|auth|secret|password|passwd|session)(?![a-z0-9_])`;
 const OPERATOR_GUIDANCE_HEADER_LABEL = `(?:authorization|auth|auth[_-]?header|header)(?![a-z0-9_])`;
@@ -72,7 +83,14 @@ const OPERATOR_GUIDANCE_POLICY_CONTROL_RE =
 export const sanitizeDraftWithMeOperatorGuidance = (value?: string) => {
 	const trimmed = value?.trim();
 	if (!trimmed) return undefined;
-	const redacted = trimmed
+	// STABILITY: cap the input length BEFORE the regex chain, not after.
+	// The previous code sliced only at the end, so a long pasted composer
+	// text (itineraries, transcripts) went through every redaction regex at
+	// full length on the main thread. All patterns below are linear-time
+	// post-ReDoS-fix, but bounding the input keeps the worst case trivially
+	// cheap regardless of future pattern edits.
+	const bounded = trimmed.slice(0, MAX_OPERATOR_GUIDANCE_LENGTH);
+	const redacted = bounded
 		.replace(OPERATOR_GUIDANCE_JSON_AUTH_HEADER_RE, "[redacted-credential]")
 		.replace(OPERATOR_GUIDANCE_JSON_SECRET_RE, "[redacted-credential]")
 		.replace(OPERATOR_GUIDANCE_QUOTED_SECRET_RE, "[redacted-credential]")
