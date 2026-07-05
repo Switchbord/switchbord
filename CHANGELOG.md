@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.73 — 2026-07-05
+
+- **test(settings):** Harden the GB-Agent settings-panel test against async settings hydration by waiting for the trigger-mode control before asserting the flow/keyword label, matching the production/Vercel test timing.
+
 ## v0.18.72 — 2026-07-05
 
 - **ux(inbox):** Replace solid GB-Agent row fills with Excalidraw-style diagonal hachure states: violet while generating, amber for human-review handoff, red for hard failure, and green after a successful AI send.
