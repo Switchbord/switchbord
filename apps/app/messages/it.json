@@ -958,7 +958,9 @@
 				"autoSendMaxDepthDescription": "Numero massimo di messaggi GB-Agent che possono essere inviati automaticamente nella stessa catena prima che risponda un operatore umano. Usa 1 per il comportamento attuale; 2 consente un follow-up dopo la risposta del cliente.",
 				"autoSendMaxDepthOne": "1 risposta (solo la prima)",
 				"autoSendMaxDepthTwo": "2 risposte",
-				"autoSendMaxDepthThree": "3 risposte"
+				"autoSendMaxDepthThree": "3 risposte",
+				"suppressAfterHumanReplyLabel": "Pausa dopo la risposta dell'operatore (minuti)",
+				"suppressAfterHumanReplyDescription": "Dopo che un operatore invia una risposta in una conversazione, sospende le bozze proattive e l'invio automatico per questo numero di minuti, così l'agente non risponde subito dopo l'operatore. Una risposta umana annulla immediatamente anche qualsiasi bozza in sospeso. Predefinito 10. Imposta 0 per disattivare la finestra di pausa (una risposta umana annulla comunque la bozza in sospeso)."
 			},
 			"roles": {
 				"owner": "Owner",

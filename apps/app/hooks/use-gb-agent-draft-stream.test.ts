@@ -9,8 +9,14 @@ vi.mock("@/stores/inbox-store", () => ({
 }));
 
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { useGbAgentDraftRunsStore } from "@/stores/gb-agent-draft-runs-store";
-import { useGbAgentDraftStream } from "./use-gb-agent-draft-stream";
+import {
+	IDLE_RUN,
+	useGbAgentDraftRunsStore,
+} from "@/stores/gb-agent-draft-runs-store";
+import {
+	cancelGbAgentDraftRun,
+	useGbAgentDraftStream,
+} from "./use-gb-agent-draft-stream";
 
 // Build a ReadableStream that emits the given SSE text chunks then closes.
 const sseStream = (chunks: readonly string[]) => {
@@ -540,5 +546,65 @@ describe("useGbAgentDraftStream", () => {
 		});
 		expect(setDraftMock).toHaveBeenCalledTimes(1);
 		expect(setDraftMock).toHaveBeenCalledWith("conv-1", "Fallback body");
+	});
+});
+
+// Split-brain guard (requirement a): the moment an operator types in the
+// composer, any IN-FLIGHT GB-Agent draft generation for the open conversation
+// must stop. cancelGbAgentDraftRun is the module-level entry point the composer
+// onChange calls. It must ONLY cancel a run that is actively STREAMING — a run
+// that has already settled (final/ready/error/cancelled/idle) must be left
+// untouched so an operator editing a staged draft never wipes the run state.
+describe("cancelGbAgentDraftRun", () => {
+	const setRun = (conversationId: string, patch: Record<string, unknown>) =>
+		useGbAgentDraftRunsStore.getState().setRun(conversationId, patch as never);
+
+	beforeEach(() => {
+		useGbAgentDraftRunsStore.setState({ runs: {} });
+	});
+
+	it("returns false and does nothing when there is no run", () => {
+		expect(cancelGbAgentDraftRun("conv-x")).toBe(false);
+		expect(useGbAgentDraftRunsStore.getState().runs["conv-x"]).toBeUndefined();
+	});
+
+	it("cancels an actively streaming run", () => {
+		setRun("conv-x", { status: "streaming", phase: "thinking" });
+		expect(cancelGbAgentDraftRun("conv-x")).toBe(true);
+		const run = useGbAgentDraftRunsStore.getState().runs["conv-x"];
+		expect(run?.status).toBe("cancelled");
+		expect(run?.phase).toBe("cancelled");
+	});
+
+	it("leaves a settled (final/ready) run untouched", () => {
+		setRun("conv-x", {
+			status: "final",
+			phase: "ready",
+			finalDraftText: "Ciao, ecco il preventivo…",
+		});
+		expect(cancelGbAgentDraftRun("conv-x")).toBe(false);
+		const run = useGbAgentDraftRunsStore.getState().runs["conv-x"];
+		expect(run?.status).toBe("final");
+		expect(run?.finalDraftText).toBe("Ciao, ecco il preventivo…");
+	});
+
+	it("leaves an idle run untouched", () => {
+		setRun("conv-x", IDLE_RUN);
+		expect(cancelGbAgentDraftRun("conv-x")).toBe(false);
+		expect(useGbAgentDraftRunsStore.getState().runs["conv-x"]?.status).toBe(
+			"idle",
+		);
+	});
+
+	it("scopes cancellation to the given conversation only", () => {
+		setRun("conv-x", { status: "streaming", phase: "thinking" });
+		setRun("conv-y", { status: "streaming", phase: "thinking" });
+		expect(cancelGbAgentDraftRun("conv-x")).toBe(true);
+		expect(useGbAgentDraftRunsStore.getState().runs["conv-x"]?.status).toBe(
+			"cancelled",
+		);
+		expect(useGbAgentDraftRunsStore.getState().runs["conv-y"]?.status).toBe(
+			"streaming",
+		);
 	});
 });

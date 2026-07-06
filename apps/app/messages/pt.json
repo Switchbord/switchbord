@@ -958,7 +958,9 @@
 				"autoSendMaxDepthDescription": "Maximum number of GB-Agent messages that can be auto-sent in one chain before a human operator replies. Use 1 for the current first-reply-only behavior; 2 allows one follow-up after the customer answers.",
 				"autoSendMaxDepthOne": "1 response (first reply only)",
 				"autoSendMaxDepthTwo": "2 responses",
-				"autoSendMaxDepthThree": "3 responses"
+				"autoSendMaxDepthThree": "3 responses",
+				"suppressAfterHumanReplyLabel": "Pausa após a resposta do operador (minutos)",
+				"suppressAfterHumanReplyDescription": "Depois que um operador envia uma resposta numa conversa, pausa os rascunhos proativos e o envio automático por este número de minutos, para que o agente não responda logo após o operador. Uma resposta humana também cancela imediatamente qualquer rascunho pendente. Padrão 10. Defina como 0 para desativar a janela de pausa (uma resposta humana ainda cancela o rascunho pendente)."
 			},
 			"roles": {
 				"owner": "Owner",

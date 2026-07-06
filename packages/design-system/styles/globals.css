@@ -145,6 +145,11 @@
   --radius-4xl: calc(var(--radius) * 2.6);
   --animate-accordion-down: accordion-down 0.2s ease-out;
   --animate-accordion-up: accordion-up 0.2s ease-out;
+  /* GB-Agent draft "generating" affordance: robot icon spins at 60 rpm
+     (one full revolution per second). Reuses Tailwind's built-in `spin`
+     keyframe (0deg → 360deg) at a fixed 1s linear cadence. Utility class:
+     `animate-spin-60rpm`. */
+  --animate-spin-60rpm: spin 1s linear infinite;
 
   @keyframes accordion-down {
     from {
@@ -161,6 +166,18 @@
     }
     to {
       height: 0;
+    }
+  }
+
+  /* Explicit `spin` keyframe so `--animate-spin-60rpm` renders even when no
+     other utility pulls in Tailwind's built-in spin (the built-in keyframe is
+     only emitted on demand). 0deg → 360deg, one revolution. */
+  @keyframes spin {
+    from {
+      transform: rotate(0deg);
+    }
+    to {
+      transform: rotate(360deg);
     }
   }
 }

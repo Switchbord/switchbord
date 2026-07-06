@@ -84,6 +84,7 @@ import {
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { useConversationCacheEffect } from "@/components/inbox/use-conversation-cache-effect";
 import { useInboxIdleRefresh } from "@/components/inbox/use-inbox-idle-refresh";
+import { cancelGbAgentDraftRun } from "@/hooks/use-gb-agent-draft-stream";
 import { useInboxNotifications } from "@/hooks/use-inbox-notifications";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
 import {
@@ -5888,6 +5889,15 @@ export const InboxWorkspace = ({
 													// BORD-737 (Mode A): the first operator modification
 													// clears the amber GB-Agent draft state back to standard.
 													clearComposerAmber();
+													// Split-brain guard: the operator is writing their own
+													// reply, so stop any in-flight GB-Agent draft generation
+													// for this conversation immediately — otherwise the agent
+													// finishes a draft (or auto-sends) right behind the human.
+													// No-op unless a run is actively streaming; editing a
+													// staged/ready draft never triggers this.
+													if (event.target.value.trim()) {
+														cancelGbAgentDraftRun(selectedConversation.id);
+													}
 													// BORD-347: broadcast typing (debounced at 1.5s).
 													notifyTyping();
 												}}
