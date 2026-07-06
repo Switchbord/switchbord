@@ -3,10 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const getSettingsMock = vi.hoisted(() => vi.fn());
 const runConnectorDraftRunJobMock = vi.hoisted(() => vi.fn());
 const acceptAutoSendMock = vi.hoisted(() => vi.fn());
+const hasRecentHumanReplyMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@repo/database", () => ({
 	getGbAgentWorkspaceSettingsFromSupabase: getSettingsMock,
 	acceptProactiveDraftForAutoSendInSupabase: acceptAutoSendMock,
+	hasRecentHumanReplyInSupabase: hasRecentHumanReplyMock,
 }));
 
 vi.mock("./connector-draft-run-runtime", () => ({
@@ -276,6 +278,7 @@ const enabledSettings = (overrides: Record<string, unknown> = {}) => ({
 	proactiveDraftEnabled: true,
 	proactiveDraftDelaySeconds: 10,
 	proactiveDraftLabelFilters: [],
+	proactiveDraftSuppressAfterHumanReplyMinutes: 10,
 	...overrides,
 });
 
@@ -315,6 +318,55 @@ describe("runProactiveDraftJob", () => {
 	beforeEach(() => {
 		getSettingsMock.mockReset();
 		runConnectorDraftRunJobMock.mockReset();
+		hasRecentHumanReplyMock.mockReset();
+		// Default: no recent human reply → suppression never fires unless a test
+		// opts in. Keeps the existing happy-path/skip tests unaffected.
+		hasRecentHumanReplyMock.mockResolvedValue(false);
+	});
+
+	it("skips (no generation) when a human replied within the suppression window", async () => {
+		getSettingsMock.mockResolvedValue(enabledSettings());
+		hasRecentHumanReplyMock.mockResolvedValue(true);
+		const result = await runProactiveDraftJob({
+			job: proactiveJob(),
+			admin: fakeAdmin({
+				workspaces: workspaceWithEndpoint(
+					"https://gb-agent.example.com/api/agent/draft-run",
+				),
+				conversations: conversationRow(),
+			}),
+		});
+		expect(result.summary).toContain("suppression window");
+		expect(runConnectorDraftRunJobMock).not.toHaveBeenCalled();
+		// The gate must run BEFORE the endpoint/conversation load work.
+		expect(hasRecentHumanReplyMock).toHaveBeenCalledWith(
+			expect.anything(),
+			expect.objectContaining({
+				workspaceId: "workspace-1",
+				conversationId: "conversation-1",
+				windowMinutes: 10,
+			}),
+		);
+	});
+
+	it("still generates when the suppression check throws (degrades open)", async () => {
+		getSettingsMock.mockResolvedValue(enabledSettings());
+		hasRecentHumanReplyMock.mockRejectedValue(new Error("db down"));
+		runConnectorDraftRunJobMock.mockResolvedValue({
+			jobType: "connector.draft_run",
+			summary: "created_draft connector=gb-customer-agent",
+		});
+		const result = await runProactiveDraftJob({
+			job: proactiveJob(),
+			admin: fakeAdmin({
+				workspaces: workspaceWithEndpoint(
+					"https://gb-agent.example.com/api/agent/draft-run",
+				),
+				conversations: conversationRow(),
+			}),
+		});
+		expect(runConnectorDraftRunJobMock).toHaveBeenCalledTimes(1);
+		expect(result.summary).not.toContain("suppression window");
 	});
 
 	it("skips when proactive draft is disabled in workspace settings", async () => {

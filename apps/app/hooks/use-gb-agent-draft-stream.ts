@@ -528,6 +528,32 @@ const runOrchestration = async (
 	settle(conversationId, outcome);
 };
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Module-level cancel (no React hook needed).
+//
+// Requirement: the moment a human operator starts typing in the composer of an
+// OPEN conversation, any in-flight GB-Agent draft generation for that
+// conversation must stop — otherwise the operator writes their own reply while
+// the agent is still generating one, and the two collide ("split-brain").
+//
+// This aborts the run's in-flight fetch and marks it cancelled, but ONLY when a
+// run is actually STREAMING. A run that has already settled (final / ready /
+// error / cancelled) is left untouched, so an operator editing a staged draft
+// does NOT wipe the run state. Returns true when it actually cancelled an
+// in-flight run.
+// ─────────────────────────────────────────────────────────────────────────────
+export const cancelGbAgentDraftRun = (conversationId: string): boolean => {
+	const current = useGbAgentDraftRunsStore.getState().runs[conversationId];
+	if (!current || current.status !== "streaming") return false;
+	const controller = runRegistry.get(conversationId);
+	if (controller) {
+		controller.cancelled = true;
+		controller.abort?.abort();
+	}
+	setRun(conversationId, { status: "cancelled", phase: "cancelled" });
+	return true;
+};
+
 export const useGbAgentDraftStream = ({
 	conversationId,
 	autoInsert = true,

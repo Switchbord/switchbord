@@ -26,6 +26,11 @@ import { useGbAgentDraftRunsStore } from "@/stores/gb-agent-draft-runs-store";
 type IndicatorVisual = {
 	readonly className: string;
 	readonly pulse: boolean;
+	// When true the robot icon SPINS at 60 rpm (one revolution/second) instead
+	// of pulsing — the "a reply is being generated right now" affordance the
+	// operator sees when a draft is streaming (auto-send proactive OR an
+	// operator-triggered Draft-with-me run).
+	readonly spin: boolean;
 };
 
 const resolveVisual = (
@@ -37,7 +42,8 @@ const resolveVisual = (
 	if (status === "streaming") {
 		return {
 			className: "text-violet-500 dark:text-violet-400",
-			pulse: true,
+			pulse: false,
+			spin: true,
 		};
 	}
 	if (status === "final") {
@@ -47,19 +53,24 @@ const resolveVisual = (
 		// manual Draft-with-me onDraftReady callback), so `phase: ready` is the
 		// canonical signal for a ready staged draft here.
 		if (handoffReason || phase === "failed") {
-			return { className: "text-amber-500 dark:text-amber-400", pulse: false };
+			return {
+				className: "text-amber-500 dark:text-amber-400",
+				pulse: false,
+				spin: false,
+			};
 		}
 		if (phase === "ready" || finalDraftText.trim()) {
 			return {
 				className: "text-emerald-500 dark:text-emerald-400",
 				pulse: false,
+				spin: false,
 			};
 		}
 		// final with no ready phase/body and no explicit handoff → treat as failed.
-		return { className: "text-destructive", pulse: false };
+		return { className: "text-destructive", pulse: false, spin: false };
 	}
 	if (status === "error") {
-		return { className: "text-destructive", pulse: false };
+		return { className: "text-destructive", pulse: false, spin: false };
 	}
 	// idle / cancelled → no badge.
 	return null;
@@ -88,9 +99,17 @@ export const GbAgentDraftStatusIndicator = ({
 		: null;
 	const fallbackVisual =
 		!visual && fallbackStatus === "human_review"
-			? { className: "text-amber-500 dark:text-amber-400", pulse: false }
+			? {
+					className: "text-amber-500 dark:text-amber-400",
+					pulse: false,
+					spin: false,
+				}
 			: !visual && fallbackStatus === "ready"
-				? { className: "text-emerald-500 dark:text-emerald-400", pulse: false }
+				? {
+						className: "text-emerald-500 dark:text-emerald-400",
+						pulse: false,
+						spin: false,
+					}
 				: null;
 	const resolvedVisual = visual ?? fallbackVisual;
 	if (!resolvedVisual) return null;
@@ -108,7 +127,13 @@ export const GbAgentDraftStatusIndicator = ({
 			title={label}
 		>
 			<BotMessageSquareIcon
-				className={`size-3.5 ${resolvedVisual.className} ${resolvedVisual.pulse ? "animate-pulse" : ""}`}
+				className={`size-3.5 ${resolvedVisual.className} ${
+					resolvedVisual.spin
+						? "animate-spin-60rpm"
+						: resolvedVisual.pulse
+							? "animate-pulse"
+							: ""
+				}`}
 			/>
 		</span>
 	);

@@ -33,7 +33,7 @@ describe("GbAgentDraftStatusIndicator", () => {
 		expect(queryByTestId("gb-agent-draft-status-indicator")).toBeNull();
 	});
 
-	it("shows a pulsing violet bot icon while streaming", () => {
+	it("shows a spinning violet bot icon (60 rpm) while streaming", () => {
 		setRun("conv-1", { status: "streaming", phase: "thinking" });
 		const { getByTestId } = render(
 			<GbAgentDraftStatusIndicator conversationId="conv-1" />,
@@ -42,7 +42,10 @@ describe("GbAgentDraftStatusIndicator", () => {
 		expect(badge.getAttribute("data-status")).toBe("streaming");
 		const svg = badge.querySelector("svg");
 		expect(svg?.getAttribute("class")).toContain("text-violet-500");
-		expect(svg?.getAttribute("class")).toContain("animate-pulse");
+		// "A reply is being generated right now" affordance: the robot icon
+		// SPINS at 60 rpm (one revolution/second) rather than pulsing.
+		expect(svg?.getAttribute("class")).toContain("animate-spin-60rpm");
+		expect(svg?.getAttribute("class")).not.toContain("animate-pulse");
 	});
 
 	it("shows a green bot icon when a draft is ready", () => {

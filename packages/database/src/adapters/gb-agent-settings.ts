@@ -12,6 +12,7 @@ import {
 	GB_AGENT_MODES,
 	GB_AGENT_PROACTIVE_TRIGGER_MODES,
 	matchesProactiveTriggerKeyword,
+	normalizeProactiveDraftSuppressAfterHumanReplyMinutes,
 	PROACTIVE_DRAFT_JOB_TYPE,
 } from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -34,6 +35,7 @@ type GbAgentWorkspaceSettingsRow = {
 	readonly proactive_draft_trigger_keywords?: string[] | null;
 	readonly proactive_draft_auto_send_first?: boolean | null;
 	readonly proactive_draft_auto_send_max_depth?: number | null;
+	readonly proactive_draft_suppress_after_human_reply_minutes?: number | null;
 };
 
 type UserIdRow = { readonly user_id: string };
@@ -42,7 +44,7 @@ const GB_AGENT_MODE_SET = new Set<string>(GB_AGENT_MODES);
 const GB_AGENT_ACCESS_MODE_SET = new Set<string>(["all_members", "allowlist"]);
 
 const SETTINGS_SELECT =
-	"workspace_id, enabled, mode_draft_reply_enabled, mode_draft_with_me_enabled, mode_human_review_preview_enabled, access_mode, proactive_draft_enabled, proactive_draft_delay_seconds, proactive_draft_label_filters, proactive_draft_trigger_mode, proactive_draft_trigger_keywords, proactive_draft_auto_send_first, proactive_draft_auto_send_max_depth";
+	"workspace_id, enabled, mode_draft_reply_enabled, mode_draft_with_me_enabled, mode_human_review_preview_enabled, access_mode, proactive_draft_enabled, proactive_draft_delay_seconds, proactive_draft_label_filters, proactive_draft_trigger_mode, proactive_draft_trigger_keywords, proactive_draft_auto_send_first, proactive_draft_auto_send_max_depth, proactive_draft_suppress_after_human_reply_minutes";
 
 const safeExpectData = <T>(
 	data: T | null,
@@ -280,6 +282,10 @@ const rowToSettings = (
 		proactiveDraftAutoSendMaxDepth: normalizeProactiveAutoSendMaxDepth(
 			row.proactive_draft_auto_send_max_depth,
 		),
+		proactiveDraftSuppressAfterHumanReplyMinutes:
+			normalizeProactiveDraftSuppressAfterHumanReplyMinutes(
+				row.proactive_draft_suppress_after_human_reply_minutes,
+			),
 	};
 };
 
@@ -434,6 +440,11 @@ export const updateGbAgentWorkspaceSettingsInSupabase = async (
 			input.proactiveDraftAutoSendMaxDepth ??
 				current.proactiveDraftAutoSendMaxDepth,
 		),
+		proactive_draft_suppress_after_human_reply_minutes:
+			normalizeProactiveDraftSuppressAfterHumanReplyMinutes(
+				input.proactiveDraftSuppressAfterHumanReplyMinutes ??
+					current.proactiveDraftSuppressAfterHumanReplyMinutes,
+			),
 	};
 
 	// biome-ignore lint/suspicious/noExplicitAny: generated Database types may lag this additive migration.
@@ -858,4 +869,88 @@ export const replaceProactiveDraftInSupabase = async (
 
 	if (!queued) return null;
 	return { jobId: queued.jobId, supersededCount };
+};
+
+// ─── Split-brain guard: human-reply cancellation + suppression ──────────────
+//
+// When a HUMAN operator sends an outbound reply we must stop the auto-responder
+// from firing a second reply right behind them. This has two parts:
+//
+//   1. cancelPendingProactiveDraftsInSupabase — called from the outbound send
+//      path (sendOutboundMessage) whenever created_by is set (a real operator,
+//      not a NULL system/auto-send). It marks every still-pending proactive
+//      job for the conversation 'cancelled' so a queued-but-not-yet-run draft
+//      never fires. Idempotent; noop when nothing is pending.
+//
+//   2. hasRecentHumanReplyInSupabase — a worker/gate helper that returns true
+//      when a human outbound (direction='outbound', created_by IS NOT NULL)
+//      exists within the last `windowMinutes`. The proactive worker consults
+//      this BEFORE generating so a draft the operator's send raced past (or one
+//      queued just before they typed) is skipped for the suppression window.
+//
+// Both are best-effort on the send path (must never fail the operator's send)
+// and authoritative on the worker path (a suppressed draft is simply skipped).
+
+export const cancelPendingProactiveDraftsInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly conversationId: string;
+	},
+): Promise<{ readonly cancelledCount: number }> => {
+	// biome-ignore lint/suspicious/noExplicitAny: outbox_jobs generated types lag migration
+	const result = await (admin as any)
+		.from("outbox_jobs")
+		.update({ status: "cancelled" })
+		.eq("workspace_id", input.workspaceId)
+		.eq("job_type", PROACTIVE_DRAFT_JOB_TYPE)
+		.like("dedupe_key", `gb-agent-proactive:${input.conversationId}:%`)
+		.eq("status", "pending");
+	if (result.error) {
+		throw new Error(
+			`cancel pending proactive drafts failed: ${result.error.message}`,
+		);
+	}
+	return { cancelledCount: result.count ?? 0 };
+};
+
+export const hasRecentHumanReplyInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly conversationId: string;
+		/** Suppression window in minutes. <= 0 disables the time gate (returns false). */
+		readonly windowMinutes: number;
+		/**
+		 * Optional cutoff for "now" (ISO). Injectable for deterministic tests;
+		 * defaults to the current time.
+		 */
+		readonly nowIso?: string;
+	},
+): Promise<boolean> => {
+	if (!Number.isFinite(input.windowMinutes) || input.windowMinutes <= 0) {
+		return false;
+	}
+	const now = input.nowIso ? new Date(input.nowIso) : new Date();
+	const cutoff = new Date(
+		now.getTime() - input.windowMinutes * 60_000,
+	).toISOString();
+	// A human reply is an outbound message with a non-null created_by (an
+	// operator/user id). Campaign/template sends carry created_by NULL and must
+	// NOT trigger suppression.
+	// biome-ignore lint/suspicious/noExplicitAny: messages.created_by not in generated types
+	const result = await (admin as any)
+		.from("messages")
+		.select("id")
+		.eq("workspace_id", input.workspaceId)
+		.eq("conversation_id", input.conversationId)
+		.eq("direction", "outbound")
+		.not("created_by", "is", null)
+		.gte("created_at", cutoff)
+		.limit(1);
+	if (result.error) {
+		throw new Error(`check recent human reply failed: ${result.error.message}`);
+	}
+	const rows = Array.isArray(result.data) ? result.data : [];
+	return rows.length > 0;
 };

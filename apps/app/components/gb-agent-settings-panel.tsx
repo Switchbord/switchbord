@@ -78,6 +78,7 @@ type GbAgentSettings = {
 	readonly proactiveDraftTriggerKeywords: readonly string[];
 	readonly proactiveDraftAutoSendFirst: boolean;
 	readonly proactiveDraftAutoSendMaxDepth: number;
+	readonly proactiveDraftSuppressAfterHumanReplyMinutes: number;
 };
 
 type EligibleMember = {
@@ -118,6 +119,7 @@ const emptySettings: GbAgentSettings = {
 	proactiveDraftTriggerKeywords: [],
 	proactiveDraftAutoSendFirst: false,
 	proactiveDraftAutoSendMaxDepth: 1,
+	proactiveDraftSuppressAfterHumanReplyMinutes: 10,
 };
 
 const emptyConnector: ConnectorStatus = {
@@ -284,6 +286,8 @@ export const GbAgentSettingsPanel = () => {
 					proactiveDraftAutoSendFirst: settings.proactiveDraftAutoSendFirst,
 					proactiveDraftAutoSendMaxDepth:
 						settings.proactiveDraftAutoSendMaxDepth,
+					proactiveDraftSuppressAfterHumanReplyMinutes:
+						settings.proactiveDraftSuppressAfterHumanReplyMinutes,
 				}),
 			})
 				.then((response) => parseResponse<SettingsResponse>(response))
@@ -806,6 +810,34 @@ export const GbAgentSettingsPanel = () => {
 										</Select>
 									</div>
 								) : null}
+
+								<div className="space-y-2">
+									<FieldLabel htmlFor="gb-agent-proactive-suppress-after-human-reply">
+										{t("proactiveDraft.suppressAfterHumanReplyLabel")}
+									</FieldLabel>
+									<FieldDescription>
+										{t("proactiveDraft.suppressAfterHumanReplyDescription")}
+									</FieldDescription>
+									<Input
+										className="max-w-[120px]"
+										disabled={loading || settingsPending}
+										id="gb-agent-proactive-suppress-after-human-reply"
+										max={1440}
+										min={0}
+										onChange={(e) => {
+											const v = Number.parseInt(e.target.value, 10);
+											if (!Number.isNaN(v) && v >= 0 && v <= 1440) {
+												updateSettings({
+													proactiveDraftSuppressAfterHumanReplyMinutes: v,
+												});
+											}
+										}}
+										type="number"
+										value={
+											settings.proactiveDraftSuppressAfterHumanReplyMinutes
+										}
+									/>
+								</div>
 							</>
 						) : null}
 					</section>

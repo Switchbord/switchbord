@@ -2,6 +2,13 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.77 — 2026-07-06
+
+- **fix(gb-agent):** Stop the auto-responder from producing "split-brain" double-replies when a human operator takes over a conversation. Three coordinated guards: (1) the moment an operator starts typing in the composer of an open chat, any in-flight GB-Agent draft generation for that conversation is cancelled client-side (only cancels an actively streaming run — editing a staged/ready draft is untouched); (2) when an operator sends an outbound reply, the send path cancels any still-pending proactive-draft outbox job for that conversation, and the proactive worker additionally skips generation entirely when a human outbound (`created_by` set) exists within a configurable suppression window; (3) a new **"Pause after operator reply"** setting in the GB-Agent box (`proactiveDraftSuppressAfterHumanReplyMinutes`, default 10 min, range 0–1440) controls that window. Template/campaign/system sends (`created_by` NULL) never trigger suppression.
+- **feat(inbox):** The GB-Agent robot status icon now **spins at 60 rpm** (one revolution/second) while a reply is being generated — for both proactive/auto-send generation and operator-triggered Draft-with-me — instead of a static pulse, so operators picking up a chat can see at a glance that the agent is mid-draft. New `animate-spin-60rpm` design-system utility.
+- **db:** Additive migration `20260706000000_gb_agent_proactive_suppress_after_human_reply` adds the `proactive_draft_suppress_after_human_reply_minutes` column (default 10, CHECK 0–1440). NOTE: Supabase migrations are not auto-applied — this must be run manually against prod before the setting takes effect.
+- **test:** Added coverage for the client-side draft cancel-on-typing, the DB cancel + suppression-window adapters, the worker suppression gate (including degrade-open on lookup failure), the domain clamp helper, the settings round-trip, and the 60 rpm spin indicator.
+
 ## v0.18.76 — 2026-07-05
 
 - **fix(inbox):** Keep conversation-list load-more armed after the intentionally small 60-row SSR payload, restoring access to older/unread conversations beyond the first visible page.

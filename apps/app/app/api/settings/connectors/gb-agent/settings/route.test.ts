@@ -32,6 +32,7 @@ const settings = {
 	proactiveDraftTriggerKeywords: [],
 	proactiveDraftAutoSendFirst: false,
 	proactiveDraftAutoSendMaxDepth: 1,
+	proactiveDraftSuppressAfterHumanReplyMinutes: 10,
 };
 
 const updatedSettings = {
@@ -130,6 +131,7 @@ describe("/api/settings/connectors/gb-agent/settings", () => {
 				proactiveDraftTriggerKeywords: [],
 				proactiveDraftAutoSendFirst: false,
 				proactiveDraftAutoSendMaxDepth: 1,
+				proactiveDraftSuppressAfterHumanReplyMinutes: 10,
 			},
 			members: [
 				{
@@ -199,6 +201,7 @@ describe("/api/settings/connectors/gb-agent/settings", () => {
 			proactiveDraftDelaySeconds: 10,
 			proactiveDraftLabelFilters: [],
 			proactiveDraftAutoSendMaxDepth: 1,
+			proactiveDraftSuppressAfterHumanReplyMinutes: 10,
 		});
 	});
 
@@ -215,6 +218,7 @@ describe("/api/settings/connectors/gb-agent/settings", () => {
 			proactiveDraftTriggerKeywords: ["sent"],
 			proactiveDraftAutoSendFirst: true,
 			proactiveDraftAutoSendMaxDepth: 2,
+			proactiveDraftSuppressAfterHumanReplyMinutes: 30,
 		});
 
 		const response = await PATCH(
@@ -232,6 +236,7 @@ describe("/api/settings/connectors/gb-agent/settings", () => {
 				proactiveDraftTriggerKeywords: ["sent"],
 				proactiveDraftAutoSendFirst: true,
 				proactiveDraftAutoSendMaxDepth: 2,
+				proactiveDraftSuppressAfterHumanReplyMinutes: 30,
 			}),
 		);
 
@@ -252,6 +257,7 @@ describe("/api/settings/connectors/gb-agent/settings", () => {
 			proactiveDraftTriggerKeywords: ["sent"],
 			proactiveDraftAutoSendFirst: true,
 			proactiveDraftAutoSendMaxDepth: 2,
+			proactiveDraftSuppressAfterHumanReplyMinutes: 30,
 		});
 		const body = await response.json();
 		expect(body.settings.proactiveDraftTriggerMode).toBe("flow_completion");

@@ -109,7 +109,38 @@ export interface GbAgentWorkspaceSettings {
 	 * preserves auto-send-first behavior. Range 1–3.
 	 */
 	readonly proactiveDraftAutoSendMaxDepth: number;
+	/**
+	 * Split-brain guard: after a HUMAN operator sends an outbound reply in a
+	 * conversation, suppress proactive drafts / auto-send for this many minutes
+	 * so the auto-responder can't fire a second reply right behind the operator.
+	 * On a human send the webhook/send path also cancels any still-pending
+	 * proactive job for the conversation. Default 10. Range 0–1440 (0 = no
+	 * suppression window; a human send still cancels the in-flight pending job).
+	 */
+	readonly proactiveDraftSuppressAfterHumanReplyMinutes: number;
 }
+
+/**
+ * Clamp helper for the human-reply suppression window (0–1440 min, default 10).
+ * Exported so the DB adapter, the API route, and the settings UI all agree on
+ * the bounds. Non-finite / non-numeric input falls back to the default.
+ */
+export const PROACTIVE_DRAFT_SUPPRESS_AFTER_HUMAN_REPLY_MIN = 0;
+export const PROACTIVE_DRAFT_SUPPRESS_AFTER_HUMAN_REPLY_MAX = 1440;
+export const PROACTIVE_DRAFT_SUPPRESS_AFTER_HUMAN_REPLY_DEFAULT = 10;
+
+export const normalizeProactiveDraftSuppressAfterHumanReplyMinutes = (
+	value: unknown,
+): number => {
+	const n =
+		typeof value === "number" && Number.isFinite(value)
+			? value
+			: PROACTIVE_DRAFT_SUPPRESS_AFTER_HUMAN_REPLY_DEFAULT;
+	return Math.max(
+		PROACTIVE_DRAFT_SUPPRESS_AFTER_HUMAN_REPLY_MIN,
+		Math.min(PROACTIVE_DRAFT_SUPPRESS_AFTER_HUMAN_REPLY_MAX, Math.round(n)),
+	);
+};
 
 export interface GbAgentWorkspaceSettingsUpdate {
 	readonly workspaceId: string;
@@ -127,6 +158,7 @@ export interface GbAgentWorkspaceSettingsUpdate {
 	readonly proactiveDraftTriggerKeywords?: readonly string[];
 	readonly proactiveDraftAutoSendFirst?: boolean;
 	readonly proactiveDraftAutoSendMaxDepth?: number;
+	readonly proactiveDraftSuppressAfterHumanReplyMinutes?: number;
 }
 
 export type GbAgentAccessDeniedReason =
@@ -159,4 +191,5 @@ export const DEFAULT_GB_AGENT_WORKSPACE_SETTINGS = {
 	proactiveDraftTriggerKeywords: [] as const,
 	proactiveDraftAutoSendFirst: false,
 	proactiveDraftAutoSendMaxDepth: 1,
+	proactiveDraftSuppressAfterHumanReplyMinutes: 10,
 };

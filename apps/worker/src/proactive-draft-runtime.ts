@@ -28,6 +28,7 @@ import {
 	acceptProactiveDraftForAutoSendInSupabase,
 	type createAdminClient,
 	getGbAgentWorkspaceSettingsFromSupabase,
+	hasRecentHumanReplyInSupabase,
 } from "@repo/database";
 import {
 	buildSharedConnectorContext,
@@ -665,6 +666,36 @@ export const runProactiveDraftJob = async (input: {
 			jobType: job.jobType,
 			summary: `connector.proactive_draft skipped: proactive draft disabled for workspace ${job.workspaceId}`,
 		};
+	}
+
+	// Split-brain guard: if a HUMAN operator sent an outbound reply in this
+	// conversation within the suppression window, skip generating entirely so
+	// the auto-responder doesn't fire a reply right behind the operator. This
+	// backstops the send-path cancellation (which cancels jobs still PENDING) by
+	// also catching the race where a job was already claimed/running when the
+	// operator hit send. Best-effort — a lookup failure degrades to generating
+	// (the send-path cancel + auto-send gates remain as further guards).
+	try {
+		const suppressed = await hasRecentHumanReplyInSupabase(admin, {
+			workspaceId: job.workspaceId,
+			conversationId,
+			windowMinutes: settings.proactiveDraftSuppressAfterHumanReplyMinutes,
+		});
+		if (suppressed) {
+			return {
+				jobType: job.jobType,
+				summary: `connector.proactive_draft skipped: human reply within ${settings.proactiveDraftSuppressAfterHumanReplyMinutes}m suppression window for conversation ${conversationId}`,
+			};
+		}
+	} catch (suppressionError) {
+		console.warn("[proactive-draft] suppression check failed; proceeding", {
+			workspaceId: job.workspaceId,
+			conversationId,
+			error:
+				suppressionError instanceof Error
+					? suppressionError.message
+					: String(suppressionError),
+		});
 	}
 
 	// 2. Resolve endpoint URL

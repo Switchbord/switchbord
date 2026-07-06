@@ -1,7 +1,9 @@
 import { matchesProactiveTriggerKeyword } from "@repo/domain";
 import { describe, expect, it } from "vitest";
 import {
+	cancelPendingProactiveDraftsInSupabase,
 	getGbAgentWorkspaceSettingsFromSupabase,
+	hasRecentHumanReplyInSupabase,
 	queueProactiveDraftInSupabase,
 	replaceProactiveDraftInSupabase,
 	resolveProactiveContinuationTriggerReason,
@@ -735,5 +737,143 @@ describe("resolveProactiveContinuationTriggerReason", () => {
 				}),
 			).resolves.toBeNull();
 		}
+	});
+});
+
+// ── Split-brain guard: cancel-on-human-reply + suppression-window ────────────
+
+const proactiveJob = (
+	conversationId: string,
+	messageId: string,
+	status = "pending",
+): Row => ({
+	id: `job-${messageId}`,
+	workspace_id: "ws-1",
+	job_type: "connector.proactive_draft",
+	status,
+	dedupe_key: `gb-agent-proactive:${conversationId}:${messageId}`,
+	payload: { conversationId, inboundMessageId: messageId },
+});
+
+describe("cancelPendingProactiveDraftsInSupabase", () => {
+	it("cancels every pending proactive job for the conversation", async () => {
+		const db = createDb({
+			outbox_jobs: [proactiveJob("conv-1", "m1"), proactiveJob("conv-1", "m2")],
+		});
+		const result = await cancelPendingProactiveDraftsInSupabase(
+			createFakeAdmin(db),
+			{ workspaceId: "ws-1", conversationId: "conv-1" },
+		);
+		expect(result.cancelledCount).toBe(2);
+		expect(db.outbox_jobs.every((j) => j.status === "cancelled")).toBe(true);
+	});
+
+	it("leaves other conversations' jobs untouched", async () => {
+		const db = createDb({
+			outbox_jobs: [proactiveJob("conv-1", "m1"), proactiveJob("conv-2", "m9")],
+		});
+		const result = await cancelPendingProactiveDraftsInSupabase(
+			createFakeAdmin(db),
+			{ workspaceId: "ws-1", conversationId: "conv-1" },
+		);
+		expect(result.cancelledCount).toBe(1);
+		const other = db.outbox_jobs.find(
+			(j) => j.dedupe_key === "gb-agent-proactive:conv-2:m9",
+		);
+		expect(other?.status).toBe("pending");
+	});
+
+	it("does not touch already-running/cancelled jobs (idempotent)", async () => {
+		const db = createDb({
+			outbox_jobs: [proactiveJob("conv-1", "m1", "running")],
+		});
+		const result = await cancelPendingProactiveDraftsInSupabase(
+			createFakeAdmin(db),
+			{ workspaceId: "ws-1", conversationId: "conv-1" },
+		);
+		expect(result.cancelledCount).toBe(0);
+		expect(db.outbox_jobs[0]?.status).toBe("running");
+	});
+});
+
+describe("hasRecentHumanReplyInSupabase", () => {
+	const now = "2026-07-06T12:00:00.000Z";
+	const humanReply = (createdAt: string, createdBy: string | null): Row => ({
+		id: `msg-${createdAt}`,
+		workspace_id: "ws-1",
+		conversation_id: "conv-1",
+		direction: "outbound",
+		created_by: createdBy,
+		created_at: createdAt,
+	});
+
+	it("returns false when the window is 0 (disabled) without querying", async () => {
+		const db = createDb({
+			messages: [humanReply("2026-07-06T11:59:00.000Z", "user-1")],
+		});
+		const result = await hasRecentHumanReplyInSupabase(createFakeAdmin(db), {
+			workspaceId: "ws-1",
+			conversationId: "conv-1",
+			windowMinutes: 0,
+			nowIso: now,
+		});
+		expect(result).toBe(false);
+	});
+
+	it("returns true for a human outbound within the window", async () => {
+		const db = createDb({
+			messages: [humanReply("2026-07-06T11:55:00.000Z", "user-1")],
+		});
+		const result = await hasRecentHumanReplyInSupabase(createFakeAdmin(db), {
+			workspaceId: "ws-1",
+			conversationId: "conv-1",
+			windowMinutes: 10,
+			nowIso: now,
+		});
+		expect(result).toBe(true);
+	});
+
+	it("returns false when the human outbound is older than the window", async () => {
+		const db = createDb({
+			messages: [humanReply("2026-07-06T11:40:00.000Z", "user-1")],
+		});
+		const result = await hasRecentHumanReplyInSupabase(createFakeAdmin(db), {
+			workspaceId: "ws-1",
+			conversationId: "conv-1",
+			windowMinutes: 10,
+			nowIso: now,
+		});
+		expect(result).toBe(false);
+	});
+
+	it("ignores template/campaign sends (created_by NULL) within the window", async () => {
+		const db = createDb({
+			messages: [humanReply("2026-07-06T11:59:00.000Z", null)],
+		});
+		const result = await hasRecentHumanReplyInSupabase(createFakeAdmin(db), {
+			workspaceId: "ws-1",
+			conversationId: "conv-1",
+			windowMinutes: 10,
+			nowIso: now,
+		});
+		expect(result).toBe(false);
+	});
+
+	it("scopes to the conversation", async () => {
+		const db = createDb({
+			messages: [
+				{
+					...humanReply("2026-07-06T11:59:00.000Z", "user-1"),
+					conversation_id: "conv-other",
+				},
+			],
+		});
+		const result = await hasRecentHumanReplyInSupabase(createFakeAdmin(db), {
+			workspaceId: "ws-1",
+			conversationId: "conv-1",
+			windowMinutes: 10,
+			nowIso: now,
+		});
+		expect(result).toBe(false);
 	});
 });

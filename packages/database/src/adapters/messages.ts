@@ -26,6 +26,7 @@ import {
 import { reconcileCampaignRecipientStatusInSupabase } from "./campaigns";
 import { WORKSPACE_CHANNEL_ROUTING_CONFLICT_ERROR } from "./channels";
 import { normalizePhoneNumber } from "./contacts";
+import { cancelPendingProactiveDraftsInSupabase } from "./gb-agent-settings";
 import { resolveChannelAccessToken } from "./provider-accounts";
 import {
 	addHours,
@@ -683,6 +684,30 @@ export const appendOutboundMessageInSupabase = async (
 		throw new Error(
 			`update conversation timestamp: ${updateConversation.error.message}`,
 		);
+	}
+
+	// Split-brain guard (GB-Agent): a HUMAN operator just sent an outbound
+	// reply (created_by is a real user id). Cancel any still-pending proactive
+	// GB-Agent draft job for this conversation so the auto-responder can't fire
+	// a second reply right behind the operator. Best-effort — a failure here
+	// must NEVER break the operator's send. Template/campaign/system sends carry
+	// created_by NULL and are intentionally excluded (they don't represent a
+	// human taking over the conversation).
+	if (input.createdBy) {
+		try {
+			await cancelPendingProactiveDraftsInSupabase(admin, {
+				workspaceId: conversation.workspace_id,
+				conversationId: conversation.id,
+			});
+		} catch (cancelError) {
+			console.warn(
+				`[sendOutboundMessage] cancel pending proactive drafts failed for conversation ${conversation.id}: ${
+					cancelError instanceof Error
+						? cancelError.message
+						: String(cancelError)
+				}`,
+			);
+		}
 	}
 
 	const updateContact = await admin
