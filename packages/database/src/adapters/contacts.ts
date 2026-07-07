@@ -335,12 +335,23 @@ export const upsertInboundContact = async (
 	},
 ) => {
 	const phoneNumber = normalizePhoneNumber(input.waId);
+	// NOTE: `wa_id` has no UNIQUE constraint and a workspace can end up with more
+	// than one contact row for the same wa_id (e.g. a legacy/history row whose
+	// `phone_e164` was masked/normalized differently than a later inbound-created
+	// row, so the `(workspace_id, phone_e164)` unique constraint never merged
+	// them). `.maybeSingle()` THROWS on >1 row, which used to wedge the entire
+	// inbound-message pipeline for that sender ("load inbound contact by wa_id:
+	// JSON object requested, multiple (or no) rows returned") — the webhook job
+	// stayed `pending` forever and the message never reached the inbox. Be
+	// tolerant: fetch up to 2 rows ordered by created_at and deterministically
+	// prefer the oldest (history-bearing) row instead of crashing.
 	const byWaId = await admin
 		.from("contacts")
 		.select("*")
 		.eq("workspace_id", workspaceId)
 		.eq("wa_id", input.waId)
-		.maybeSingle();
+		.order("created_at", { ascending: true })
+		.limit(2);
 
 	if (byWaId.error) {
 		throw new Error(`load inbound contact by wa_id: ${byWaId.error.message}`);
@@ -351,13 +362,14 @@ export const upsertInboundContact = async (
 		.select("*")
 		.eq("workspace_id", workspaceId)
 		.eq("phone_e164", phoneNumber)
-		.maybeSingle();
+		.order("created_at", { ascending: true })
+		.limit(2);
 
 	if (byPhone.error) {
 		throw new Error(`load inbound contact by phone: ${byPhone.error.message}`);
 	}
 
-	const existing = byWaId.data ?? byPhone.data;
+	const existing = byWaId.data?.[0] ?? byPhone.data?.[0];
 
 	if (existing) {
 		// BORD-347: bump last_seen_at on every inbound message. We cast through
@@ -412,18 +424,20 @@ export const upsertInboundContact = async (
 			.select("*")
 			.eq("workspace_id", workspaceId)
 			.eq("phone_e164", phoneNumber)
-			.single();
-		if (retryResult.data) {
+			.order("created_at", { ascending: true })
+			.limit(2);
+		const retryContact = retryResult.data?.[0];
+		if (retryContact) {
 			const updateResult = await (admin as unknown as SupabaseClient<Database>)
 				.from("contacts")
 				.update({
 					wa_id: input.waId,
-					name: input.profileName ?? retryResult.data.name,
+					name: input.profileName ?? retryContact.name,
 					last_inbound_at: input.timestamp,
 					last_seen_at: input.timestamp,
 					// biome-ignore lint/suspicious/noExplicitAny: generated types lag migration; repo convention
 				} as any)
-				.eq("id", retryResult.data.id)
+				.eq("id", retryContact.id)
 				.select("*")
 				.single();
 			return {

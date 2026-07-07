@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.82 — 2026-07-07
+
+- **fix(inbox):** Inbound WhatsApp messages from a contact with duplicate rows for the same `wa_id` no longer silently fail to reach `/inbox`. `upsertInboundContact` loaded the contact by `(workspace_id, wa_id)` with `.maybeSingle()`, which errors on more than one matching row. Because `wa_id` has no unique constraint, a workspace could hold two contact rows for the same number (e.g. a legacy history row whose `phone_e164` was masked to `+39…****…` alongside a newer real-E.164 row created by a recent inbound), causing the `process_webhook_event` worker job to throw and stay `pending` forever while the message was never written to a conversation. The lookups now read up to two rows ordered by `created_at` and deterministically resolve the oldest (history-bearing) row, so a pre-existing duplicate can never wedge inbound ingestion. Adds a regression test that fails against the old `.maybeSingle()` path.
+
 ## v0.18.81 — 2026-07-07
 
 - **feat(widget):** Per-widget GBCA AI mode (`off` / `draft` / `auto_send`) on website chat widgets — visitor messages now enqueue GB-Agent proactive drafts, and `auto_send` replies autonomously through the existing atomic accept RPC until a human operator takes over. The tawk.to-replacement wedge: your own agent instead of their RAG bot.
