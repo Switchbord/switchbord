@@ -98,6 +98,16 @@ describe("GB agent connector payload redaction", () => {
 			"Chiamami al [redacted-phone]",
 		);
 	});
+
+	it("redacts a phone that immediately follows a /book URL without touching the URL", () => {
+		const checkoutLink =
+			"https://www.gbviaggi.it/book/porto-rhoca-19-26-7-26-2ad-1chd-10-4531";
+		const redacted = redactMessageText(`${checkoutLink} +39 333 1234567`);
+
+		expect(redacted).toContain(checkoutLink);
+		expect(redacted).toContain("[redacted-phone]");
+		expect(redacted).not.toContain("+39 333 1234567");
+	});
 	it("redacts PII and token-like text inside customer travel context strings", () => {
 		const ctx = buildCustomerTravelContext({
 			version: "gb_travel_context_v1",
