@@ -770,8 +770,28 @@ const hasSensitiveText = (value: string) => {
 	});
 };
 
-export const redactMessageText = (value: string) =>
-	value
+// Canonical gbviaggi.it checkout-link slugs (host gbviaggi.it, path /book/<slug>)
+// carry phone-shaped date/occupancy digit runs (e.g. .../book/porto-rhoca-19-26-7-26-2ad-1chd-10-4531)
+// that would otherwise be corrupted by SENSITIVE_PHONE_PATTERN. Corrupting such a
+// URL trips GBCA's checkout-link safety guard and forces human_review. We mask
+// canonical /book URLs before running the sensitive-pattern replacements, then
+// restore them byte-for-byte afterwards.
+const CANONICAL_BOOK_URL_PATTERN =
+	/(?:https?:\/\/)?(?:www\.)?gbviaggi\.it\/book\/[a-z0-9][a-z0-9-]*/gi;
+// NUL delimiter for the mask placeholder — chosen because it cannot appear in
+// message text and cannot match any sensitive pattern.
+const BOOK_URL_PLACEHOLDER_DELIMITER = "\u0000";
+
+export const redactMessageText = (value: string) => {
+	const preservedBookUrls: string[] = [];
+	CANONICAL_BOOK_URL_PATTERN.lastIndex = 0;
+	const masked = value.replace(CANONICAL_BOOK_URL_PATTERN, (match) => {
+		const index = preservedBookUrls.length;
+		preservedBookUrls.push(match);
+		return `${BOOK_URL_PLACEHOLDER_DELIMITER}BOOKURL${index}${BOOK_URL_PLACEHOLDER_DELIMITER}`;
+	});
+
+	const redacted = masked
 		.replace(SENSITIVE_TOKEN_PATTERN, "[redacted-token]")
 		.replace(SENSITIVE_EMAIL_PATTERN, "[redacted-email]")
 		.replace(TAX_CODE_PATTERN, "[redacted-tax-code]")
@@ -780,6 +800,17 @@ export const redactMessageText = (value: string) =>
 			SENSITIVE_PHONE_PATTERN,
 			(_match, prefix: string) => `${prefix}[redacted-phone]`,
 		);
+
+	if (preservedBookUrls.length === 0) return redacted;
+	return preservedBookUrls.reduce(
+		(text, url, index) =>
+			text.replaceAll(
+				`${BOOK_URL_PLACEHOLDER_DELIMITER}BOOKURL${index}${BOOK_URL_PLACEHOLDER_DELIMITER}`,
+				url,
+			),
+		redacted,
+	);
+};
 
 const buildFlowResponseText = (message: Message) => {
 	const entries = getFlowResponseEntries(message);

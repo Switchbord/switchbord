@@ -365,6 +365,40 @@ describe("connector integration contracts", () => {
 		).toThrow();
 	});
 
+	it("accepts reviewRecommended and passes through additive envelope fields", () => {
+		const response = {
+			version: "connector_draft_run_response_v1",
+			connectorId: "gb-customer-agent",
+			runId: "run-review-recommended",
+			status: "draft_created",
+			draft: {
+				body: "Certo Maria, ti preparo due proposte in Calabria per luglio.",
+				language: "it",
+				safeToAutoSend: false,
+				requiresHumanApproval: true,
+			},
+			evidence: [
+				{
+					type: "message",
+					id: "message-1",
+					quote: "preventivo per luglio in Calabria",
+				},
+			],
+			reviewRecommended: true,
+		} as const;
+
+		const parsed = connectorDraftRunResponseV1Schema.parse(response);
+		expect(parsed.reviewRecommended).toBe(true);
+
+		// A genuinely-unknown additive envelope key must no longer hard-fail (passthrough).
+		expect(() =>
+			connectorDraftRunResponseV1Schema.parse({
+				...response,
+				someFutureEnvelopeField: "ok",
+			}),
+		).not.toThrow();
+	});
+
 	it("accepts a bounded customerTravelContext on the draft-run request", () => {
 		const parsed = connectorDraftRunRequestV1Schema.parse({
 			...draftRunRequest,

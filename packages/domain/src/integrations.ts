@@ -595,8 +595,9 @@ export const connectorDraftRunResponseV1Schema = z
 		evidence: z.array(connectorEvidenceSchema).min(1).max(50),
 		proposedActions: z.array(connectorProposedActionSchema).max(20).optional(),
 		error: z.string().trim().min(1).max(1000).optional(),
+		reviewRecommended: z.boolean().optional(),
 	})
-	.strict()
+	.passthrough()
 	.superRefine((value, ctx) => {
 		if (value.status === "draft_created" && value.draft === undefined) {
 			ctx.addIssue({

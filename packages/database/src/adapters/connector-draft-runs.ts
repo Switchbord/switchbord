@@ -686,6 +686,8 @@ export const recordConnectorDraftRunFailureInSupabase = async (
 			blocked_reasons: [blockedReason],
 			handoff_required: false,
 			latency_ms: input.latencyMs ?? null,
+			error_type: input.outcome ?? null,
+			error_message: input.reason ?? null,
 			attribution: {
 				kind: "connector",
 				connectorId: input.connectorId,

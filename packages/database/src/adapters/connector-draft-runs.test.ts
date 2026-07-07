@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { recordConnectorDraftRunInSupabase } from "./connector-draft-runs";
+import {
+	recordConnectorDraftRunFailureInSupabase,
+	recordConnectorDraftRunInSupabase,
+} from "./connector-draft-runs";
 
 type Row = Record<string, unknown>;
 type FakeDb = { message_drafts: Row[]; responder_runs: Row[] };
@@ -422,5 +425,53 @@ describe("recordConnectorDraftRunInSupabase", () => {
 		).rejects.toThrow(/response runId gb-run-1 does not match input/);
 		expect(db.message_drafts).toEqual([]);
 		expect(db.responder_runs).toEqual([]);
+	});
+});
+
+describe("recordConnectorDraftRunFailureInSupabase", () => {
+	it("records error_type and error_message on the failed responder run", async () => {
+		const db: FakeDb = { message_drafts: [], responder_runs: [] };
+		const result = await recordConnectorDraftRunFailureInSupabase(
+			createFakeAdmin(db) as never,
+			{
+				workspaceId: "ws-1",
+				conversationId: "conversation-1",
+				inboundMessageId: "message-1",
+				connectorId: "gb-customer-agent",
+				connectorRunId: "gb-run-fail-1",
+				outcome: "failed",
+				reason: "connector returned unrecognized_keys: reviewRecommended",
+				latencyMs: 900,
+			},
+		);
+
+		expect(result.action).toBe("recorded");
+		expect(db.responder_runs).toHaveLength(1);
+		const run = db.responder_runs[0];
+		expect(run?.run_status).toBe("failed");
+		expect(run?.error_type).toBe("failed");
+		expect(run?.error_message).toBe(
+			"connector returned unrecognized_keys: reviewRecommended",
+		);
+		expect(run?.blocked_reasons).toEqual(["connector_run_failed"]);
+	});
+
+	it("defaults error_message to null when no reason is provided", async () => {
+		const db: FakeDb = { message_drafts: [], responder_runs: [] };
+		await recordConnectorDraftRunFailureInSupabase(
+			createFakeAdmin(db) as never,
+			{
+				workspaceId: "ws-1",
+				conversationId: "conversation-1",
+				inboundMessageId: "message-1",
+				connectorId: "gb-customer-agent",
+				connectorRunId: "gb-run-fail-2",
+				outcome: "timeout",
+			},
+		);
+
+		const run = db.responder_runs[0];
+		expect(run?.error_type).toBe("timeout");
+		expect(run?.error_message).toBeNull();
 	});
 });
