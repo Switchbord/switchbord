@@ -81,6 +81,12 @@ export type ConnectorDraftRunJobPayload = {
 	readonly conversationId: string;
 	readonly inboundMessageId: string;
 	readonly channelId?: string | null;
+	/**
+	 * Actual channel provider for the conversation (e.g. 'website_widget').
+	 * Optional for backward compatibility with in-flight jobs enqueued before
+	 * the website-widget trigger shipped — absent means WhatsApp.
+	 */
+	readonly channelProvider?: string;
 	readonly locale?: string | null;
 	readonly labelIds?: readonly string[];
 	readonly contact?: {
@@ -481,6 +487,9 @@ export const parseConnectorDraftRunJobPayload = (
 		...(optionalString(record.channelId)
 			? { channelId: optionalString(record.channelId) }
 			: {}),
+		...(optionalString(record.channelProvider)
+			? { channelProvider: optionalString(record.channelProvider) }
+			: {}),
 		...(optionalString(record.locale)
 			? { locale: optionalString(record.locale) }
 			: {}),
@@ -796,7 +805,11 @@ const buildRequest = (
 		conversation: {
 			id: payload.conversationId,
 			channel: {
-				provider: "whatsapp",
+				// Domain schema allows whatsapp|email|sms|web|unknown. Widget
+				// conversations map to 'web'; everything else (including legacy
+				// payloads without channelProvider) keeps the WhatsApp default.
+				provider:
+					payload.channelProvider === "website_widget" ? "web" : "whatsapp",
 				...(payload.channelId ? { id: payload.channelId } : {}),
 			},
 			...(payload.locale ? { locale: payload.locale } : {}),

@@ -142,6 +142,98 @@ describe("connector draft-run runtime", () => {
 		).toEqual(payload);
 	});
 
+	it("preserves the optional channelProvider field through payload parsing", () => {
+		expect(
+			parseConnectorDraftRunJobPayload({
+				...payload,
+				channelProvider: "website_widget",
+			}),
+		).toEqual({ ...payload, channelProvider: "website_widget" });
+		// Absent field stays absent — legacy in-flight jobs keep the default.
+		expect(parseConnectorDraftRunJobPayload(payload)).not.toHaveProperty(
+			"channelProvider",
+		);
+	});
+
+	it("maps channelProvider website_widget to channel.provider 'web' in the connector request", async () => {
+		readWorkspaceSecretMock.mockResolvedValue("connector-token");
+		const connectorResponse = {
+			version: "connector_draft_run_response_v1",
+			connectorId: "gb-customer-agent",
+			runId: "gb-run-1",
+			status: "draft_created",
+			draft: {
+				body: "Ciao! Ecco la proposta.",
+				language: "it",
+				safeToAutoSend: false,
+				requiresHumanApproval: true,
+			},
+			evidence: [{ type: "message", id: "inbound-1" }],
+		};
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: true,
+			status: 200,
+			json: async () => connectorResponse,
+		});
+		vi.stubGlobal("fetch", fetchMock);
+		recordConnectorDraftRunInSupabaseMock.mockResolvedValue({
+			action: "created_draft",
+			draftId: "draft-web-1",
+			idempotencyKey: "idem-web-1",
+			route: "draft_reply",
+		});
+
+		await runConnectorDraftRunJob({
+			admin,
+			job,
+			payload: {
+				...payload,
+				channelId: "channel-widget-1",
+				channelProvider: "website_widget",
+			},
+		});
+
+		const sentBody = JSON.parse(fetchMock.mock.calls[0][1].body);
+		expect(sentBody.conversation.channel).toEqual({
+			provider: "web",
+			id: "channel-widget-1",
+		});
+	});
+
+	it("keeps channel.provider 'whatsapp' when the payload carries no channelProvider", async () => {
+		readWorkspaceSecretMock.mockResolvedValue("connector-token");
+		const connectorResponse = {
+			version: "connector_draft_run_response_v1",
+			connectorId: "gb-customer-agent",
+			runId: "gb-run-1",
+			status: "draft_created",
+			draft: {
+				body: "Ciao!",
+				language: "it",
+				safeToAutoSend: false,
+				requiresHumanApproval: true,
+			},
+			evidence: [{ type: "message", id: "inbound-1" }],
+		};
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: true,
+			status: 200,
+			json: async () => connectorResponse,
+		});
+		vi.stubGlobal("fetch", fetchMock);
+		recordConnectorDraftRunInSupabaseMock.mockResolvedValue({
+			action: "created_draft",
+			draftId: "draft-1",
+			idempotencyKey: "idem-1",
+			route: "draft_reply",
+		});
+
+		await runConnectorDraftRunJob({ admin, job, payload });
+
+		const sentBody = JSON.parse(fetchMock.mock.calls[0][1].body);
+		expect(sentBody.conversation.channel.provider).toBe("whatsapp");
+	});
+
 	it("calls gb-agent with schema-validated redacted context and persists the validated response", async () => {
 		readWorkspaceSecretMock.mockResolvedValue("connector-token");
 		const connectorResponse = {

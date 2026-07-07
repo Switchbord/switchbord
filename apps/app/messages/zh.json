@@ -822,6 +822,16 @@
 					"label": "Welcome message"
 				}
 			},
+			"ai": {
+				"label": "AI 客服（GBCA）",
+				"description": "选择 GBCA AI 客服如何处理此组件中的新访客消息。",
+				"modes": {
+					"off": "关闭 — 所有消息由人工客服处理",
+					"draft": "草稿 — AI 起草回复，供客服人员审核",
+					"autoSend": "自动发送 — AI 自动回复，直到人工接管"
+				},
+				"helper": "客服人员在会话中回复后，自动发送即停止。"
+			},
 			"embed": {
 				"title": "Install snippet",
 				"description": "Paste this script before the closing body tag on each allowed website.",

@@ -2,6 +2,15 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.81 — 2026-07-07
+
+- **feat(widget):** Per-widget GBCA AI mode (`off` / `draft` / `auto_send`) on website chat widgets — visitor messages now enqueue GB-Agent proactive drafts, and `auto_send` replies autonomously through the existing atomic accept RPC until a human operator takes over. The tawk.to-replacement wedge: your own agent instead of their RAG bot.
+- **feat(widget):** Visitor messages fire workspace realtime broadcasts (`message_received` / `conversation_updated`) so widget chats land in the operator inbox instantly.
+- **feat(widget):** Visitor UI parity polish — outbound author labels (operator name / agent), launcher unread badge, adaptive polling (3s open / 10s closed / paused hidden), Enter-to-send with Shift+Enter newline.
+- **feat(app):** Website-widget settings gain an "AI agent (GBCA)" selector with full 7-locale i18n; management APIs validate `settings.aiMode`.
+- **security:** Widget-triggered connector runs enforce a 5s minimum debounce (cost-amplification guard on unauthenticated traffic); widget auto-send re-reads the widget's `aiMode` fresh at accept time and fails closed; human replies always stop autonomous sends; the WhatsApp `proactiveDraftAutoSendFirst` workspace toggle never gates (nor is bypassed by) widget traffic.
+- **test:** New coverage across `@repo/database` widget side-effects, worker trigger/auto-send gating, connector provider mapping (`website_widget` → `web`), settings schema validation, and widget runtime output.
+
 ## v0.18.80 — 2026-07-07
 
 - **fix(inbox):** Render outbound WhatsApp template quick-reply buttons in /inbox bubbles and proxy Meta runtime image-header media IDs so campaign image templates look like the customer-facing WhatsApp card even when no browser-usable `headerImageUrl` was persisted.

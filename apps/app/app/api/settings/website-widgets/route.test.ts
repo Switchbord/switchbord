@@ -119,6 +119,67 @@ describe("/api/settings/website-widgets", () => {
 		expect(response.status).toBe(201);
 	});
 
+	it("accepts a valid settings.aiMode on create", async () => {
+		requireChannelConfigAccessMock.mockResolvedValue({
+			userId: "user-1",
+			workspaceId: "ws-1",
+		});
+		createWebsiteWidgetChannelForWorkspaceMock.mockResolvedValue({
+			id: "channel-1",
+			provider: "website_widget",
+			displayName: "Support widget",
+			websiteWidget: {
+				channelId: "channel-1",
+				slug: "support-widget",
+				isEnabled: true,
+				allowedOrigins: [],
+			},
+		});
+		listWebsiteWidgetChannelsForWorkspaceMock.mockResolvedValue([]);
+
+		const response = await POST(
+			new Request("http://localhost/api/settings/website-widgets", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					displayName: "Support widget",
+					slug: "support-widget",
+					settings: {
+						title: "Support widget",
+						welcomeMessage: "Hi there",
+						aiMode: "auto_send",
+					},
+				}),
+			}),
+		);
+
+		expect(response.status).toBe(201);
+		expect(createWebsiteWidgetChannelForWorkspaceMock).toHaveBeenCalledTimes(1);
+	});
+
+	it("rejects an invalid settings.aiMode before calling the database", async () => {
+		requireChannelConfigAccessMock.mockResolvedValue({
+			userId: "user-1",
+			workspaceId: "ws-1",
+		});
+
+		const response = await POST(
+			new Request("http://localhost/api/settings/website-widgets", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					displayName: "Support widget",
+					slug: "support-widget",
+					settings: { aiMode: "yolo" },
+				}),
+			}),
+		);
+
+		expect(response.status).toBe(400);
+		expect(await response.json()).toEqual({ error: "invalid_payload" });
+		expect(createWebsiteWidgetChannelForWorkspaceMock).not.toHaveBeenCalled();
+	});
+
 	it("rejects invalid origins before calling the database", async () => {
 		requireChannelConfigAccessMock.mockResolvedValue({
 			userId: "user-1",

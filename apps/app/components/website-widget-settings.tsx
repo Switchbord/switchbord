@@ -22,6 +22,14 @@ import {
 	FieldLabel,
 } from "@repo/design-system/components/ui/field";
 import { Input } from "@repo/design-system/components/ui/input";
+import {
+	Select,
+	SelectContent,
+	SelectGroup,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@repo/design-system/components/ui/select";
 import { Switch } from "@repo/design-system/components/ui/switch";
 import { Textarea } from "@repo/design-system/components/ui/textarea";
 import type { ChannelSettingsSummary, SettingsOverview } from "@repo/domain";
@@ -42,6 +50,8 @@ import { useTranslations } from "next-intl";
 import { useMemo, useState, useTransition } from "react";
 import { useSettingsOverview } from "./settings-context";
 
+type WidgetAiMode = "off" | "draft" | "auto_send";
+
 type WidgetForm = {
 	displayName: string;
 	slug: string;
@@ -49,6 +59,7 @@ type WidgetForm = {
 	allowedOriginsText: string;
 	title: string;
 	welcomeMessage: string;
+	aiMode: WidgetAiMode;
 	accentColor: string;
 	position: "left" | "right";
 };
@@ -62,6 +73,7 @@ const DEFAULT_FORM: WidgetForm = {
 	allowedOriginsText: "",
 	title: "Website support",
 	welcomeMessage: "Hi — how can we help?",
+	aiMode: "off",
 	accentColor: "#059669",
 	position: "right",
 };
@@ -76,6 +88,15 @@ const getStringSetting = (
 	key: string,
 	fallback: string,
 ) => (typeof value?.[key] === "string" ? (value[key] as string) : fallback);
+
+const AI_MODES: readonly WidgetAiMode[] = ["off", "draft", "auto_send"];
+
+const getAiModeSetting = (
+	value: Record<string, unknown> | undefined,
+): WidgetAiMode =>
+	AI_MODES.includes(value?.aiMode as WidgetAiMode)
+		? (value?.aiMode as WidgetAiMode)
+		: "off";
 
 const normalizeSlugPreview = (value: string) =>
 	value
@@ -106,6 +127,7 @@ const formFromWidget = (widget: ChannelSettingsSummary): WidgetForm => {
 			"welcomeMessage",
 			"Hi — how can we help?",
 		),
+		aiMode: getAiModeSetting(settings),
 		accentColor: getStringSetting(
 			theme,
 			"accentColor",
@@ -232,6 +254,7 @@ export const WebsiteWidgetSettingsSection = ({
 			settings: {
 				title: form.title,
 				welcomeMessage: form.welcomeMessage,
+				aiMode: form.aiMode,
 			},
 			theme: {
 				accent: form.accentColor,
@@ -463,6 +486,37 @@ export const WebsiteWidgetSettingsSection = ({
 											updateForm("welcomeMessage", event.target.value)
 										}
 									/>
+								</Field>
+
+								<Field className="rounded-xl border border-border/70 p-4">
+									<div className="space-y-1">
+										<FieldLabel htmlFor="widget-ai-mode">
+											{t("ai.label")}
+										</FieldLabel>
+										<FieldDescription>{t("ai.description")}</FieldDescription>
+									</div>
+									<Select
+										onValueChange={(value) =>
+											updateForm("aiMode", value as WidgetAiMode)
+										}
+										value={form.aiMode}
+									>
+										<SelectTrigger className="w-full" id="widget-ai-mode">
+											<SelectValue />
+										</SelectTrigger>
+										<SelectContent>
+											<SelectGroup>
+												<SelectItem value="off">{t("ai.modes.off")}</SelectItem>
+												<SelectItem value="draft">
+													{t("ai.modes.draft")}
+												</SelectItem>
+												<SelectItem value="auto_send">
+													{t("ai.modes.autoSend")}
+												</SelectItem>
+											</SelectGroup>
+										</SelectContent>
+									</Select>
+									<FieldDescription>{t("ai.helper")}</FieldDescription>
 								</Field>
 
 								{error ? <FieldError>{error}</FieldError> : null}

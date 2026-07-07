@@ -822,6 +822,16 @@
 					"label": "Welcome message"
 				}
 			},
+			"ai": {
+				"label": "Agente de IA (GBCA)",
+				"description": "Elige cómo el agente de IA GBCA gestiona los nuevos mensajes de visitantes en este widget.",
+				"modes": {
+					"off": "Desactivado — los operadores gestionan cada mensaje",
+					"draft": "Borrador — la IA redacta una respuesta para que el operador la revise",
+					"autoSend": "Envío automático — la IA responde automáticamente hasta que una persona toma el control"
+				},
+				"helper": "El envío automático se detiene en cuanto un operador responde en la conversación."
+			},
 			"embed": {
 				"title": "Install snippet",
 				"description": "Paste this script before the closing body tag on each allowed website.",

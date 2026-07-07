@@ -45,7 +45,13 @@ export type ProactiveDraftTriggerReason =
 	| "all_inbound"
 	| "flow_completion"
 	| "keyword"
-	| "continuation";
+	| "continuation"
+	// BORD website-widget: a visitor message arrived on a website_widget
+	// channel whose per-widget AI mode is 'draft' or 'auto_send'. Auto-send
+	// eligibility for this reason is decided by the widget's own aiMode (the
+	// worker re-reads website_widget_channels.settings at accept time), NOT by
+	// the WhatsApp proactiveDraftAutoSendFirst workspace setting.
+	| "website_widget";
 
 /**
  * Case-insensitive exact-match of an inbound message body against the
