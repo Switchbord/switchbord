@@ -69,6 +69,11 @@ const TRIGGER_REASONS: ReadonlySet<string> = new Set([
 	"flow_completion",
 	"keyword",
 	"continuation",
+	// BORD website-widget: visitor message on a website_widget channel whose
+	// per-widget aiMode is 'draft' or 'auto_send'. Must round-trip through the
+	// parser (NOT downgrade to all_inbound) so the widget auto-send gating and
+	// autoSendReason metadata see the real reason.
+	"website_widget",
 ]);
 
 export const parseProactiveDraftJobPayload = (
@@ -226,6 +231,7 @@ const toDomainContact = (raw: RawContact): Conversation["contact"] =>
 const toDomainConversation = (input: {
 	conversationId: string;
 	channelId?: string | null;
+	channelProvider?: string | null;
 	contact: RawContact;
 	messages: ReadonlyArray<RawMessage>;
 	attribution?: RawAttribution;
@@ -244,7 +250,12 @@ const toDomainConversation = (input: {
 		contact: toDomainContact(input.contact),
 		channel: {
 			...(input.channelId ? { id: input.channelId } : {}),
-			provider: "meta_whatsapp_cloud",
+			// Widget conversations carry their real provider; everything else
+			// keeps the historical WhatsApp default (in-flight jobs / legacy rows).
+			provider:
+				input.channelProvider === "website_widget"
+					? "website_widget"
+					: "meta_whatsapp_cloud",
 		},
 		messages: orderedMessages,
 		...(input.attribution && typeof input.attribution === "object"
@@ -280,6 +291,7 @@ export const buildProactivePayload = (input: {
 	readonly messages: ReadonlyArray<RawMessage>;
 	readonly contact: RawContact;
 	readonly channelId?: string | null;
+	readonly channelProvider?: string | null;
 	readonly attribution?: RawAttribution;
 	readonly campaign?: RawCampaign;
 	readonly clientContext?: RawClientContext;
@@ -305,6 +317,7 @@ export const buildProactivePayload = (input: {
 	const conversation = toDomainConversation({
 		conversationId: input.conversationId,
 		channelId: input.channelId,
+		channelProvider: input.channelProvider,
 		contact: input.contact,
 		messages: input.messages,
 		attribution: input.attribution,
@@ -359,6 +372,11 @@ export const buildProactivePayload = (input: {
 		conversationId: input.conversationId,
 		inboundMessageId: input.inboundMessageId,
 		...(input.channelId ? { channelId: input.channelId } : {}),
+		// Thread the real channel provider through so the connector request maps
+		// widget conversations to channel.provider 'web' instead of 'whatsapp'.
+		...(input.channelProvider === "website_widget"
+			? { channelProvider: "website_widget" }
+			: {}),
 		...(shared.locale ? { locale: shared.locale } : {}),
 		contact: shared.contact,
 		messages: shared.messages,
@@ -417,6 +435,7 @@ const maybeAutoSendFirstProactiveDraft = async (input: {
 	readonly inboundMessageId: string;
 	readonly triggerReason: ProactiveDraftTriggerReason;
 	readonly settings: GbAgentWorkspaceSettings;
+	readonly channelId?: string | null;
 	readonly env: Record<string, string | undefined>;
 }): Promise<string> => {
 	const { admin, workspaceId, conversationId, inboundMessageId } = input;
@@ -426,25 +445,56 @@ const maybeAutoSendFirstProactiveDraft = async (input: {
 	// biome-ignore lint/suspicious/noExplicitAny: message_drafts/messages columns pending generated types refresh
 	const db = admin as any;
 
-	// Gate (a): workspace explicitly opted in to auto-send-first.
-	if (input.settings.proactiveDraftAutoSendFirst !== true) return "";
+	const isWidgetTrigger = input.triggerReason === "website_widget";
 
-	// Gate (b): only flow_completion / keyword / continuation triggers may auto-send.
-	// Plain all_inbound proactive drafts (including legacy jobs whose payload
-	// carries no triggerReason) are ALWAYS draft-only.
-	if (
-		input.triggerReason !== "flow_completion" &&
-		input.triggerReason !== "keyword" &&
-		input.triggerReason !== "continuation"
-	) {
-		return "";
+	if (!isWidgetTrigger) {
+		// Gate (a): workspace explicitly opted in to auto-send-first. The widget
+		// path deliberately BYPASSES this WhatsApp workspace toggle — widget
+		// auto-send authority comes from the per-widget aiMode read below.
+		if (input.settings.proactiveDraftAutoSendFirst !== true) return "";
+
+		// Gate (b): only flow_completion / keyword / continuation triggers may
+		// auto-send here. Plain all_inbound proactive drafts (including legacy
+		// jobs whose payload carries no triggerReason) are ALWAYS draft-only.
+		if (
+			input.triggerReason !== "flow_completion" &&
+			input.triggerReason !== "keyword" &&
+			input.triggerReason !== "continuation"
+		) {
+			return "";
+		}
 	}
 
 	// Gate (c): ops kill switch. Shipped active; only the literal string
-	// "false" disables it (see isProactiveAutoSendEnabled).
+	// "false" disables it (see isProactiveAutoSendEnabled). Applies to the
+	// widget path too.
 	if (!isProactiveAutoSendEnabled(input.env)) return "";
 
 	try {
+		if (isWidgetTrigger) {
+			// Widget gate (a'/b'): FRESH read of the widget's own settings at
+			// accept time — the operator may have flipped aiMode since the job
+			// was enqueued. Fail closed: missing channelId, missing row, query
+			// error (caught below), or any aiMode other than 'auto_send' keeps
+			// the draft pending for the operator.
+			if (!input.channelId) return "";
+			const widgetRow = await firstRowOrNull(
+				db
+					.from("website_widget_channels")
+					.select("settings")
+					.eq("workspace_id", workspaceId)
+					.eq("channel_id", input.channelId)
+					.limit(1),
+				"auto-send gate: website widget settings lookup",
+			);
+			if (!widgetRow) return "";
+			const widgetSettings =
+				typeof widgetRow.settings === "object" && widgetRow.settings !== null
+					? (widgetRow.settings as Record<string, unknown>)
+					: {};
+			if (widgetSettings.aiMode !== "auto_send") return "";
+		}
+
 		const triggerMessage = await firstRowOrNull(
 			db
 				.from("messages")
@@ -735,7 +785,7 @@ export const runProactiveDraftJob = async (input: {
 	const convResult = await (admin as any)
 		.from("conversations")
 		.select(
-			"id, workspace_id, channel_id, contact_id, contacts(id, phone_e164, name, locale, email, subscriber_status, consent_state), messages(id, direction, body, created_at, author_label, template_name, payload)",
+			"id, workspace_id, channel_id, contact_id, channels(provider), contacts(id, phone_e164, name, locale, email, subscriber_status, consent_state), messages(id, direction, body, created_at, author_label, template_name, payload)",
 		)
 		.eq("id", conversationId)
 		.eq("workspace_id", job.workspaceId)
@@ -749,6 +799,15 @@ export const runProactiveDraftJob = async (input: {
 	}
 
 	const conv = convResult.data;
+	// channels(provider) embed: object for a single-row FK join; be defensive
+	// about array shape (PostgREST returns arrays for non-unique embeds).
+	const channelEmbed = Array.isArray(conv.channels)
+		? conv.channels[0]
+		: conv.channels;
+	const channelProvider: string | null =
+		channelEmbed && typeof channelEmbed.provider === "string"
+			? channelEmbed.provider
+			: null;
 	let travelSnapshot: RawTravelSnapshot = null;
 	if (settings.includeCustomerTravelContext && conv.contact_id) {
 		// biome-ignore lint/suspicious/noExplicitAny: contact_travel_context_snapshots generated types lag migration.
@@ -793,6 +852,7 @@ export const runProactiveDraftJob = async (input: {
 		messages,
 		contact: conv.contacts as RawContact,
 		channelId: conv.channel_id ?? null,
+		channelProvider,
 		includeCustomerTravelContext: settings.includeCustomerTravelContext,
 		clientContext:
 			settings.includeCustomerTravelContext && travelSnapshot?.context
@@ -853,6 +913,7 @@ export const runProactiveDraftJob = async (input: {
 		inboundMessageId,
 		triggerReason: jobPayload.triggerReason,
 		settings,
+		channelId: conv.channel_id ?? null,
 		env: process.env,
 	});
 

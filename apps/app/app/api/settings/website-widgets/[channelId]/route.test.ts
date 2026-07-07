@@ -101,6 +101,66 @@ describe("PATCH /api/settings/website-widgets/[channelId]", () => {
 		});
 	});
 
+	it("accepts a valid settings.aiMode and passes it to the update", async () => {
+		requireChannelConfigAccessMock.mockResolvedValue({
+			userId: "user-1",
+			workspaceId: "ws-1",
+		});
+		updateWebsiteWidgetChannelForWorkspaceMock.mockResolvedValue({
+			id: "channel-1",
+			provider: "website_widget",
+			displayName: "Help desk",
+			websiteWidget: {
+				channelId: "channel-1",
+				slug: "help-desk",
+				isEnabled: true,
+				allowedOrigins: [],
+				settings: { title: "Help desk", aiMode: "draft" },
+			},
+		});
+		listWebsiteWidgetChannelsForWorkspaceMock.mockResolvedValue([]);
+
+		const response = await PATCH(
+			new Request("http://localhost/api/settings/website-widgets/channel-1", {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					settings: { title: "Help desk", aiMode: "draft" },
+				}),
+			}),
+			context,
+		);
+
+		expect(updateWebsiteWidgetChannelForWorkspaceMock).toHaveBeenCalledWith({
+			workspaceId: "ws-1",
+			channelId: "channel-1",
+			settings: { title: "Help desk", aiMode: "draft" },
+		});
+		expect(response.status).toBe(200);
+	});
+
+	it("rejects an invalid settings.aiMode with invalid_payload", async () => {
+		requireChannelConfigAccessMock.mockResolvedValue({
+			userId: "user-1",
+			workspaceId: "ws-1",
+		});
+
+		const response = await PATCH(
+			new Request("http://localhost/api/settings/website-widgets/channel-1", {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					settings: { aiMode: "yolo" },
+				}),
+			}),
+			context,
+		);
+
+		expect(response.status).toBe(400);
+		expect(await response.json()).toEqual({ error: "invalid_payload" });
+		expect(updateWebsiteWidgetChannelForWorkspaceMock).not.toHaveBeenCalled();
+	});
+
 	it("rejects empty update payloads", async () => {
 		requireChannelConfigAccessMock.mockResolvedValue({
 			userId: "user-1",

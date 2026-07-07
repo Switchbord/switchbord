@@ -120,6 +120,7 @@ const websiteWidgetThemeSchema = z
 const websiteWidgetSettingsSchema = z.object({
 	title: z.string().trim().min(2).max(80).optional(),
 	welcomeMessage: z.string().trim().min(1).max(240).optional(),
+	aiMode: z.enum(["off", "draft", "auto_send"]).optional(),
 });
 
 const websiteWidgetIdentitySchema = z.object({

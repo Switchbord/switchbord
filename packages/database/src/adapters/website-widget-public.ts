@@ -1,6 +1,13 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { PROACTIVE_DRAFT_JOB_TYPE } from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "../../types";
+import { broadcastEvent } from "../broadcast";
+import { CONVERSATION_UPDATED, MESSAGE_RECEIVED } from "../broadcast-events";
+import {
+	cancelPendingProactiveDraftsInSupabase,
+	getGbAgentWorkspaceSettingsFromSupabase,
+} from "./gb-agent-settings";
 import { expectData, extractPayloadRecord, nowIso } from "./shared";
 
 const WIDGET_SESSION_TOKEN_PREFIX = "widget_session_";
@@ -824,6 +831,161 @@ export const updateWebsiteWidgetVisitorIdentityInSupabase = async (
 	};
 };
 
+/**
+ * Scoped inbound-message broadcast payload for widget messages. Mirrors the
+ * shape produced by buildScopedInboundMessagePayload in webhook.ts (the shape
+ * the inbox client applies without refetching). Widget messages are always
+ * plain text — media/reaction/interactive fields are null.
+ */
+const buildWidgetInboundBroadcastPayload = (
+	webhookEventId: string,
+	message: MessageRow,
+) => ({
+	webhookEventId,
+	conversationId: message.conversation_id,
+	messageId: message.id,
+	id: message.id,
+	providerMessageId: message.provider_message_id ?? "",
+	direction: "inbound" as const,
+	body: message.body,
+	createdAt: message.created_at,
+	authorLabel: message.author_label,
+	status: message.status,
+	messageType: null,
+	unsupported: null,
+	mediaType: null,
+	mediaUrl: null,
+	mediaMimeType: null,
+	mediaCaption: null,
+	mediaFilename: null,
+	mediaSizeBytes: null,
+	reactionTargetProviderMessageId: null,
+	reactionEmoji: null,
+	quotedProviderMessageId: null,
+	replyKind: null,
+	interactiveReplyId: null,
+	interactiveReplyTitle: null,
+	interactiveReplyDescription: null,
+});
+
+type WebsiteWidgetAiMode = "off" | "draft" | "auto_send";
+
+const readWidgetAiMode = (settings: unknown): WebsiteWidgetAiMode => {
+	const record = normalizeMetadata(settings);
+	const aiMode = record.aiMode;
+	return aiMode === "draft" || aiMode === "auto_send" ? aiMode : "off";
+};
+
+const WIDGET_PROACTIVE_DRAFT_PRIORITY = 55;
+const WIDGET_PROACTIVE_DRAFT_MAX_ATTEMPTS = 3;
+// Minimum scheduling debounce for widget-triggered connector runs — see the
+// cost-amplification guard comment in maybeQueueWidgetProactiveDraft.
+const WIDGET_PROACTIVE_DRAFT_MIN_DELAY_SECONDS = 5;
+
+/**
+ * Queue a GB-Agent proactive draft for a new inbound widget message.
+ *
+ * Gating (widget-specific, intentionally NOT queueProactiveDraftInSupabase):
+ *   1. The widget channel's own settings.aiMode must be 'draft' or
+ *      'auto_send' ('off'/absent skips).
+ *   2. The workspace GB-Agent master switch must be enabled.
+ * The WhatsApp-workspace proactiveDraftEnabled flag and label filters must
+ * NOT gate widget traffic, so the outbox job is inserted inline here with
+ * replace-pending semantics (cancel stale pending jobs for the conversation,
+ * then enqueue for the latest message).
+ */
+const maybeQueueWidgetProactiveDraft = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly channelId: string;
+		readonly conversationId: string;
+		readonly messageId: string;
+	},
+): Promise<void> => {
+	// biome-ignore lint/suspicious/noExplicitAny: website_widget_channels is intentionally introduced before generated types refresh.
+	const widgetChannelResult = await (admin as any)
+		.from("website_widget_channels")
+		.select("settings")
+		.eq("workspace_id", input.workspaceId)
+		.eq("channel_id", input.channelId)
+		.maybeSingle();
+	if (widgetChannelResult.error) {
+		throw new Error(
+			`load website widget channel settings: ${widgetChannelResult.error.message}`,
+		);
+	}
+	const aiMode = readWidgetAiMode(widgetChannelResult.data?.settings);
+	if (aiMode !== "draft" && aiMode !== "auto_send") return;
+
+	const gbAgentSettings = await getGbAgentWorkspaceSettingsFromSupabase(
+		admin,
+		input.workspaceId,
+	);
+	if (!gbAgentSettings.enabled) return;
+
+	// Replace-pending semantics (same as the WhatsApp webhook path): cancel
+	// stale pending jobs for this conversation, then enqueue for the latest
+	// inbound message.
+	await cancelPendingProactiveDraftsInSupabase(admin, {
+		workspaceId: input.workspaceId,
+		conversationId: input.conversationId,
+	});
+
+	// Cost-amplification guard: public visitors are unauthenticated, so the
+	// widget enqueue enforces a MINIMUM debounce delay even when the workspace
+	// configures proactiveDraftDelaySeconds=0. Without it, every visitor
+	// message that beats the worker's claim produces its own paid connector
+	// (LLM) run; with it, rapid-fire messages keep cancelling the pending job
+	// and only the last message in a burst reaches the connector. The
+	// workspace rate limit (120 req/min via secureApiWithWorkspaceLimit)
+	// bounds the message rate itself; this bounds connector spend.
+	const delaySeconds = Math.max(
+		WIDGET_PROACTIVE_DRAFT_MIN_DELAY_SECONDS,
+		gbAgentSettings.proactiveDraftDelaySeconds,
+	);
+	const scheduledAt = new Date(Date.now() + delaySeconds * 1000).toISOString();
+	const dedupeKey = `gb-agent-proactive:${input.conversationId}:${input.messageId}`;
+
+	// biome-ignore lint/suspicious/noExplicitAny: outbox_jobs generated types lag migration
+	const insertResult = await (admin as any)
+		.from("outbox_jobs")
+		.upsert(
+			{
+				workspace_id: input.workspaceId,
+				job_type: PROACTIVE_DRAFT_JOB_TYPE,
+				status: "pending",
+				priority: WIDGET_PROACTIVE_DRAFT_PRIORITY,
+				scheduled_at: scheduledAt,
+				attempt_count: 0,
+				max_attempts: WIDGET_PROACTIVE_DRAFT_MAX_ATTEMPTS,
+				dedupe_key: dedupeKey,
+				payload: {
+					conversationId: input.conversationId,
+					inboundMessageId: input.messageId,
+					triggerReason: "website_widget",
+				},
+			},
+			{ onConflict: "workspace_id,dedupe_key", ignoreDuplicates: true },
+		)
+		.select("id")
+		.single();
+
+	if (insertResult.error) {
+		// ignoreDuplicates means no data on conflict — treat as "already queued"
+		if (
+			insertResult.error.message?.includes("duplicate") ||
+			insertResult.error.message?.includes("No rows") ||
+			insertResult.error.message?.includes("multiple")
+		) {
+			return;
+		}
+		throw new Error(
+			`queue widget proactive draft failed: ${insertResult.error.message}`,
+		);
+	}
+};
+
 export const appendWebsiteWidgetVisitorMessageInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: {
@@ -908,6 +1070,43 @@ export const appendWebsiteWidgetVisitorMessageInSupabase = async (
 			.eq("workspace_id", input.workspaceId)
 			.eq("id", session.id),
 	]);
+
+	// Realtime broadcast so operators watching /inbox see widget messages
+	// instantly. There is no real webhook event for widget traffic — use a
+	// synthetic `website_widget:{messageId}` event id. Fire-and-forget: a
+	// broadcast failure must never fail the visitor's API response.
+	const webhookEventId = `website_widget:${message.id}`;
+	try {
+		void broadcastEvent(
+			input.workspaceId,
+			MESSAGE_RECEIVED,
+			buildWidgetInboundBroadcastPayload(webhookEventId, message),
+		);
+		void broadcastEvent(input.workspaceId, CONVERSATION_UPDATED, {
+			webhookEventId,
+		});
+	} catch (error) {
+		console.warn(
+			"[website-widget] realtime broadcast failed (non-critical):",
+			error,
+		);
+	}
+
+	// GB-Agent proactive-draft enqueue (per-widget aiMode). Non-critical: any
+	// failure here is logged and swallowed — it must never fail the message.
+	try {
+		await maybeQueueWidgetProactiveDraft(admin, {
+			workspaceId: input.workspaceId,
+			channelId: input.channelId,
+			conversationId: session.conversation_id,
+			messageId: message.id,
+		});
+	} catch (error) {
+		console.warn(
+			"[website-widget] proactive draft enqueue failed (non-critical):",
+			error,
+		);
+	}
 
 	return mapWebsiteWidgetInboundMessage(message, session);
 };

@@ -72,6 +72,36 @@ describe("parseProactiveDraftJobPayload", () => {
 			/missing conversationId or inboundMessageId/,
 		);
 	});
+
+	it("accepts the website_widget trigger reason without downgrading it", () => {
+		const job = {
+			id: "job-1",
+			payload: {
+				conversationId: "conv",
+				inboundMessageId: "msg",
+				triggerReason: "website_widget",
+			},
+		} as unknown as OutboxJob;
+		expect(parseProactiveDraftJobPayload(job)).toEqual({
+			conversationId: "conv",
+			inboundMessageId: "msg",
+			triggerReason: "website_widget",
+		});
+	});
+
+	it("downgrades unknown trigger reasons to all_inbound", () => {
+		const job = {
+			id: "job-1",
+			payload: {
+				conversationId: "conv",
+				inboundMessageId: "msg",
+				triggerReason: "totally_new_reason",
+			},
+		} as unknown as OutboxJob;
+		expect(parseProactiveDraftJobPayload(job).triggerReason).toBe(
+			"all_inbound",
+		);
+	});
 });
 
 describe("buildProactivePayload", () => {
@@ -186,6 +216,26 @@ describe("buildProactivePayload", () => {
 		expect(payload).not.toBeNull();
 		const messages = payload?.messages ?? [];
 		expect(messages[0]?.body.length).toBeLessThanOrEqual(4096);
+	});
+
+	it("threads channelProvider website_widget into the connector payload", () => {
+		const payload = buildProactivePayload({
+			...baseInput,
+			channelProvider: "website_widget",
+			messages: [msg("inbound-1", "inbound", "ciao", "2026-06-12T08:00:00Z")],
+		});
+		expect(payload).not.toBeNull();
+		expect(payload?.channelProvider).toBe("website_widget");
+	});
+
+	it("omits channelProvider for non-widget conversations (legacy whatsapp default)", () => {
+		const payload = buildProactivePayload({
+			...baseInput,
+			channelProvider: "meta_whatsapp_cloud",
+			messages: [msg("inbound-1", "inbound", "ciao", "2026-06-12T08:00:00Z")],
+		});
+		expect(payload).not.toBeNull();
+		expect(payload?.channelProvider).toBeUndefined();
 	});
 });
 
@@ -526,6 +576,8 @@ describe("auto-send-first via runProactiveDraftJob", () => {
 		readonly messageDraftResults: FakeTableResult[];
 		/** Shifted per messages query. */
 		readonly messageResults?: FakeTableResult[];
+		/** Fresh per-widget settings read for website_widget triggers. */
+		readonly websiteWidgetChannels?: FakeTableResult;
 	}) => {
 		const draftQueue = [...input.messageDraftResults];
 		const messageQueue = [
@@ -544,6 +596,8 @@ describe("auto-send-first via runProactiveDraftJob", () => {
 				let result: FakeTableResult = { data: null, error: null };
 				if (table === "workspaces") result = input.workspaces;
 				else if (table === "conversations") result = input.conversations;
+				else if (table === "website_widget_channels")
+					result = input.websiteWidgetChannels ?? { data: [], error: null };
 				else if (table === "message_drafts")
 					result = draftQueue.shift() ?? { data: [], error: null };
 				else if (table === "messages")
@@ -972,5 +1026,174 @@ describe("auto-send-first via runProactiveDraftJob", () => {
 		});
 		// Job did NOT throw; summary records the degradation.
 		expect(result.summary).toContain("auto-send failed: draft left pending");
+	});
+
+	// ── website_widget trigger (per-widget aiMode gating) ─────────────────────
+
+	const widgetJob = () =>
+		proactiveJob({
+			payload: {
+				conversationId: "conversation-1",
+				inboundMessageId: "inbound-1",
+				triggerReason: "website_widget",
+			},
+		} as Partial<OutboxJob>);
+
+	const widgetSettingsRow = (aiMode: unknown): FakeTableResult => ({
+		data: [{ settings: { aiMode } }],
+		error: null,
+	});
+
+	it("auto-sends a widget-triggered draft when the widget aiMode is auto_send", async () => {
+		getSettingsMock.mockResolvedValue(autoSendSettings());
+		happyDraftRun();
+		acceptAutoSendMock.mockResolvedValue({
+			accepted: true,
+			messageId: "msg-out-widget",
+			reason: null,
+		});
+		const widgetConv = conversationRow();
+		(widgetConv.data as Record<string, unknown>).channels = {
+			provider: "website_widget",
+		};
+		const result = await runProactiveDraftJob({
+			job: widgetJob(),
+			admin: gateAdmin({
+				workspaces: workspaceWithEndpoint(
+					"https://gb-agent.example.com/api/agent/draft-run",
+				),
+				conversations: widgetConv,
+				websiteWidgetChannels: widgetSettingsRow("auto_send"),
+				messageDraftResults: [emptyRows, emptyRows, pendingSendableDraft],
+				messageResults: [emptyRows],
+			}),
+		});
+		// The delegated connector payload carries the real channel provider so
+		// buildRequest maps the conversation to channel.provider 'web'.
+		expect(
+			runConnectorDraftRunJobMock.mock.calls.at(-1)?.[0]?.payload,
+		).toMatchObject({ channelProvider: "website_widget" });
+		expect(acceptAutoSendMock).toHaveBeenCalledTimes(1);
+		expect(acceptAutoSendMock.mock.calls[0]?.[1]).toMatchObject({
+			workspaceId: "workspace-1",
+			conversationId: "conversation-1",
+			draftId: "draft-1",
+			authorLabel: "GB Agent",
+			autoSendReason: "website_widget",
+		});
+		expect(result.summary).toContain("[auto-sent draft=draft-1]");
+	});
+
+	it("auto-sends for widget triggers even when proactiveDraftAutoSendFirst is false (gate a bypass)", async () => {
+		// The WhatsApp workspace toggle must NOT control the widget path — the
+		// per-widget aiMode is the sole opt-in authority.
+		getSettingsMock.mockResolvedValue(
+			autoSendSettings({ proactiveDraftAutoSendFirst: false }),
+		);
+		happyDraftRun();
+		acceptAutoSendMock.mockResolvedValue({
+			accepted: true,
+			messageId: "msg-out-widget",
+			reason: null,
+		});
+		const result = await runProactiveDraftJob({
+			job: widgetJob(),
+			admin: gateAdmin({
+				workspaces: workspaceWithEndpoint(
+					"https://gb-agent.example.com/api/agent/draft-run",
+				),
+				conversations: conversationRow(),
+				websiteWidgetChannels: widgetSettingsRow("auto_send"),
+				messageDraftResults: [emptyRows, emptyRows, pendingSendableDraft],
+				messageResults: [emptyRows],
+			}),
+		});
+		expect(acceptAutoSendMock).toHaveBeenCalledTimes(1);
+		expect(acceptAutoSendMock.mock.calls[0]?.[1]).toMatchObject({
+			autoSendReason: "website_widget",
+		});
+		expect(result.summary).toContain("[auto-sent draft=draft-1]");
+	});
+
+	it.each([
+		["draft"],
+		["off"],
+	])("keeps widget-triggered drafts pending when the widget aiMode is %s", async (aiMode) => {
+		getSettingsMock.mockResolvedValue(autoSendSettings());
+		happyDraftRun();
+		const result = await runProactiveDraftJob({
+			job: widgetJob(),
+			admin: gateAdmin({
+				workspaces: workspaceWithEndpoint(
+					"https://gb-agent.example.com/api/agent/draft-run",
+				),
+				conversations: conversationRow(),
+				websiteWidgetChannels: widgetSettingsRow(aiMode),
+				messageDraftResults: [emptyRows, emptyRows, pendingSendableDraft],
+				messageResults: [emptyRows],
+			}),
+		});
+		expect(acceptAutoSendMock).not.toHaveBeenCalled();
+		expect(result.summary).not.toContain("auto-sent");
+	});
+
+	it("fails closed when the widget settings row is missing", async () => {
+		getSettingsMock.mockResolvedValue(autoSendSettings());
+		happyDraftRun();
+		const result = await runProactiveDraftJob({
+			job: widgetJob(),
+			admin: gateAdmin({
+				workspaces: workspaceWithEndpoint(
+					"https://gb-agent.example.com/api/agent/draft-run",
+				),
+				conversations: conversationRow(),
+				// No websiteWidgetChannels fixture → the lookup returns no rows.
+				messageDraftResults: [emptyRows, emptyRows, pendingSendableDraft],
+				messageResults: [emptyRows],
+			}),
+		});
+		expect(acceptAutoSendMock).not.toHaveBeenCalled();
+		expect(result.summary).not.toContain("auto-sent");
+	});
+
+	it("keeps widget-triggered drafts pending when a human replied after the trigger", async () => {
+		// Gate (d) humanOutbound: a human operator reply after the visitor
+		// message must stop widget auto-send even with aiMode=auto_send.
+		getSettingsMock.mockResolvedValue(autoSendSettings());
+		happyDraftRun();
+		const result = await runProactiveDraftJob({
+			job: widgetJob(),
+			admin: gateAdmin({
+				workspaces: workspaceWithEndpoint(
+					"https://gb-agent.example.com/api/agent/draft-run",
+				),
+				conversations: conversationRow(),
+				websiteWidgetChannels: widgetSettingsRow("auto_send"),
+				messageDraftResults: [emptyRows, emptyRows],
+				messageResults: [{ data: [{ id: "human-msg" }], error: null }],
+			}),
+		});
+		expect(acceptAutoSendMock).not.toHaveBeenCalled();
+		expect(result.summary).not.toContain("auto-sent");
+	});
+
+	it("never auto-sends widget triggers when the env kill switch is 'false'", async () => {
+		process.env.GB_AGENT_PROACTIVE_AUTO_SEND_ENABLED = "false";
+		getSettingsMock.mockResolvedValue(autoSendSettings());
+		happyDraftRun();
+		const result = await runProactiveDraftJob({
+			job: widgetJob(),
+			admin: gateAdmin({
+				workspaces: workspaceWithEndpoint(
+					"https://gb-agent.example.com/api/agent/draft-run",
+				),
+				conversations: conversationRow(),
+				websiteWidgetChannels: widgetSettingsRow("auto_send"),
+				messageDraftResults: [emptyRows, emptyRows, pendingSendableDraft],
+				messageResults: [emptyRows],
+			}),
+		});
+		expect(acceptAutoSendMock).not.toHaveBeenCalled();
+		expect(result.summary).not.toContain("auto-sent");
 	});
 });

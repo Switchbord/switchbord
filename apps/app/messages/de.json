@@ -822,6 +822,16 @@
 					"label": "Welcome message"
 				}
 			},
+			"ai": {
+				"label": "KI-Agent (GBCA)",
+				"description": "Legen Sie fest, wie der GBCA-KI-Agent neue Besuchernachrichten in diesem Widget behandelt.",
+				"modes": {
+					"off": "Aus — Operatoren bearbeiten jede Nachricht",
+					"draft": "Entwurf — die KI entwirft eine Antwort zur Prüfung durch einen Operator",
+					"autoSend": "Automatisch senden — die KI antwortet automatisch, bis ein Mensch übernimmt"
+				},
+				"helper": "Das automatische Senden stoppt, sobald ein Operator in der Unterhaltung antwortet."
+			},
 			"embed": {
 				"title": "Install snippet",
 				"description": "Paste this script before the closing body tag on each allowed website.",

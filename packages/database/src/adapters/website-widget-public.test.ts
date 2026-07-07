@@ -1,9 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { broadcastEvent } from "../broadcast";
 import {
+	appendWebsiteWidgetVisitorMessageInSupabase,
 	createWebsiteWidgetSessionInSupabase,
 	updateWebsiteWidgetVisitorIdentityInSupabase,
 	type WebsiteWidgetVerifiedIdentity,
 } from "./website-widget-public";
+
+vi.mock("../broadcast", () => ({
+	broadcastEvent: vi.fn().mockResolvedValue(undefined),
+}));
 
 type Row = Record<string, unknown>;
 type FakeDb = Record<string, Row[]>;
@@ -13,7 +19,11 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 		contact_merge_suggestions: [],
 		contacts: [],
 		conversations: [],
+		gb_agent_user_access: [],
+		gb_agent_workspace_settings: [],
 		messages: [],
+		outbox_jobs: [],
+		website_widget_channels: [],
 		website_widget_sessions: [],
 		website_widget_visitors: [],
 		...seed,
@@ -54,6 +64,16 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 			this.filters.push((row) =>
 				value === null ? row[column] == null : row[column] === value,
 			);
+			return this;
+		}
+		like(column: string, pattern: string) {
+			const regex = new RegExp(
+				`^${pattern
+					.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+					.replace(/%/g, ".*")
+					.replace(/_/g, ".")}$`,
+			);
+			this.filters.push((row) => regex.test(String(row[column] ?? "")));
 			return this;
 		}
 		order(column: string, options?: { ascending?: boolean }) {
@@ -373,5 +393,230 @@ describe("website widget public identity adapter", () => {
 			(row) => row.external_reference_id === `website_widget:${visitor.id}`,
 		);
 		expect(contact?.email).toBe("verified@example.com");
+	});
+});
+
+describe("website widget visitor message side-effects", () => {
+	beforeEach(() => {
+		vi.mocked(broadcastEvent).mockClear();
+		vi.mocked(broadcastEvent).mockResolvedValue(undefined);
+	});
+
+	const seedSession = async (
+		admin: unknown,
+	): Promise<{ sessionId: string; sessionToken: string }> => {
+		const session = await createWebsiteWidgetSessionInSupabase(admin as never, {
+			workspaceId: "ws-1",
+			channelId: "channel-1",
+			anonymousId: "anon-1",
+		});
+		return {
+			sessionId: session.sessionId,
+			sessionToken: session.sessionToken,
+		};
+	};
+
+	const appendMessage = (
+		admin: unknown,
+		session: { sessionId: string; sessionToken: string },
+		clientMessageId = "cmid-1",
+	) =>
+		appendWebsiteWidgetVisitorMessageInSupabase(admin as never, {
+			workspaceId: "ws-1",
+			channelId: "channel-1",
+			sessionId: session.sessionId,
+			sessionToken: session.sessionToken,
+			text: "Hello from the widget",
+			clientMessageId,
+		});
+
+	it("broadcasts and enqueues a website_widget proactive draft when aiMode is draft", async () => {
+		const { admin, db } = createFakeAdmin({
+			website_widget_channels: [
+				{
+					id: "wwc-1",
+					workspace_id: "ws-1",
+					channel_id: "channel-1",
+					settings: { aiMode: "draft" },
+				},
+			],
+			gb_agent_workspace_settings: [
+				{
+					workspace_id: "ws-1",
+					enabled: true,
+					proactive_draft_delay_seconds: 0,
+				},
+			],
+		});
+		const session = await seedSession(admin);
+		const message = await appendMessage(admin, session);
+
+		expect(message).not.toBeNull();
+		expect(broadcastEvent).toHaveBeenCalledWith(
+			"ws-1",
+			"message_received",
+			expect.objectContaining({
+				messageId: message?.id,
+				direction: "inbound",
+				body: "Hello from the widget",
+			}),
+		);
+		expect(broadcastEvent).toHaveBeenCalledWith(
+			"ws-1",
+			"conversation_updated",
+			expect.objectContaining({
+				webhookEventId: `website_widget:${message?.id}`,
+			}),
+		);
+		const jobs = db.outbox_jobs.filter(
+			(row) => row.job_type === "connector.proactive_draft",
+		);
+		expect(jobs).toHaveLength(1);
+		expect(jobs[0]?.dedupe_key).toBe(
+			`gb-agent-proactive:${message?.conversationId}:${message?.id}`,
+		);
+		expect(jobs[0]?.payload).toMatchObject({
+			conversationId: message?.conversationId,
+			inboundMessageId: message?.id,
+			triggerReason: "website_widget",
+		});
+	});
+
+	it("enqueues for aiMode auto_send too", async () => {
+		const { admin, db } = createFakeAdmin({
+			website_widget_channels: [
+				{
+					id: "wwc-1",
+					workspace_id: "ws-1",
+					channel_id: "channel-1",
+					settings: { aiMode: "auto_send" },
+				},
+			],
+			gb_agent_workspace_settings: [{ workspace_id: "ws-1", enabled: true }],
+		});
+		const session = await seedSession(admin);
+		await appendMessage(admin, session);
+		expect(
+			db.outbox_jobs.filter(
+				(row) => row.job_type === "connector.proactive_draft",
+			),
+		).toHaveLength(1);
+	});
+
+	it("enforces the minimum widget debounce delay even when workspace delay is 0", async () => {
+		const { admin, db } = createFakeAdmin({
+			website_widget_channels: [
+				{
+					id: "wwc-1",
+					workspace_id: "ws-1",
+					channel_id: "channel-1",
+					settings: { aiMode: "draft" },
+				},
+			],
+			gb_agent_workspace_settings: [
+				{
+					workspace_id: "ws-1",
+					enabled: true,
+					proactive_draft_delay_seconds: 0,
+				},
+			],
+		});
+		const session = await seedSession(admin);
+		const before = Date.now();
+		await appendMessage(admin, session);
+		const job = db.outbox_jobs.find(
+			(row) => row.job_type === "connector.proactive_draft",
+		);
+		expect(job).toBeDefined();
+		const scheduledAt = new Date(String(job?.scheduled_at)).getTime();
+		// Cost-amplification guard: >= 5s debounce for public widget traffic.
+		expect(scheduledAt - before).toBeGreaterThanOrEqual(5_000 - 50);
+	});
+
+	it("does not enqueue when aiMode is off or absent", async () => {
+		const { admin, db } = createFakeAdmin({
+			website_widget_channels: [
+				{
+					id: "wwc-1",
+					workspace_id: "ws-1",
+					channel_id: "channel-1",
+					settings: {},
+				},
+			],
+			gb_agent_workspace_settings: [{ workspace_id: "ws-1", enabled: true }],
+		});
+		const session = await seedSession(admin);
+		const message = await appendMessage(admin, session);
+		expect(message).not.toBeNull();
+		expect(db.outbox_jobs).toHaveLength(0);
+		// Broadcast still fires — operators must see the message either way.
+		expect(broadcastEvent).toHaveBeenCalledWith(
+			"ws-1",
+			"message_received",
+			expect.anything(),
+		);
+	});
+
+	it("does not enqueue when the workspace GB-Agent master switch is disabled", async () => {
+		const { admin, db } = createFakeAdmin({
+			website_widget_channels: [
+				{
+					id: "wwc-1",
+					workspace_id: "ws-1",
+					channel_id: "channel-1",
+					settings: { aiMode: "draft" },
+				},
+			],
+			// No settings row at all -> defaults -> enabled false.
+			gb_agent_workspace_settings: [],
+		});
+		const session = await seedSession(admin);
+		await appendMessage(admin, session);
+		expect(db.outbox_jobs).toHaveLength(0);
+	});
+
+	it("does not broadcast or enqueue for an idempotent duplicate message", async () => {
+		const { admin, db } = createFakeAdmin({
+			website_widget_channels: [
+				{
+					id: "wwc-1",
+					workspace_id: "ws-1",
+					channel_id: "channel-1",
+					settings: { aiMode: "draft" },
+				},
+			],
+			gb_agent_workspace_settings: [{ workspace_id: "ws-1", enabled: true }],
+		});
+		const session = await seedSession(admin);
+		const first = await appendMessage(admin, session, "same-cmid");
+		vi.mocked(broadcastEvent).mockClear();
+		const initialJobCount = db.outbox_jobs.length;
+
+		const second = await appendMessage(admin, session, "same-cmid");
+		expect(second?.id).toBe(first?.id);
+		expect(broadcastEvent).not.toHaveBeenCalled();
+		expect(db.outbox_jobs).toHaveLength(initialJobCount);
+	});
+
+	it("still returns the message when broadcast or enqueue fails", async () => {
+		const { admin } = createFakeAdmin({
+			gb_agent_workspace_settings: [{ workspace_id: "ws-1", enabled: true }],
+		});
+		const session = await seedSession(admin);
+		vi.mocked(broadcastEvent).mockImplementation(() => {
+			throw new Error("realtime down");
+		});
+		// Make the widget-channel settings read explode too.
+		const originalFrom = (admin as { from: (t: string) => unknown }).from;
+		(admin as { from: (t: string) => unknown }).from = (table: string) => {
+			if (table === "website_widget_channels") {
+				throw new Error("widget channel read failed");
+			}
+			return originalFrom(table);
+		};
+
+		const message = await appendMessage(admin, session);
+		expect(message).not.toBeNull();
+		expect(message?.text).toBe("Hello from the widget");
 	});
 });

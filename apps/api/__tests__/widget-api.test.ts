@@ -614,6 +614,9 @@ describe("website widget public API", () => {
 		expect(script).toContain("login");
 		expect(script).toContain("logout");
 		expect(script).toContain("postMessage");
+		expect(script).toContain("event.data.type==='unread'");
+		expect(script).toContain("background:#ef4444");
+		expect(script).toContain("send('read')");
 	});
 
 	it("serves an iframe runtime that can create sessions, send messages, and poll transcript", async () => {
@@ -638,7 +641,13 @@ describe("website widget public API", () => {
 		expect(html).toContain("apiBase+'/identity'");
 		expect(html).toContain("x-switchbord-session-token");
 		expect(html).not.toContain("sessionToken='+encodeURIComponent");
-		expect(html).toContain("setInterval(loadMessages, 3000)");
+		expect(html).not.toContain("setInterval(loadMessages");
+		expect(html).toContain("state.open?3000:10000");
+		expect(html).toContain("document.visibilityState==='hidden'");
+		expect(html).toContain("visibilitychange");
+		expect(html).toContain("post('unread',{count:state.unread})");
+		expect(html).toContain("event.key==='Enter'&&!event.shiftKey");
+		expect(html).toContain("message.authorLabel");
 		expect(html).toContain('var embedOrigin="https://switchbord.ai"');
 		expect(html).toContain(
 			"var targetOrigin=embedOrigin||(directChat?window.location.origin:'')",
