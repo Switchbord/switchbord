@@ -46,6 +46,7 @@ import {
 	runBatchSend,
 	type UploadedAttachmentMeta,
 } from "./inbox/batch-send";
+import { CampaignClientContextCard } from "./inbox/campaign-client-context-card";
 import { ContactContextRowsCard } from "./inbox/contact-context-rows-card";
 import {
 	ConversationActionsMenu,
@@ -1165,15 +1166,18 @@ const ConversationDetailPane = ({
 	);
 };
 
-const ContactInfoPane = ({
+export const ContactInfoPane = ({
 	conversation,
+	gbTravioClientContextEnabled,
 	onBack,
 }: {
 	conversation: Conversation;
+	gbTravioClientContextEnabled: boolean;
 	onBack: () => void;
 }) => {
 	const t = useTranslations("inbox.mobile.contact");
 	const locale = useLocale();
+	const isGroupConversation = conversation.isGroup === true;
 	const currencyFormatter = useMemo(
 		() =>
 			new Intl.NumberFormat(locale, {
@@ -1227,6 +1231,15 @@ const ContactInfoPane = ({
 								rows={conversation.contactContextRows}
 								title={t("attributes")}
 							/>
+						</>
+					) : null}
+
+					{gbTravioClientContextEnabled &&
+					!isGroupConversation &&
+					conversation.clientContext ? (
+						<>
+							<Separator />
+							<CampaignClientContextCard context={conversation.clientContext} />
 						</>
 					) : null}
 
@@ -1292,12 +1305,14 @@ export const InboxMobileLayout = ({
 	templates,
 	currentOperator,
 	flowResponseBubbleEnabled = true,
+	gbTravioClientContextEnabled = false,
 	onSearchSelectConversation,
 }: {
 	conversations: Conversation[];
 	templates: Template[];
 	currentOperator?: { id: string; name: string } | null;
 	flowResponseBubbleEnabled?: boolean;
+	gbTravioClientContextEnabled?: boolean;
 	onSearchSelectConversation?: (id: string) => void;
 }) => {
 	const t = useTranslations("inbox.mobile");
@@ -1482,6 +1497,7 @@ export const InboxMobileLayout = ({
 				{selectedConversation ? (
 					<ContactInfoPane
 						conversation={selectedConversation}
+						gbTravioClientContextEnabled={gbTravioClientContextEnabled}
 						onBack={handleBack}
 					/>
 				) : null}

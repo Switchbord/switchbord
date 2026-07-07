@@ -4771,6 +4771,7 @@ export const InboxWorkspace = ({
 						templates={templates}
 						currentOperator={currentOperator ?? null}
 						flowResponseBubbleEnabled={flowResponseBubbleEnabled}
+						gbTravioClientContextEnabled={gbTravioClientContextEnabled}
 						onSearchSelectConversation={(conversationId) => {
 							searchSelectedConversationIdRef.current = conversationId;
 							selectedConversationIdRef.current = conversationId;
