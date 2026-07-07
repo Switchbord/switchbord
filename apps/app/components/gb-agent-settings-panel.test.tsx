@@ -69,6 +69,8 @@ describe("GbAgentSettingsPanel", () => {
 		proactiveDraftTriggerKeywords: [],
 		proactiveDraftAutoSendFirst: false,
 		proactiveDraftAutoSendMaxDepth: 1,
+		proactiveDraftSuppressAfterHumanReplyMinutes: 10,
+		includeCustomerTravelContext: false,
 	};
 
 	const stubFetch = (settingsOverrides: Record<string, unknown> = {}) => {
@@ -137,6 +139,7 @@ describe("GbAgentSettingsPanel", () => {
 				return Promise.resolve(
 					jsonResponse({
 						settings: {
+							...baseSettings,
 							enabled: false,
 							draftReplyEnabled: true,
 							draftWithMeEnabled: false,
@@ -165,6 +168,7 @@ describe("GbAgentSettingsPanel", () => {
 				return Promise.resolve(
 					jsonResponse({
 						settings: {
+							...baseSettings,
 							enabled: false,
 							draftReplyEnabled: true,
 							draftWithMeEnabled: false,
@@ -210,6 +214,15 @@ describe("GbAgentSettingsPanel", () => {
 			humanReviewPreviewEnabled: false,
 			accessMode: "allowlist",
 			allowedUserIds: ["user-a"],
+			proactiveDraftEnabled: false,
+			proactiveDraftDelaySeconds: 10,
+			proactiveDraftLabelFilters: [],
+			proactiveDraftTriggerMode: "all_inbound",
+			proactiveDraftTriggerKeywords: [],
+			proactiveDraftAutoSendFirst: false,
+			proactiveDraftAutoSendMaxDepth: 1,
+			proactiveDraftSuppressAfterHumanReplyMinutes: 10,
+			includeCustomerTravelContext: false,
 		});
 		expect(
 			within(
@@ -277,6 +290,32 @@ describe("GbAgentSettingsPanel", () => {
 		expect(payload.proactiveDraftTriggerKeywords).toEqual(["sent", "inviato"]);
 		expect(payload.proactiveDraftAutoSendFirst).toBe(true);
 		expect(payload.proactiveDraftAutoSendMaxDepth).toBe(1);
+	});
+
+	it("saves the customer travel context toggle", async () => {
+		const fetchMock = stubFetch({ proactiveDraftEnabled: true });
+
+		renderPanel();
+
+		await screen.findByText("GB-Agent connector");
+		fireEvent.click(screen.getByLabelText("Include customer travel context"));
+		fireEvent.click(screen.getByRole("button", { name: /save settings/i }));
+
+		await waitFor(() => {
+			expect(fetchMock).toHaveBeenCalledWith(
+				"/api/settings/connectors/gb-agent/settings",
+				expect.objectContaining({ method: "PATCH" }),
+			);
+		});
+
+		const patchCall = fetchMock.mock.calls.find(
+			([url, init]) =>
+				url === "/api/settings/connectors/gb-agent/settings" &&
+				init?.method === "PATCH",
+		);
+		expect(
+			JSON.parse(patchCall?.[1]?.body as string).includeCustomerTravelContext,
+		).toBe(true);
 	});
 
 	it("surfaces a toast confirmation on save, not just an inline message that can scroll out of view", async () => {

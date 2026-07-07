@@ -118,6 +118,13 @@ export interface GbAgentWorkspaceSettings {
 	 * suppression window; a human send still cancels the in-flight pending job).
 	 */
 	readonly proactiveDraftSuppressAfterHumanReplyMinutes: number;
+	/**
+	 * When true, include the bounded gb_travel_context_v1 customer travel context
+	 * in the JSON request sent to GB-Agent. The snapshot is server-only and
+	 * sanitized before it reaches the connector; off keeps draft requests to chat
+	 * and campaign context only.
+	 */
+	readonly includeCustomerTravelContext: boolean;
 }
 
 /**
@@ -159,6 +166,7 @@ export interface GbAgentWorkspaceSettingsUpdate {
 	readonly proactiveDraftAutoSendFirst?: boolean;
 	readonly proactiveDraftAutoSendMaxDepth?: number;
 	readonly proactiveDraftSuppressAfterHumanReplyMinutes?: number;
+	readonly includeCustomerTravelContext?: boolean;
 }
 
 export type GbAgentAccessDeniedReason =
@@ -192,4 +200,5 @@ export const DEFAULT_GB_AGENT_WORKSPACE_SETTINGS = {
 	proactiveDraftAutoSendFirst: false,
 	proactiveDraftAutoSendMaxDepth: 1,
 	proactiveDraftSuppressAfterHumanReplyMinutes: 10,
+	includeCustomerTravelContext: false,
 };

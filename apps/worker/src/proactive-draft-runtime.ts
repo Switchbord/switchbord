@@ -31,9 +31,11 @@ import {
 	hasRecentHumanReplyInSupabase,
 } from "@repo/database";
 import {
+	buildCustomerTravelContext,
 	buildSharedConnectorContext,
 	CONNECTOR_DRAFT_RUN_JOB_TYPE,
 	type Conversation,
+	type CustomerTravelContext,
 	GB_AGENT_CONNECTOR_ID,
 	GB_AGENT_DRAFT_GENERATE_ACTION_ID,
 	type GbAgentWorkspaceSettings,
@@ -172,6 +174,11 @@ type RawContact = {
 type RawAttribution = Record<string, unknown> | null;
 type RawCampaign = { id?: string | null; name?: string | null } | null;
 type RawClientContext = Record<string, unknown> | null;
+type RawTravelSnapshot = {
+	readonly context?: unknown;
+	readonly client_master_data_id?: string | null;
+	readonly snapshot_at?: string | null;
+} | null;
 
 // ── Raw → domain mappers ──────────────────────────────────────────────────────
 // Only the fields the shared connector builders read are mapped; everything else
@@ -276,6 +283,7 @@ export const buildProactivePayload = (input: {
 	readonly attribution?: RawAttribution;
 	readonly campaign?: RawCampaign;
 	readonly clientContext?: RawClientContext;
+	readonly includeCustomerTravelContext?: boolean;
 	readonly redactionMode?: "redacted" | "passthrough";
 }): ConnectorDraftRunJobPayload | null => {
 	// endpointUrl comes from the workspaces.metadata JSON blob — it was
@@ -317,6 +325,14 @@ export const buildProactivePayload = (input: {
 		input.clientContext && typeof input.clientContext === "object"
 			? (input.clientContext as Record<string, unknown>)
 			: undefined;
+	const travelContext =
+		clientContext?.travel && typeof clientContext.travel === "object"
+			? (clientContext.travel as CustomerTravelContext)
+			: undefined;
+	const customerTravelContext = input.includeCustomerTravelContext
+		? buildCustomerTravelContext(travelContext)
+		: undefined;
+
 	const campaignId =
 		(typeof clientContext?.campaignId === "string"
 			? clientContext.campaignId.trim()
@@ -354,6 +370,7 @@ export const buildProactivePayload = (input: {
 				: {}),
 			activeInquiry: shared.activeInquiry,
 			allowedActions: ["draft_reply"],
+			...(customerTravelContext ? { customerTravelContext } : {}),
 		},
 	} as unknown as ConnectorDraftRunJobPayload;
 };
@@ -718,7 +735,7 @@ export const runProactiveDraftJob = async (input: {
 	const convResult = await (admin as any)
 		.from("conversations")
 		.select(
-			"id, workspace_id, channel_id, contacts(id, phone_e164, name, locale, email, subscriber_status, consent_state), messages(id, direction, body, created_at, author_label, template_name, payload)",
+			"id, workspace_id, channel_id, contact_id, contacts(id, phone_e164, name, locale, email, subscriber_status, consent_state), messages(id, direction, body, created_at, author_label, template_name, payload)",
 		)
 		.eq("id", conversationId)
 		.eq("workspace_id", job.workspaceId)
@@ -732,6 +749,28 @@ export const runProactiveDraftJob = async (input: {
 	}
 
 	const conv = convResult.data;
+	let travelSnapshot: RawTravelSnapshot = null;
+	if (settings.includeCustomerTravelContext && conv.contact_id) {
+		// biome-ignore lint/suspicious/noExplicitAny: contact_travel_context_snapshots generated types lag migration.
+		const travelResult = await (admin as any)
+			.from("contact_travel_context_snapshots")
+			.select("context, client_master_data_id, snapshot_at")
+			.eq("workspace_id", job.workspaceId)
+			.eq("contact_id", conv.contact_id)
+			.order("snapshot_at", { ascending: false })
+			.limit(1);
+		if (travelResult.error) {
+			console.warn("[proactive-draft] travel context lookup failed; omitting", {
+				workspaceId: job.workspaceId,
+				conversationId,
+				error: travelResult.error.message,
+			});
+		} else {
+			travelSnapshot = Array.isArray(travelResult.data)
+				? ((travelResult.data[0] as RawTravelSnapshot | undefined) ?? null)
+				: null;
+		}
+	}
 	const messages = Array.isArray(conv.messages)
 		? (conv.messages as RawMessage[])
 		: [];
@@ -754,6 +793,22 @@ export const runProactiveDraftJob = async (input: {
 		messages,
 		contact: conv.contacts as RawContact,
 		channelId: conv.channel_id ?? null,
+		includeCustomerTravelContext: settings.includeCustomerTravelContext,
+		clientContext:
+			settings.includeCustomerTravelContext && travelSnapshot?.context
+				? {
+						source: "udb_travel_context",
+						travel: {
+							...(travelSnapshot.context &&
+							typeof travelSnapshot.context === "object" &&
+							!Array.isArray(travelSnapshot.context)
+								? (travelSnapshot.context as Record<string, unknown>)
+								: {}),
+							clientMasterDataId:
+								travelSnapshot.client_master_data_id ?? undefined,
+						} as CustomerTravelContext,
+					}
+				: undefined,
 	});
 
 	if (!draftRunJobPayload) {

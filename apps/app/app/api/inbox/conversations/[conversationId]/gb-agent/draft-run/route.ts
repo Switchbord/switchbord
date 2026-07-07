@@ -196,6 +196,8 @@ export const POST = async (request: Request, context: RouteContext) => {
 			endpointUrl,
 			mode: body.data.mode,
 			operatorInstructions: body.data.operatorInstructions,
+			includeCustomerTravelContext:
+				accessDecision.settings?.includeCustomerTravelContext === true,
 		});
 		const connectorRequest = buildConnectorDraftRunRequest(
 			{ ...payload, actionId: CONNECTOR_DRAFT_GENERATE_ACTION_ID },

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	buildCustomerTravelContext,
 	buildSharedConnectorContext,
 	type Conversation,
 	type Message,
@@ -96,5 +97,41 @@ describe("GB agent connector payload redaction", () => {
 		expect(redactMessageText("Chiamami al +39 333 1234567")).toBe(
 			"Chiamami al [redacted-phone]",
 		);
+	});
+	it("redacts PII and token-like text inside customer travel context strings", () => {
+		const ctx = buildCustomerTravelContext({
+			version: "gb_travel_context_v1",
+			preferences: {
+				flowNotes:
+					"Mario Rossi email mario@example.com phone +39 333 1234567 tax RSSMRA80A01H501U via Roma 12",
+				quotedDestinations: ["Hotel Test +39 333 7654321"],
+			},
+			history: {
+				recentQuotes: [
+					{
+						destination: "Baia Santa Barbara maria@example.com",
+						statusName: "Preventivo secret=abc123",
+						services: ["Camera vicino via Milano 8"],
+					},
+				],
+			},
+			operatorHighlights: ["Mario Rossi chiede richiamo al +39 333 1234567"],
+			promptSummary:
+				"Mario Rossi: email mario@example.com phone +39 333 1234567 tax RSSMRA80A01H501U api_key=abc123",
+		});
+
+		const serialized = JSON.stringify(ctx);
+		expect(serialized).not.toContain("mario@example.com");
+		expect(serialized).not.toContain("+39 333 1234567");
+		expect(serialized).not.toContain("RSSMRA80A01H501U");
+		expect(serialized).not.toContain("api_key=abc123");
+		expect(serialized).not.toContain("secret=abc123");
+		expect(serialized).not.toContain("via Roma 12");
+		expect(serialized).not.toContain("via Milano 8");
+		expect(serialized).not.toContain("Mario Rossi");
+		expect(serialized).toContain("[redacted-email]");
+		expect(serialized).toContain("[redacted-phone]");
+		expect(serialized).toContain("[redacted-tax-code]");
+		expect(serialized).toContain("[redacted-token]");
 	});
 });

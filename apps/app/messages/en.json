@@ -960,7 +960,9 @@
 				"autoSendMaxDepthTwo": "2 responses",
 				"autoSendMaxDepthThree": "3 responses",
 				"suppressAfterHumanReplyLabel": "Pause after operator reply (minutes)",
-				"suppressAfterHumanReplyDescription": "After an operator sends a reply in a conversation, pause proactive drafts and auto-send for this many minutes so the agent can't reply right behind the operator. A human reply also immediately cancels any pending draft. Default 10. Set to 0 to disable the pause window (a human reply still cancels the pending draft)."
+				"suppressAfterHumanReplyDescription": "After an operator sends a reply in a conversation, pause proactive drafts and auto-send for this many minutes so the agent can't reply right behind the operator. A human reply also immediately cancels any pending draft. Default 10. Set to 0 to disable the pause window (a human reply still cancels the pending draft).",
+				"includeCustomerTravelContextLabel": "Include customer travel context",
+				"includeCustomerTravelContextDescription": "Send the bounded GB travel snapshot (quotes, resorts, dates, pax and child ages) to GB-Agent as customerTravelContext when a selected conversation has one. The payload stays sanitized; leave off to send chat/campaign context only."
 			},
 			"roles": {
 				"owner": "Owner",

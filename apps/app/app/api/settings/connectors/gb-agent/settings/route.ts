@@ -78,6 +78,7 @@ const settingsPatchSchema = z
 			.max(MAX_SUPPRESS_AFTER_HUMAN_REPLY_MINUTES)
 			.optional()
 			.default(10),
+		includeCustomerTravelContext: z.boolean().optional().default(false),
 	})
 	.strict();
 
@@ -96,6 +97,7 @@ type SafeGbAgentSettings = {
 	readonly proactiveDraftAutoSendFirst: boolean;
 	readonly proactiveDraftAutoSendMaxDepth: number;
 	readonly proactiveDraftSuppressAfterHumanReplyMinutes: number;
+	readonly includeCustomerTravelContext: boolean;
 };
 
 type EligibleGbAgentMember = {
@@ -129,6 +131,7 @@ const toSafeSettings = (
 	proactiveDraftAutoSendMaxDepth: settings.proactiveDraftAutoSendMaxDepth,
 	proactiveDraftSuppressAfterHumanReplyMinutes:
 		settings.proactiveDraftSuppressAfterHumanReplyMinutes,
+	includeCustomerTravelContext: settings.includeCustomerTravelContext,
 });
 
 const toEligibleMembers = (
@@ -234,6 +237,7 @@ export const PATCH = async (request: Request) => {
 			proactiveDraftAutoSendMaxDepth: payload.proactiveDraftAutoSendMaxDepth,
 			proactiveDraftSuppressAfterHumanReplyMinutes:
 				payload.proactiveDraftSuppressAfterHumanReplyMinutes,
+			includeCustomerTravelContext: payload.includeCustomerTravelContext,
 		});
 
 		return NextResponse.json({ settings: toSafeSettings(settings), members });

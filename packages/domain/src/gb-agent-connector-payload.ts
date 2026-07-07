@@ -286,6 +286,310 @@ export const optionalContactEmail = (value: unknown) => {
 	return candidate && EMAIL_CONTEXT_RE.test(candidate) ? candidate : undefined;
 };
 
+const TRAVEL_MAX_STRING = 120;
+const TRAVEL_MAX_SERVICES = 12;
+const TRAVEL_MAX_QUOTES = 5;
+const TRAVEL_MAX_AGES = 16;
+const TRAVEL_MAX_DESTINATIONS = 12;
+const TRAVEL_MAX_SEASONALITY = 8;
+const TRAVEL_MAX_HIGHLIGHTS = 5;
+const TRAVEL_MAX_BUDGET_SIGNALS = 8;
+
+const clampNumber = (
+	value: unknown,
+	options: {
+		readonly min: number;
+		readonly max: number;
+		readonly integer?: boolean;
+	},
+) => {
+	const number = typeof value === "number" ? value : Number(value);
+	if (!Number.isFinite(number)) return undefined;
+	if (number < options.min || number > options.max) return undefined;
+	return options.integer ? Math.trunc(number) : number;
+};
+
+const clampNumberArray = (
+	value: unknown,
+	options: {
+		readonly max: number;
+		readonly min: number;
+		readonly maxVal: number;
+		readonly integer?: boolean;
+	},
+) => {
+	if (!Array.isArray(value)) return undefined;
+	const out: number[] = [];
+	for (const item of value) {
+		const number = clampNumber(item, {
+			min: options.min,
+			max: options.maxVal,
+			integer: options.integer,
+		});
+		if (number !== undefined) out.push(number);
+		if (out.length >= options.max) break;
+	}
+	return out.length > 0 ? out : undefined;
+};
+
+const compactRecord = <T extends Record<string, unknown>>(
+	obj: T,
+): T | undefined => {
+	const entries = Object.entries(obj).filter(
+		([, value]) => value !== undefined,
+	);
+	return entries.length > 0 ? (Object.fromEntries(entries) as T) : undefined;
+};
+
+const isIsoCalendarDate = (date: string) => {
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+	const [year, month, day] = date.split("-").map(Number);
+	if (!year || !month || !day) return false;
+	const parsed = new Date(Date.UTC(year, month - 1, day));
+	return (
+		parsed.getUTCFullYear() === year &&
+		parsed.getUTCMonth() === month - 1 &&
+		parsed.getUTCDate() === day
+	);
+};
+
+const optionalIsoDateString = (value: unknown) => {
+	const date = optionalTrimmedString(value, 40);
+	return date && isIsoCalendarDate(date) ? date : undefined;
+};
+
+const TAX_CODE_PATTERN =
+	/\b[A-Z]{6}[0-9]{2}[A-Z][0-9]{2}[A-Z][0-9]{3}[A-Z]\b/gi;
+const ADDRESS_PATTERN =
+	/\b(?:via|viale|vicolo|piazza|corso|strada|indirizzo|address)\b[^.;\n]{0,80}\d[^.;\n]*/gi;
+const PERSON_NAME_PAIR_PATTERN =
+	/\b\p{Lu}[\p{Ll}'’`-]{2,}\s+\p{Lu}[\p{Ll}'’`-]{2,}\b/gu;
+
+const redactTravelScalar = (value: unknown, maxLength: number) => {
+	const text = optionalTrimmedString(value, maxLength);
+	if (!text) return undefined;
+	return (
+		redactMessageText(text)
+			.replace(TAX_CODE_PATTERN, "[redacted-tax-code]")
+			.replace(ADDRESS_PATTERN, "[redacted-address]")
+			.trim()
+			.slice(0, maxLength) || undefined
+	);
+};
+
+const redactTravelFreeText = (value: unknown, maxLength: number) => {
+	const text = redactTravelScalar(value, maxLength);
+	if (!text) return undefined;
+	return (
+		text.replace(PERSON_NAME_PAIR_PATTERN, "[redacted-name]").trim() ||
+		undefined
+	);
+};
+
+const clampTravelScalarArray = (
+	value: unknown,
+	options: { readonly max: number; readonly maxLen?: number },
+) => {
+	if (!Array.isArray(value)) return undefined;
+	const out: string[] = [];
+	for (const item of value) {
+		const cleaned = redactTravelScalar(
+			item,
+			options.maxLen ?? TRAVEL_MAX_STRING,
+		);
+		if (cleaned && !out.includes(cleaned)) out.push(cleaned);
+		if (out.length >= options.max) break;
+	}
+	return out.length > 0 ? out : undefined;
+};
+
+const clampTravelFreeTextArray = (
+	value: unknown,
+	options: { readonly max: number; readonly maxLen?: number },
+) => {
+	if (!Array.isArray(value)) return undefined;
+	const out: string[] = [];
+	for (const item of value) {
+		const cleaned = redactTravelFreeText(
+			item,
+			options.maxLen ?? TRAVEL_MAX_STRING,
+		);
+		if (cleaned && !out.includes(cleaned)) out.push(cleaned);
+		if (out.length >= options.max) break;
+	}
+	return out.length > 0 ? out : undefined;
+};
+
+type ConnectorCustomerTravelContext = {
+	readonly version: "gb_travel_context_v1";
+	readonly promptSummary?: string;
+	readonly operatorHighlights?: string[];
+	readonly party?: {
+		readonly typicalPaxCount?: number;
+		readonly adultsCount?: number;
+		readonly childrenCount?: number;
+		readonly childrenAges?: number[];
+	};
+	readonly preferences?: {
+		readonly flowDestinations?: string[];
+		readonly flowNotes?: string;
+		readonly confirmedDestinations?: string[];
+		readonly quotedDestinations?: string[];
+		readonly historicalDestinations?: string[];
+		readonly preferredMonths?: number[];
+		readonly seasonality?: string[];
+	};
+	readonly history?: {
+		readonly lastConfirmedTrip?: {
+			readonly destination?: string;
+			readonly departureDate?: string;
+			readonly returnDate?: string;
+			readonly paxCount?: number;
+			readonly pricePerPax?: number;
+			readonly services?: string[];
+			readonly statusName?: string;
+		};
+		readonly recentQuotes?: {
+			readonly destination?: string;
+			readonly departureDate?: string;
+			readonly returnDate?: string;
+			readonly paxCount?: number;
+			readonly pricePerPax?: number;
+			readonly services?: string[];
+			readonly statusName?: string;
+		}[];
+	};
+	readonly commercial?: {
+		readonly avgConfirmedPerPax?: number;
+		readonly lastPerPax?: number;
+		readonly budgetSignals?: string[];
+	};
+};
+
+const sanitizeTravelTrip = (trip: unknown) => {
+	if (!isRecord(trip)) return undefined;
+	return compactRecord({
+		destination: redactTravelScalar(trip.destination, TRAVEL_MAX_STRING),
+		departureDate: optionalIsoDateString(trip.departureDate),
+		returnDate: optionalIsoDateString(trip.returnDate),
+		paxCount: clampNumber(trip.paxCount, { min: 0, max: 64, integer: true }),
+		pricePerPax: clampNumber(trip.pricePerPax, { min: 0, max: 1_000_000 }),
+		services: clampTravelScalarArray(trip.services, {
+			max: TRAVEL_MAX_SERVICES,
+		}),
+		statusName: redactTravelScalar(trip.statusName, 80),
+	});
+};
+
+export const buildCustomerTravelContext = (
+	travel: CustomerTravelContext | undefined | null,
+): ConnectorCustomerTravelContext | undefined => {
+	if (!isRecord(travel)) return undefined;
+
+	const party = isRecord(travel.party)
+		? compactRecord({
+				typicalPaxCount: clampNumber(travel.party.typicalPaxCount, {
+					min: 0,
+					max: 64,
+					integer: true,
+				}),
+				adultsCount: clampNumber(travel.party.adultsCount, {
+					min: 0,
+					max: 64,
+					integer: true,
+				}),
+				childrenCount: clampNumber(travel.party.childrenCount, {
+					min: 0,
+					max: 64,
+					integer: true,
+				}),
+				childrenAges: clampNumberArray(travel.party.childrenAges, {
+					max: TRAVEL_MAX_AGES,
+					min: 0,
+					maxVal: 120,
+					integer: true,
+				}),
+			})
+		: undefined;
+
+	const preferences = isRecord(travel.preferences)
+		? compactRecord({
+				flowDestinations: clampTravelScalarArray(
+					travel.preferences.flowDestinations,
+					{ max: TRAVEL_MAX_DESTINATIONS },
+				),
+				flowNotes: redactTravelFreeText(travel.preferences.flowNotes, 1000),
+				confirmedDestinations: clampTravelScalarArray(
+					travel.preferences.confirmedDestinations,
+					{ max: TRAVEL_MAX_DESTINATIONS },
+				),
+				quotedDestinations: clampTravelScalarArray(
+					travel.preferences.quotedDestinations,
+					{ max: TRAVEL_MAX_DESTINATIONS },
+				),
+				historicalDestinations: clampTravelScalarArray(
+					travel.preferences.historicalDestinations,
+					{ max: TRAVEL_MAX_DESTINATIONS },
+				),
+				preferredMonths: clampNumberArray(travel.preferences.preferredMonths, {
+					max: 12,
+					min: 1,
+					maxVal: 12,
+					integer: true,
+				}),
+				seasonality: clampTravelScalarArray(travel.preferences.seasonality, {
+					max: TRAVEL_MAX_SEASONALITY,
+					maxLen: 40,
+				}),
+			})
+		: undefined;
+
+	const recentQuotes = Array.isArray(travel.history?.recentQuotes)
+		? travel.history.recentQuotes
+				.slice(0, TRAVEL_MAX_QUOTES)
+				.map(sanitizeTravelTrip)
+				.filter((trip): trip is NonNullable<typeof trip> => Boolean(trip))
+		: undefined;
+	const history = isRecord(travel.history)
+		? compactRecord({
+				lastConfirmedTrip: sanitizeTravelTrip(travel.history.lastConfirmedTrip),
+				recentQuotes:
+					recentQuotes && recentQuotes.length > 0 ? recentQuotes : undefined,
+			})
+		: undefined;
+
+	const commercial = isRecord(travel.commercial)
+		? compactRecord({
+				avgConfirmedPerPax: clampNumber(travel.commercial.avgConfirmedPerPax, {
+					min: 0,
+					max: 1_000_000,
+				}),
+				lastPerPax: clampNumber(travel.commercial.lastPerPax, {
+					min: 0,
+					max: 1_000_000,
+				}),
+				budgetSignals: clampTravelScalarArray(travel.commercial.budgetSignals, {
+					max: TRAVEL_MAX_BUDGET_SIGNALS,
+					maxLen: 80,
+				}),
+			})
+		: undefined;
+
+	const sanitized = compactRecord({
+		party,
+		preferences,
+		history,
+		commercial,
+		operatorHighlights: clampTravelFreeTextArray(travel.operatorHighlights, {
+			max: TRAVEL_MAX_HIGHLIGHTS,
+			maxLen: 240,
+		}),
+		promptSummary: redactTravelFreeText(travel.promptSummary, 1500),
+	});
+	if (!sanitized) return undefined;
+	return { version: "gb_travel_context_v1", ...sanitized };
+};
+
 const extractEmailTokens = (value: string) =>
 	Array.from(value.matchAll(EMAIL_TOKEN_RE), (match) =>
 		match[0].replace(/[.,;:!?]+$/g, ""),
@@ -455,6 +759,8 @@ const hasSensitiveText = (value: string) => {
 		SENSITIVE_EMAIL_PATTERN,
 		SENSITIVE_PHONE_PATTERN,
 		SENSITIVE_TOKEN_PATTERN,
+		TAX_CODE_PATTERN,
+		ADDRESS_PATTERN,
 	];
 	return patterns.some((pattern) => {
 		pattern.lastIndex = 0;
@@ -468,6 +774,8 @@ export const redactMessageText = (value: string) =>
 	value
 		.replace(SENSITIVE_TOKEN_PATTERN, "[redacted-token]")
 		.replace(SENSITIVE_EMAIL_PATTERN, "[redacted-email]")
+		.replace(TAX_CODE_PATTERN, "[redacted-tax-code]")
+		.replace(ADDRESS_PATTERN, "[redacted-address]")
 		.replace(
 			SENSITIVE_PHONE_PATTERN,
 			(_match, prefix: string) => `${prefix}[redacted-phone]`,
