@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.79 — 2026-07-07
+
+- **feat(inbox):** Show the rich GB/Travio client context card in the mobile Bio/Info pane as well as desktop. Mobile operators now see the selected conversation’s bounded `gb_travel_context_v1` facts — recent quotes, resorts, dates, pax, child ages, history and safe Travio practice links — using the same selected-detail-only card and URL validation as desktop.
+
 ## v0.18.78 — 2026-07-07
 
 - **feat(gb-agent):** Add a workspace GB-Agent setting to include bounded GB travel/customer context in connector JSON. When enabled, Draft with me and proactive draft generation attach the sanitized `gb_travel_context_v1` packet as `context.customerTravelContext`; default off preserves chat/campaign-only payloads.
