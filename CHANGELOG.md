@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.80 — 2026-07-07
+
+- **fix(inbox):** Render outbound WhatsApp template quick-reply buttons in /inbox bubbles and proxy Meta runtime image-header media IDs so campaign image templates look like the customer-facing WhatsApp card even when no browser-usable `headerImageUrl` was persisted.
+- **ux(settings):** Add a self-serve “Reset inbox view” action in User settings. It resets server-synced inbox filters to defaults and clears only inbox-scoped browser state — saved views, open tabs, drafts/filter store, and IndexedDB message cache — while preserving profile, locale, notifications, and account settings.
+
 ## v0.18.79 — 2026-07-07
 
 - **feat(inbox):** Show the rich GB/Travio client context card in the mobile Bio/Info pane as well as desktop. Mobile operators now see the selected conversation’s bounded `gb_travel_context_v1` facts — recent quotes, resorts, dates, pax, child ages, history and safe Travio practice links — using the same selected-detail-only card and URL validation as desktop.

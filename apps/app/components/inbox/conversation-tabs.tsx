@@ -3,7 +3,13 @@
 import { cn } from "@repo/design-system/lib/utils";
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+	INBOX_TABS_STORAGE_PREFIX,
+	inboxTabsStorageKey,
+} from "@/lib/inbox-local-state";
 import { GbAgentDraftStatusIndicator } from "./gb-agent-draft-status-indicator";
+
+export { INBOX_TABS_STORAGE_PREFIX };
 
 export const COMPRESSED_INBOX_CONVERSATION_TAB_COUNT = 10;
 
@@ -71,11 +77,6 @@ export const removeInboxConversationTab = (
 // the open tabs per workspace so they survive refreshes/remounts. Stale tabs
 // (conversations that no longer load) are filtered out by the caller on
 // hydration, so a deleted/archived conversation can't resurrect a dead tab.
-
-export const INBOX_TABS_STORAGE_PREFIX = "switchbord.inbox.tabs.";
-
-const inboxTabsStorageKey = (workspaceId: string): string =>
-	`${INBOX_TABS_STORAGE_PREFIX}${workspaceId}`;
 
 const isInboxConversationTab = (
 	value: unknown,

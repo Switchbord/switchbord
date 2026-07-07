@@ -115,6 +115,11 @@ describe("areMessageBubblePropsEqual", () => {
 			"interactiveReplyDescription",
 			{ interactiveReplyDescription: "Detailed list row" },
 		],
+		["templateHeaderMediaId", { templateHeaderMediaId: "1497907428317696" }],
+		[
+			"templateButtons",
+			{ templateButtons: [{ type: "QUICK_REPLY", text: "Sì" }] },
+		],
 		["mediaType", { mediaType: "unsupported" }],
 		["clientMessageId", { clientMessageId: "local-2" }],
 		["client_message_id", { client_message_id: "local-3" }],
@@ -377,6 +382,48 @@ describe("MessageBubble", () => {
 			"https://cdn.example.com/inbound-photo.jpg",
 		);
 		expect(screen.getByText("Opening day photo")).toBeTruthy();
+	});
+
+	it("renders outbound template quick-reply buttons below the image and body", () => {
+		const { container } = renderWithIntl(
+			<MessageBubble
+				message={baseMessage({
+					direction: "outbound",
+					deliveryStatus: "queued",
+					sendMode: "template",
+					templateName: "gbv_quote_recovery_options_b_img_v1",
+					authorLabel: "Campaign",
+					body: "Ciao Tonino, ti va se ci guardiamo?",
+					media: {
+						type: "image",
+						url: "/api/inbox/messages/msg-1/template-header-image",
+					},
+					meta: {
+						templateHeaderMediaId: "1497907428317696",
+						templateButtons: [
+							{ type: "QUICK_REPLY", text: "Sì, mandami opzioni" },
+							{ type: "QUICK_REPLY", text: "Ho già fatto" },
+							{ type: "QUICK_REPLY", text: "Non quest'anno" },
+						],
+					},
+				})}
+				isRunStart
+				isRunEnd
+			/>,
+		);
+
+		const image = screen.getByRole("img", { name: "Attached image" });
+		expect(image.getAttribute("src")).toBe(
+			"/api/inbox/messages/msg-1/template-header-image",
+		);
+		expect(
+			screen.getByText("Ciao Tonino, ti va se ci guardiamo?"),
+		).toBeTruthy();
+		const buttons = container.querySelector("[data-message-template-buttons]");
+		expect(buttons).toBeTruthy();
+		expect(screen.getByText("Sì, mandami opzioni")).toBeTruthy();
+		expect(screen.getByText("Ho già fatto")).toBeTruthy();
+		expect(screen.getByText("Non quest'anno")).toBeTruthy();
 	});
 
 	it("parses WhatsApp formatting markers into segments with safe boundaries", () => {

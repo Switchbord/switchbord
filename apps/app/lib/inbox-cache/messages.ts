@@ -219,6 +219,8 @@ const META_FIELDS = [
 	"interactiveReplyId",
 	"interactiveReplyTitle",
 	"interactiveReplyDescription",
+	"templateHeaderMediaId",
+	"templateButtons",
 	"mediaType",
 	"clientMessageId",
 	"client_message_id",

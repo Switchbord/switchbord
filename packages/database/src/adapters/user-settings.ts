@@ -12,6 +12,7 @@ export interface UserInboxPreferences {
 	readonly assigneeIds: readonly string[];
 	readonly campaignIds: readonly string[];
 	readonly labelIds: readonly string[];
+	readonly groupsOnly: boolean;
 	readonly showArchived: boolean;
 }
 
@@ -68,9 +69,13 @@ const normalizeInboxPreferences = (value: unknown): UserInboxPreferences => {
 					.map((id) => (typeof id === "string" ? id.trim() : ""))
 					.filter(Boolean)
 			: [],
+		groupsOnly: raw.groupsOnly === true,
 		showArchived: raw.showArchived === true,
 	};
 };
+
+export const DEFAULT_USER_INBOX_PREFERENCES: UserInboxPreferences =
+	normalizeInboxPreferences({});
 
 const normalizeNotificationPreferences = (
 	value: unknown,
@@ -228,6 +233,24 @@ export const getUserSettingsProfileFromSupabase = async (
 ): Promise<UserSettingsProfile> => {
 	const row = await selectMemberRowWithOptionalSchemaFallback(admin, input);
 	return toProfile(row, input.email ?? input.userId);
+};
+
+export const resetUserInboxPreferencesInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: { workspaceId: string; userId: string; email?: string | null },
+): Promise<UserSettingsProfile> => {
+	const existing = await getUserSettingsProfileFromSupabase(admin, input);
+	return updateUserSettingsProfileInSupabase(admin, {
+		...input,
+		firstName: existing.firstName,
+		lastName: existing.lastName,
+		avatarUrl: existing.avatarUrl,
+		locale: existing.locale,
+		preferences: normalizeUserSettingsPreferences({
+			...existing.preferences,
+			inbox: DEFAULT_USER_INBOX_PREFERENCES,
+		}),
+	});
 };
 
 export const updateUserSettingsProfileInSupabase = async (

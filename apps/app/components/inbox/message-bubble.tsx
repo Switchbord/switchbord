@@ -499,6 +499,9 @@ const areMessageMetaFieldsEqual = (
 	prev?.interactiveReplyId === next?.interactiveReplyId &&
 	prev?.interactiveReplyTitle === next?.interactiveReplyTitle &&
 	prev?.interactiveReplyDescription === next?.interactiveReplyDescription &&
+	prev?.templateHeaderMediaId === next?.templateHeaderMediaId &&
+	stringifyComparableValue(prev?.templateButtons) ===
+		stringifyComparableValue(next?.templateButtons) &&
 	prev?.mediaType === next?.mediaType &&
 	prev?.clientMessageId === next?.clientMessageId &&
 	prev?.client_message_id === next?.client_message_id &&
@@ -816,6 +819,10 @@ const MessageBubbleComponent = ({
 			: message.body;
 
 	const hasReactions = Boolean(reactions && reactions.length > 0);
+	const templateButtons =
+		message.direction === "outbound" && message.sendMode === "template"
+			? (message.meta?.templateButtons ?? [])
+			: [];
 
 	return (
 		<div
@@ -1017,6 +1024,22 @@ const MessageBubbleComponent = ({
 						className="min-w-0 whitespace-pre-wrap break-words text-sm leading-6 [overflow-wrap:anywhere]"
 					>
 						<WhatsAppFormattedText text={textAfterMedia} />
+					</div>
+				) : null}
+
+				{templateButtons.length > 0 ? (
+					<div
+						data-message-template-buttons
+						className="mt-2 flex w-full flex-col gap-1.5 border-border/50 border-t pt-2"
+					>
+						{templateButtons.map((button) => (
+							<div
+								key={`${button.type ?? "button"}:${button.text}`}
+								className="rounded-lg border border-border/70 bg-background/70 px-3 py-1.5 text-center font-medium text-primary text-sm shadow-sm"
+							>
+								{button.text}
+							</div>
+						))}
 					</div>
 				) : null}
 

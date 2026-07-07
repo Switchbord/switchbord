@@ -374,6 +374,63 @@ describe("mapMessageRow", () => {
 			url: "https://cdn.example.com/workspace-attachments/switch5.png",
 			caption: undefined,
 		});
+		expect(message.meta?.templateHeaderMediaId).toBe("1006022618587390");
+	});
+
+	it("proxies outbound template image headers when only a Meta media id was persisted and exposes template buttons", () => {
+		const message = mapMessageRow(
+			makeRow({
+				id: "5840a5f1-bc36-43fa-b271-1fe70d0ec6dc",
+				direction: "outbound",
+				send_mode: "template",
+				template_name: "gbv_quote_recovery_options_b_img_v1",
+				body: "Ciao Tonino",
+				payload: {
+					templateLocale: "it",
+					imageMediaId: "1497907428317696",
+					templateComponents: [
+						{
+							type: "header",
+							parameters: [
+								{
+									type: "image",
+									image: { id: "1497907428317696" },
+								},
+							],
+						},
+					],
+				},
+			}),
+			undefined,
+			[
+				{
+					name: "gbv_quote_recovery_options_b_img_v1",
+					locale: "it",
+					components: [
+						{
+							type: "BUTTONS",
+							buttons: [
+								{ type: "QUICK_REPLY", text: "Sì, mandami opzioni" },
+								{ type: "QUICK_REPLY", text: "Ho già fatto" },
+								{ type: "QUICK_REPLY", text: "Non quest'anno" },
+							],
+						},
+					],
+				},
+			],
+		);
+
+		expect(message.media).toMatchObject({
+			type: "image",
+			url: "/api/inbox/messages/5840a5f1-bc36-43fa-b271-1fe70d0ec6dc/template-header-image",
+			caption: undefined,
+		});
+		expect(message.meta?.templateHeaderMediaId).toBe("1497907428317696");
+		expect(message.meta?.templateButtons).toEqual([
+			{ type: "QUICK_REPLY", text: "Sì, mandami opzioni" },
+			{ type: "QUICK_REPLY", text: "Ho già fatto" },
+			{ type: "QUICK_REPLY", text: "Non quest'anno" },
+		]);
 	});
 
 	it("does not derive renderable media from headerImageUrl on non-template messages", () => {

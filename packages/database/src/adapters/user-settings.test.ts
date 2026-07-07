@@ -136,6 +136,7 @@ describe("user settings adapter", () => {
 			assigneeIds: ["operator-1"],
 			campaignIds: ["campaign-1"],
 			labelIds: ["label-urgent", "label-follow-up"],
+			groupsOnly: false,
 			showArchived: true,
 		});
 	});
@@ -181,6 +182,7 @@ describe("user settings adapter", () => {
 					assigneeIds: [],
 					campaignIds: [],
 					labelIds: [],
+					groupsOnly: false,
 					showArchived: false,
 				},
 				notifications: {
@@ -231,6 +233,7 @@ describe("user settings adapter", () => {
 					assignedToMe: false,
 					campaignIds: [],
 					labelIds: [],
+					groupsOnly: false,
 					showArchived: false,
 				},
 			},
@@ -280,6 +283,7 @@ describe("user settings adapter", () => {
 					assignedToMe: true,
 					campaignIds: ["campaign-1"],
 					labelIds: ["label-urgent"],
+					groupsOnly: false,
 					showArchived: true,
 				},
 			},
@@ -316,6 +320,7 @@ describe("user settings adapter", () => {
 					assignedToMe: false,
 					campaignIds: ["campaign-2"],
 					labelIds: ["label-follow-up"],
+					groupsOnly: false,
 					showArchived: false,
 				},
 			},
@@ -326,6 +331,7 @@ describe("user settings adapter", () => {
 				assigneeIds: [],
 				campaignIds: ["campaign-2"],
 				labelIds: ["label-follow-up"],
+				groupsOnly: false,
 				showArchived: false,
 			},
 			notifications: {
@@ -376,6 +382,7 @@ describe("user settings adapter", () => {
 					assignedToMe: true,
 					campaignIds: [],
 					labelIds: [],
+					groupsOnly: false,
 					showArchived: true,
 				},
 			},
