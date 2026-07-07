@@ -1,6 +1,7 @@
 "use client";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { INBOX_STORE_STORAGE_KEY } from "@/lib/inbox-local-state";
 
 export interface InboxFilters {
 	readonly assignedToMe: boolean;
@@ -132,7 +133,7 @@ export const useInboxStore = create<InboxStore>()(
 				}),
 		}),
 		{
-			name: "switchbord-inbox",
+			name: INBOX_STORE_STORAGE_KEY,
 			// Only persist drafts and templateIds, not the full store
 			partialize: (state) => ({
 				drafts: state.drafts,

@@ -332,6 +332,79 @@ const stringOrUndefined = (value: unknown): string | undefined =>
 		? value.trim()
 		: undefined;
 
+const normalizeTemplateComponentType = (value: unknown) =>
+	typeof value === "string" ? value.trim().toLowerCase() : "";
+
+const extractTemplateHeaderImageMediaId = (
+	payload: Record<string, unknown> | null,
+): string | undefined => {
+	const directMediaId =
+		stringOrUndefined(payload?.imageMediaId) ??
+		stringOrUndefined(payload?.metaMediaId) ??
+		stringOrUndefined(payload?.templateHeaderMediaId);
+	if (directMediaId) return directMediaId;
+	if (!Array.isArray(payload?.templateComponents)) return undefined;
+	for (const component of payload.templateComponents) {
+		if (!isPlainRecord(component)) continue;
+		if (normalizeTemplateComponentType(component.type) !== "header") continue;
+		const parameters = Array.isArray(component.parameters)
+			? component.parameters
+			: [];
+		for (const parameter of parameters) {
+			if (!isPlainRecord(parameter)) continue;
+			if (normalizeTemplateComponentType(parameter.type) !== "image") continue;
+			const image = isPlainRecord(parameter.image) ? parameter.image : null;
+			const id = stringOrUndefined(image?.id);
+			if (id) return id;
+		}
+	}
+	return undefined;
+};
+
+const extractTemplateButtonsFromComponents = (
+	components: readonly Record<string, unknown>[] | undefined,
+): NonNullable<Message["meta"]>["templateButtons"] | undefined => {
+	if (!components) return undefined;
+	const buttons: { type?: string; text: string }[] = [];
+	for (const component of components) {
+		if (normalizeTemplateComponentType(component.type) !== "buttons") continue;
+		const rawButtons = Array.isArray(component.buttons)
+			? component.buttons
+			: [];
+		for (const button of rawButtons) {
+			if (!isPlainRecord(button)) continue;
+			const text = stringOrUndefined(button.text);
+			if (!text) continue;
+			const type = stringOrUndefined(button.type);
+			buttons.push({
+				text,
+				...(type ? { type } : {}),
+			});
+		}
+	}
+	return buttons.length > 0 ? buttons : undefined;
+};
+
+const findTemplateForMessage = (
+	row: Row<"messages">,
+	payload: Record<string, unknown> | null,
+	templates?: readonly Pick<Template, "components" | "locale" | "name">[],
+): Pick<Template, "components" | "locale" | "name"> | undefined => {
+	if (!row.template_name || !templates || templates.length === 0)
+		return undefined;
+	const locale =
+		stringOrUndefined(payload?.templateLocale) ??
+		stringOrUndefined(payload?.template_locale);
+	const matchingName = templates.filter(
+		(template) => template.name === row.template_name,
+	);
+	return (
+		(locale
+			? matchingName.find((template) => template.locale === locale)
+			: undefined) ?? matchingName[0]
+	);
+};
+
 export const mapGroupConversationSummary = (
 	row: Row<"conversations">,
 ): Conversation["group"] => {
@@ -633,6 +706,7 @@ const fetchAssigneesForConversationRows = async (
 export const mapMessageRow = (
 	row: Row<"messages">,
 	flowEventResponses?: FlowEventResponseByMessageId,
+	templates?: readonly Pick<Template, "components" | "locale" | "name">[],
 ): Message => {
 	const payload = extractPayloadRecord(row.payload);
 	const sendMode =
@@ -642,6 +716,17 @@ export const mapMessageRow = (
 		row.send_mode === "media"
 			? row.send_mode
 			: undefined;
+	const isOutboundTemplate =
+		row.direction === "outbound" && sendMode === "template";
+	const templateHeaderMediaId = isOutboundTemplate
+		? extractTemplateHeaderImageMediaId(payload)
+		: undefined;
+	const template = isOutboundTemplate
+		? findTemplateForMessage(row, payload, templates)
+		: undefined;
+	const templateButtons = isOutboundTemplate
+		? extractTemplateButtonsFromComponents(template?.components)
+		: undefined;
 
 	// BORD-342: media_* columns not yet in generated types; read through any.
 	// biome-ignore lint/suspicious/noExplicitAny: media_* columns pending generated-types refresh
@@ -712,11 +797,7 @@ export const mapMessageRow = (
 				sizeBytes: undefined,
 			};
 		}
-		if (
-			media === undefined &&
-			row.direction === "outbound" &&
-			sendMode === "template"
-		) {
+		if (media === undefined && isOutboundTemplate) {
 			const headerImageUrl =
 				typeof p.headerImageUrl === "string"
 					? p.headerImageUrl
@@ -787,6 +868,19 @@ export const mapMessageRow = (
 				if (media) break;
 			}
 		}
+	}
+
+	if (media === undefined && isOutboundTemplate && templateHeaderMediaId) {
+		media = {
+			type: "image",
+			url: `/api/inbox/messages/${row.id}/template-header-image`,
+			s3Key: undefined,
+			mimeType: undefined,
+			sha256: undefined,
+			caption: undefined,
+			filename: undefined,
+			sizeBytes: undefined,
+		};
 	}
 
 	if (media === undefined && payload !== null && typeof payload === "object") {
@@ -964,6 +1058,8 @@ export const mapMessageRow = (
 			interactiveReplyId,
 			interactiveReplyTitle,
 			interactiveReplyDescription,
+			templateHeaderMediaId,
+			templateButtons,
 			mediaType:
 				typeof payload?.mediaType === "string" ? payload.mediaType : undefined,
 			clientMessageId: row.client_message_id ?? undefined,
@@ -1543,7 +1639,9 @@ const hydrateConversationRows = async (
 	for (const [cid, rows] of previewRowsByConversation) {
 		messagesByConversation.set(
 			cid,
-			rows.map((row) => mapMessageRow(row, previewFlowEventResponses)),
+			rows.map((row) =>
+				mapMessageRow(row, previewFlowEventResponses, templates),
+			),
 		);
 	}
 
@@ -1964,6 +2062,11 @@ export const listConversationMessagesFromSupabase = async (
 		resolvedWorkspaceId,
 		rows,
 	);
+	const templates = rows.some(
+		(row) => row.direction === "outbound" && row.send_mode === "template",
+	)
+		? await fetchTemplatesForWorkspace(admin, resolvedWorkspaceId)
+		: undefined;
 	const hasMoreBefore =
 		input.after || input.updatedAfter ? false : rows.length > limit;
 	const pageRows = rows.slice(0, limit);
@@ -1989,7 +2092,7 @@ export const listConversationMessagesFromSupabase = async (
 
 	return {
 		messages: ascendingRows.map((row) =>
-			mapMessageRow(row, flowEventResponses),
+			mapMessageRow(row, flowEventResponses, templates),
 		),
 		pageInfo: {
 			hasMoreBefore,
@@ -2166,7 +2269,9 @@ const hydrateConversationRow = async (
 		tags,
 		notes: [],
 		quickActions: buildQuickActions(conversation, templates, channel.provider),
-		messages: messageRows.map((row) => mapMessageRow(row, flowEventResponses)),
+		messages: messageRows.map((row) =>
+			mapMessageRow(row, flowEventResponses, templates),
+		),
 		pinnedAt: actionColumns.pinnedAt,
 		mutedUntil: actionColumns.mutedUntil,
 		closedAt: actionColumns.closedAt,

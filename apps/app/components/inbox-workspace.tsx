@@ -596,6 +596,10 @@ const conversationRowFieldsEqual = (a: Conversation, b: Conversation) => {
 				next.meta?.interactiveReplyTitle &&
 			message.meta?.interactiveReplyDescription ===
 				next.meta?.interactiveReplyDescription &&
+			message.meta?.templateHeaderMediaId ===
+				next.meta?.templateHeaderMediaId &&
+			JSON.stringify(message.meta?.templateButtons ?? null) ===
+				JSON.stringify(next.meta?.templateButtons ?? null) &&
 			message.meta?.mediaType === next.meta?.mediaType &&
 			message.meta?.clientMessageId === next.meta?.clientMessageId &&
 			message.meta?.client_message_id === next.meta?.client_message_id &&
@@ -4889,6 +4893,16 @@ export const InboxWorkspace = ({
 						setFilters({ assignedToMe: false, assigneeIds })
 					}
 					onAssignedToMeToggle={(value) => setFilters({ assignedToMe: value })}
+					onClearFilters={() =>
+						setFilters({
+							assignedToMe: false,
+							assigneeIds: [],
+							campaignIds: [],
+							labelIds: [],
+							groupsOnly: false,
+							showArchived: false,
+						})
+					}
 					onLoadMore={hasMoreConversations ? loadMoreConversations : undefined}
 					isLoadingMore={isLoadingMore}
 					onShowArchivedChange={(v) => void handleShowArchivedChange(v)}

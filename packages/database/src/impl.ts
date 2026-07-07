@@ -333,8 +333,10 @@ import {
 	updateGbAgentWorkspaceSettingsInSupabase,
 } from "./adapters/gb-agent-settings";
 import {
+	DEFAULT_USER_INBOX_PREFERENCES,
 	getUserSettingsProfileFromSupabase,
 	normalizeUserSettingsPreferences,
+	resetUserInboxPreferencesInSupabase,
 	type UserSettingsProfile,
 	updateUserSettingsProfileInSupabase,
 } from "./adapters/user-settings";
@@ -396,7 +398,14 @@ export const updateUserSettingsProfile = async (input: {
 }): Promise<UserSettingsProfile> =>
 	updateUserSettingsProfileInSupabase(createAdminClient(), input);
 
-export { normalizeUserSettingsPreferences };
+export const resetUserInboxPreferences = async (input: {
+	workspaceId: string;
+	userId: string;
+	email?: string | null;
+}): Promise<UserSettingsProfile> =>
+	resetUserInboxPreferencesInSupabase(createAdminClient(), input);
+
+export { DEFAULT_USER_INBOX_PREFERENCES, normalizeUserSettingsPreferences };
 
 export const assignConversationToOperator = async (
 	workspaceId: string,

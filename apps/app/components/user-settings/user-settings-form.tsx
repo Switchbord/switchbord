@@ -32,6 +32,7 @@ import {
 	getBrowserMessageNotificationPermission,
 	requestBrowserMessageNotificationPermission,
 } from "@/lib/browser-message-notifications";
+import { resetLocalInboxState } from "@/lib/inbox-local-state";
 import { NotificationDiagnostics } from "./notification-diagnostics";
 
 export const UserSettingsForm = ({
@@ -61,6 +62,7 @@ export const UserSettingsForm = ({
 		useState(false);
 	const [status, setStatus] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
+	const [isResettingInbox, setIsResettingInbox] = useState(false);
 	const [isPending, startTransition] = useTransition();
 
 	useEffect(() => {
@@ -103,6 +105,23 @@ export const UserSettingsForm = ({
 					);
 				});
 		});
+	};
+
+	const resetInboxView = async () => {
+		setStatus(null);
+		setError(null);
+		setIsResettingInbox(true);
+		try {
+			const response = await fetch("/api/user/settings", { method: "DELETE" });
+			if (!response.ok) throw new Error(`reset_failed_${response.status}`);
+			await resetLocalInboxState();
+			window.location.assign("/inbox");
+		} catch (resetError: unknown) {
+			setError(
+				resetError instanceof Error ? resetError.message : "reset_failed",
+			);
+			setIsResettingInbox(false);
+		}
 	};
 
 	return (
@@ -288,6 +307,33 @@ export const UserSettingsForm = ({
 			</Card>
 
 			<NotificationDiagnostics />
+
+			<Card className="border-border/70">
+				<CardHeader>
+					<CardTitle className="text-base font-semibold tracking-tight">
+						Inbox troubleshooting
+					</CardTitle>
+					<CardDescription>
+						Reset your inbox view if conversations look missing, heavily
+						filtered, or stale on this device.
+					</CardDescription>
+				</CardHeader>
+				<CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+					<div className="text-sm text-muted-foreground">
+						Clears saved inbox filters, saved views, open tabs, draft composer
+						state, and the local message cache. Profile, language, notification
+						settings, and account security are preserved.
+					</div>
+					<Button
+						type="button"
+						variant="outline"
+						onClick={resetInboxView}
+						disabled={isResettingInbox}
+					>
+						{isResettingInbox ? "Resetting…" : "Reset inbox view"}
+					</Button>
+				</CardContent>
+			</Card>
 
 			<Card className="border-border/70">
 				<CardHeader>

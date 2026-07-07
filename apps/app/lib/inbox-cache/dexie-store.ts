@@ -1,4 +1,5 @@
 import Dexie, { liveQuery, type Table } from "dexie";
+import { INBOX_CACHE_DB_NAME } from "../inbox-local-state";
 import type {
 	ConversationScope,
 	GetMessagesPageInput,
@@ -18,7 +19,7 @@ import type {
 } from "./types";
 import { INBOX_CACHE_VERSION } from "./types";
 
-export const INBOX_CACHE_DB_NAME = "switchbord-inbox-cache";
+export { INBOX_CACHE_DB_NAME } from "../inbox-local-state";
 // BORD-512/BORD-513 P1: single Dexie-owned schema version. The Dexie
 // version chain (v1 → v2 → v3) handles in-place index rebuilds; bumping
 // INBOX_CACHE_VERSION adds the next entry to the chain. The previous

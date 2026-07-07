@@ -2,6 +2,7 @@ import { auth } from "@repo/auth/server";
 import {
 	getUserSettingsProfile,
 	normalizeUserSettingsPreferences,
+	resetUserInboxPreferences,
 	updateUserSettingsProfile,
 } from "@repo/database";
 import { NextResponse } from "next/server";
@@ -99,4 +100,16 @@ export const PATCH = async (request: Request) => {
 	}
 
 	return response;
+};
+
+export const DELETE = async () => {
+	const access = await requireUserSettingsAccess();
+	if ("error" in access) {
+		return NextResponse.json(
+			{ error: access.error },
+			{ status: access.error === "unauthenticated" ? 401 : 403 },
+		);
+	}
+	const profile = await resetUserInboxPreferences(access);
+	return NextResponse.json({ profile });
 };

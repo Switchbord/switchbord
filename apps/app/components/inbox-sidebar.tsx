@@ -614,6 +614,7 @@ interface InnerSidebarProps {
 	assignedToMeOnly: boolean;
 	selectedAssigneeIds: readonly string[];
 	onAssigneeFilterChange: (assigneeIds: readonly string[]) => void;
+	onClearFilters: () => void;
 	open: boolean;
 	toggleSidebar: () => void;
 	onLoadMore?: () => void;
@@ -650,6 +651,7 @@ const InnerSidebar = ({
 	assignedToMeOnly,
 	selectedAssigneeIds,
 	onAssigneeFilterChange,
+	onClearFilters,
 	open,
 	toggleSidebar,
 	onLoadMore = undefined,
@@ -703,6 +705,15 @@ const InnerSidebar = ({
 		activeSection,
 		currentOperatorId,
 	);
+	const hasActiveFilters =
+		unreadOnly ||
+		unrespondedOnly ||
+		groupsOnly ||
+		assignedToMeOnly ||
+		selectedAssigneeIds.length > 0 ||
+		selectedLabelIds.length > 0 ||
+		selectedCampaignIds.length > 0 ||
+		activeSection !== "all";
 	const selectedLabelSet = new Set(selectedLabelIds);
 	const filtered = sectionConversations.filter((c) => {
 		if (
@@ -925,7 +936,11 @@ const InnerSidebar = ({
 									icon={MessageSquareIcon}
 									title={t("empty.title")}
 									description={t("empty.description")}
-									action={{ label: t("empty.action"), href: "/setup" }}
+									action={
+										hasActiveFilters
+											? { label: t("empty.action"), onClick: onClearFilters }
+											: undefined
+									}
 									className="px-6 py-12"
 								/>
 							) : null}
@@ -994,6 +1009,7 @@ export interface InboxSidebarProps {
 	assignedToMeOnly?: boolean;
 	selectedAssigneeIds?: readonly string[];
 	onAssigneeFilterChange?: (assigneeIds: readonly string[]) => void;
+	onClearFilters?: () => void;
 	onLoadMore?: () => void;
 	isLoadingMore?: boolean;
 	/** Called when the active section changes to/from "archived" */
@@ -1028,6 +1044,7 @@ export const InboxSidebar = ({
 	assignedToMeOnly = false,
 	selectedAssigneeIds = [],
 	onAssigneeFilterChange = () => undefined,
+	onClearFilters = () => undefined,
 	onLoadMore = undefined,
 	isLoadingMore = false,
 	onShowArchivedChange = () => undefined,
@@ -1040,6 +1057,17 @@ export const InboxSidebar = ({
 	const handleSectionChange = (sectionId: string) => {
 		setActiveSection(sectionId);
 		onShowArchivedChange(sectionId === "archived");
+	};
+	const handleClearFilters = () => {
+		setActiveSection("all");
+		onUnreadToggle(false);
+		onUnrespondedToggle(false);
+		onGroupsToggle(false);
+		onAssignedToMeToggle(false);
+		onAssigneeFilterChange([]);
+		onLabelFilterChange([]);
+		onShowArchivedChange(false);
+		onClearFilters();
 	};
 
 	return (
@@ -1070,6 +1098,7 @@ export const InboxSidebar = ({
 				assignedToMeOnly={assignedToMeOnly}
 				selectedAssigneeIds={selectedAssigneeIds}
 				onAssigneeFilterChange={onAssigneeFilterChange}
+				onClearFilters={handleClearFilters}
 				open={open}
 				toggleSidebar={toggleSidebar}
 				onLoadMore={onLoadMore}

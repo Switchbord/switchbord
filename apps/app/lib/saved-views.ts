@@ -1,4 +1,5 @@
 import type { ConversationStatus } from "@repo/domain";
+import { savedViewsStorageKey } from "./inbox-local-state";
 
 // ── Saved View types ──────────────────────────────────────────────────────
 
@@ -18,12 +19,6 @@ export interface SavedView {
 
 // ── localStorage helpers ──────────────────────────────────────────────────
 
-const STORAGE_KEY_PREFIX = "switchbord:saved-views";
-
-function storageKey(workspaceId: string): string {
-	return `${STORAGE_KEY_PREFIX}:${workspaceId}`;
-}
-
 /**
  * Load saved views from localStorage for a given workspace.
  * Returns an empty array when nothing is stored or the data is corrupt.
@@ -31,7 +26,7 @@ function storageKey(workspaceId: string): string {
 export function loadSavedViews(workspaceId: string): SavedView[] {
 	if (typeof window === "undefined") return [];
 	try {
-		const raw = localStorage.getItem(storageKey(workspaceId));
+		const raw = localStorage.getItem(savedViewsStorageKey(workspaceId));
 		if (!raw) return [];
 		const parsed = JSON.parse(raw) as unknown;
 		if (!Array.isArray(parsed)) return [];
@@ -50,7 +45,10 @@ export function saveSavedViews(
 ): void {
 	if (typeof window === "undefined") return;
 	try {
-		localStorage.setItem(storageKey(workspaceId), JSON.stringify(views));
+		localStorage.setItem(
+			savedViewsStorageKey(workspaceId),
+			JSON.stringify(views),
+		);
 	} catch {
 		// localStorage may be full or unavailable — silently degrade.
 	}

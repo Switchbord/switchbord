@@ -341,8 +341,10 @@ export {
 	type TransactionalTemplateVariablesInput,
 } from "./adapters/transactional-template-sends";
 export {
+	DEFAULT_USER_INBOX_PREFERENCES,
 	getUserSettingsProfileFromSupabase,
 	normalizeUserSettingsPreferences,
+	resetUserInboxPreferencesInSupabase,
 	type UserSettingsProfile,
 	updateUserSettingsProfileInSupabase,
 } from "./adapters/user-settings";
