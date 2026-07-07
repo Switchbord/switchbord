@@ -79,6 +79,7 @@ type GbAgentSettings = {
 	readonly proactiveDraftAutoSendFirst: boolean;
 	readonly proactiveDraftAutoSendMaxDepth: number;
 	readonly proactiveDraftSuppressAfterHumanReplyMinutes: number;
+	readonly includeCustomerTravelContext: boolean;
 };
 
 type EligibleMember = {
@@ -120,6 +121,7 @@ const emptySettings: GbAgentSettings = {
 	proactiveDraftAutoSendFirst: false,
 	proactiveDraftAutoSendMaxDepth: 1,
 	proactiveDraftSuppressAfterHumanReplyMinutes: 10,
+	includeCustomerTravelContext: false,
 };
 
 const emptyConnector: ConnectorStatus = {
@@ -288,6 +290,7 @@ export const GbAgentSettingsPanel = () => {
 						settings.proactiveDraftAutoSendMaxDepth,
 					proactiveDraftSuppressAfterHumanReplyMinutes:
 						settings.proactiveDraftSuppressAfterHumanReplyMinutes,
+					includeCustomerTravelContext: settings.includeCustomerTravelContext,
 				}),
 			})
 				.then((response) => parseResponse<SettingsResponse>(response))
@@ -756,6 +759,27 @@ export const GbAgentSettingsPanel = () => {
 										/>
 									</div>
 								) : null}
+
+								<div className="flex items-center justify-between gap-4 rounded-lg border px-3 py-3">
+									<div className="space-y-1">
+										<FieldLabel htmlFor="gb-agent-include-customer-travel-context">
+											{t("proactiveDraft.includeCustomerTravelContextLabel")}
+										</FieldLabel>
+										<FieldDescription>
+											{t(
+												"proactiveDraft.includeCustomerTravelContextDescription",
+											)}
+										</FieldDescription>
+									</div>
+									<Switch
+										checked={settings.includeCustomerTravelContext}
+										disabled={loading || settingsPending}
+										id="gb-agent-include-customer-travel-context"
+										onCheckedChange={(includeCustomerTravelContext) =>
+											updateSettings({ includeCustomerTravelContext })
+										}
+									/>
+								</div>
 
 								<div className="flex items-center justify-between gap-4 rounded-lg border border-amber-500/40 px-3 py-3">
 									<div className="space-y-1">

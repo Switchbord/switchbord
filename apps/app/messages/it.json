@@ -960,7 +960,9 @@
 				"autoSendMaxDepthTwo": "2 risposte",
 				"autoSendMaxDepthThree": "3 risposte",
 				"suppressAfterHumanReplyLabel": "Pausa dopo la risposta dell'operatore (minuti)",
-				"suppressAfterHumanReplyDescription": "Dopo che un operatore invia una risposta in una conversazione, sospende le bozze proattive e l'invio automatico per questo numero di minuti, così l'agente non risponde subito dopo l'operatore. Una risposta umana annulla immediatamente anche qualsiasi bozza in sospeso. Predefinito 10. Imposta 0 per disattivare la finestra di pausa (una risposta umana annulla comunque la bozza in sospeso)."
+				"suppressAfterHumanReplyDescription": "Dopo che un operatore invia una risposta in una conversazione, sospende le bozze proattive e l'invio automatico per questo numero di minuti, così l'agente non risponde subito dopo l'operatore. Una risposta umana annulla immediatamente anche qualsiasi bozza in sospeso. Predefinito 10. Imposta 0 per disattivare la finestra di pausa (una risposta umana annulla comunque la bozza in sospeso).",
+				"includeCustomerTravelContextLabel": "Includi contesto viaggio cliente",
+				"includeCustomerTravelContextDescription": "Invia a GB-Agent lo snapshot viaggio GB limitato (preventivi, resort, date, pax ed età bambini) come customerTravelContext quando la conversazione selezionata lo contiene. Il payload resta sanitizzato; lascia disattivo per inviare solo chat/campagna."
 			},
 			"roles": {
 				"owner": "Owner",

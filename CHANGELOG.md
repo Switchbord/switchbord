@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.78 — 2026-07-07
+
+- **feat(gb-agent):** Add a workspace GB-Agent setting to include bounded GB travel/customer context in connector JSON. When enabled, Draft with me and proactive draft generation attach the sanitized `gb_travel_context_v1` packet as `context.customerTravelContext`; default off preserves chat/campaign-only payloads.
+- **db:** Additive migration `20260707000000_gb_agent_include_customer_travel_context` adds `gb_agent_workspace_settings.include_customer_travel_context` (default false). NOTE: Supabase migrations are not auto-applied — this must be run manually against prod before the setting persists.
+
 ## v0.18.77 — 2026-07-06
 
 - **fix(gb-agent):** Stop the auto-responder from producing "split-brain" double-replies when a human operator takes over a conversation. Three coordinated guards: (1) the moment an operator starts typing in the composer of an open chat, any in-flight GB-Agent draft generation for that conversation is cancelled client-side (only cancels an actively streaming run — editing a staged/ready draft is untouched); (2) when an operator sends an outbound reply, the send path cancels any still-pending proactive-draft outbox job for that conversation, and the proactive worker additionally skips generation entirely when a human outbound (`created_by` set) exists within a configurable suppression window; (3) a new **"Pause after operator reply"** setting in the GB-Agent box (`proactiveDraftSuppressAfterHumanReplyMinutes`, default 10 min, range 0–1440) controls that window. Template/campaign/system sends (`created_by` NULL) never trigger suppression.

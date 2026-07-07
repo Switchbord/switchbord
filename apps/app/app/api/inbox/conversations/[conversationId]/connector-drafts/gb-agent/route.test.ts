@@ -236,6 +236,7 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 			allowed: true,
 			reason: null,
 			mode: "draft_reply",
+			settings: { includeCustomerTravelContext: false },
 		});
 		getConversationByIdMock.mockResolvedValue(conversation);
 		queueOutboxJobMock.mockResolvedValue({ id: "job-1" });
@@ -736,6 +737,37 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 		expect(readWorkspaceSecretMock).not.toHaveBeenCalled();
 		expect(updateDeveloperIntegrationsMock).not.toHaveBeenCalled();
 		expect(updateWorkspaceSecretsMock).not.toHaveBeenCalled();
+	});
+
+	it("passes the travel-context toggle into the queued draft payload", async () => {
+		getGbAgentAccessDecisionMock.mockResolvedValueOnce({
+			allowed: true,
+			reason: null,
+			mode: "draft_reply",
+			settings: { includeCustomerTravelContext: true },
+		});
+		getConversationByIdMock.mockResolvedValueOnce({
+			...conversation,
+			clientContext: {
+				...conversation.clientContext,
+				travel: {
+					version: "gb_travel_context_v1",
+					promptSummary: "2 adulti + una ragazza, preventivo Calabria",
+				},
+			},
+		});
+
+		const response = await POST(
+			request({ inboundMessageId: "msg-inbound-1" }),
+			routeContext(),
+		);
+
+		expect(response.status).toBe(201);
+		const queuedPayload = queueOutboxJobMock.mock.calls[0][0].payload;
+		expect(queuedPayload.context.customerTravelContext).toMatchObject({
+			version: "gb_travel_context_v1",
+			promptSummary: "2 adulti + una ragazza, preventivo Calabria",
+		});
 	});
 
 	it("queues message-history email and prior quote context for latest email-only inbound", async () => {

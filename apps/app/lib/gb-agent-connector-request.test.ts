@@ -69,12 +69,14 @@ const build = (
 	conversation: Conversation,
 	inboundMessage: Message,
 	mode: "draft_reply" | "draft_with_me" = "draft_reply",
+	includeCustomerTravelContext = false,
 ) => {
 	const payload = buildPayload({
 		conversation,
 		inboundMessage,
 		endpointUrl,
 		mode,
+		includeCustomerTravelContext,
 	});
 	return {
 		payload,
@@ -466,6 +468,8 @@ describe("GB-Agent connector customerTravelContext injection", () => {
 		const { payload, request } = build(
 			conversation,
 			conversation.messages[0] as Message,
+			"draft_reply",
+			true,
 		);
 
 		const ctx = payload.context.customerTravelContext;
@@ -494,6 +498,39 @@ describe("GB-Agent connector customerTravelContext injection", () => {
 		// The strict domain schema accepted the sanitized shape.
 		expect(request.context.customerTravelContext?.version).toBe(
 			"gb_travel_context_v1",
+		);
+	});
+
+	it("omits customerTravelContext when the workspace toggle is off", () => {
+		const conversation = conversationWithTravel({
+			version: "gb_travel_context_v1",
+			promptSummary: "Family asked for Calabria quotes.",
+		});
+		const payload = buildPayload({
+			conversation,
+			inboundMessage: conversation.messages[0] as Message,
+			endpointUrl: new URL("https://agent.example.com/api/agent/draft-run"),
+			mode: "draft_with_me",
+		});
+
+		expect(payload.context.customerTravelContext).toBeUndefined();
+	});
+
+	it("attaches customerTravelContext when the workspace toggle is on", () => {
+		const conversation = conversationWithTravel({
+			version: "gb_travel_context_v1",
+			promptSummary: "Family asked for Calabria quotes.",
+		});
+		const payload = buildPayload({
+			conversation,
+			inboundMessage: conversation.messages[0] as Message,
+			endpointUrl: new URL("https://agent.example.com/api/agent/draft-run"),
+			mode: "draft_with_me",
+			includeCustomerTravelContext: true,
+		});
+
+		expect(payload.context.customerTravelContext?.promptSummary).toBe(
+			"Family asked for Calabria quotes.",
 		);
 	});
 

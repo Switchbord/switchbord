@@ -318,6 +318,8 @@ export const POST = async (request: Request, context: RouteContext) => {
 			endpointUrl: streamEndpointUrl,
 			mode: body.data.mode,
 			operatorInstructions: body.data.operatorInstructions,
+			includeCustomerTravelContext:
+				accessDecision.settings?.includeCustomerTravelContext === true,
 		});
 		const connectorRequest = buildConnectorDraftRunRequest(payload, {
 			workspaceId,

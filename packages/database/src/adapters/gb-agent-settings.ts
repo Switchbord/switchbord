@@ -36,6 +36,7 @@ type GbAgentWorkspaceSettingsRow = {
 	readonly proactive_draft_auto_send_first?: boolean | null;
 	readonly proactive_draft_auto_send_max_depth?: number | null;
 	readonly proactive_draft_suppress_after_human_reply_minutes?: number | null;
+	readonly include_customer_travel_context?: boolean | null;
 };
 
 type UserIdRow = { readonly user_id: string };
@@ -44,7 +45,7 @@ const GB_AGENT_MODE_SET = new Set<string>(GB_AGENT_MODES);
 const GB_AGENT_ACCESS_MODE_SET = new Set<string>(["all_members", "allowlist"]);
 
 const SETTINGS_SELECT =
-	"workspace_id, enabled, mode_draft_reply_enabled, mode_draft_with_me_enabled, mode_human_review_preview_enabled, access_mode, proactive_draft_enabled, proactive_draft_delay_seconds, proactive_draft_label_filters, proactive_draft_trigger_mode, proactive_draft_trigger_keywords, proactive_draft_auto_send_first, proactive_draft_auto_send_max_depth, proactive_draft_suppress_after_human_reply_minutes";
+	"workspace_id, enabled, mode_draft_reply_enabled, mode_draft_with_me_enabled, mode_human_review_preview_enabled, access_mode, proactive_draft_enabled, proactive_draft_delay_seconds, proactive_draft_label_filters, proactive_draft_trigger_mode, proactive_draft_trigger_keywords, proactive_draft_auto_send_first, proactive_draft_auto_send_max_depth, proactive_draft_suppress_after_human_reply_minutes, include_customer_travel_context";
 
 const safeExpectData = <T>(
 	data: T | null,
@@ -286,6 +287,7 @@ const rowToSettings = (
 			normalizeProactiveDraftSuppressAfterHumanReplyMinutes(
 				row.proactive_draft_suppress_after_human_reply_minutes,
 			),
+		includeCustomerTravelContext: row.include_customer_travel_context === true,
 	};
 };
 
@@ -445,6 +447,9 @@ export const updateGbAgentWorkspaceSettingsInSupabase = async (
 				input.proactiveDraftSuppressAfterHumanReplyMinutes ??
 					current.proactiveDraftSuppressAfterHumanReplyMinutes,
 			),
+		include_customer_travel_context:
+			input.includeCustomerTravelContext ??
+			current.includeCustomerTravelContext,
 	};
 
 	// biome-ignore lint/suspicious/noExplicitAny: generated Database types may lag this additive migration.

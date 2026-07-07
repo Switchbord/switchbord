@@ -12,8 +12,10 @@ import {
 	recordConnectorDraftRunInSupabase,
 } from "@repo/database";
 import {
+	buildCustomerTravelContext,
 	CONNECTOR_DRAFT_RUN_REQUEST_V1_VERSION,
 	type ConnectorDraftRunRequestV1,
+	type CustomerTravelContext,
 	connectorDraftRunRequestV1Schema,
 	connectorDraftRunResponseV1Schema,
 	GB_AGENT_DRAFT_GENERATE_ACTION_ID,
@@ -112,6 +114,9 @@ export type ConnectorDraftRunJobPayload = {
 		readonly activeInquiry?: ConnectorActiveInquiry;
 		readonly allowedActions: ReadonlyArray<"draft_reply" | "human_review">;
 		readonly operatorInstructions?: string;
+		readonly customerTravelContext?: ReturnType<
+			typeof buildCustomerTravelContext
+		>;
 	};
 };
 
@@ -445,6 +450,15 @@ const parseContext = (
 			allowedActions.length > 0 ? allowedActions : ["draft_reply"],
 		...(optionalString(record.operatorInstructions)
 			? { operatorInstructions: optionalString(record.operatorInstructions) }
+			: {}),
+		...(buildCustomerTravelContext(
+			record.customerTravelContext as CustomerTravelContext | undefined,
+		)
+			? {
+					customerTravelContext: buildCustomerTravelContext(
+						record.customerTravelContext as CustomerTravelContext | undefined,
+					),
+				}
 			: {}),
 	};
 };

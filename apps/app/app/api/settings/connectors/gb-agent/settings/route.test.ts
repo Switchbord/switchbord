@@ -33,6 +33,7 @@ const settings = {
 	proactiveDraftAutoSendFirst: false,
 	proactiveDraftAutoSendMaxDepth: 1,
 	proactiveDraftSuppressAfterHumanReplyMinutes: 10,
+	includeCustomerTravelContext: false,
 };
 
 const updatedSettings = {
@@ -132,6 +133,7 @@ describe("/api/settings/connectors/gb-agent/settings", () => {
 				proactiveDraftAutoSendFirst: false,
 				proactiveDraftAutoSendMaxDepth: 1,
 				proactiveDraftSuppressAfterHumanReplyMinutes: 10,
+				includeCustomerTravelContext: false,
 			},
 			members: [
 				{
@@ -202,6 +204,7 @@ describe("/api/settings/connectors/gb-agent/settings", () => {
 			proactiveDraftLabelFilters: [],
 			proactiveDraftAutoSendMaxDepth: 1,
 			proactiveDraftSuppressAfterHumanReplyMinutes: 10,
+			includeCustomerTravelContext: false,
 		});
 	});
 
@@ -219,6 +222,7 @@ describe("/api/settings/connectors/gb-agent/settings", () => {
 			proactiveDraftAutoSendFirst: true,
 			proactiveDraftAutoSendMaxDepth: 2,
 			proactiveDraftSuppressAfterHumanReplyMinutes: 30,
+			includeCustomerTravelContext: true,
 		});
 
 		const response = await PATCH(
@@ -237,6 +241,7 @@ describe("/api/settings/connectors/gb-agent/settings", () => {
 				proactiveDraftAutoSendFirst: true,
 				proactiveDraftAutoSendMaxDepth: 2,
 				proactiveDraftSuppressAfterHumanReplyMinutes: 30,
+				includeCustomerTravelContext: true,
 			}),
 		);
 
@@ -258,6 +263,7 @@ describe("/api/settings/connectors/gb-agent/settings", () => {
 			proactiveDraftAutoSendFirst: true,
 			proactiveDraftAutoSendMaxDepth: 2,
 			proactiveDraftSuppressAfterHumanReplyMinutes: 30,
+			includeCustomerTravelContext: true,
 		});
 		const body = await response.json();
 		expect(body.settings.proactiveDraftTriggerMode).toBe("flow_completion");
