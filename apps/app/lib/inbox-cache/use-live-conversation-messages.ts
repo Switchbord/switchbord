@@ -47,9 +47,28 @@ export interface UseLiveConversationMessagesOptions {
 }
 
 export interface UseLiveConversationMessagesResult {
+	readonly conversationId: string | null;
 	readonly messages: readonly Message[];
 	readonly status: LiveConversationStatus;
 }
+
+interface UseLiveConversationMessagesState
+	extends UseLiveConversationMessagesResult {
+	readonly scopeKey: string | null;
+}
+
+const buildScopeKey = ({
+	workspaceId,
+	cacheOwnerId,
+	conversationId,
+}: {
+	readonly workspaceId: string | null | undefined;
+	readonly cacheOwnerId: string | null | undefined;
+	readonly conversationId: string | null | undefined;
+}) =>
+	workspaceId && cacheOwnerId && conversationId
+		? [workspaceId, cacheOwnerId, conversationId].join("\u001f")
+		: null;
 
 const recordsToMessages = (
 	records: Awaited<ReturnType<typeof getConversationMessagesFromCache>>,
@@ -75,9 +94,16 @@ export const useLiveConversationMessages = (
 		return getInboxCacheStore();
 	}, [options.store]);
 
-	const [state, setState] = useState<UseLiveConversationMessagesResult>(() => ({
+	const activeScopeKey = buildScopeKey({
+		workspaceId,
+		cacheOwnerId,
+		conversationId,
+	});
+	const [state, setState] = useState<UseLiveConversationMessagesState>(() => ({
+		conversationId: conversationId ?? null,
 		messages: [],
 		status: "loading",
+		scopeKey: activeScopeKey,
 	}));
 
 	useEffect(() => {
@@ -88,9 +114,21 @@ export const useLiveConversationMessages = (
 			!conversationId ||
 			!store
 		) {
-			setState({ messages: [], status: "miss" });
+			setState({
+				conversationId: conversationId ?? null,
+				messages: [],
+				status: "miss",
+				scopeKey: activeScopeKey,
+			});
 			return;
 		}
+
+		setState({
+			conversationId,
+			messages: [],
+			status: "loading",
+			scopeKey: activeScopeKey,
+		});
 
 		let cancelled = false;
 		let rafHandle: number | null = null;
@@ -107,14 +145,21 @@ export const useLiveConversationMessages = (
 				if (cancelled) return;
 				const messages = recordsToMessages(records);
 				setState({
+					conversationId,
 					messages,
 					status: messages.length > 0 ? "hit" : "miss",
+					scopeKey: activeScopeKey,
 				});
 			} catch {
 				if (cancelled) return;
 				// IndexedDB error / store recovery in flight — surface as
 				// miss so the consumer falls back to its network fetch.
-				setState({ messages: [], status: "miss" });
+				setState({
+					conversationId,
+					messages: [],
+					status: "miss",
+					scopeKey: activeScopeKey,
+				});
 			}
 		};
 
@@ -185,5 +230,16 @@ export const useLiveConversationMessages = (
 		};
 	}, [enabled, workspaceId, cacheOwnerId, conversationId, store, coalesce]);
 
-	return state;
+	if (state.scopeKey !== activeScopeKey) {
+		return {
+			conversationId: conversationId ?? null,
+			messages: [],
+			status: activeScopeKey ? "loading" : "miss",
+		};
+	}
+	return {
+		conversationId: state.conversationId,
+		messages: state.messages,
+		status: state.status,
+	};
 };

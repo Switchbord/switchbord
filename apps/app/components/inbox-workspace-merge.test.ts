@@ -6,6 +6,7 @@ import {
 	applyRealtimeStatusToConversations,
 	buildMessageFromRealtimeRecord,
 	mergeConversations,
+	resolveSelectedThreadMessages,
 	shouldRefreshSelectedConversation,
 	shouldRequestSelectedConversationDetail,
 } from "./inbox-workspace";
@@ -223,6 +224,109 @@ describe("mergeConversations preview refresh hardening", () => {
 		const [merged] = mergeConversations([fullThread], [stalePreview]);
 		expect(merged.messages.length).toBeGreaterThanOrEqual(3);
 		expect(merged.messages.map((m) => m.id)).toEqual(["m1", "m2", "m3"]);
+	});
+});
+
+describe("selected thread message source", () => {
+	it("merges warm cache rows with newer React/realtime rows so cache cannot hide the latest message", () => {
+		const cached = [
+			{
+				id: "m1",
+				direction: "inbound" as const,
+				deliveryStatus: "delivered" as const,
+				authorLabel: "Customer",
+				body: "Cached old",
+				createdAt: "2026-05-02T12:00:00Z",
+			},
+		];
+		const local = [
+			...cached,
+			{
+				id: "m2",
+				direction: "inbound" as const,
+				deliveryStatus: "delivered" as const,
+				authorLabel: "Customer",
+				body: "Realtime latest",
+				createdAt: "2026-05-02T12:01:00Z",
+			},
+		];
+
+		expect(
+			resolveSelectedThreadMessages({
+				cacheEnabled: true,
+				liveQueryEnabled: false,
+				liveConversationId: "thread",
+				selectedConversationId: "thread",
+				liveMessages: cached,
+				selectedMessages: local,
+			}).map((message) => message.id),
+		).toEqual(["m1", "m2"]);
+	});
+
+	it("keeps optimistic outbound rows visible even when a warm cache exists", () => {
+		const cached = [
+			{
+				id: "m1",
+				direction: "inbound" as const,
+				deliveryStatus: "delivered" as const,
+				authorLabel: "Customer",
+				body: "Cached old",
+				createdAt: "2026-05-02T12:00:00Z",
+			},
+		];
+		const optimistic = {
+			id: "local-send-1",
+			direction: "outbound" as const,
+			deliveryStatus: "queued" as const,
+			authorLabel: "Operator",
+			body: "Queued reply",
+			createdAt: "2026-05-02T12:02:00Z",
+		};
+
+		expect(
+			resolveSelectedThreadMessages({
+				cacheEnabled: true,
+				liveQueryEnabled: false,
+				liveConversationId: "thread",
+				selectedConversationId: "thread",
+				liveMessages: cached,
+				selectedMessages: [...cached, optimistic],
+			}).map((message) => message.id),
+		).toEqual(["m1", "local-send-1"]);
+	});
+
+	it("ignores live cache rows when they belong to the previously selected conversation", () => {
+		const previousCache = [
+			{
+				id: "conv-a-message",
+				direction: "inbound" as const,
+				deliveryStatus: "delivered" as const,
+				authorLabel: "Customer",
+				body: "Wrong conversation",
+				createdAt: "2026-05-02T12:00:00Z",
+			},
+		];
+		const selectedPreview = [
+			{
+				id: "conv-b-preview",
+				direction: "inbound" as const,
+				deliveryStatus: "delivered" as const,
+				authorLabel: "Customer",
+				body: "Right conversation",
+				createdAt: "2026-05-02T12:03:00Z",
+			},
+		];
+
+		expect(
+			resolveSelectedThreadMessages({
+				cacheEnabled: true,
+				liveQueryEnabled: false,
+				liveConversationId: "conv-a",
+				selectedConversationId: "conv-b",
+				liveMessages: previousCache,
+				selectedMessages: selectedPreview,
+			}).map((message) => message.id),
+		).toEqual(["conv-b-preview"]);
 	});
 });
 

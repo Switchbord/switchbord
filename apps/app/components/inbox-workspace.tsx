@@ -275,6 +275,7 @@ import {
 	pageContainsUnseenConversation,
 	resolveInboxSelectedConversation,
 	resolveSelectedConversationAfterFilterChange,
+	resolveSelectedThreadMessages,
 	shouldClearDisappearedSeededDraft,
 	shouldRefreshSelectedConversation,
 } from "./inbox-workspace-helpers";
@@ -1175,17 +1176,21 @@ export const InboxWorkspace = ({
 		// initial query + the rAF coalesce wiring.
 		enabled: inboxCacheFlags.enabled && Boolean(selectedConversation),
 	});
-	// BORD-812 Step 1: prefer the live/cache array whenever the cache is
-	// enabled — not only when `liveQuery` is on. A warm cache paints the
-	// full ordered thread on the very first frame; a cold cache (empty
-	// array) falls back to the React-state copy (SSR preview / applied
-	// network history) exactly as before.
-	const hasLiveThread = liveConversation.messages.length > 0;
-	const threadMessages: readonly Message[] = liveQueryEnabled
-		? liveConversation.messages
-		: inboxCacheFlags.enabled && hasLiveThread
-			? liveConversation.messages
-			: (selectedConversation?.messages ?? []);
+	// BORD-812 Step 1 + cache-staleness hardening: use the live/cache array as
+	// the warm history source only when it is scoped to the current selection,
+	// then overlay the React-state selected conversation rows. Realtime and
+	// optimistic send paths update React state immediately while the
+	// realtime→cache bridge is off/lagging; a hard preference for non-empty
+	// Dexie rows can otherwise hide the newest message after switching away and
+	// back to a chat.
+	const threadMessages: readonly Message[] = resolveSelectedThreadMessages({
+		cacheEnabled: inboxCacheFlags.enabled,
+		liveQueryEnabled,
+		liveConversationId: liveConversation.conversationId,
+		selectedConversationId: selectedConversation?.id ?? null,
+		liveMessages: liveConversation.messages,
+		selectedMessages: selectedConversation?.messages ?? [],
+	});
 	// BORD-812 Step 3/4: gate the thread render on the live hook's status so
 	// we never paint the 1-row DESC list preview as if it were the whole
 	// thread (the source of the "latest first, older fill in above" reflow).
@@ -2204,6 +2209,7 @@ export const InboxWorkspace = ({
 		workspaceId,
 		cacheOwnerId: currentOperator?.id,
 		conversationId: selectedConversation?.id,
+		selectedLastMessageAt: selectedConversation?.lastMessageAt,
 		refreshConversations: cacheRefreshConversations,
 		applyOptimisticMessages,
 		// BORD-512 P2-B: fence async work against lifecycle clears.
