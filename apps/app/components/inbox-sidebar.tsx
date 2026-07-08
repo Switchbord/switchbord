@@ -38,6 +38,7 @@ import {
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Virtuoso } from "react-virtuoso";
 import type { CachedOperatorInfo } from "@/lib/inbox-cache";
 import { sanitizeOperatorInfo } from "@/lib/inbox-cache";
 import {
@@ -172,6 +173,53 @@ const filterConversations = (
 
 	return sortConversationsByInboxPriority(filtered);
 };
+
+// ── Virtualization helpers (BORD-912) ──────────────────────────────────────
+
+/**
+ * Cap for the number of rows rendered before the client-side Virtuoso list
+ * takes over (SSR/hydration) and for Virtuoso's `initialItemCount` so jsdom
+ * and server renders still produce visible rows.
+ */
+export const CONVERSATION_LIST_INITIAL_RENDER_COUNT = 30;
+
+/**
+ * How many rows to render eagerly: pre-hydration plain list length and the
+ * `initialItemCount` handed to Virtuoso. Clamped to the available items.
+ */
+export const resolveConversationListInitialItemCount = (
+	itemCount: number,
+): number =>
+	Math.max(0, Math.min(itemCount, CONVERSATION_LIST_INITIAL_RENDER_COUNT));
+
+/**
+ * The sidebar list only switches to Virtuoso after hydration (mirrors
+ * `shouldRenderVirtualizedThread` in inbox/scroll-helpers.ts) and when there
+ * is at least one row — the empty state renders outside the scroller.
+ */
+export const shouldVirtualizeConversationList = ({
+	hydrated,
+	itemCount,
+}: {
+	readonly hydrated: boolean;
+	readonly itemCount: number;
+}): boolean => hydrated && itemCount > 0;
+
+type ConversationListFooterContext = {
+	readonly isLoadingMore: boolean;
+};
+
+/** Virtuoso Footer: keeps the legacy "Loading…" pager indicator. */
+const ConversationListFooter = ({
+	context,
+}: {
+	context?: ConversationListFooterContext;
+}) =>
+	context?.isLoadingMore ? (
+		<div className="flex justify-center py-3 text-xs text-muted-foreground">
+			<span className="animate-pulse">Loading…</span>
+		</div>
+	) : null;
 
 const LabelFilterMenu = ({
 	labels,
@@ -685,20 +733,11 @@ const InnerSidebar = ({
 	);
 	const [query, _setQuery] = useState("");
 
-	const sentinelRef = useRef<HTMLDivElement>(null);
-	useEffect(() => {
-		if (!sentinelRef.current || !onLoadMore) return;
-		const observer = new IntersectionObserver(
-			([entry]) => {
-				if (entry?.isIntersecting) {
-					onLoadMore();
-				}
-			},
-			{ threshold: 0.1 },
-		);
-		observer.observe(sentinelRef.current);
-		return () => observer.disconnect();
-	}, [onLoadMore]);
+	// BORD-912: defer Virtuoso to after hydration — SSR/first client render
+	// paints a plain (capped) list so markup matches, then the virtualized
+	// scroller takes over. Mirrors the thread pane's `mounted` gate.
+	const [hydrated, setHydrated] = useState(false);
+	useEffect(() => setHydrated(true), []);
 
 	const sectionConversations = filterConversations(
 		conversations,
@@ -770,6 +809,39 @@ const InnerSidebar = ({
 			.toLowerCase();
 		return target.includes(query.toLowerCase());
 	});
+
+	const isVirtualized = shouldVirtualizeConversationList({
+		hydrated,
+		itemCount: filtered.length,
+	});
+	const initialItemCount = resolveConversationListInitialItemCount(
+		filtered.length,
+	);
+	// Shared row renderer so the pre-hydration plain list and the Virtuoso
+	// itemContent produce byte-identical markup (incl. mb-[3px] spacing).
+	const renderConversationRow = (conversation: Conversation) => (
+		<div key={conversation.id} className="mb-[3px] last:mb-0">
+			<ConversationListRow
+				conversation={conversation}
+				isSelected={conversation.id === selectedId}
+				hasPendingDraft={
+					pendingDraftConversationIds?.has(conversation.id) ?? false
+				}
+				labels={conversationLabelsMap?.[conversation.id]}
+				locale={locale}
+				mutedLabel={mutedLabel}
+				mutedIndefinitelyLabel={mutedIndefinitelyLabel}
+				metaAdLabel={metaAdLabel}
+				gbAgentDraftNeedsHumanLabel={gbAgentDraftNeedsHumanLabel}
+				gbAgentDraftReadyLabel={gbAgentDraftReadyLabel}
+				assignedToLabel={assignedToLabel}
+				unreadCountLabel={unreadCountLabel}
+				showMoreLabelsLabel={showMoreLabelsLabel}
+				groupParticipantCountLabel={groupParticipantCountLabel}
+				onSelect={onSelect}
+			/>
+		</div>
+	);
 
 	return (
 		<div
@@ -930,7 +1002,17 @@ const InnerSidebar = ({
 
 					{/* Conversation list */}
 					<SidebarGroup className="flex-1 min-h-0 overflow-hidden !p-0">
-						<SidebarGroupContent className="h-full overflow-y-auto bg-card px-[3px] py-[3px]">
+						<SidebarGroupContent
+							className={cn(
+								"h-full bg-card px-[3px] py-[3px]",
+								// BORD-912: once Virtuoso owns the scroll, the group content
+								// becomes a fixed-height flex host; before hydration the plain
+								// list keeps the legacy overflow behavior.
+								isVirtualized
+									? "flex min-h-0 flex-col overflow-hidden"
+									: "overflow-y-auto",
+							)}
+						>
 							{filtered.length === 0 ? (
 								<EmptyState
 									icon={MessageSquareIcon}
@@ -944,34 +1026,32 @@ const InnerSidebar = ({
 									className="px-6 py-12"
 								/>
 							) : null}
-							{filtered.map((conversation) => (
-								<div key={conversation.id} className="mb-[3px] last:mb-0">
-									<ConversationListRow
-										conversation={conversation}
-										isSelected={conversation.id === selectedId}
-										hasPendingDraft={
-											pendingDraftConversationIds?.has(conversation.id) ?? false
-										}
-										labels={conversationLabelsMap?.[conversation.id]}
-										locale={locale}
-										mutedLabel={mutedLabel}
-										mutedIndefinitelyLabel={mutedIndefinitelyLabel}
-										metaAdLabel={metaAdLabel}
-										gbAgentDraftNeedsHumanLabel={gbAgentDraftNeedsHumanLabel}
-										gbAgentDraftReadyLabel={gbAgentDraftReadyLabel}
-										assignedToLabel={assignedToLabel}
-										unreadCountLabel={unreadCountLabel}
-										showMoreLabelsLabel={showMoreLabelsLabel}
-										groupParticipantCountLabel={groupParticipantCountLabel}
-										onSelect={onSelect}
-									/>
-								</div>
-							))}
-							<div ref={sentinelRef} className="h-1" aria-hidden="true" />
-							{isLoadingMore && (
-								<div className="flex justify-center py-3 text-xs text-muted-foreground">
-									<span className="animate-pulse">Loading…</span>
-								</div>
+							{isVirtualized ? (
+								<Virtuoso
+									style={{ height: "100%" }}
+									className="min-h-0 flex-1"
+									data={filtered}
+									computeItemKey={(_index, conversation) => conversation.id}
+									initialItemCount={initialItemCount}
+									increaseViewportBy={{ top: 400, bottom: 400 }}
+									endReached={() => onLoadMore?.()}
+									context={{ isLoadingMore }}
+									components={{ Footer: ConversationListFooter }}
+									itemContent={(_index, conversation) =>
+										renderConversationRow(conversation)
+									}
+								/>
+							) : (
+								<>
+									{filtered
+										.slice(0, initialItemCount)
+										.map((conversation) => renderConversationRow(conversation))}
+									{isLoadingMore && (
+										<div className="flex justify-center py-3 text-xs text-muted-foreground">
+											<span className="animate-pulse">Loading…</span>
+										</div>
+									)}
+								</>
 							)}
 						</SidebarGroupContent>
 					</SidebarGroup>

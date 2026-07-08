@@ -2,6 +2,14 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.93 — 2026-07-08
+
+- feat(inbox): unread conversations are never cut off by the recency window — first-page unread overlay query (bounded, deduped, cursor-neutral) with a partial index on unread non-archived conversations (BORD-914)
+- feat(inbox): conversation sidebar list is virtualized with react-virtuoso — bounded DOM at any list size, endReached load-more, hydration-safe initial render (BORD-912)
+- fix(inbox): broad realtime refreshes no longer collapse the list to the top page — keyset-paged-in conversations below the refresh frontier are preserved (BORD-913)
+- fix(inbox): load-more chains past all-duplicate keyset pages (overlay rows below the frontier) so virtualized end-reached never strands paging
+- chore(db): shared group-metadata OR filter constant; overlay hydration capped to the pre-existing MAX_KEYSET_LIMIT envelope
+
 ## v0.18.92 — 2026-07-08
 
 - **chore(perf-diagnostic):** Emit an `inbox_mount` RUM mark = time from navigation start to the inbox's first client mount/hydration (`performance.now()` inside the mount effect, forwarded to `client_performance_events`). The v0.18.91 rrweb fix did not move `/inbox` FCP (still ~31.5s in RUM), disproving the analytics-blocks-paint hypothesis, and the existing custom marks weren't landing usefully. This mark, compared against the Web-Vitals FCP for the same `page_view_id`, decisively disambiguates a REAL ~30s main-thread block (mark also ~30s) from a backgrounded-tab FCP inflation artifact (mark small while FCP reads tens of seconds) — telling us whether the app is genuinely stalling or whether the alarming FCP is a measurement artifact from tabs opened in the background. Diagnostic-only; no behavior change.

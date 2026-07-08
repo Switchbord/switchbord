@@ -1540,9 +1540,7 @@ export const listConversationsFromSupabase = async (
 		// Group support is intentionally metadata-backed first so we can import
 		// Meta Groups API conversations before generated types include a
 		// first-class conversation_type column.
-		query = query.or(
-			"metadata->>chatType.eq.group,metadata->>conversationType.eq.group,metadata->>type.eq.group,metadata->>isGroup.eq.true",
-		);
+		query = query.or(CONVERSATION_GROUP_METADATA_OR);
 	}
 	query = paginationApplied
 		? query
@@ -1859,6 +1857,51 @@ export type ConversationCursor = {
 
 const DEFAULT_KEYSET_LIMIT = 40;
 const MAX_KEYSET_LIMIT = 500;
+// Shared PostgREST OR-filter matching group conversations across the metadata
+// shapes we've written historically. Used by BOTH the recency page and the
+// BORD-914 unread overlay — keep them byte-identical or the overlay will
+// disagree with the main window about what a "group" is.
+const CONVERSATION_GROUP_METADATA_OR =
+	"metadata->>chatType.eq.group,metadata->>conversationType.eq.group,metadata->>type.eq.group,metadata->>isGroup.eq.true";
+// BORD-914: hard fuse on the first-page unread overlay query. Bounded by
+// operator workload in practice — a workspace sitting on 500+ unread,
+// non-archived conversations has an operational problem no inbox ordering can
+// fix, and the fuse keeps the overlay from ever fetching unbounded rows.
+const UNREAD_OVERLAY_LIMIT = 500;
+
+// BORD-914 pure boundaries, exported for unit tests (mirrors the
+// computeNextConversationCursor testing approach: lock the decision/merge
+// logic here; the query plumbing is exercised by API route tests).
+export const shouldFetchUnreadOverlay = (opts: {
+	readonly cursor?: ConversationCursor | null;
+	readonly archivedOnly?: boolean;
+	readonly usesServerSideMembershipFilter: boolean;
+}): boolean =>
+	!opts.cursor && !opts.archivedOnly && !opts.usesServerSideMembershipFilter;
+
+export const mergeUnreadOverlayRows = <T extends { readonly id: string }>(
+	recencyRows: readonly T[],
+	overlayRows: readonly T[],
+	// Hydration fuse: hydrateConversationRows fans out per-conversation
+	// preview queries and .in(id) lookups whose URL length grows with row
+	// count; the repo's own PostgREST safety ceiling is ~200 ids and the
+	// pre-BORD-914 worst case was MAX_KEYSET_LIMIT (500) rows. The combined
+	// recency+overlay set must never exceed that pre-existing envelope, so
+	// overlay rows are appended only up to maxTotal. Overlay rows beyond the
+	// cap are dropped (they surface later via keyset paging) — a partially
+	// covered unread backlog beats a 414/pool-exhaustion 500 on page one.
+	maxTotal: number = MAX_KEYSET_LIMIT,
+): T[] => {
+	const recencyPageIds = new Set(recencyRows.map((row) => row.id));
+	const merged = [...recencyRows];
+	for (const row of overlayRows) {
+		if (merged.length >= Math.max(recencyRows.length, maxTotal)) break;
+		if (recencyPageIds.has(row.id)) continue;
+		recencyPageIds.add(row.id);
+		merged.push(row);
+	}
+	return merged;
+};
 
 export const listConversationsKeyset = async (
 	admin: SupabaseClient<Database>,
@@ -1927,9 +1970,7 @@ export const listConversationsKeyset = async (
 		query = archiveQuery.is("archived_at", null);
 	}
 	if (opts.groupsOnly) {
-		query = query.or(
-			"metadata->>chatType.eq.group,metadata->>conversationType.eq.group,metadata->>type.eq.group,metadata->>isGroup.eq.true",
-		);
+		query = query.or(CONVERSATION_GROUP_METADATA_OR);
 	}
 
 	if (!usesServerSideMembershipFilter && opts.cursor) {
@@ -1950,12 +1991,68 @@ export const listConversationsKeyset = async (
 		"list conversations keyset",
 	);
 
+	// BORD-914: unread overlay on the FIRST page only. The recency window
+	// (last_message_at DESC, id DESC, LIMIT safeLimit) can cut off unread
+	// conversations that last received a message before the window frontier —
+	// the client sorts unread-first but only among rows it has loaded, so an
+	// old unread conversation was simply invisible. On the first page (no
+	// cursor) we run a second bounded query for all unread, non-archived
+	// conversations and append the ones the recency page missed.
+	//
+	// The overlay deliberately does NOT run when:
+	// - a cursor is set: overlay rows must never distort keyset paging, and
+	//   the first page already surfaced every unread conversation;
+	// - archivedOnly: the archive drawer is a historical view;
+	// - a label/assignee membership filter is active
+	//   (usesServerSideMembershipFilter): filtered views are deliberate
+	//   narrow views, and the filtered-id helper has its own PostgREST .in()
+	//   size limits that an overlay would compound.
+	const fetchOverlay = shouldFetchUnreadOverlay({
+		cursor: opts.cursor,
+		archivedOnly: opts.archivedOnly,
+		usesServerSideMembershipFilter,
+	});
+	let overlayRows: Row<"conversations">[] = [];
+	if (fetchOverlay) {
+		let overlayQuery = admin
+			.from("conversations")
+			.select("*")
+			.eq("workspace_id", resolvedWorkspaceId)
+			.gt("unread_count", 0);
+		overlayQuery = asConversationArchiveQuery(overlayQuery).is(
+			"archived_at",
+			null,
+		);
+		if (opts.groupsOnly) {
+			overlayQuery = overlayQuery.or(CONVERSATION_GROUP_METADATA_OR);
+		}
+		overlayQuery = overlayQuery
+			.order("last_message_at", { ascending: false })
+			.order("id", { ascending: false })
+			.limit(UNREAD_OVERLAY_LIMIT);
+		const overlayResult = await overlayQuery;
+		overlayRows = expectData(
+			overlayResult.data,
+			overlayResult.error,
+			"list conversations unread overlay",
+		);
+	}
+
+	// Return order: recency page first (existing order), then overlay-only
+	// rows (already last_message_at DESC, id DESC), deduped by id and capped
+	// so the combined hydration set never exceeds the pre-overlay worst case
+	// (MAX_KEYSET_LIMIT) — see mergeUnreadOverlayRows. The client re-sorts by
+	// priority (unread first) anyway.
+	const combinedRows = mergeUnreadOverlayRows(conversationRows, overlayRows);
 	const conversations = await hydrateConversationRows(
 		admin,
 		resolvedWorkspaceId,
-		conversationRows,
+		combinedRows,
 	);
 
+	// nextCursor is computed from the recency-page rows ONLY so overlay rows
+	// never distort keyset paging. Overlay rows older than the frontier will
+	// be re-encountered by later keyset pages; the client merge dedupes by id.
 	const nextCursor = computeNextConversationCursor(conversationRows, pageLimit);
 	return { conversations, nextCursor };
 };

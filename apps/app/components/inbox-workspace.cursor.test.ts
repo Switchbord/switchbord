@@ -3,6 +3,7 @@ import {
 	deriveConversationCursorFrontier,
 	hasMoreInitialInboxConversations,
 	INITIAL_INBOX_PAGE_SIZE,
+	pageContainsUnseenConversation,
 } from "./inbox-workspace";
 
 // The keyset frontier helper picks the oldest (last_message_at, id) pair among
@@ -70,5 +71,34 @@ describe("hasMoreInitialInboxConversations", () => {
 		expect(hasMoreInitialInboxConversations(INITIAL_INBOX_PAGE_SIZE - 1)).toBe(
 			false,
 		);
+	});
+});
+
+// BORD-912/914: load-more chains keyset pages until one contains a row we
+// don't already hold. Page-1 unread-overlay rows occupy id-space below the
+// frontier, so an all-duplicate page is possible; Virtuoso's endReached only
+// re-arms when the list grows, so stopping on a duplicate page would strand
+// load-more permanently.
+describe("pageContainsUnseenConversation", () => {
+	it("is true when at least one incoming row is not loaded yet", () => {
+		expect(
+			pageContainsUnseenConversation(new Set(["a", "b"]), [
+				{ id: "a" },
+				{ id: "fresh" },
+			]),
+		).toBe(true);
+	});
+
+	it("is false when every incoming row is already loaded (overlay duplicates)", () => {
+		expect(
+			pageContainsUnseenConversation(new Set(["a", "b"]), [
+				{ id: "a" },
+				{ id: "b" },
+			]),
+		).toBe(false);
+	});
+
+	it("is false for an empty page", () => {
+		expect(pageContainsUnseenConversation(new Set(["a"]), [])).toBe(false);
 	});
 });
