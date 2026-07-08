@@ -16,16 +16,19 @@ export const initializeSentry = (): void => {
 				? 0.1
 				: 1.0,
 		enableLogs: true,
-		// Capture a full session replay any time an error occurs.
-		// Session sampling is off (0) — we only record on errors.
+		// PERF (BORD-FCP): replayIntegration() installs an rrweb DOM recorder AT
+		// INIT (it must buffer continuously so an on-error replay has history),
+		// even with replaysSessionSampleRate=0. Two rrweb recorders (this +
+		// PostHog) initializing synchronously before first paint on the large
+		// /inbox DOM starved FCP (observed prod FCP≈LCP≈30s with 40ms TTFB).
+		// Error + console monitoring is kept; on-error session replay is dropped
+		// from the boot path. If replay is wanted back, lazy-load it via
+		// Sentry.lazyLoadIntegration from requestIdleCallback, never at init.
 		integrations: [
-			Sentry.replayIntegration(),
 			// Forward console.warn and console.error to Sentry Logs.
 			// Using ["warn", "error"] only — "log" is too noisy (next-intl, react-query).
 			Sentry.consoleLoggingIntegration({ levels: ["warn", "error"] }),
 		],
-		replaysSessionSampleRate: 0,
-		replaysOnErrorSampleRate: 1.0,
 		debug: false,
 	});
 };
