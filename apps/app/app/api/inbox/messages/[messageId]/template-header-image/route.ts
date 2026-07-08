@@ -1,5 +1,9 @@
 import { auth } from "@repo/auth/server";
-import { createAdminClient, resolveChannelAccessToken } from "@repo/database";
+import {
+	createAdminClient,
+	resolveChannelAccessToken,
+	uploadIncomingMedia,
+} from "@repo/database";
 import { resolveProviderApiVersion } from "@repo/whatsapp";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -63,6 +67,23 @@ const extractTemplateHeaderMediaId = (payload: Record<string, unknown>) => {
 	return null;
 };
 
+// `messages.media_s3_key` is stored as the canonical `"<bucket>/<key>"` single
+// string (see webhook.ts inbound media writer). Split it back apart so we can
+// stream the cached object directly from the store on a cache hit.
+const parseMediaS3Key = (
+	value: string,
+): { bucket: string; key: string } | null => {
+	const slash = value.indexOf("/");
+	if (slash <= 0 || slash >= value.length - 1) return null;
+	return { bucket: value.slice(0, slash), key: value.slice(slash + 1) };
+};
+
+// The proxy self-URL is what the SSR adapter emits as a fallback when the
+// media_* columns are not yet populated. If media_url points back at this
+// route we must NOT treat it as a durable cache hit.
+const isProxySelfUrl = (url: string, messageId: string): boolean =>
+	url.includes(`/api/inbox/messages/${messageId}/template-header-image`);
+
 const resolveInboxAccess = async () => {
 	const authState = await auth();
 	if (!authState.userId) {
@@ -114,6 +135,48 @@ export const GET = async (_request: Request, context: RouteContext) => {
 			);
 		}
 
+		// ------------------------------------------------------------------
+		// CACHE HIT: the header image has already been durably persisted to our
+		// object store on a previous read. Serve it from our CDN/store and NEVER
+		// touch Facebook Graph. After the first view the SSR adapter also emits
+		// media_url directly, so the browser stops calling this route entirely.
+		//
+		// media_* columns are not yet in the generated Database types (same as
+		// messages.ts adapter); read them via a widened view of the row.
+		// ------------------------------------------------------------------
+		const row = result.data as typeof result.data & {
+			media_url?: string | null;
+			media_s3_key?: string | null;
+			media_mime_type?: string | null;
+		};
+		const cachedUrl = stringValue(row.media_url);
+		const cachedS3Key = stringValue(row.media_s3_key);
+		const cachedMime = stringValue(row.media_mime_type) ?? "image/jpeg";
+
+		if (cachedS3Key) {
+			const parsed = parseMediaS3Key(cachedS3Key);
+			if (parsed) {
+				const { downloadFile } = await import("@repo/storage");
+				const buffer = await downloadFile(parsed.bucket, parsed.key);
+				return new NextResponse(new Uint8Array(buffer), {
+					status: 200,
+					headers: {
+						"Content-Type": cachedMime,
+						"Cache-Control": "private, max-age=300",
+						"X-Cache": "hit-store",
+					},
+				});
+			}
+		}
+		if (cachedUrl && !isProxySelfUrl(cachedUrl, parsedMessageId.data)) {
+			return NextResponse.redirect(cachedUrl, 307);
+		}
+
+		// ------------------------------------------------------------------
+		// CACHE MISS: fall through to the Facebook Graph proxy, but persist the
+		// result durably so subsequent reads (and every future conversation
+		// switch) are cache hits served from our store.
+		// ------------------------------------------------------------------
 		const payload = isRecord(result.data.payload) ? result.data.payload : {};
 		const mediaId = extractTemplateHeaderMediaId(payload);
 		if (!mediaId) {
@@ -165,11 +228,57 @@ export const GET = async (_request: Request, context: RouteContext) => {
 				{ status: 502 },
 			);
 		}
-		return new NextResponse(mediaResponse.body, {
+
+		// Buffer the whole body — required to upload it to the store. Template
+		// header images are small (<5MB), the same shape as inbound-media
+		// caching; we do NOT reintroduce an unbounded passthrough stream.
+		const contentType = mimeType ?? "image/jpeg";
+		const arrayBuffer = await mediaResponse.arrayBuffer();
+		const buffer = Buffer.from(arrayBuffer);
+
+		// Persist durably to the object store, then write the store URL + key
+		// back onto the message row so the next read is a cache hit and the SSR
+		// adapter serves media_url directly. Cache-store failures must never
+		// break the live image — fall back to streaming the buffered bytes.
+		try {
+			const upload = await uploadIncomingMedia({
+				workspaceId,
+				messageId: parsedMessageId.data,
+				buffer,
+				mimeType: contentType,
+			});
+			// media_* columns are not yet in the generated Database types (same
+			// pattern as messages.ts adapter — cast the update payload).
+			const mediaUpdate = {
+				media_url: upload.publicUrl,
+				media_s3_key: `${upload.bucket}/${upload.s3Key}`,
+				media_mime_type: contentType,
+				// biome-ignore lint/suspicious/noExplicitAny: media_* columns not in generated types
+			} as any;
+			const updateResult = await admin
+				.from("messages")
+				.update(mediaUpdate)
+				.eq("id", parsedMessageId.data)
+				.eq("workspace_id", workspaceId);
+			if (updateResult.error) {
+				console.warn(
+					`[template-header-image] cache write-back failed for ${parsedMessageId.data}: ${updateResult.error.message}`,
+				);
+			}
+		} catch (cacheError) {
+			console.warn(
+				`[template-header-image] durable cache failed for ${parsedMessageId.data}: ${
+					cacheError instanceof Error ? cacheError.message : String(cacheError)
+				}`,
+			);
+		}
+
+		return new NextResponse(buffer, {
 			status: 200,
 			headers: {
-				"Content-Type": mimeType ?? "image/jpeg",
+				"Content-Type": contentType,
 				"Cache-Control": "private, max-age=300",
+				"X-Cache": "miss-store",
 			},
 		});
 	} catch (error) {
