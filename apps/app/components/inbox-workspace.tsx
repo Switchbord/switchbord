@@ -111,6 +111,7 @@ import {
 } from "@/lib/inbox-cache";
 import { buildInboxChatClipboardJson } from "@/lib/inbox-copy-chat-export";
 import { useInboxShortcuts } from "@/lib/inbox-keyboard-shortcuts";
+import { INITIAL_INBOX_PAGE_SIZE } from "@/lib/inbox-page-size";
 import {
 	bucketInboxPerformanceCount,
 	captureInboxPerformance,
@@ -283,11 +284,12 @@ const formatCurrency = (value: number) =>
 		maximumFractionDigits: 0,
 	}).format(value);
 
-// SSR intentionally ships a small first page for fast first paint. The client
-// must compare the initial payload against THIS value — not the larger broad
-// refresh page size below — or exactly-full SSR pages (60 rows) incorrectly
-// disable the sentinel and hide older/unread conversations until a hard refresh.
-export const INITIAL_INBOX_PAGE_SIZE = 60;
+// SSR ships the first inbox page; the client must compare the initial
+// payload against the SAME constant — see lib/inbox-page-size.ts (shared
+// with the server page) for the full history and the exactly-full-page
+// sentinel pitfall.
+export { INITIAL_INBOX_PAGE_SIZE } from "@/lib/inbox-page-size";
+
 const DEFAULT_INBOX_PAGE_SIZE = 250;
 // BORD-812 Step 4: stable thread-loading skeleton. A constant floor so the
 // virtualizer has a predictable renderItemCount while the ordered window
