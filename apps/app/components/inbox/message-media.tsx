@@ -88,9 +88,20 @@ const ImageBubble = ({
 	readonly onOpen?: () => void;
 	readonly isSticker: boolean;
 }) => {
+	// BORD-CLS: track the image's real aspect ratio so the reserved box matches
+	// the loaded image exactly (no reflow). Seed from persisted dimensions if
+	// available; otherwise capture natural dimensions on first load and cache.
+	const seededRatio =
+		media.width && media.height ? media.width / media.height : undefined;
+	const [ratio, setRatio] = useState<number | undefined>(seededRatio);
 	const [state, setState] = useState<"loading" | "loaded" | "error">("loading");
 
 	const maxWidth = isSticker ? 160 : 320;
+	// Default aspect ratio when dimensions are unknown (matches the previous
+	// 0.66 skeleton: 3:2 landscape). Used purely to reserve a stable box before
+	// the natural ratio is known — replaced by `ratio` once the image loads.
+	const DEFAULT_RATIO = 3 / 2;
+	const effectiveRatio = ratio ?? DEFAULT_RATIO;
 	const Frame = onOpen ? "button" : "a";
 	const frameProps = onOpen
 		? ({ type: "button", onClick: onOpen } as const)
@@ -102,20 +113,18 @@ const ImageBubble = ({
 			className={`relative block cursor-zoom-in overflow-hidden text-left transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
 				isSticker ? "" : "rounded-xl border border-border/70 bg-muted/20"
 			}`}
-			style={{ maxWidth }}
+			// Reserve the box up-front: fixed width + aspect-ratio holds height so
+			// the bubble does not resize when the <img> loads.
+			style={{ width: maxWidth, maxWidth, aspectRatio: effectiveRatio }}
 		>
 			{state === "loading" ? (
 				<div
-					className="animate-pulse bg-muted"
-					style={{ width: maxWidth, height: maxWidth * 0.66 }}
+					className="absolute inset-0 animate-pulse bg-muted"
 					aria-hidden="true"
 				/>
 			) : null}
 			{state === "error" ? (
-				<div
-					className="flex items-center justify-center gap-2 bg-muted/40 text-xs text-muted-foreground"
-					style={{ width: maxWidth, height: maxWidth * 0.66 }}
-				>
+				<div className="absolute inset-0 flex items-center justify-center gap-2 bg-muted/40 text-xs text-muted-foreground">
 					<ImageOffIcon className="size-4" aria-hidden="true" />
 					Image failed to load
 				</div>
@@ -125,12 +134,19 @@ const ImageBubble = ({
 				src={media.url}
 				alt={media.caption ?? "Attached image"}
 				loading="lazy"
-				onLoad={() => setState("loaded")}
+				onLoad={(e) => {
+					// Capture the natural aspect ratio so the reserved box snaps to
+					// the true dimensions with no further layout shift.
+					const el = e.currentTarget;
+					if (!ratio && el.naturalWidth && el.naturalHeight) {
+						setRatio(el.naturalWidth / el.naturalHeight);
+					}
+					setState("loaded");
+				}}
 				onError={() => setState("error")}
-				className={`block ${isSticker ? "" : "rounded-xl"} ${
-					state === "loaded" ? "" : "absolute inset-0 opacity-0"
+				className={`block size-full ${isSticker ? "" : "rounded-xl"} ${
+					state === "loaded" ? "object-cover" : "absolute inset-0 opacity-0"
 				}`}
-				style={{ maxWidth, width: "100%", height: "auto" }}
 			/>
 		</Frame>
 	);

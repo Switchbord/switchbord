@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	isWithinBottomThreshold,
 	NEAR_BOTTOM_THRESHOLD_PX,
+	resolveFollowOutput,
 	resolveMessagePaneScrollIntent,
 	resolveVirtualizedScrollCommand,
 	shouldRenderVirtualizedThread,
@@ -196,5 +197,20 @@ describe("resolveVirtualizedScrollCommand", () => {
 	it("does not issue a command for preserve intent or restore without memory", () => {
 		expect(resolveVirtualizedScrollCommand({ intent: "preserve" })).toBeNull();
 		expect(resolveVirtualizedScrollCommand({ intent: "restore" })).toBeNull();
+	});
+});
+
+describe("resolveFollowOutput", () => {
+	it("keeps sticking to the bottom when the operator is pinned at bottom", () => {
+		// A late image load that grows an item calls followOutput; when the
+		// operator is already at the bottom we want to stay stuck.
+		expect(resolveFollowOutput(true)).toBe("smooth");
+	});
+
+	it("does NOT re-anchor when the operator has scrolled away", () => {
+		// Regression for BORD-344: a late outbound template header image
+		// finishing load must not steal the operator's scroll position.
+		// Returning false tells react-virtuoso to leave the viewport alone.
+		expect(resolveFollowOutput(false)).toBe(false);
 	});
 });
