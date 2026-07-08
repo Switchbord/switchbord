@@ -663,7 +663,8 @@ export const shouldRequestSelectedConversationDetail = ({
 
 /**
  * Apply the broad-list-refresh result to the current in-memory conversations
- * while preserving hydrated-only fields the list path drops.
+ * while preserving hydrated-only fields the list path drops AND retaining
+ * keyset-paged-in conversations that fall outside the refresh window.
  *
  * `listConversationsKeyset` returns list rows that intentionally omit
  * `clientContext` / `contactContextRows` (undefined, to keep GB/Travio PII and
@@ -674,14 +675,30 @@ export const shouldRequestSelectedConversationDetail = ({
  * driven broad refresh. This mirrors `mergeConversations`: an `undefined`
  * incoming hydrated-only field means "keep what we already had"; richer cached
  * message history is never regressed.
+ *
+ * BORD-913 ("paged-in conversations vanish on the next realtime tick"): the
+ * broad refresh only re-fetches the TOP page of the list, so any conversation
+ * the operator paged in via keyset load-more is invisible to it. Collapsing
+ * local state to `refreshed` alone silently dropped those rows on every
+ * realtime-triggered refresh. Instead, rows from `current` that are strictly
+ * OLDER than the refreshed page's keyset frontier (same ordering as
+ * `deriveConversationCursorFrontier`: oldest lastMessageAt, ties broken by
+ * lexicographically smaller id) are appended — their absence from `refreshed`
+ * is a window artifact, not a server-intentional removal. Rows at-or-above the
+ * frontier that are missing from `refreshed` WERE intentionally dropped
+ * (archived, filtered out) and stay dropped.
  */
 export const applyBroadRefreshPreservation = (
 	current: Conversation[],
 	refreshed: Conversation[],
 ): Conversation[] => {
 	if (current.length === 0) return refreshed;
+	// A broad refresh returning zero rows carries no frontier and therefore no
+	// information about which loaded rows are still valid; treating it as
+	// authoritative would wipe every paged-in conversation. Keep current state.
+	if (refreshed.length === 0) return current;
 	const existingById = new Map(current.map((c) => [c.id, c]));
-	return refreshed.map((c) => {
+	const merged = refreshed.map((c) => {
 		const existing = existingById.get(c.id);
 		const cachedMessages = existing?.messages;
 		const preserveMessages = Boolean(
@@ -710,6 +727,26 @@ export const applyBroadRefreshPreservation = (
 				: {}),
 		};
 	});
+	// Re-append paged-in rows that sort strictly below the refreshed page's
+	// keyset frontier, deduped by id and in their original relative order.
+	const frontier = deriveConversationCursorFrontier(refreshed);
+	if (frontier === null) return merged;
+	const seenIds = new Set(merged.map((c) => c.id));
+	for (const conversation of current) {
+		if (seenIds.has(conversation.id)) continue;
+		// A row with an empty/missing lastMessageAt cannot be proven to lie
+		// below the frontier (it never participates in keyset ordering), so we
+		// defer to the server-authoritative refresh and drop it.
+		if (!conversation.lastMessageAt) continue;
+		const belowFrontier =
+			conversation.lastMessageAt < frontier.lastMessageAt ||
+			(conversation.lastMessageAt === frontier.lastMessageAt &&
+				conversation.id < frontier.id);
+		if (!belowFrontier) continue;
+		seenIds.add(conversation.id);
+		merged.push(conversation);
+	}
+	return merged;
 };
 
 export const mergeConversations = (

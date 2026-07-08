@@ -1228,3 +1228,130 @@ describe("applyBroadRefreshPreservation keeps hydrated travel and contact attrib
 		expect(result).toEqual([broadRow]);
 	});
 });
+
+describe("applyBroadRefreshPreservation retains keyset-paged-in conversations (BORD-913)", () => {
+	// Refreshed page (broad refresh window). Frontier = smallest
+	// (lastMessageAt, id) = ("2026-06-06T10:00:00Z", "frontier-row").
+	const refreshedPage = () => [
+		makeConversation({
+			id: "top-row",
+			lastMessageAt: "2026-06-06T12:00:00Z",
+		}),
+		makeConversation({
+			id: "frontier-row",
+			lastMessageAt: "2026-06-06T10:00:00Z",
+		}),
+	];
+
+	it("appends paged-in rows older than the frontier after refreshed rows, in their original relative order", () => {
+		const pagedInOlder = makeConversation({
+			id: "paged-older",
+			lastMessageAt: "2026-06-05T09:00:00Z",
+		});
+		const pagedInOldest = makeConversation({
+			id: "paged-oldest",
+			lastMessageAt: "2026-06-04T08:00:00Z",
+		});
+		const current = [
+			makeConversation({
+				id: "top-row",
+				lastMessageAt: "2026-06-06T11:00:00Z",
+			}),
+			pagedInOlder,
+			pagedInOldest,
+		];
+
+		const result = applyBroadRefreshPreservation(current, refreshedPage());
+
+		expect(result.map((c) => c.id)).toEqual([
+			"top-row",
+			"frontier-row",
+			"paged-older",
+			"paged-oldest",
+		]);
+		// Appended rows are the current references, untouched.
+		expect(result[2]).toBe(pagedInOlder);
+		expect(result[3]).toBe(pagedInOldest);
+	});
+
+	it("treats a tie on lastMessageAt with a lexicographically smaller id as below the frontier", () => {
+		// Same timestamp as the frontier row; id "a-..." < "frontier-row" so the
+		// pair sorts strictly below the frontier and must survive.
+		const tieBelow = makeConversation({
+			id: "a-tie-below",
+			lastMessageAt: "2026-06-06T10:00:00Z",
+		});
+		const result = applyBroadRefreshPreservation([tieBelow], refreshedPage());
+		expect(result.map((c) => c.id)).toEqual([
+			"top-row",
+			"frontier-row",
+			"a-tie-below",
+		]);
+	});
+
+	it("drops a row inside the refresh window (newer than the frontier) that is missing from refreshed", () => {
+		// Newer than the frontier, so the server had the chance to return it and
+		// chose not to (archived / filtered out) — must stay dropped.
+		const insideWindow = makeConversation({
+			id: "archived-inside-window",
+			lastMessageAt: "2026-06-06T11:30:00Z",
+		});
+		const result = applyBroadRefreshPreservation(
+			[insideWindow],
+			refreshedPage(),
+		);
+		expect(result.map((c) => c.id)).toEqual(["top-row", "frontier-row"]);
+	});
+
+	it("dedupes by id: a row present in both refreshed and current appears once, with refreshed (preserved) data", () => {
+		const currentDuplicate = makeConversation({
+			id: "frontier-row",
+			lastMessageAt: "2026-06-06T09:59:00Z",
+			unreadCount: 7,
+		});
+		const pagedIn = makeConversation({
+			id: "paged-older",
+			lastMessageAt: "2026-06-05T09:00:00Z",
+		});
+		const result = applyBroadRefreshPreservation(
+			[currentDuplicate, pagedIn],
+			refreshedPage(),
+		);
+
+		expect(result.map((c) => c.id)).toEqual([
+			"top-row",
+			"frontier-row",
+			"paged-older",
+		]);
+		const frontierRow = result.find((c) => c.id === "frontier-row");
+		// Refreshed metadata wins over the stale current copy.
+		expect(frontierRow?.lastMessageAt).toBe("2026-06-06T10:00:00Z");
+		expect(frontierRow?.unreadCount).toBe(0);
+	});
+
+	it("returns current unchanged when the broad refresh yields zero rows", () => {
+		// An empty refresh carries no frontier, hence no information about which
+		// loaded rows are still valid — it must not wipe paged-in state.
+		const current = [
+			makeConversation({
+				id: "paged-older",
+				lastMessageAt: "2026-06-05T09:00:00Z",
+			}),
+		];
+		expect(applyBroadRefreshPreservation(current, [])).toBe(current);
+	});
+
+	it("does not resurrect current rows with an empty lastMessageAt", () => {
+		// A row without a lastMessageAt never participates in keyset ordering,
+		// so it cannot be proven below the frontier — server view wins.
+		const noTimestamp = makeConversation({
+			id: "no-timestamp",
+			lastMessageAt: "",
+		});
+		const result = applyBroadRefreshPreservation(
+			[noTimestamp],
+			refreshedPage(),
+		);
+		expect(result.map((c) => c.id)).toEqual(["top-row", "frontier-row"]);
+	});
+});
