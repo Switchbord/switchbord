@@ -186,6 +186,8 @@ import { MsnPopupNotificationCard } from "./inbox/msn-popup-notification";
 import { NewConversationDialog } from "./inbox/new-conversation-dialog";
 import { PresenceIndicator } from "./inbox/presence-indicator";
 import {
+	NEAR_BOTTOM_THRESHOLD_PX,
+	resolveFollowOutput,
 	resolveMessagePaneScrollIntent,
 	resolveVirtualizedScrollCommand,
 	shouldRenderVirtualizedThread,
@@ -5473,7 +5475,8 @@ export const InboxWorkspace = ({
 															ref={messageVirtuosoRef}
 															className="h-full"
 															data={renderItems}
-															followOutput="smooth"
+															followOutput={resolveFollowOutput}
+															atBottomThreshold={NEAR_BOTTOM_THRESHOLD_PX}
 															increaseViewportBy={{ top: 800, bottom: 800 }}
 															initialTopMostItemIndex={Math.max(
 																0,

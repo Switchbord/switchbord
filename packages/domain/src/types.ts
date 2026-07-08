@@ -158,6 +158,12 @@ export interface Message {
 		readonly caption?: string;
 		readonly filename?: string;
 		readonly sizeBytes?: number;
+		// BORD-CLS: intrinsic pixel dimensions, when known, so the inbox bubble
+		// can reserve the correct aspect-ratio box BEFORE the image loads and
+		// avoid layout shift. Optional — the client falls back to a default
+		// ratio and captures natural dimensions on first load when absent.
+		readonly width?: number;
+		readonly height?: number;
 	};
 }
 

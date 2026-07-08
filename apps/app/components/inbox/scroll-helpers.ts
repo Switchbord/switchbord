@@ -111,3 +111,21 @@ export const resolveVirtualizedScrollCommand = ({
 	}
 	return null;
 };
+
+/**
+ * react-virtuoso `followOutput` gate (BORD-344 scroll-anchor).
+ *
+ * `followOutput` is invoked by Virtuoso whenever the item set OR an existing
+ * item's measured size changes — which includes a late media load (e.g. an
+ * outbound template header image swapping from opacity-0/absolute skeleton to
+ * an in-flow <img>, growing the bubble). Passing a static `"smooth"` makes
+ * Virtuoso re-anchor to the bottom on EVERY such growth, yanking the pane back
+ * down/up to the changed message even when the operator has deliberately
+ * scrolled away.
+ *
+ * By returning `false` when the operator is not pinned near the bottom, a late
+ * image load can no longer steal their scroll position; only when they are
+ * already at the bottom do we keep sticking.
+ */
+export const resolveFollowOutput = (isAtBottom: boolean): "smooth" | false =>
+	isAtBottom ? "smooth" : false;
