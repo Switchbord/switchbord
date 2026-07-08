@@ -512,3 +512,85 @@ describe("gb-agent settings adapter", () => {
 		).resolves.toMatchObject({ allowed: false, reason: "not_allowlisted" });
 	});
 });
+
+describe("gb-agent settings deploy-before-migrate resilience", () => {
+	// Simulates prod where a recent additive column
+	// (proactive_draft_suppress_after_human_reply_minutes) has NOT been migrated
+	// yet: PostgREST errors on the full SELECT but succeeds on the core columns.
+	// Regression guard for the autosend outage: a missing additive column must
+	// NOT throw out of getGbAgentWorkspaceSettingsFromSupabase (which every
+	// proactive-draft worker job calls first), or draft generation + autosend
+	// stop for every workspace.
+	const RECENT_COLUMN = "proactive_draft_suppress_after_human_reply_minutes";
+
+	const createMissingColumnAdmin = (coreRow: Row | null) => {
+		const makeQuery = (table: string) => {
+			let selectedRecentColumn = false;
+			const query = {
+				select(clause = "*") {
+					selectedRecentColumn = clause.includes(RECENT_COLUMN);
+					return query;
+				},
+				eq() {
+					return query;
+				},
+				order() {
+					return query;
+				},
+				maybeSingle() {
+					if (table === "gb_agent_workspace_settings" && selectedRecentColumn) {
+						return Promise.resolve({
+							data: null,
+							error: {
+								code: "42703",
+								message: `column gb_agent_workspace_settings.${RECENT_COLUMN} does not exist`,
+							},
+						});
+					}
+					return Promise.resolve({ data: coreRow, error: null });
+				},
+				// awaitable for selectAllowedUserIds (.order() then await)
+				// biome-ignore lint/suspicious/noThenProperty: fake Supabase query builder intentionally supports awaitable chains.
+				then(onfulfilled?: (value: { data: Row[]; error: null }) => unknown) {
+					return Promise.resolve({ data: [], error: null }).then(onfulfilled);
+				},
+			};
+			return query;
+		};
+		return { from: (table: string) => makeQuery(table) };
+	};
+
+	it("falls back to core columns when a recent additive column is missing", async () => {
+		const coreRow: Row = {
+			workspace_id: "ws-1",
+			enabled: true,
+			mode_draft_reply_enabled: true,
+			mode_draft_with_me_enabled: false,
+			mode_human_review_preview_enabled: false,
+			access_mode: "all_members",
+			proactive_draft_enabled: true,
+			proactive_draft_auto_send_first: true,
+			proactive_draft_auto_send_max_depth: 2,
+			// NOTE: the recent columns are intentionally absent, mirroring a row
+			// returned by the core-column SELECT on an un-migrated prod DB.
+		};
+
+		const settings = await getGbAgentWorkspaceSettingsFromSupabase(
+			createMissingColumnAdmin(coreRow) as never,
+			"ws-1",
+		);
+
+		// The whole point: it did NOT throw, and autosend-relevant settings are
+		// preserved from the core columns...
+		expect(settings.enabled).toBe(true);
+		expect(settings.proactiveDraftEnabled).toBe(true);
+		expect(settings.proactiveDraftAutoSendFirst).toBe(true);
+		expect(settings.proactiveDraftAutoSendMaxDepth).toBe(2);
+		// ...while the missing recent column degrades to its normalizer default,
+		// not a crash.
+		expect(settings.proactiveDraftSuppressAfterHumanReplyMinutes).toBe(
+			getDefaultGbAgentWorkspaceSettings("ws-1")
+				.proactiveDraftSuppressAfterHumanReplyMinutes,
+		);
+	});
+});

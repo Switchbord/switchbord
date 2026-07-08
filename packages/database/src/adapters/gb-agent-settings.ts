@@ -44,8 +44,30 @@ type UserIdRow = { readonly user_id: string };
 const GB_AGENT_MODE_SET = new Set<string>(GB_AGENT_MODES);
 const GB_AGENT_ACCESS_MODE_SET = new Set<string>(["all_members", "allowlist"]);
 
-const SETTINGS_SELECT =
-	"workspace_id, enabled, mode_draft_reply_enabled, mode_draft_with_me_enabled, mode_human_review_preview_enabled, access_mode, proactive_draft_enabled, proactive_draft_delay_seconds, proactive_draft_label_filters, proactive_draft_trigger_mode, proactive_draft_trigger_keywords, proactive_draft_auto_send_first, proactive_draft_auto_send_max_depth, proactive_draft_suppress_after_human_reply_minutes, include_customer_travel_context";
+// Columns that have existed on gb_agent_workspace_settings for a long time and
+// are safe to select unconditionally. Kept separate from the recent additive
+// columns below so a deploy-before-migrate window (a new column selected by
+// code before its migration has been applied to prod) degrades gracefully to
+// defaults instead of throwing and taking down the ENTIRE GB-Agent worker path
+// (every proactive-draft job calls getGbAgentWorkspaceSettingsFromSupabase
+// first). See the incident: v0.18.77's proactive_draft_suppress_after_human_
+// reply_minutes column shipped in code (#1529) but if its migration
+// 20260706000000 wasn't applied, this SELECT 42703'd and autosend stopped.
+const SETTINGS_SELECT_CORE =
+	"workspace_id, enabled, mode_draft_reply_enabled, mode_draft_with_me_enabled, mode_human_review_preview_enabled, access_mode, proactive_draft_enabled, proactive_draft_delay_seconds, proactive_draft_label_filters, proactive_draft_trigger_mode, proactive_draft_trigger_keywords, proactive_draft_auto_send_first, proactive_draft_auto_send_max_depth";
+
+// Recent additive columns. If a migration adding one of these lags the deploy,
+// selectSettingsRow retries with SETTINGS_SELECT_CORE and rowToSettings fills
+// each missing field from its normalizer default (undefined -> default).
+const SETTINGS_SELECT_RECENT_COLUMNS = [
+	"proactive_draft_suppress_after_human_reply_minutes",
+	"include_customer_travel_context",
+] as const;
+
+const SETTINGS_SELECT = [
+	SETTINGS_SELECT_CORE,
+	...SETTINGS_SELECT_RECENT_COLUMNS,
+].join(", ");
 
 const safeExpectData = <T>(
 	data: T | null,
@@ -291,6 +313,34 @@ const rowToSettings = (
 	};
 };
 
+// Detects a PostgREST/Postgres "column does not exist" error, i.e. a recent
+// additive column is selected by code before its migration was applied to prod.
+// Mirrors the deploy-before-migrate resilience pattern used in user-settings.ts
+// and contact-context-rows.ts. Scoped to our known recent columns so a genuine
+// query bug on an unrelated column still surfaces as a hard error.
+const isMissingSettingsColumnError = (
+	error: SupabaseErrorLike | { readonly code?: string } | null,
+): boolean => {
+	if (!error) return false;
+	const message = (error as { message?: string }).message ?? "";
+	const mentionsRecentColumn = SETTINGS_SELECT_RECENT_COLUMNS.some((col) =>
+		message.includes(col),
+	);
+	const looksLikeMissingColumn = /(column|schema cache|does not exist)/i.test(
+		message,
+	);
+	const code = (error as { code?: string }).code;
+	const codeMatches =
+		code === undefined ||
+		code === "42703" ||
+		code === "PGRST204" ||
+		code === "PGRST205" ||
+		code === "400";
+	return (
+		looksLikeMissingColumn && codeMatches && (mentionsRecentColumn || !message)
+	);
+};
+
 const selectSettingsRow = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
@@ -302,6 +352,29 @@ const selectSettingsRow = async (
 		.eq("workspace_id", workspaceId)
 		.maybeSingle();
 	if (result.error) {
+		// Deploy-before-migrate resilience: if a recent additive column isn't in
+		// prod yet, DON'T take down the whole GB-Agent worker path. Retry with the
+		// long-stable core columns; rowToSettings fills the missing fields from
+		// their normalizer defaults. Any other error is still fatal.
+		if (isMissingSettingsColumnError(result.error)) {
+			console.warn(
+				"[gb-agent-settings] settings SELECT hit a missing additive column — " +
+					"retrying with core columns; a migration likely lags this deploy",
+				{ workspaceId, error: result.error.message },
+			);
+			// biome-ignore lint/suspicious/noExplicitAny: generated Database types may lag this additive migration.
+			const coreResult = await (admin as any)
+				.from("gb_agent_workspace_settings")
+				.select(SETTINGS_SELECT_CORE)
+				.eq("workspace_id", workspaceId)
+				.maybeSingle();
+			if (coreResult.error) {
+				throw new Error(
+					`get gb-agent workspace settings failed (core fallback): ${coreResult.error.message}`,
+				);
+			}
+			return coreResult.data as GbAgentWorkspaceSettingsRow | null;
+		}
 		throw new Error(
 			`get gb-agent workspace settings failed: ${result.error.message}`,
 		);
