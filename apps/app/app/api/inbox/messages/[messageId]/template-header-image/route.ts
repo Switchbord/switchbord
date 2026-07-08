@@ -12,14 +12,16 @@ import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access"
 // starved the shared function concurrency pool, which stalled the /inbox SSR
 // itself on its loading skeleton. Cap the function wall-clock hard, and give
 // each upstream fetch its own AbortSignal timeout so a hung Meta call fails
-// fast (502) instead of pinning a worker.
+// fast (504) instead of pinning a worker.
 export const runtime = "nodejs";
 export const maxDuration = 15;
 
-// Upstream (Meta Graph) fetch timeouts. Kept well under maxDuration so the
-// route returns a clean 502 rather than being killed mid-flight by Vercel.
+// Upstream (Meta Graph) fetch timeouts. Their SUM (6s + 8s = 14s) is kept
+// strictly under maxDuration (15s) so the download phase's own AbortSignal
+// always fires first and returns a clean, cacheable 504 — rather than Vercel
+// hard-killing the function mid-flight with an opaque platform error.
 const META_METADATA_TIMEOUT_MS = 6000;
-const META_DOWNLOAD_TIMEOUT_MS = 10000;
+const META_DOWNLOAD_TIMEOUT_MS = 8000;
 
 const messageIdSchema = z.string().uuid();
 
@@ -136,7 +138,7 @@ export const GET = async (_request: Request, context: RouteContext) => {
 		const metadataResponse = await fetch(
 			`https://graph.facebook.com/${apiVersion}/${encodeURIComponent(mediaId)}`,
 			{
-				headers: { Authorization: ["Bearer", token].join(" ") },
+				headers: { Authorization: `Bearer ${token}` },
 				signal: AbortSignal.timeout(META_METADATA_TIMEOUT_MS),
 			},
 		);
