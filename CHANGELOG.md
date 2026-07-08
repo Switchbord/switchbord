@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.85 — 2026-07-08
+
+- **fix(inbox):** The `/api/inbox/messages/[messageId]/template-header-image` proxy (added in v0.18.80 to render outbound-template header images in the thread) no longer hangs and starves inbox rendering. Its two upstream Meta Graph fetches (media metadata + binary download) had no timeout, so when Meta was slow they held serverless compute for up to ~2 minutes each (observed prod: P75 TTFB 8s, tail requests 2m, memory climbing to ~2GB). Because the inbox renders these as lazy `<img>` tags across every open conversation, a burst of hung requests exhausted the shared Vercel function concurrency pool — which in turn stalled the authenticated `/inbox` **SSR** itself, leaving operators stuck on the white loading skeleton. The route now sets `runtime = "nodejs"` + `maxDuration = 15`, gives each upstream fetch its own `AbortSignal.timeout` (6s metadata / 10s download), and returns a fast cacheable `504` on timeout so a slow Meta can no longer pin workers or trigger a retry storm. A broken/slow header image now degrades gracefully to a missing image instead of taking the whole inbox down.
+
 ## v0.18.84 — 2026-07-08
 
 - **fix(inbox):** Accepting a GB-Agent draft no longer leaves a permanent ghost "duplicate" bubble in the thread. The optimistic message used the local id `local-draft-<draftId>` while the accept RPC stamps the real outbound row with `client_message_id = 'draft:<draftId>'`; the reconciler only compared literals, so the optimistic AI/queued bubble was never replaced and rendered forever next to the real sent message — making operators believe auto-send had double-fired. `hasClientMessageId` now derives the RPC's `draft:<id>` form from a `local-draft-<id>` local id.
