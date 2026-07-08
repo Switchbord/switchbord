@@ -1317,6 +1317,16 @@ export const InboxWorkspace = ({
 	const [mounted, setMounted] = useState(false);
 	useEffect(() => {
 		setMounted(true);
+		// DIAGNOSTIC (BORD-FCP): emit time-from-navigation-start to inbox
+		// hydration/first-commit. performance.now() in a mount effect is measured
+		// from navigationStart, so this is the client-side "time to interactive
+		// shell". Compared against the Web-Vitals FCP for the same page view, it
+		// disambiguates a REAL ~30s main-thread block (this mark is also ~30s)
+		// from a backgrounded-tab FCP inflation artifact (this mark is small
+		// while FCP reads tens of seconds). Forwarded to RUM via total_ms.
+		captureInboxPerformance("inbox_mount", {
+			total_ms: Math.round(getInboxPerformanceNow()),
+		});
 	}, []);
 	const isMobile = mounted && isMobileRaw;
 	const [inboxSidebarWidth, setInboxSidebarWidth] = useState(340);
