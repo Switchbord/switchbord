@@ -4,6 +4,7 @@ import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 import { env } from "@/env";
 import { buildAppContentSecurityPolicy } from "@/lib/app-csp";
+import appPackage from "./package.json";
 
 const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
 
@@ -66,6 +67,14 @@ const securityHeaders = [
 
 const appConfig: NextConfig = {
 	...config,
+	// BORD-PERF: expose the release version to the client RUM reporter so
+	// client_performance_events rows can pin a regression to a release. Baked at
+	// build time from apps/app/package.json (unless already provided via env).
+	env: {
+		...config.env,
+		NEXT_PUBLIC_APP_VERSION:
+			process.env.NEXT_PUBLIC_APP_VERSION ?? appPackage.version,
+	},
 	async redirects() {
 		return [
 			{

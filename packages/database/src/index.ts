@@ -81,6 +81,13 @@ export {
 	normalizeChannelE164,
 	setWorkspaceDefaultInsightsChannel,
 } from "./adapters/channels";
+// BORD-PERF: durable Real User Monitoring (RUM) ingest adapter.
+export type {
+	ClientPerformanceEventInput,
+	ClientPerformanceRating,
+	ClientPerformanceUnit,
+} from "./adapters/client-performance";
+export { insertClientPerformanceEvents } from "./adapters/client-performance";
 export type {
 	ConnectorDraftRunFailureInput,
 	ConnectorDraftRunFailureOutcome,

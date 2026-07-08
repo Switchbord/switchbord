@@ -1,5 +1,16 @@
+// A sink the RUM reporter (lib/client-performance-reporter.ts) registers so
+// custom inbox timing marks are ALSO beaconed to /api/telemetry/performance,
+// not only console-logged in debug. One numeric value per mark, in ms.
+export type InboxPerformanceReporterSink = (sample: {
+	metric: string;
+	value: number;
+	unit: "ms";
+}) => void;
+
 type InboxPerformanceWindowOverride = {
 	debug?: boolean;
+	// Registered by the RUM reporter on mount; unset on SSR / when RUM disabled.
+	reporterSink?: InboxPerformanceReporterSink;
 };
 
 declare global {
@@ -7,6 +18,23 @@ declare global {
 		__inboxPerformance?: InboxPerformanceWindowOverride;
 	}
 }
+
+// Register (or clear) the RUM sink. No-op on SSR. Returns an unregister fn.
+export const registerInboxPerformanceReporterSink = (
+	sink: InboxPerformanceReporterSink | null,
+): (() => void) => {
+	if (typeof window === "undefined") return () => {};
+	window.__inboxPerformance = {
+		...(window.__inboxPerformance ?? {}),
+		reporterSink: sink ?? undefined,
+	};
+	return () => {
+		if (typeof window === "undefined") return;
+		if (window.__inboxPerformance) {
+			window.__inboxPerformance.reporterSink = undefined;
+		}
+	};
+};
 
 const ALLOWED_PROPERTY_KEYS = new Set([
 	"cache_mode",
@@ -68,6 +96,25 @@ export const captureInboxPerformance = (
 	event: string,
 	properties: InboxPerformanceProperties = {},
 ): void => {
+	// Forward to the RUM reporter sink when one is registered, so custom inbox
+	// timing marks land in client_performance_events alongside Web Vitals. This
+	// is independent of debug logging (which stays gated + unchanged) and is
+	// wrapped so a reporter failure can never break inbox rendering.
+	if (typeof window !== "undefined") {
+		const sink = window.__inboxPerformance?.reporterSink;
+		if (typeof sink === "function") {
+			try {
+				const rawValue =
+					properties.total_ms ?? properties.duration_ms ?? properties.fetch_ms;
+				if (typeof rawValue === "number" && Number.isFinite(rawValue)) {
+					sink({ metric: event, value: rawValue, unit: "ms" });
+				}
+			} catch {
+				// Never let a telemetry sink error surface to the inbox.
+			}
+		}
+	}
+
 	if (!isInboxPerformanceDebugEnabled()) return;
 	const safeProperties = sanitizeInboxPerformanceProperties(properties);
 	console.debug("[inbox-perf]", event, safeProperties);

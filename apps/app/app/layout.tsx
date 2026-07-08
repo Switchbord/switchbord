@@ -4,6 +4,7 @@ import { fonts } from "@repo/design-system/lib/fonts";
 import { cookies } from "next/headers";
 import { getMessages } from "next-intl/server";
 import { MobileBottomBarWrapper } from "@/components/mobile-bottom-bar-wrapper";
+import { PerformanceReporter } from "@/components/performance-reporter";
 import { I18nProvider } from "@/components/providers/i18n-provider";
 import { VersionRefreshBoundary } from "@/components/version-refresh-boundary";
 import {
@@ -71,6 +72,12 @@ const RootLayout = async ({ children }: { children: ReactNode }) => {
 							<MobileBottomBarWrapper />
 						</I18nProvider>
 					</DesignSystemProvider>
+					{/*
+					 * BORD-PERF: client RUM reporter. Mounted inside AnalyticsProvider,
+					 * after the app subtree; renders nothing and beacons Web Vitals +
+					 * custom inbox timing marks to /api/telemetry/performance.
+					 */}
+					<PerformanceReporter />
 				</AnalyticsProvider>
 				<SpeedInsights />
 			</body>
