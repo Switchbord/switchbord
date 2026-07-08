@@ -561,6 +561,41 @@ describe("resolveProactiveTriggerReason", () => {
 		).toBe("all_inbound");
 	});
 
+	it("classifies a Flow completion as flow_completion even in all_inbound mode (auto-send regression 2026-07-07)", () => {
+		// Switching the workspace to all_inbound must be a SUPERSET of
+		// flow_completion mode: genuine Flow completions keep their
+		// classification so the worker's auto-send gate (which only permits
+		// flow_completion/keyword/continuation) still fires. Before this fix,
+		// the blanket "all_inbound" label silently killed auto-send on mode switch.
+		expect(
+			resolveProactiveTriggerReason({
+				settings: triggerSettings("all_inbound"),
+				replyKind: "interactive_flow",
+				body: "Sent",
+			}),
+		).toBe("flow_completion");
+	});
+
+	it("classifies a keyword match as keyword even in all_inbound mode", () => {
+		expect(
+			resolveProactiveTriggerReason({
+				settings: triggerSettings("all_inbound", ["sent"]),
+				replyKind: null,
+				body: "Sent",
+			}),
+		).toBe("keyword");
+	});
+
+	it("labels non-flow non-keyword inbounds all_inbound in all_inbound mode (draft-only)", () => {
+		expect(
+			resolveProactiveTriggerReason({
+				settings: triggerSettings("all_inbound", ["sent"]),
+				replyKind: "interactive_list",
+				body: "Option A",
+			}),
+		).toBe("all_inbound");
+	});
+
 	it("skips plain text in flow_completion mode", () => {
 		expect(
 			resolveProactiveTriggerReason({
@@ -637,6 +672,33 @@ describe("resolveProactiveContinuationTriggerReason", () => {
 				messageType: "text",
 				replyKind: null,
 				settings: continuationSettings(),
+			}),
+		).resolves.toBe("continuation");
+	});
+
+	it("also fires in all_inbound mode so autonomous chains survive a mode switch (2026-07-07 regression)", async () => {
+		const db = createDb({
+			message_drafts: [
+				{
+					workspace_id: "ws-1",
+					conversation_id: "conv-1",
+					id: "prior-auto",
+					metadata: { autoSent: true, autoSendReason: "keyword" },
+					"metadata->>autoSent": "true",
+					proposed_at: "2026-07-05T10:00:00.000Z",
+				},
+			],
+		});
+
+		await expect(
+			resolveProactiveContinuationTriggerReason(createFakeAdmin(db), {
+				workspaceId: "ws-1",
+				conversationId: "conv-1",
+				messageType: "text",
+				replyKind: null,
+				settings: continuationSettings({
+					proactiveDraftTriggerMode: "all_inbound",
+				}),
 			}),
 		).resolves.toBe("continuation");
 	});

@@ -101,6 +101,7 @@ export const claimNextOutboxJobFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	workspaceId?: string,
 	excludeJobTypes?: readonly string[],
+	includeJobTypes?: readonly string[],
 ): Promise<OutboxJob | null> => {
 	// When workspaceId is provided, validate it exists; otherwise the worker
 	// claims jobs across all workspaces (DB function supports NULL param).
@@ -115,11 +116,18 @@ export const claimNextOutboxJobFromSupabase = async (
 	// excludeJobTypes lets a reserved subset of worker loops claim ONLY fast jobs
 	// (skipping slow 30-60s LLM draft jobs) so the inbound-persistence / outbound-
 	// dispatch fast path can never be fully starved by a proactive-draft flood.
-	// Omitting it preserves the prior "claim anything" behaviour.
+	// includeJobTypes is the symmetric SLOW lane: a loop that claims ONLY the slow
+	// LLM job types, so draft generation can never be starved by a deep
+	// lower-priority dispatch backlog (2026-07-08 incident: a rate-limit-paced
+	// campaign's priority-30 message.dispatch backlog starved priority-55
+	// proactive drafts for 6 hours). Omitting both preserves "claim anything".
 	const result = await admin.rpc("claim_next_outbox_job", {
 		p_workspace_id: workspaceId ?? undefined,
 		...(excludeJobTypes && excludeJobTypes.length > 0
 			? { p_exclude_job_types: excludeJobTypes as string[] }
+			: {}),
+		...(includeJobTypes && includeJobTypes.length > 0
+			? { p_include_job_types: includeJobTypes as string[] }
 			: {}),
 	});
 
