@@ -190,6 +190,16 @@ export {
 	signInboundWebhookPayload,
 	verifyInboundWebhookSignature,
 } from "./adapters/inbound-webhooks";
+// BORD: durable media caching — used by the inbox template-header-image route
+// to cache-on-first-read (upload to the object store, write back media_* cols).
+export type {
+	UploadIncomingMediaInput,
+	UploadIncomingMediaResult,
+} from "./adapters/media";
+export {
+	buildIncomingMediaKey,
+	uploadIncomingMedia,
+} from "./adapters/media";
 export type { InviteWithWorkspace } from "./adapters/members";
 // BORD-116: Full-text message search
 export {
