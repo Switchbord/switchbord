@@ -289,6 +289,11 @@ const formatCurrency = (value: number) =>
 // disable the sentinel and hide older/unread conversations until a hard refresh.
 export const INITIAL_INBOX_PAGE_SIZE = 60;
 const DEFAULT_INBOX_PAGE_SIZE = 250;
+// BORD-812 Step 4: stable thread-loading skeleton. A constant floor so the
+// virtualizer has a predictable renderItemCount while the ordered window
+// loads; capped so a very high unreadCount can't blow up the DOM.
+const INBOX_THREAD_SKELETON_COUNT = 12;
+const INBOX_THREAD_SKELETON_MAX = 24;
 export const hasMoreInitialInboxConversations = (count: number): boolean =>
 	count >= INITIAL_INBOX_PAGE_SIZE;
 // Keyset (cursor) page size for client-driven "load more". Smaller than the
@@ -2048,17 +2053,57 @@ export const InboxWorkspace = ({
 	// TDZ error.
 	const inboxCacheFlags = getInboxCacheFlags();
 	const liveQueryEnabled = inboxCacheFlags.liveQuery;
+	// BORD-812: keep the live cache subscription mounted whenever the
+	// Dexie cache is enabled (not just when `liveQuery` is on). This makes
+	// the IndexedDB-backed, always-ordered message array available as an
+	// *instant* warm-cache paint source for any conversation the operator
+	// has opened before — removing the 5–10s network wait on re-open.
 	const liveConversation = useLiveConversationMessages({
 		workspaceId,
 		cacheOwnerId: currentOperator?.id,
 		conversationId: selectedConversation?.id ?? null,
-		// Skip the subscription entirely when the flag is off — saves the
+		// Skip the subscription entirely when the cache is off — saves the
 		// initial query + the rAF coalesce wiring.
-		enabled: liveQueryEnabled && Boolean(selectedConversation),
+		enabled: inboxCacheFlags.enabled && Boolean(selectedConversation),
 	});
+	// BORD-812 Step 1: prefer the live/cache array whenever the cache is
+	// enabled — not only when `liveQuery` is on. A warm cache paints the
+	// full ordered thread on the very first frame; a cold cache (empty
+	// array) falls back to the React-state copy (SSR preview / applied
+	// network history) exactly as before.
+	const hasLiveThread = liveConversation.messages.length > 0;
 	const threadMessages: readonly Message[] = liveQueryEnabled
 		? liveConversation.messages
-		: (selectedConversation?.messages ?? []);
+		: inboxCacheFlags.enabled && hasLiveThread
+			? liveConversation.messages
+			: (selectedConversation?.messages ?? []);
+	// BORD-812 Step 3/4: gate the thread render on the live hook's status so
+	// we never paint the 1-row DESC list preview as if it were the whole
+	// thread (the source of the "latest first, older fill in above" reflow).
+	// We show a stable skeleton while the cache read is still resolving AND
+	// the React-state fallback has nothing better than the single preview
+	// bubble to offer. Once the ordered window lands (live hit, or the
+	// applied network history) the skeleton flips to the real thread in one
+	// materialization.
+	const selectedConversationStateMessageCount =
+		selectedConversation?.messages.length ?? 0;
+	const isThreadLoading =
+		Boolean(selectedConversation) &&
+		inboxCacheFlags.enabled &&
+		liveConversation.status === "loading" &&
+		threadMessages.length <= 1 &&
+		selectedConversationStateMessageCount <= 1;
+	// Skeleton count: use the list-envelope unread signal when it hints at a
+	// longer thread, otherwise a constant that comfortably fills the pane so
+	// the virtualizer's scrollToIndex(LAST) target is stable and the real
+	// items (same height) replace the skeletons without a shift.
+	const threadSkeletonCount = Math.min(
+		Math.max(
+			selectedConversation?.unreadCount ?? 0,
+			INBOX_THREAD_SKELETON_COUNT,
+		),
+		INBOX_THREAD_SKELETON_MAX,
+	);
 	const selectedMessageRenderModel = useMemo(() => {
 		if (!selectedConversation) return null;
 		const startedAt = getInboxPerformanceNow();
@@ -2504,14 +2549,18 @@ export const InboxWorkspace = ({
 
 				if (uniqueConversationIds.length > 0) {
 					params.set("ids", uniqueConversationIds.join(","));
-					if (
-						!shouldRequestSelectedConversationDetail({
-							requestedConversationIds: uniqueConversationIds,
-							selectedConversationId: selectedConversationIdRef.current,
-						})
-					) {
-						params.set("envelopeOnly", "1");
-					}
+					// BORD-812 Step 2: the envelope refresh brings assignees /
+					// labels / SLA / subject up to date — the message thread now
+					// comes solely from the single ordered `/messages` window
+					// loaded by the cache effect. Requesting the full message
+					// payload here (the old selected-conversation branch) fired
+					// the 11-query `hydrateConversationRow` message fetch on the
+					// hot path and was one of three overlapping thread fetches on
+					// open. Always request envelopeOnly so the heavy message
+					// hydration leaves the selection critical path. Existing
+					// thread history is preserved by `mergeConversations` (empty
+					// incoming messages never regress a hydrated thread).
+					params.set("envelopeOnly", "1");
 				}
 				// markReadId intentionally removed from targeted refreshes.
 				// Mark-read is now deferred until the operator leaves the
@@ -4480,12 +4529,20 @@ export const InboxWorkspace = ({
 	useLayoutEffect(() => {
 		const prevConvId = prevConversationIdRef.current;
 		const currConvId = selectedConversation?.id ?? null;
-		const messageCount = selectedConversation?.messages.length ?? 0;
+		// BORD-812 Step 5: the scroll-intent effect MUST read the SAME array
+		// the renderer paints (`threadMessages`), not `selectedConversation
+		// .messages`. Previously it keyed off the React-state copy, which is
+		// the 1-row DESC preview (or, under liveQuery, empty) while the real
+		// ordered window flows through `threadMessages`/`liveConversation`.
+		// Wiring them to different arrays meant the effect never re-anchored
+		// to the bottom when the full history landed. Now the count/last
+		// message are derived from `threadMessages`, so the skeleton→full
+		// transition fires `resolveMessagePaneScrollIntent` exactly once and
+		// resolves to "bottom" (or "restore") on the first real frame.
+		const messageCount = threadMessages.length;
 		const renderItemCount = selectedThreadItemCount;
 		const lastMessage =
-			messageCount > 0
-				? selectedConversation?.messages[messageCount - 1]
-				: undefined;
+			messageCount > 0 ? threadMessages[messageCount - 1] : undefined;
 		const rememberedIndex = currConvId
 			? conversationScrollPositionsRef.current.get(currConvId)
 			: undefined;
@@ -4534,8 +4591,7 @@ export const InboxWorkspace = ({
 		prevConversationIdRef.current = currConvId;
 	}, [
 		selectedConversation?.id,
-		selectedConversation?.messages.length,
-		selectedConversation?.messages,
+		threadMessages,
 		selectedThreadItemCount,
 		pendingSearchAnchorItemIndex,
 	]);
@@ -5363,6 +5419,44 @@ export const InboxWorkspace = ({
 										{(() => {
 											const renderModel = selectedMessageRenderModel;
 											if (!renderModel) return null;
+											// BORD-812 Step 3/4: while the ordered window is still
+											// resolving from cache/network, render a stable skeleton
+											// (fixed count + height) instead of the 1-row DESC list
+											// preview. This keeps the virtualizer's item count stable
+											// so scrollToIndex(LAST) lands at the bottom and the real
+											// messages replace same-height skeletons without a reflow.
+											if (isThreadLoading) {
+												return (
+													<div
+														className="flex h-full flex-col justify-end gap-3 px-5 pt-5 pb-64"
+														data-testid="inbox-thread-skeleton"
+														aria-hidden
+													>
+														{Array.from({ length: threadSkeletonCount }).map(
+															(_unused, index) => {
+																const alignRight = index % 3 === 0;
+																return (
+																	<div
+																		// biome-ignore lint/suspicious/noArrayIndexKey: static skeleton placeholders have no stable identity
+																		key={`thread-skeleton-${index}`}
+																		className={`flex ${
+																			alignRight
+																				? "justify-end"
+																				: "justify-start"
+																		}`}
+																	>
+																		<div
+																			className={`h-10 animate-pulse rounded-2xl bg-foreground/10 ${
+																				alignRight ? "w-40" : "w-56"
+																			}`}
+																		/>
+																	</div>
+																);
+															},
+														)}
+													</div>
+												);
+											}
 											const renderItems = renderModel.items;
 											const lightboxItems = renderModel.lightboxItems;
 											const lightboxIndex = lightboxMessageId

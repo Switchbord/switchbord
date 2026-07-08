@@ -245,6 +245,53 @@ describe("useLiveConversationMessages", () => {
 		});
 	});
 
+	// BORD-812 Step 3: the thread renderer gates its skeleton on this hook's
+	// `status`. A warm cache must transition loading → "hit" (never staying
+	// on "loading" or reporting "miss") and expose the messages already in
+	// ascending order, so the first non-skeleton frame is the full ordered
+	// window rather than a 1-row preview that later top-fills.
+	it("gates: warm cache resolves loading → 'hit' with the ordered window", async () => {
+		const store = createMemoryInboxCacheStore();
+		await upsertMessages({
+			store,
+			...SCOPE,
+			messages: [
+				message({ id: "m-3", createdAt: "2026-04-29T10:03:00.000Z" }),
+				message({ id: "m-1", createdAt: "2026-04-29T10:01:00.000Z" }),
+				message({ id: "m-2", createdAt: "2026-04-29T10:02:00.000Z" }),
+			],
+		});
+		const { result } = renderHook(() =>
+			useLiveConversationMessages({ ...SCOPE, store, coalesce: "sync" }),
+		);
+		// First synchronous frame is the gate's "show skeleton" signal.
+		expect(result.current.status).toBe("loading");
+		await waitFor(() => {
+			expect(result.current.status).toBe("hit");
+		});
+		// Ordered ascending so the render anchors to the newest at the bottom.
+		expect(result.current.messages.map((m) => m.id)).toEqual([
+			"m-1",
+			"m-2",
+			"m-3",
+		]);
+	});
+
+	// BORD-812 Step 3: a cold cache must resolve to a definitive "miss"
+	// quickly (never stuck on "loading"), so the component can fall back to
+	// its network fetch / React-state path and eventually flip the skeleton.
+	it("gates: cold cache resolves loading → 'miss' (never stuck loading)", async () => {
+		const store = createMemoryInboxCacheStore();
+		const { result } = renderHook(() =>
+			useLiveConversationMessages({ ...SCOPE, store, coalesce: "sync" }),
+		);
+		expect(result.current.status).toBe("loading");
+		await waitFor(() => {
+			expect(result.current.status).toBe("miss");
+		});
+		expect(result.current.messages).toEqual([]);
+	});
+
 	it("coalesces multiple bursty writes via requestAnimationFrame (raf mode)", async () => {
 		// Stub rAF so the test runs synchronously but still goes through
 		// the coalesce branch. Each rAF schedules a microtask to flush.

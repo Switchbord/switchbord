@@ -546,9 +546,15 @@ export const useConversationCacheEffect = (
 			}
 			if (!isCurrent()) return;
 
-			// BORD-513: run delta first so newly-arrived messages land in
-			// the cache, then run status-reconcile so already-cached rows
-			// pick up status mutations (sent → delivered → read → failed).
+			// BORD-812 Step 2: run the delta pass to load the initial
+			// ordered window, then let status-reconcile run as a detached
+			// background pass. The delta pass fetches the full ascending
+			// `/messages` window on a cold cache (no watermark) and writes it
+			// to Dexie via upsertMessages — which fires the liveQuery
+			// observable and paints the ordered thread on the first frame
+			// WITHOUT waiting for the status-reconcile round-trip. This
+			// removes the second sequential /messages fetch from the
+			// time-to-first-full-thread critical path.
 			let syncResult: Awaited<ReturnType<typeof runSync>> | null = null;
 			if (!skipSyncPasses) {
 				try {
@@ -558,30 +564,37 @@ export const useConversationCacheEffect = (
 				}
 				if (!isCurrent()) return;
 
-				try {
-					const reconcileResult = await runSync(
-						cachedMessages,
-						"status-reconcile",
-					);
-					// The reconcile pass's newMessages are mutation rows the
-					// renderer should also see; runSync already re-read the
-					// cache and applied above, so this is for write metrics.
-					if (syncResult && reconcileResult.cacheWriteMs > 0) {
-						syncResult = {
-							...syncResult,
-							cacheWriteMs:
-								syncResult.cacheWriteMs + reconcileResult.cacheWriteMs,
-							newMessages: [
-								...syncResult.newMessages,
-								...reconcileResult.newMessages,
-							],
-						};
+				// Status-reconcile is a background pass: it only picks up
+				// status mutations (sent → delivered → read → failed) on
+				// already-loaded rows, so it must NOT block the first paint.
+				// Fire-and-forget; its Dexie write will still fan out through
+				// the liveQuery observable when it lands.
+				void (async () => {
+					try {
+						const reconcileResult = await runSync(
+							cachedMessages,
+							"status-reconcile",
+						);
+						if (!isCurrent()) return;
+						// The reconcile pass's newMessages are mutation rows the
+						// renderer should also see; runSync already re-read the
+						// cache and applied above, so this is for write metrics.
+						if (syncResult && reconcileResult.cacheWriteMs > 0) {
+							syncResult = {
+								...syncResult,
+								cacheWriteMs:
+									syncResult.cacheWriteMs + reconcileResult.cacheWriteMs,
+								newMessages: [
+									...syncResult.newMessages,
+									...reconcileResult.newMessages,
+								],
+							};
+						}
+					} catch {
+						// Defensive: status-reconcile failures must not break
+						// the selection effect.
 					}
-				} catch {
-					// Defensive: status-reconcile failures must not break
-					// the selection effect or block shadow-mode below.
-				}
-				if (!isCurrent()) return;
+				})();
 			}
 
 			// Shadow mode: metrics on, cache off — emit divergence on hash mismatch.

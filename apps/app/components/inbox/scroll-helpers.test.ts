@@ -108,6 +108,44 @@ describe("resolveMessagePaneScrollIntent", () => {
 		).toBe("bottom");
 	});
 
+	// BORD-812 Step 5: with the scroll-intent effect now reading the SAME
+	// `threadMessages` array the renderer paints, the transition on first
+	// open is skeleton (0 real messages) → the full ordered window (N). This
+	// is a single materialization from previousMessageCount 0 → N and must
+	// resolve to "bottom" so the pane anchors on the newest message on the
+	// first real frame (no top-fill reflow).
+	it("anchors to bottom when the skeleton (0) is replaced by the full ordered window (N)", () => {
+		expect(
+			resolveMessagePaneScrollIntent({
+				previousConversationId: "a",
+				currentConversationId: "a",
+				previousMessageCount: 0,
+				currentMessageCount: 42,
+				latestMessageDirection: "inbound",
+				hasRememberedScrollPosition: false,
+				viewportMetrics: null,
+			}),
+		).toBe("bottom");
+	});
+
+	// BORD-812 Step 5: a remembered scroll position on the SAME conversation
+	// must still win over the initial-materialization bottom-snap — reopening
+	// a thread the operator had scrolled up in restores their position rather
+	// than yanking them to the bottom when the window rematerializes.
+	it("restores remembered position instead of bottom on skeleton→full when a position is remembered", () => {
+		expect(
+			resolveMessagePaneScrollIntent({
+				previousConversationId: "a",
+				currentConversationId: "b",
+				previousMessageCount: 0,
+				currentMessageCount: 42,
+				latestMessageDirection: "inbound",
+				hasRememberedScrollPosition: true,
+				viewportMetrics: null,
+			}),
+		).toBe("restore");
+	});
+
 	it("preserves history position for inbound messages when far from bottom", () => {
 		expect(
 			resolveMessagePaneScrollIntent({
