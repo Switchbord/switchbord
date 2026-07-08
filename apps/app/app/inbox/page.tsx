@@ -16,6 +16,7 @@ import {
 	stripClientContextUnlessEnabled,
 } from "@/lib/gb-travio-client-context";
 import { isInboxFlowResponseBubbleEnabled } from "@/lib/inbox-flow-response-flags";
+import { INITIAL_INBOX_PAGE_SIZE } from "@/lib/inbox-page-size";
 import { shouldShowGettingStartedFlow } from "@/lib/onboarding-access";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
@@ -81,11 +82,15 @@ const InboxPage = async ({
 		runtimeStatus,
 		settingsOverview,
 	] = await Promise.all([
-		// Perf (Speed Insights: FCP 4.13s / LCP 4.35s): first paint was gated
-		// on serializing a 250-conversation SSR payload. 60 rows more than
-		// fill the visible list; the client's keyset "load more" pages in the
-		// rest on demand.
-		listConversations(60, 0, access.workspace.id),
+		// SSR ships 200 conversations so operators see a deep unread backlog
+		// without paging. Preview hydration is capped at 1 message per row
+		// (BORD-521), which keeps the payload tractable at this size; the
+		// client's keyset "load more" pages in anything older on demand.
+		// MUST stay in sync with the client's exactly-full-page comparison —
+		// both sides read INITIAL_INBOX_PAGE_SIZE from lib/inbox-page-size.ts,
+		// otherwise an exactly-full SSR page disables the load-more sentinel
+		// and hides older conversations until a hard refresh.
+		listConversations(INITIAL_INBOX_PAGE_SIZE, 0, access.workspace.id),
 		initialConversationId
 			? getConversationById(initialConversationId, access.workspace.id)
 			: Promise.resolve(null),

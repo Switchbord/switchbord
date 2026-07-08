@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { redirect } from "next/navigation";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { INITIAL_INBOX_PAGE_SIZE } from "@/lib/inbox-page-size";
 
 const authMock = vi.hoisted(() => vi.fn());
 const resolveAccessMock = vi.hoisted(() => vi.fn());
@@ -105,12 +106,18 @@ describe("InboxPage conversation handoff links", () => {
 		);
 
 		expect(screen.getByTestId("inbox-workspace")).toBeDefined();
-		// Perf guard (FCP 4.13s / LCP 4.35s regression fix): the initial SSR
-		// payload is capped at 60 conversations and 100 templates; the client
-		// keyset load-more (re-armed by the mount-time broad refresh, which
-		// derives hasMoreConversations from the server nextCursor) pages in
-		// the rest on demand.
-		expect(listConversationsMock).toHaveBeenCalledWith(60, 0, "ws-1");
+		// SSR page-size guard: the initial payload must fetch exactly
+		// INITIAL_INBOX_PAGE_SIZE conversations (shared constant in
+		// lib/inbox-page-size.ts — keep the server fetch and the client's
+		// exactly-full-page load-more comparison in lockstep) and 100
+		// templates; the client keyset load-more (re-armed by the mount-time
+		// broad refresh, which derives hasMoreConversations from the server
+		// nextCursor) pages in the rest on demand.
+		expect(listConversationsMock).toHaveBeenCalledWith(
+			INITIAL_INBOX_PAGE_SIZE,
+			0,
+			"ws-1",
+		);
 		expect(listTemplatesMock).toHaveBeenCalledWith(100, 0, "ws-1");
 		expect(getConversationByIdMock).toHaveBeenCalledWith(
 			"2c366a3f-8f13-4fd7-a7a9-44f0af4a8c8e",
