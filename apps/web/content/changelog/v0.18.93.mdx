@@ -1,0 +1,25 @@
+---
+title: "v0.18.93 — Inbox at production scale: virtualized list, unread overlay, refresh union"
+version: "v0.18.93"
+date: "2026-07-08"
+summary: "Unread conversations are never cut off by the inbox window, the conversation list is virtualized for thousands of rows, and realtime refreshes no longer drop paged-in conversations."
+---
+
+## What shipped
+
+- **Unread conversations always surface.** The inbox previously loaded a recency window of conversations, so an unread chat whose last message was older than the window was invisible until you paged down to it. The first inbox page now runs a bounded second query for all unread, non-archived conversations and merges them in — backed by a new partial database index so the query stays fast at any workspace size.
+- **Virtualized conversation list.** The sidebar list now renders through a windowed virtualizer: only visible rows exist in the DOM, so lists of thousands of conversations scroll smoothly. Loading more is triggered as you approach the end of the list.
+- **Realtime refreshes preserve your place.** Background refreshes previously reset the list to the newest page, silently dropping conversations you had scrolled in. Older conversations you paged in now survive refreshes.
+- **Load-more robustness.** Paging now skips past pages that contain only already-loaded conversations (possible when unread overlay rows overlap the paging window), so infinite scroll can't stall.
+
+## Data & privacy
+
+No new data is collected. The unread overlay query is workspace-scoped, respects archive state, and is capped. The new index contains only currently-unread, non-archived conversation references.
+
+## Verification
+
+- `pnpm --filter @repo/database test` — 718 passed
+- `pnpm vitest run` (inbox workspace, sidebar, page suites) — 97 passed
+- `apps/app` full `tsc --noEmit` — clean
+- `pnpm lint` — clean
+- `pnpm release:hygiene`
