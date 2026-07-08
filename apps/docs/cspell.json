@@ -210,7 +210,17 @@
     "clid",
     "Backgrounded",
     "appsecret",
-    "rollups"
+    "rollups",
+    "tawk",
+    "affordances",
+    "Webflow",
+    "Squarespace",
+    "rtrim",
+    "strtr",
+    "getenv",
+    "hashlib",
+    "urlsafe",
+    "rstrip"
   ],
   "ignorePaths": [
     "node_modules",

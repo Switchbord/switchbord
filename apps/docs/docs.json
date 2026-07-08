@@ -45,6 +45,7 @@
                   "features/campaigns",
                   "features/journeys",
                   "features/automations",
+                  "features/website-widget",
                   "features/webhooks",
                   "features/api-keys"
                 ]
@@ -67,7 +68,8 @@
                 "pages": [
                   "guides/receipt-link-webhook",
                   "guides/pdf-receipt-webhook",
-                  "guides/webhook-dry-run-rollout"
+                  "guides/webhook-dry-run-rollout",
+                  "guides/website-widget-install"
                 ]
               },
               {
@@ -192,6 +194,7 @@
                   "it/features/campaigns",
                   "it/features/journeys",
                   "it/features/automations",
+                  "it/features/website-widget",
                   "it/features/webhooks",
                   "it/features/api-keys"
                 ]
@@ -214,7 +217,8 @@
                 "pages": [
                   "it/guides/receipt-link-webhook",
                   "it/guides/pdf-receipt-webhook",
-                  "it/guides/webhook-dry-run-rollout"
+                  "it/guides/webhook-dry-run-rollout",
+                  "it/guides/website-widget-install"
                 ]
               },
               {
@@ -339,6 +343,7 @@
                   "pt-BR/features/campaigns",
                   "pt-BR/features/journeys",
                   "pt-BR/features/automations",
+                  "pt-BR/features/website-widget",
                   "pt-BR/features/webhooks",
                   "pt-BR/features/api-keys"
                 ]
@@ -361,7 +366,8 @@
                 "pages": [
                   "pt-BR/guides/receipt-link-webhook",
                   "pt-BR/guides/pdf-receipt-webhook",
-                  "pt-BR/guides/webhook-dry-run-rollout"
+                  "pt-BR/guides/webhook-dry-run-rollout",
+                  "pt-BR/guides/website-widget-install"
                 ]
               },
               {
