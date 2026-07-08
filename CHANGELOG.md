@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.96 — 2026-07-08
+
+- **chore(release):** Publish a release-only patch bump on top of the current green mainline so the app shell version, root release ledger, website changelog, and eventual git tag all advance together after the latest inbox/settings stabilization merges. No runtime code changes.
+- **ops:** Preserve the current production-ready state: canonical Vercel app/api/web deployments are green, the GB-Agent additive settings migration is present in production, and the noisy stderr shown in recent build logs is expected negative-path test output rather than a failing assertion.
+
 ## v0.18.95 — 2026-07-08
 
 - **feat(inbox):** Add a workspace-level Wildix click-to-call integration. Admins can configure the Wildix WMS domain + Vault-backed `wildix-wms-token`, then toggle the integration from Settings → Integrations → Wildix. When enabled, direct-conversation phone numbers in the `/inbox` chat header and contact bio pane become one-click Wildix call buttons.
