@@ -1565,6 +1565,7 @@ export const updateWorkspaceSecrets = async (input: {
 			| "elevenlabs-api-key"
 			| "groq-api-key"
 			| "gb-agent-tool-surface-token"
+			| "wildix-wms-token"
 			| "widget-identity-secret";
 		readonly value: string;
 	}>;

@@ -55,3 +55,4 @@ export {
 	waTemplateSchema,
 } from "./whatsapp/template-validator";
 export * from "./whatsapp-flows";
+export * from "./wildix";

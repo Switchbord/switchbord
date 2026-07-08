@@ -416,6 +416,7 @@ const workspaceSecretNames: Record<WorkspaceSecretKind, string> = {
 	"elevenlabs-api-key": "ElevenLabs API key",
 	"groq-api-key": "Groq API key",
 	"gb-agent-tool-surface-token": "GB agent tool surface token",
+	"wildix-wms-token": "Wildix WMS click-to-call token",
 	"widget-identity-secret": "Website widget identity signing secret",
 	"meta-ads-token": "Meta Marketing API ads token",
 	"meta-phone-pin": "Meta Embedded Signup phone PIN",

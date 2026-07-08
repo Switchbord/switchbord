@@ -6,21 +6,16 @@ const visibleHrefsFor = (
 ) => getVisibleSettingsNavItemsForRole(role).map((item) => item.href);
 
 describe("settings navigation role visibility", () => {
-	it("shows GB-Agent settings only to owner/admin developer-config roles", () => {
-		expect(visibleHrefsFor("owner")).toContain(
+	it("shows developer integration settings only to owner/admin roles", () => {
+		for (const href of [
 			"/settings/integrations/gb-agent",
-		);
-		expect(visibleHrefsFor("admin")).toContain(
-			"/settings/integrations/gb-agent",
-		);
-		expect(visibleHrefsFor("billing")).not.toContain(
-			"/settings/integrations/gb-agent",
-		);
-		expect(visibleHrefsFor("user")).not.toContain(
-			"/settings/integrations/gb-agent",
-		);
-		expect(visibleHrefsFor("member")).not.toContain(
-			"/settings/integrations/gb-agent",
-		);
+			"/settings/integrations/wildix",
+		] as const) {
+			expect(visibleHrefsFor("owner")).toContain(href);
+			expect(visibleHrefsFor("admin")).toContain(href);
+			expect(visibleHrefsFor("billing")).not.toContain(href);
+			expect(visibleHrefsFor("user")).not.toContain(href);
+			expect(visibleHrefsFor("member")).not.toContain(href);
+		}
 	});
 });

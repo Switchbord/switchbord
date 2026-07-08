@@ -9,6 +9,11 @@ import type {
 	WorkspaceContext,
 	WorkspaceMemberRole,
 } from "@repo/domain";
+import {
+	WILDIX_CLICK_TO_CALL_INTEGRATION_ID,
+	WILDIX_CLICK_TO_CALL_INTEGRATION_NAME,
+	WILDIX_CLICK_TO_CALL_INTEGRATION_NOTES,
+} from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "../../types";
 import {
@@ -165,6 +170,15 @@ export const defaultDeveloperIntegrations =
 			enabled: false,
 			endpointUrl: "",
 			notes: "Support handoff and ticketing connector.",
+		},
+		{
+			id: WILDIX_CLICK_TO_CALL_INTEGRATION_ID,
+			name: WILDIX_CLICK_TO_CALL_INTEGRATION_NAME,
+			category: "support",
+			status: "planned",
+			enabled: false,
+			endpointUrl: "",
+			notes: WILDIX_CLICK_TO_CALL_INTEGRATION_NOTES,
 		},
 	];
 

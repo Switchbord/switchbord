@@ -14,7 +14,7 @@ const makeConversation = (
 		id: "contact-1",
 		externalReferenceId: "external-1",
 		name: "Ada Traveller",
-		phoneNumber: "+15551234567",
+		phoneNumber: "+155****4567",
 		locale: "en_US",
 		email: "ada@example.com",
 		subscriberStatus: "subscribed",
@@ -80,15 +80,18 @@ afterEach(() => cleanup());
 const renderContactInfoPane = ({
 	conversation,
 	gbTravioClientContextEnabled,
+	wildixClickToCallEnabled = false,
 }: {
 	readonly conversation: Conversation;
 	readonly gbTravioClientContextEnabled: boolean;
+	readonly wildixClickToCallEnabled?: boolean;
 }) => (
 	<NextIntlClientProvider locale="en" messages={messages}>
 		<ContactInfoPane
 			conversation={conversation}
 			gbTravioClientContextEnabled={gbTravioClientContextEnabled}
 			onBack={() => {}}
+			wildixClickToCallEnabled={wildixClickToCallEnabled}
 		/>
 	</NextIntlClientProvider>
 );
@@ -135,5 +138,30 @@ describe("ContactInfoPane mobile client context", () => {
 
 		expect(screen.queryByText("Client travel context")).toBeNull();
 		expect(screen.queryByRole("link", { name: /Pratica 1066600/i })).toBeNull();
+	});
+
+	it("renders Wildix click-to-call only for direct mobile contact phone numbers", () => {
+		const { rerender } = render(
+			renderContactInfoPane({
+				conversation: makeConversation(),
+				gbTravioClientContextEnabled: false,
+				wildixClickToCallEnabled: true,
+			}),
+		);
+
+		expect(
+			screen.getByRole("button", { name: /call \+155\*\*\*\*4567/i }),
+		).toBeDefined();
+
+		rerender(
+			renderContactInfoPane({
+				conversation: makeConversation({ isGroup: true }),
+				gbTravioClientContextEnabled: false,
+				wildixClickToCallEnabled: true,
+			}),
+		);
+
+		expect(screen.queryByRole("button", { name: /call/i })).toBeNull();
+		expect(screen.getByText("+155****4567")).toBeDefined();
 	});
 });
