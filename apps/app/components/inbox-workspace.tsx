@@ -1563,6 +1563,34 @@ export const InboxWorkspace = ({
 		[onInboundMessage],
 	);
 
+	const hydrateConversationDetail = useCallback(
+		async (conversationId: string) => {
+			try {
+				const params = new URLSearchParams({ ids: conversationId });
+				const response = await fetch(
+					`/api/inbox/conversations?${params.toString()}`,
+					{ cache: "no-store" },
+				);
+				if (!response.ok) return;
+				const payload = (await response.json()) as {
+					conversations?: Conversation[];
+				};
+				const detail = payload.conversations?.find(
+					(conversation) => conversation.id === conversationId,
+				);
+				if (!detail || !isMountedRef.current) return;
+				lastHydratedAtRef.current.set(conversationId, Date.now());
+				setLocalConversations((current) =>
+					mergeConversations(current, [detail]),
+				);
+			} catch {
+				// Best-effort: the pane can still render the existing envelope; retry on
+				// the next open rather than surfacing a noisy blocking error.
+			}
+		},
+		[],
+	);
+
 	const selectedPendingSendCount = useMemo(
 		() =>
 			selectedConversation
@@ -3963,6 +3991,7 @@ export const InboxWorkspace = ({
 						flowResponseBubbleEnabled={flowResponseBubbleEnabled}
 						gbTravioClientContextEnabled={gbTravioClientContextEnabled}
 						wildixClickToCallEnabled={wildixClickToCallEnabled}
+						onHydrateConversationDetail={hydrateConversationDetail}
 						onSearchSelectConversation={(conversationId) => {
 							searchSelectedConversationIdRef.current = conversationId;
 							selectedConversationIdRef.current = conversationId;
@@ -4500,7 +4529,17 @@ export const InboxWorkspace = ({
 														isContactPaneOpen &&
 															"bg-accent text-accent-foreground",
 													)}
-													onClick={() => setIsContactPaneOpen((v) => !v)}
+													onClick={() => {
+														setIsContactPaneOpen((open) => {
+															const nextOpen = !open;
+															if (nextOpen) {
+																void hydrateConversationDetail(
+																	selectedConversation.id,
+																);
+															}
+															return nextOpen;
+														});
+													}}
 													size="icon"
 													title={t("detail.toggleContact")}
 													type="button"

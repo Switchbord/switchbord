@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.99 — 2026-07-08
+
+- **fix(inbox):** Restore rich client/contact context in the `/inbox` Bio pane for ordinary list-selected conversations. The fast selected-thread pipeline intentionally keeps targeted refreshes `envelopeOnly=1`, which protects PII and avoids heavy detail hydration on every click — but it also meant GB/Travio `clientContext` and workspace-defined `contactContextRows` only appeared for deep-linked/SSR-detail conversations or already-preserved rows. Opening the desktop Bio drawer or mobile Info pane now triggers a selected-detail fetch from the existing full-detail conversations endpoint and merges it back into local state, while list/envelope/cache paths remain stripped.
+
 ## v0.18.98 — 2026-07-08
 
 - **fix(inbox):** Prevent selected chat threads from showing stale or missing recent messages after operators switch away and back. The thread renderer now treats IndexedDB/Dexie as a warm-history source only when it is scoped to the currently selected conversation, then overlays the selected React-state rows so realtime-applied inbound messages and optimistic outbound sends cannot be hidden by an older cache snapshot while the realtime→cache bridge is off or lagging. The live-cache hook now returns scope-aware state and synchronously exposes an empty loading frame on conversation changes, eliminating the one-render window where the previous conversation's cached rows could appear under the new selection. The selected-thread sync freshness gate also bypasses its 5s skip when the selected envelope's `lastMessageAt` is newer than the cache watermark, forcing `/messages` delta catch-up for newly arrived rows.
