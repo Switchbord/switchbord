@@ -19,6 +19,13 @@ export const initPostHog = (): void => {
 		api_host: POSTHOG_HOST || "https://eu.i.posthog.com",
 		// Auto-configure recommended settings for new projects (PostHog 2026-01-30 defaults)
 		defaults: "2026-01-30",
+		// BORD-FCP: session recording (rrweb) and autocapture were deliberately
+		// disabled for performance — recording starts via async remote config
+		// AFTER init, so an accidental call to this function would otherwise
+		// silently re-enable it mid-session. Recording must only ever be
+		// re-enabled deliberately and lazily (see instrumentation-client.ts).
+		disable_session_recording: true,
+		autocapture: false,
 	});
 
 	// PostHog <-> Sentry bridge. Registering these super-props attaches the
