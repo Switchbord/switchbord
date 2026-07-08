@@ -1353,6 +1353,7 @@ export const InboxMobileLayout = ({
 	gbTravioClientContextEnabled = false,
 	wildixClickToCallEnabled = false,
 	onSearchSelectConversation,
+	onHydrateConversationDetail,
 }: {
 	conversations: Conversation[];
 	templates: Template[];
@@ -1361,6 +1362,7 @@ export const InboxMobileLayout = ({
 	gbTravioClientContextEnabled?: boolean;
 	wildixClickToCallEnabled?: boolean;
 	onSearchSelectConversation?: (id: string) => void;
+	onHydrateConversationDetail?: (id: string) => void;
 }) => {
 	const t = useTranslations("inbox.mobile");
 	const [selectedId, setSelectedId] = useState(conversations[0]?.id ?? "");
@@ -1411,8 +1413,11 @@ export const InboxMobileLayout = ({
 	}, []);
 
 	const handleOpenContact = useCallback(() => {
+		if (selectedConversation) {
+			void onHydrateConversationDetail?.(selectedConversation.id);
+		}
 		setActivePane("contact");
-	}, []);
+	}, [onHydrateConversationDetail, selectedConversation]);
 
 	const handleBack = useCallback(() => {
 		setActivePane((prev) => {

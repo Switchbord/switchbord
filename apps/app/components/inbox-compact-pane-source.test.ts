@@ -113,6 +113,14 @@ describe("compact inbox chat pane source contracts", () => {
 		expect(text).toContain("sendMode={sendMode}");
 	});
 
+	it("hydrates selected conversation detail when opening the Bio pane", () => {
+		const text = source();
+		expect(text).toContain("hydrateConversationDetail");
+		expect(text).toContain("/api/inbox/conversations?");
+		expect(text).toContain("void hydrateConversationDetail(");
+		expect(text).toContain("selectedConversation.id,");
+	});
+
 	it("resolves every literal inbox.workspace-scoped t(...) call against en.json (regression: gbAgentDraftWithMeAction MISSING_MESSAGE)", () => {
 		// inbox-workspace.tsx binds `const t = useTranslations("inbox.workspace")`
 		// at the top of the component. Every literal `t("key")` / `t("a.b.key")`

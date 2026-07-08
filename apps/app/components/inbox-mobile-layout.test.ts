@@ -1,5 +1,51 @@
-import { describe, expect, it } from "vitest";
-import { resolveMobileConversationRowVisualState } from "./inbox-mobile-layout";
+import type { Conversation } from "@repo/domain";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { createElement, type ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import messages from "../messages/en.json";
+import {
+	InboxMobileLayout,
+	resolveMobileConversationRowVisualState,
+} from "./inbox-mobile-layout";
+
+const mobileConversation: Conversation = {
+	id: "conversation-1",
+	channel: { id: "channel-1", provider: "meta_whatsapp_cloud" },
+	contact: {
+		id: "contact-1",
+		externalReferenceId: "external-1",
+		name: "Ada Traveller",
+		phoneNumber: "+155****4567",
+		locale: "en_US",
+		subscriberStatus: "subscribed",
+		totalOrders: 0,
+		lifetimeValue: 0,
+		notes: [],
+		tags: [],
+	},
+	subject: "Summer trip",
+	assignmentStatus: "unassigned",
+	status: "open",
+	queue: "General",
+	unreadCount: 0,
+	lastMessageAt: "2026-07-07T10:00:00Z",
+	serviceWindowClosesAt: "2026-07-08T10:00:00Z",
+	serviceWindowState: "open",
+	tags: [],
+	notes: [],
+	quickActions: [],
+	messages: [
+		{
+			id: "message-1",
+			direction: "inbound" as const,
+			deliveryStatus: "delivered" as const,
+			authorLabel: "Customer",
+			body: "Hello",
+			createdAt: "2026-07-07T10:00:00Z",
+		},
+	],
+};
 
 const baseConversation = {
 	gbAgentDraft: null,
@@ -86,5 +132,34 @@ describe("resolveMobileConversationRowVisualState", () => {
 				handoffReason: null,
 			}).hachureTone,
 		).toBe("red");
+	});
+});
+
+describe("InboxMobileLayout contact detail hydration", () => {
+	afterEach(() => cleanup());
+
+	it("requests selected detail hydration when the mobile Info pane opens", () => {
+		const hydrate = vi.fn();
+		const layout = createElement(InboxMobileLayout, {
+			conversations: [mobileConversation],
+			templates: [],
+			onHydrateConversationDetail: hydrate,
+		});
+		render(
+			createElement(NextIntlClientProvider, {
+				locale: "en",
+				messages,
+				children: layout,
+			} as {
+				locale: string;
+				messages: typeof messages;
+				children: ReactNode;
+			}),
+		);
+
+		fireEvent.click(screen.getAllByText("Ada Traveller")[0]);
+		fireEvent.click(screen.getByLabelText("View contact info"));
+
+		expect(hydrate).toHaveBeenCalledWith("conversation-1");
 	});
 });
