@@ -5,6 +5,24 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
+// This route proxies a Meta Graph media download. Two upstream fetches (media
+// metadata + binary) can stall indefinitely when Meta is slow or the media id
+// expired. Un-bounded, they held serverless compute for up to ~2 minutes each
+// (observed P75 TTFB 8s, tail 2m) and — under the inbox's lazy <img> fan-out —
+// starved the shared function concurrency pool, which stalled the /inbox SSR
+// itself on its loading skeleton. Cap the function wall-clock hard, and give
+// each upstream fetch its own AbortSignal timeout so a hung Meta call fails
+// fast (504) instead of pinning a worker.
+export const runtime = "nodejs";
+export const maxDuration = 15;
+
+// Upstream (Meta Graph) fetch timeouts. Their SUM (6s + 8s = 14s) is kept
+// strictly under maxDuration (15s) so the download phase's own AbortSignal
+// always fires first and returns a clean, cacheable 504 — rather than Vercel
+// hard-killing the function mid-flight with an opaque platform error.
+const META_METADATA_TIMEOUT_MS = 6000;
+const META_DOWNLOAD_TIMEOUT_MS = 8000;
+
 const messageIdSchema = z.string().uuid();
 
 interface RouteContext {
@@ -119,7 +137,10 @@ export const GET = async (_request: Request, context: RouteContext) => {
 		const apiVersion = resolveProviderApiVersion();
 		const metadataResponse = await fetch(
 			`https://graph.facebook.com/${apiVersion}/${encodeURIComponent(mediaId)}`,
-			{ headers: { Authorization: ["Bearer", token].join(" ") } },
+			{
+				headers: { Authorization: `Bearer ${token}` },
+				signal: AbortSignal.timeout(META_METADATA_TIMEOUT_MS),
+			},
 		);
 		const metadata = (await metadataResponse
 			.json()
@@ -135,7 +156,8 @@ export const GET = async (_request: Request, context: RouteContext) => {
 			);
 		}
 		const mediaResponse = await fetch(mediaUrl, {
-			headers: { Authorization: ["Bearer", token].join(" ") },
+			headers: { Authorization: `Bearer ${token}` },
+			signal: AbortSignal.timeout(META_DOWNLOAD_TIMEOUT_MS),
 		});
 		if (!mediaResponse.ok || !mediaResponse.body) {
 			return NextResponse.json(
@@ -156,6 +178,21 @@ export const GET = async (_request: Request, context: RouteContext) => {
 		}
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
+		}
+		// AbortSignal.timeout() rejects with a DOMException named "TimeoutError"
+		// (or an AbortError). Return 504 so the browser <img> fails fast and the
+		// short-lived cache below prevents a retry storm against a slow Meta.
+		if (
+			error instanceof Error &&
+			(error.name === "TimeoutError" || error.name === "AbortError")
+		) {
+			return NextResponse.json(
+				{ error: "meta_media_upstream_timeout" },
+				{
+					status: 504,
+					headers: { "Cache-Control": "private, max-age=30" },
+				},
+			);
 		}
 		console.error("[template-header-image] Error:", error);
 		return NextResponse.json(
