@@ -74,6 +74,7 @@ interface RenderInputOverrides {
 		messages: readonly Message[],
 	) => void;
 	getLifecycleGeneration?: () => number;
+	selectedLastMessageAt?: string | null;
 }
 
 const renderEffect = (overrides: RenderInputOverrides = {}) => {
@@ -98,6 +99,7 @@ const renderEffect = (overrides: RenderInputOverrides = {}) => {
 					"conversationId" in props
 						? (props.conversationId ?? null)
 						: SCOPE.conversationId,
+				selectedLastMessageAt: props.selectedLastMessageAt,
 				refreshConversations:
 					props.refreshConversations ?? refreshConversations,
 				applyOptimisticMessages:
@@ -857,6 +859,54 @@ describe("useConversationCacheEffect", () => {
 		expect(captureMock).toHaveBeenCalledWith(
 			"inbox_cache_selection_fresh_skip",
 			expect.objectContaining({ workspace_id: "ws-1" }),
+		);
+	});
+
+	it("bypasses recent freshness skip when selected envelope is newer than the cache watermark", async () => {
+		getInboxCacheFlagsMock.mockReturnValue({
+			enabled: true,
+			metrics: false,
+			bridgeEnabled: false,
+			bridgePayloadDirect: false,
+			liveQuery: false,
+		});
+		const store = createMemoryInboxCacheStore();
+		await upsertMessages({
+			store,
+			...SCOPE,
+			messages: [
+				message({
+					id: "cached-1",
+					createdAt: "2026-04-30T09:59:00.000Z",
+				}),
+			],
+		});
+		await store.mergeSyncState(SCOPE, {
+			latestMessageCreatedAt: "2026-04-30T09:59:00.000Z",
+			latestMessageId: "cached-1",
+			latestMessageUpdatedAt: "2026-04-30T09:59:00.000Z",
+			latestMessageUpdatedId: "cached-1",
+		});
+		const fetchImpl = vi.fn(async () =>
+			emptyDeltaResponse(),
+		) as unknown as typeof fetch;
+		renderEffect({
+			store,
+			fetchImpl,
+			selectedLastMessageAt: "2026-04-30T10:00:00.000Z",
+		});
+
+		await waitFor(() => {
+			const messageFetches = (
+				fetchImpl as unknown as ReturnType<typeof vi.fn>
+			).mock.calls.filter((call) =>
+				String(call[0]).includes("/api/inbox/conversations/"),
+			);
+			expect(messageFetches.length).toBeGreaterThanOrEqual(1);
+		});
+		expect(captureMock).not.toHaveBeenCalledWith(
+			"inbox_cache_selection_fresh_skip",
+			expect.anything(),
 		);
 	});
 

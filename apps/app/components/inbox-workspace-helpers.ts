@@ -326,6 +326,38 @@ export const mergeMessagesPreservingLocal = (
 	);
 };
 
+export const resolveSelectedThreadMessages = ({
+	cacheEnabled,
+	liveQueryEnabled,
+	liveConversationId,
+	selectedConversationId,
+	liveMessages,
+	selectedMessages,
+}: {
+	readonly cacheEnabled: boolean;
+	readonly liveQueryEnabled: boolean;
+	readonly liveConversationId: string | null | undefined;
+	readonly selectedConversationId: string | null | undefined;
+	readonly liveMessages: readonly Message[];
+	readonly selectedMessages: readonly Message[];
+}): readonly Message[] => {
+	const shouldReadLiveCache = cacheEnabled || liveQueryEnabled;
+	if (!shouldReadLiveCache) return selectedMessages;
+	if (
+		!selectedConversationId ||
+		liveConversationId !== selectedConversationId
+	) {
+		return selectedMessages;
+	}
+	if (liveMessages.length === 0) return selectedMessages;
+	if (selectedMessages.length === 0) return liveMessages;
+	// The live IndexedDB/Dexie thread can be stale when the realtime→cache
+	// bridge is disabled or lagging. Overlay the selected React-state rows so
+	// optimistic sends and realtime-applied inbound messages stay visible while
+	// still using the warm cache for already-loaded history.
+	return mergeMessagesPreservingLocal(liveMessages, selectedMessages);
+};
+
 const conversationRowFieldsEqual = (a: Conversation, b: Conversation) => {
 	if (a === b) return true;
 	if (

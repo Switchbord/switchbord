@@ -240,6 +240,14 @@ describe("useLiveConversationMessages", () => {
 		});
 
 		rerender({ conversationId: "conv-2" });
+		// The first render after a scope switch must not expose the previous
+		// conversation's cached rows. `inbox-workspace` may consume this hook
+		// synchronously before the effect re-subscribes, so stale scope data
+		// here can render message bubbles under the wrong selected chat.
+		expect(result.current.conversationId).toBe("conv-2");
+		expect(result.current.status).toBe("loading");
+		expect(result.current.messages).toEqual([]);
+
 		await waitFor(() => {
 			expect(result.current.messages.map((m) => m.id)).toEqual(["m-conv-2"]);
 		});

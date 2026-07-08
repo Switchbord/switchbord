@@ -56,6 +56,7 @@ export interface UseConversationCacheEffectInput {
 	readonly workspaceId: string | null | undefined;
 	readonly cacheOwnerId: string | null | undefined;
 	readonly conversationId: string | null | undefined;
+	readonly selectedLastMessageAt?: string | null;
 	readonly refreshConversations: (
 		ids: readonly string[],
 	) => Promise<unknown> | unknown;
@@ -153,6 +154,7 @@ export const useConversationCacheEffect = (
 		workspaceId,
 		cacheOwnerId,
 		conversationId,
+		selectedLastMessageAt,
 		refreshConversations,
 		applyOptimisticMessages,
 		store: storeOverride,
@@ -530,7 +532,17 @@ export const useConversationCacheEffect = (
 					const lastSyncedMs = Date.parse(existingSyncState.lastSyncedAt);
 					if (Number.isFinite(lastSyncedMs)) {
 						const ageMs = Date.now() - lastSyncedMs;
-						if (ageMs >= 0 && ageMs < SELECTION_FRESHNESS_MS) {
+						const cachedCreatedAt =
+							existingSyncState.latestMessageCreatedAt ?? null;
+						const selectedEnvelopeIsNewer = Boolean(
+							selectedLastMessageAt &&
+								(!cachedCreatedAt || selectedLastMessageAt > cachedCreatedAt),
+						);
+						if (
+							ageMs >= 0 &&
+							ageMs < SELECTION_FRESHNESS_MS &&
+							!selectedEnvelopeIsNewer
+						) {
 							skipSyncPasses = true;
 							captureCacheEvent("inbox_cache_selection_fresh_skip", {
 								workspace_id: scope.workspaceId,
@@ -615,5 +627,12 @@ export const useConversationCacheEffect = (
 				await runShadowMode(cachedSnapshot);
 			}
 		})();
-	}, [conversationId, workspaceId, cacheOwnerId, store, fetchImpl]);
+	}, [
+		conversationId,
+		workspaceId,
+		cacheOwnerId,
+		selectedLastMessageAt,
+		store,
+		fetchImpl,
+	]);
 };
