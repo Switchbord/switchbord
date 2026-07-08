@@ -41,6 +41,11 @@ const ALLOWED_METRICS = new Set<string>([
 	"conversation_open",
 	"cache_paint",
 	"route_transition",
+	// BORD-FCP diagnostic (v0.18.92): time from navigation start to the inbox's
+	// first client mount. The mark shipped client-side in v0.18.92 but was
+	// silently dropped here (out-of-vocabulary), so no rows ever landed —
+	// keep this list in sync with every captureInboxPerformance call site.
+	"inbox_mount",
 ]);
 
 const eventSchema = z.object({
