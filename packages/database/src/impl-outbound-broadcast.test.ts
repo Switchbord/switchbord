@@ -122,7 +122,11 @@ describe("appendOutboundMessage broadcast payload (BORD-realtime)", () => {
 		);
 		expect(convUpdated.length).toBe(1);
 		expect(convUpdated[0][2]).toEqual({ conversationId: "conv-1" });
-	}, 10_000);
+		// 30s: passes in ~2s locally but Vercel's concurrent full-package test
+		// run has starved this suite past 10s before (build dpl_B1UQnxDndfxQe9
+		// July 2026); a timeout here also cascades into the next test because
+		// the timed-out async broadcast completes after that test's mockReset.
+	}, 30_000);
 
 	it("falls back to a minimal payload when the DB returns null (e.g. conversation deleted mid-send)", async () => {
 		appendOutboundMessageInSupabaseMock.mockResolvedValueOnce(null);
