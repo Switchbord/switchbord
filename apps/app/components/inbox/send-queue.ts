@@ -26,10 +26,40 @@ export type PendingSendRequest = {
 	readonly payload: PendingSendPayload;
 };
 
-export const hasClientMessageId = (message: Message, clientMessageId: string) =>
-	message.id === clientMessageId ||
-	message.meta?.clientMessageId === clientMessageId ||
-	message.meta?.client_message_id === clientMessageId;
+// Optimistic accepted-draft bubbles use the local id `local-draft-<draftId>`,
+// while the accept RPC stamps the real outbound message with
+// `client_message_id = 'draft:<draftId>'` (see migration
+// 20260510020000_accept_message_draft_for_dispatch.sql). Derive that server
+// form so reconciliation can replace the local bubble — without this the
+// optimistic AI/queued bubble is never matched and renders as a permanent
+// visual duplicate of the real sent message.
+const LOCAL_DRAFT_ID_PREFIX = "local-draft-";
+
+const serverClientMessageIdForLocalId = (
+	clientMessageId: string,
+): string | null =>
+	clientMessageId.startsWith(LOCAL_DRAFT_ID_PREFIX)
+		? `draft:${clientMessageId.slice(LOCAL_DRAFT_ID_PREFIX.length)}`
+		: null;
+
+export const hasClientMessageId = (
+	message: Message,
+	clientMessageId: string,
+) => {
+	if (
+		message.id === clientMessageId ||
+		message.meta?.clientMessageId === clientMessageId ||
+		message.meta?.client_message_id === clientMessageId
+	) {
+		return true;
+	}
+	const serverForm = serverClientMessageIdForLocalId(clientMessageId);
+	return (
+		serverForm !== null &&
+		(message.meta?.clientMessageId === serverForm ||
+			message.meta?.client_message_id === serverForm)
+	);
+};
 
 export const replaceLocalMessageByClientId = (
 	messages: readonly Message[],

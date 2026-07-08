@@ -4,6 +4,7 @@ import {
 	buildOptimisticMessage,
 	countPendingSendsForConversation,
 	getVisiblePendingSendErrors,
+	hasClientMessageId,
 	markPendingSendAccepted,
 	markPendingSendFailed,
 	replaceLocalMessageByClientId,
@@ -21,6 +22,49 @@ const message = (overrides: Partial<Message> = {}): Message => ({
 });
 
 describe("send queue helpers", () => {
+	it("matches an optimistic accepted-draft bubble against the RPC's draft:<id> clientMessageId", () => {
+		// Regression: acceptPendingDraft pushes `local-draft-<draftId>` while the
+		// accept RPC stamps the real message with client_message_id `draft:<draftId>`.
+		// The old literal comparison never matched, leaving a permanent ghost
+		// duplicate bubble next to the real sent message.
+		const draftId = "634d52de-edd4-4b29-abf7-27da68952eaf";
+		const server = message({
+			id: "server-1",
+			deliveryStatus: "sent",
+			meta: { clientMessageId: `draft:${draftId}` },
+		});
+		expect(hasClientMessageId(server, `local-draft-${draftId}`)).toBe(true);
+		// snake_case meta key variant
+		const serverSnake = message({
+			id: "server-2",
+			deliveryStatus: "sent",
+			meta: { client_message_id: `draft:${draftId}` },
+		});
+		expect(hasClientMessageId(serverSnake, `local-draft-${draftId}`)).toBe(
+			true,
+		);
+	});
+
+	it("does not match a different draft id and keeps exact-id matching intact", () => {
+		const server = message({
+			id: "server-1",
+			deliveryStatus: "sent",
+			meta: { clientMessageId: "draft:other-draft-id" },
+		});
+		expect(hasClientMessageId(server, "local-draft-some-draft-id")).toBe(false);
+		// exact local id equality still matches
+		expect(hasClientMessageId(message({ id: "local-x" }), "local-x")).toBe(
+			true,
+		);
+		// non-local-draft ids never derive a server form
+		expect(
+			hasClientMessageId(
+				message({ id: "s", meta: { clientMessageId: "draft:abc" } }),
+				"abc",
+			),
+		).toBe(false);
+	});
+
 	it("builds an outbound optimistic message in queued state", () => {
 		const result = buildOptimisticMessage({
 			body: "Queued reply",

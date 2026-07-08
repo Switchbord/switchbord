@@ -4595,6 +4595,19 @@ export const InboxWorkspace = ({
 					editSeededDraftContentRef.current[cid] = null;
 					clearDraft(cid);
 					clearComposerAmber();
+				} else if (editSeededDraftIdRef.current[cid]) {
+					// A SIBLING draft (not the accepted one) is seeded in the
+					// composer — e.g. two proactive drafts were generated for two
+					// inbounds and the operator accepted the newer one from the
+					// review card. Clear the composer only when it still holds the
+					// untouched seed; operator-edited text is always preserved.
+					const seededContent = editSeededDraftContentRef.current[cid] ?? "";
+					if (shouldClearDisappearedSeededDraft(getDraft(cid), seededContent)) {
+						editSeededDraftIdRef.current[cid] = null;
+						editSeededDraftContentRef.current[cid] = null;
+						clearDraft(cid);
+						clearComposerAmber();
+					}
 				}
 				await fetchPendingDrafts(cid);
 				await refreshConversations([cid]);
