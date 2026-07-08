@@ -22,7 +22,12 @@ import {
 	fetchActiveReviewRequestsByConversationIds,
 } from "./conversation-review";
 import { sanitizeFlowResponseForInbox } from "./flow-response-redaction";
-import { countRows, expectData, extractPayloadRecord } from "./shared";
+import {
+	countRows,
+	expectData,
+	extractPayloadRecord,
+	mapContactRow,
+} from "./shared";
 import { fetchTemplatesForWorkspace } from "./templates";
 import { resolveWorkspaceContext } from "./workspaces";
 
@@ -1475,6 +1480,158 @@ export type ListConversationsOptions = ConversationLabelFilter & {
 	readonly groupsOnly?: boolean;
 };
 
+type InboxConversationProjectionRow = {
+	readonly sort_bucket: "recency" | "unread_overlay" | string;
+	readonly conversation_id: string;
+	readonly conversation: Record<string, unknown> | null;
+	readonly contact: Record<string, unknown> | null;
+	readonly channel: Record<string, unknown> | null;
+	readonly latest_message: Record<string, unknown> | null;
+	readonly contact_tags: readonly Tag[] | null;
+	readonly labels: readonly ConversationLabelRow[] | null;
+	readonly assignees: readonly Operator[] | null;
+	readonly review: ConversationReviewRequest | null;
+	readonly gb_agent_draft: {
+		readonly id?: string;
+		readonly status?: "ready" | "human_review" | string | null;
+		readonly proposed_at?: string | null;
+	} | null;
+	readonly attribution: Record<string, unknown> | null;
+	readonly campaign: ConversationCampaignSummary | null;
+};
+
+const mapProjectionGbAgentDraft = (
+	value: InboxConversationProjectionRow["gb_agent_draft"],
+): Conversation["gbAgentDraft"] | null => {
+	if (!value?.id || !value.proposed_at) return null;
+	if (value.status !== "ready" && value.status !== "human_review") return null;
+	return { id: value.id, status: value.status, proposedAt: value.proposed_at };
+};
+
+const mapProjectionAttribution = (
+	value: Record<string, unknown> | null,
+): Conversation["attribution"] => {
+	if (!value) return null;
+	const fallbackMessage = value.message as Row<"messages"> | undefined;
+	if (fallbackMessage) {
+		return readCtwaAttributionFromMessages([fallbackMessage]);
+	}
+	return mergeEnrichedAttribution(
+		null,
+		value as unknown as AttributionEnrichmentRow,
+	);
+};
+
+const mapProjectionConversationRow = (
+	row: InboxConversationProjectionRow,
+	templates: readonly Template[],
+): Conversation | null => {
+	if (!row.conversation || !row.contact) return null;
+	const conversation = row.conversation as unknown as Row<"conversations">;
+	const channel = mapConversationChannelSummary(
+		(row.channel as ConversationChannelSummaryRow | null) ?? null,
+		conversation.channel_id,
+	);
+	const assignees = [...(row.assignees ?? [])].map((operator) => ({
+		...operator,
+		role: isOperatorRole(operator.role) ? operator.role : "agent",
+	}));
+	const labels = [...(row.labels ?? [])];
+	const actionColumns = readConversationActionColumns(conversation);
+	const latestMessage = row.latest_message
+		? mapMessageRow(row.latest_message as Row<"messages">, undefined, templates)
+		: null;
+	return {
+		id: conversation.id,
+		contact: mapContactRow(row.contact as Row<"contacts">, [
+			...(row.contact_tags ?? []),
+		]),
+		channel,
+		subject: conversation.subject,
+		assignmentStatus: assignees.length > 0 ? "assigned" : "unassigned",
+		status: mapConversationStatus(conversation, channel.provider),
+		assignee: assignees[0],
+		assignees,
+		queue: conversation.queue,
+		unreadCount: conversation.unread_count,
+		lastMessageAt: conversation.last_message_at,
+		campaign: row.campaign ?? null,
+		attribution: mapProjectionAttribution(row.attribution),
+		review: mapConversationReviewState(row.review),
+		gbAgentDraft: mapProjectionGbAgentDraft(row.gb_agent_draft),
+		isGroup: isGroupConversationRow(conversation),
+		group: mapGroupConversationSummary(conversation),
+		serviceWindowClosesAt: resolveServiceWindowClosesAt(conversation),
+		serviceWindowState: conversation.service_window_state,
+		draftError: undefined,
+		tags: buildConversationTagsFromLabels(conversation.id, labels),
+		notes: [],
+		quickActions: buildQuickActions(conversation, templates, channel.provider),
+		messages: latestMessage ? [latestMessage] : [],
+		pinnedAt: actionColumns.pinnedAt,
+		mutedUntil: actionColumns.mutedUntil,
+		closedAt: actionColumns.closedAt,
+		archivedAt: actionColumns.archivedAt,
+	};
+};
+
+const listConversationsViaProjection = async (
+	admin: SupabaseClient<Database>,
+	resolvedWorkspaceId: string,
+	input: {
+		readonly limit: number;
+		readonly cursor?: ConversationCursor | null;
+		readonly includeArchived?: boolean;
+		readonly archivedOnly?: boolean;
+		readonly groupsOnly?: boolean;
+		readonly labelIds?: readonly string[];
+		readonly labelNames?: readonly string[];
+		readonly assigneeIds?: readonly string[];
+	} = { limit: DEFAULT_KEYSET_LIMIT },
+): Promise<{
+	readonly conversations: Conversation[];
+	readonly recencyRows: Row<"conversations">[];
+}> => {
+	const templates = await fetchTemplatesForWorkspace(
+		admin,
+		resolvedWorkspaceId,
+	);
+	// biome-ignore lint/suspicious/noExplicitAny: RPC pending generated Supabase types.
+	const result = await (admin as any).rpc(
+		"list_inbox_conversation_projection",
+		{
+			p_workspace_id: resolvedWorkspaceId,
+			p_limit: input.limit,
+			p_cursor_last_message_at: input.cursor?.lastMessageAt ?? null,
+			p_cursor_id: input.cursor?.id ?? null,
+			p_include_archived: input.includeArchived ?? false,
+			p_archived_only: input.archivedOnly ?? false,
+			p_groups_only: input.groupsOnly ?? false,
+			p_label_ids: input.labelIds?.length ? input.labelIds : null,
+			p_label_names: input.labelNames?.length ? input.labelNames : null,
+			p_assignee_ids: input.assigneeIds?.length ? input.assigneeIds : null,
+			p_unread_overlay_limit: UNREAD_OVERLAY_LIMIT,
+			p_max_total: MAX_KEYSET_LIMIT,
+		},
+	);
+	if (result.error) {
+		throw new Error(
+			`list inbox conversation projection: ${result.error.message}`,
+		);
+	}
+	const rows = (result.data ?? []) as InboxConversationProjectionRow[];
+	return {
+		conversations: rows
+			.map((row) => mapProjectionConversationRow(row, templates))
+			.filter(
+				(conversation): conversation is Conversation => conversation !== null,
+			),
+		recencyRows: rows
+			.filter((row) => row.sort_bucket === "recency" && row.conversation)
+			.map((row) => row.conversation as unknown as Row<"conversations">),
+	};
+};
+
 export const listConversationsFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	limit = 50,
@@ -1489,6 +1646,20 @@ export const listConversationsFromSupabase = async (
 			workspaceId,
 		},
 	);
+
+	if (offset === 0) {
+		return (
+			await listConversationsViaProjection(admin, resolvedWorkspaceId, {
+				limit: safeLimit,
+				includeArchived: options?.includeArchived,
+				archivedOnly: options?.archivedOnly,
+				groupsOnly: options?.groupsOnly,
+				labelIds: options?.labelIds,
+				labelNames: options?.labelNames,
+				assigneeIds: options?.assigneeIds,
+			})
+		).conversations;
+	}
 
 	const hasLabelFilter =
 		uniqueNonEmpty(options?.labelIds).length > 0 ||
@@ -1926,134 +2097,32 @@ export const listConversationsKeyset = async (
 	const hasLabelFilter =
 		uniqueNonEmpty(opts.labelIds).length > 0 ||
 		uniqueNonEmpty(opts.labelNames).length > 0;
-	const resolvedLabelIds = hasLabelFilter
-		? await resolveConversationLabelIds(admin, resolvedWorkspaceId, {
-				labelIds: opts.labelIds,
-				labelNames: opts.labelNames,
-			})
-		: [];
-	if (hasLabelFilter && resolvedLabelIds.length === 0) {
-		return { conversations: [], nextCursor: null };
-	}
-	const assigneeIds = uniqueNonEmpty(opts.assigneeIds);
-	const hasAssigneeFilter = assigneeIds.length > 0;
+	const hasAssigneeFilter = uniqueNonEmpty(opts.assigneeIds).length > 0;
 	const usesServerSideMembershipFilter = hasLabelFilter || hasAssigneeFilter;
 	const pageLimit = usesServerSideMembershipFilter
 		? Math.min(safeLimit, POSTGREST_IN_SAFE_SIZE)
 		: safeLimit;
 
-	let query = admin
-		.from("conversations")
-		.select("*")
-		.eq("workspace_id", resolvedWorkspaceId);
-	if (usesServerSideMembershipFilter) {
-		const paginatedIds = await listFilteredConversationIdsPage(admin, {
-			workspaceId: resolvedWorkspaceId,
-			labelIds: resolvedLabelIds,
-			assigneeIds,
-			limit: safeLimit,
+	const { conversations, recencyRows } = await listConversationsViaProjection(
+		admin,
+		resolvedWorkspaceId,
+		{
+			limit: pageLimit,
 			cursor: opts.cursor,
 			includeArchived: opts.includeArchived,
 			archivedOnly: opts.archivedOnly,
 			groupsOnly: opts.groupsOnly,
-		});
-		if (paginatedIds.length === 0) {
-			return { conversations: [], nextCursor: null };
-		}
-		query = query.in("id", paginatedIds);
-	}
-
-	const archiveQuery = asConversationArchiveQuery(query);
-	if (opts.archivedOnly) {
-		query = archiveQuery.not("archived_at", "is", null);
-	} else if (!opts.includeArchived) {
-		query = archiveQuery.is("archived_at", null);
-	}
-	if (opts.groupsOnly) {
-		query = query.or(CONVERSATION_GROUP_METADATA_OR);
-	}
-
-	if (!usesServerSideMembershipFilter && opts.cursor) {
-		query = query.or(
-			`last_message_at.lt.${opts.cursor.lastMessageAt},and(last_message_at.eq.${opts.cursor.lastMessageAt},id.lt.${opts.cursor.id})`,
-		);
-	}
-
-	query = query
-		.order("last_message_at", { ascending: false })
-		.order("id", { ascending: false })
-		.limit(safeLimit);
-
-	const conversationResult = await query;
-	const conversationRows = expectData(
-		conversationResult.data,
-		conversationResult.error,
-		"list conversations keyset",
+			labelIds: opts.labelIds,
+			labelNames: opts.labelNames,
+			assigneeIds: opts.assigneeIds,
+		},
 	);
 
-	// BORD-914: unread overlay on the FIRST page only. The recency window
-	// (last_message_at DESC, id DESC, LIMIT safeLimit) can cut off unread
-	// conversations that last received a message before the window frontier —
-	// the client sorts unread-first but only among rows it has loaded, so an
-	// old unread conversation was simply invisible. On the first page (no
-	// cursor) we run a second bounded query for all unread, non-archived
-	// conversations and append the ones the recency page missed.
-	//
-	// The overlay deliberately does NOT run when:
-	// - a cursor is set: overlay rows must never distort keyset paging, and
-	//   the first page already surfaced every unread conversation;
-	// - archivedOnly: the archive drawer is a historical view;
-	// - a label/assignee membership filter is active
-	//   (usesServerSideMembershipFilter): filtered views are deliberate
-	//   narrow views, and the filtered-id helper has its own PostgREST .in()
-	//   size limits that an overlay would compound.
-	const fetchOverlay = shouldFetchUnreadOverlay({
-		cursor: opts.cursor,
-		archivedOnly: opts.archivedOnly,
-		usesServerSideMembershipFilter,
-	});
-	let overlayRows: Row<"conversations">[] = [];
-	if (fetchOverlay) {
-		let overlayQuery = admin
-			.from("conversations")
-			.select("*")
-			.eq("workspace_id", resolvedWorkspaceId)
-			.gt("unread_count", 0);
-		overlayQuery = asConversationArchiveQuery(overlayQuery).is(
-			"archived_at",
-			null,
-		);
-		if (opts.groupsOnly) {
-			overlayQuery = overlayQuery.or(CONVERSATION_GROUP_METADATA_OR);
-		}
-		overlayQuery = overlayQuery
-			.order("last_message_at", { ascending: false })
-			.order("id", { ascending: false })
-			.limit(UNREAD_OVERLAY_LIMIT);
-		const overlayResult = await overlayQuery;
-		overlayRows = expectData(
-			overlayResult.data,
-			overlayResult.error,
-			"list conversations unread overlay",
-		);
-	}
-
-	// Return order: recency page first (existing order), then overlay-only
-	// rows (already last_message_at DESC, id DESC), deduped by id and capped
-	// so the combined hydration set never exceeds the pre-overlay worst case
-	// (MAX_KEYSET_LIMIT) — see mergeUnreadOverlayRows. The client re-sorts by
-	// priority (unread first) anyway.
-	const combinedRows = mergeUnreadOverlayRows(conversationRows, overlayRows);
-	const conversations = await hydrateConversationRows(
-		admin,
-		resolvedWorkspaceId,
-		combinedRows,
-	);
-
-	// nextCursor is computed from the recency-page rows ONLY so overlay rows
-	// never distort keyset paging. Overlay rows older than the frontier will
-	// be re-encountered by later keyset pages; the client merge dedupes by id.
-	const nextCursor = computeNextConversationCursor(conversationRows, pageLimit);
+	// nextCursor is computed from the recency-page rows ONLY so first-page
+	// unread overlay rows never distort keyset paging. Overlay rows older than
+	// the frontier will be re-encountered by later keyset pages; the client
+	// merge dedupes by id.
+	const nextCursor = computeNextConversationCursor(recencyRows, pageLimit);
 	return { conversations, nextCursor };
 };
 
