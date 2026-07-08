@@ -293,6 +293,7 @@ import {
 	shouldOpenSlashShortcutMenu,
 } from "./slash-shortcuts";
 import { TemplateVariablesDialog } from "./template-variables-dialog";
+import { WildixClickToCallPhoneNumber } from "./wildix-click-to-call-phone-number";
 
 // ── Pure helpers extracted to inbox-workspace-helpers.ts (phase 1) ────────
 // Backward-compat re-export: tests and sibling components import these
@@ -310,6 +311,7 @@ export const InboxWorkspace = ({
 	shouldStartContactConversation = false,
 	flowResponseBubbleEnabled = true,
 	gbTravioClientContextEnabled = false,
+	wildixClickToCallEnabled = false,
 }: {
 	initialConversations: Conversation[];
 	templates: Template[];
@@ -321,6 +323,7 @@ export const InboxWorkspace = ({
 	shouldStartContactConversation?: boolean;
 	flowResponseBubbleEnabled?: boolean;
 	gbTravioClientContextEnabled?: boolean;
+	wildixClickToCallEnabled?: boolean;
 }) => {
 	// BORD-626 / BORD-628: useIsMobile() returns false during SSR and resolves
 	// to the real value only after the first useEffect fires on the client.
@@ -3953,6 +3956,7 @@ export const InboxWorkspace = ({
 						currentOperator={currentOperator ?? null}
 						flowResponseBubbleEnabled={flowResponseBubbleEnabled}
 						gbTravioClientContextEnabled={gbTravioClientContextEnabled}
+						wildixClickToCallEnabled={wildixClickToCallEnabled}
 						onSearchSelectConversation={(conversationId) => {
 							searchSelectedConversationIdRef.current = conversationId;
 							selectedConversationIdRef.current = conversationId;
@@ -4249,7 +4253,25 @@ export const InboxWorkspace = ({
 													</div>
 													<div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
 														{selectedConversationSubtitlePrefix ? (
-															<span>{selectedConversationSubtitlePrefix}</span>
+															wildixClickToCallEnabled &&
+															!isGroupConversation &&
+															selectedConversation.contact.phoneNumber ? (
+																<WildixClickToCallPhoneNumber
+																	className="h-auto gap-1 px-0 py-0 text-sm text-muted-foreground hover:bg-transparent hover:text-foreground"
+																	displayName={
+																		selectedConversation.contact.name
+																	}
+																	conversationId={selectedConversation.id}
+																	enabled={wildixClickToCallEnabled}
+																	phoneNumber={
+																		selectedConversation.contact.phoneNumber
+																	}
+																/>
+															) : (
+																<span>
+																	{selectedConversationSubtitlePrefix}
+																</span>
+															)
 														) : null}
 														{/* BORD-347: presence indicator */}
 														{!isGroupConversation ? (
@@ -5543,9 +5565,27 @@ export const InboxWorkspace = ({
 																		<div className="text-sm text-muted-foreground">
 																			{selectedConversation.contact.name}
 																		</div>
-																		<div className="text-sm text-muted-foreground">
-																			{selectedConversation.contact.phoneNumber}
-																		</div>
+																		{wildixClickToCallEnabled ? (
+																			<WildixClickToCallPhoneNumber
+																				conversationId={selectedConversation.id}
+																				className="h-auto gap-1 px-0 py-0 text-sm text-muted-foreground hover:bg-transparent hover:text-foreground"
+																				displayName={
+																					selectedConversation.contact.name
+																				}
+																				enabled={wildixClickToCallEnabled}
+																				phoneNumber={
+																					selectedConversation.contact
+																						.phoneNumber
+																				}
+																			/>
+																		) : (
+																			<div className="text-sm text-muted-foreground">
+																				{
+																					selectedConversation.contact
+																						.phoneNumber
+																				}
+																			</div>
+																		)}
 																		<div className="text-sm text-muted-foreground">
 																			{selectedConversation.contact.email ??
 																				t("contact.noEmail")}

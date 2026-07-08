@@ -6,6 +6,7 @@ import {
 	listConversations,
 	listTemplates,
 } from "@repo/database";
+import { WILDIX_CLICK_TO_CALL_INTEGRATION_ID } from "@repo/domain";
 import type { Metadata, Route } from "next";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
@@ -153,6 +154,11 @@ const InboxPage = async ({
 		name: metaName ?? emailLocalPart ?? t("operatorFallback"),
 	};
 	const flowResponseBubbleEnabled = isInboxFlowResponseBubbleEnabled();
+	const wildixClickToCallEnabled = Boolean(
+		settingsOverview.developer?.integrations?.find(
+			(integration) => integration.id === WILDIX_CLICK_TO_CALL_INTEGRATION_ID,
+		)?.enabled,
+	);
 
 	return (
 		<AppShell
@@ -172,6 +178,7 @@ const InboxPage = async ({
 				shouldStartContactConversation={shouldStartContactConversation}
 				flowResponseBubbleEnabled={flowResponseBubbleEnabled}
 				gbTravioClientContextEnabled={gbTravioClientContextEnabled}
+				wildixClickToCallEnabled={wildixClickToCallEnabled}
 			/>
 		</AppShell>
 	);

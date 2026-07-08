@@ -119,6 +119,7 @@ import { useOperatorTyping } from "./inbox/use-operator-typing";
 import { resolveComposerKeyAction, useSendMode } from "./inbox/use-send-mode";
 import { getLatestConversationMessage } from "./inbox-sidebar";
 import { MessageSearch } from "./message-search";
+import { WildixClickToCallPhoneNumber } from "./wildix-click-to-call-phone-number";
 
 // ── Types ─────────────────────────────────────────────────────────────
 
@@ -1200,10 +1201,12 @@ export const ContactInfoPane = ({
 	conversation,
 	gbTravioClientContextEnabled,
 	onBack,
+	wildixClickToCallEnabled = false,
 }: {
 	conversation: Conversation;
 	gbTravioClientContextEnabled: boolean;
 	onBack: () => void;
+	wildixClickToCallEnabled?: boolean;
 }) => {
 	const t = useTranslations("inbox.mobile.contact");
 	const locale = useLocale();
@@ -1240,9 +1243,21 @@ export const ContactInfoPane = ({
 						<div className="text-sm text-muted-foreground">
 							{conversation.contact.name}
 						</div>
-						<div className="text-sm text-muted-foreground">
-							{conversation.contact.phoneNumber}
-						</div>
+						{wildixClickToCallEnabled &&
+						!isGroupConversation &&
+						conversation.contact.phoneNumber ? (
+							<WildixClickToCallPhoneNumber
+								className="h-auto gap-1 px-0 py-0 text-sm text-muted-foreground hover:bg-transparent hover:text-foreground"
+								conversationId={conversation.id}
+								displayName={conversation.contact.name}
+								enabled={wildixClickToCallEnabled}
+								phoneNumber={conversation.contact.phoneNumber}
+							/>
+						) : (
+							<div className="text-sm text-muted-foreground">
+								{conversation.contact.phoneNumber}
+							</div>
+						)}
 						<div className="text-sm text-muted-foreground">
 							{conversation.contact.email ?? t("noEmail")}
 						</div>
@@ -1336,6 +1351,7 @@ export const InboxMobileLayout = ({
 	currentOperator,
 	flowResponseBubbleEnabled = true,
 	gbTravioClientContextEnabled = false,
+	wildixClickToCallEnabled = false,
 	onSearchSelectConversation,
 }: {
 	conversations: Conversation[];
@@ -1343,6 +1359,7 @@ export const InboxMobileLayout = ({
 	currentOperator?: { id: string; name: string } | null;
 	flowResponseBubbleEnabled?: boolean;
 	gbTravioClientContextEnabled?: boolean;
+	wildixClickToCallEnabled?: boolean;
 	onSearchSelectConversation?: (id: string) => void;
 }) => {
 	const t = useTranslations("inbox.mobile");
@@ -1529,6 +1546,7 @@ export const InboxMobileLayout = ({
 						conversation={selectedConversation}
 						gbTravioClientContextEnabled={gbTravioClientContextEnabled}
 						onBack={handleBack}
+						wildixClickToCallEnabled={wildixClickToCallEnabled}
 					/>
 				) : null}
 			</div>

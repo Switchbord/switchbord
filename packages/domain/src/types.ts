@@ -664,6 +664,8 @@ export type WorkspaceSecretKind =
 	| "groq-api-key"
 	// External agent connectors
 	| "gb-agent-tool-surface-token"
+	// Wildix WMS click-to-call integration
+	| "wildix-wms-token"
 	// Website widget verified identity (BORD-602)
 	| "widget-identity-secret"
 	// Meta Marketing API / ads token (BORD-849)

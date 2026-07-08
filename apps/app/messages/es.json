@@ -334,7 +334,8 @@
 				"userManagement": "Gestión de Usuarios",
 				"websiteWidget": "Website widget",
 				"usage": "Uso",
-				"gbAgent": "GB-Agent"
+				"gbAgent": "GB-Agent",
+				"wildix": "Wildix"
 			}
 		},
 		"general": {
@@ -980,6 +981,34 @@
 				"billing": "Billing",
 				"user": "User",
 				"member": "Member"
+			}
+		},
+		"wildix": {
+			"title": "Wildix click-to-call",
+			"description": "Enable one-click Wildix calls from visible phone numbers in the Switchbord inbox header and bio pane. Calls are started through a server-side WMS proxy; the browser never receives the token.",
+			"saved": "Wildix settings saved.",
+			"saving": "Saving…",
+			"save": "Save Wildix settings",
+			"enable": {
+				"label": "Enable click-to-call",
+				"description": "When enabled, operators can click inbox phone numbers to start a Wildix call immediately."
+			},
+			"domain": {
+				"label": "WMS domain",
+				"description": "Stored as a domain only. Paths, query strings, and embedded credentials are rejected."
+			},
+			"token": {
+				"label": "WMS token",
+				"placeholder": "access_mws…",
+				"savedPlaceholder": "Token saved — paste a new one to rotate",
+				"description": "Use a Wildix WMS access token. It is stored in workspace Vault and only used by server-side Wildix calls.",
+				"current": "Current: {token}."
+			},
+			"errors": {
+				"configIncomplete": "Add both a Wildix WMS domain and token before enabling click-to-call.",
+				"invalidPayload": "Check the Wildix domain. Use a wildixin.com WMS domain without paths or query strings.",
+				"forbidden": "You do not have permission to manage this integration.",
+				"saveFailed": "Could not save Wildix settings."
 			}
 		}
 	},
@@ -1783,6 +1812,21 @@
 			"title": "Webhook automations are moving to Workflows",
 			"description": "This settings page remains available for existing inbound webhook endpoints. New automation planning starts from the workspace Workflows surface, where webhooks will sit alongside button, message event, schedule, and template actions.",
 			"cta": "Open Workflows"
+		}
+	},
+	"wildixClickToCall": {
+		"started": "Wildix call started",
+		"starting": "Starting Wildix call…",
+		"aria": {
+			"call": "Call {phone} with Wildix"
+		},
+		"errors": {
+			"disabled": "Wildix click-to-call is not enabled for this workspace.",
+			"identityNotFound": "No Wildix extension is linked to your operator email.",
+			"identityAmbiguous": "Multiple Wildix users match your operator email.",
+			"authFailed": "Wildix authentication failed.",
+			"timeout": "Wildix did not respond in time. The call may not have started.",
+			"fallback": "Could not start the Wildix call."
 		}
 	}
 }

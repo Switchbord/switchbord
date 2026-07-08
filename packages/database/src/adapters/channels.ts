@@ -1038,6 +1038,12 @@ export const workspaceSecretDescriptors: ReadonlyArray<{
 		description:
 			"Workspace-scoped bearer token for the draft-only GB agent connector.",
 	},
+	{
+		id: "wildix-wms-token",
+		label: "Wildix WMS token",
+		description:
+			"Workspace-scoped WMS token used only server-side for Wildix click-to-call.",
+	},
 ] as const;
 
 export const buildCredentialStatus = (input: {
