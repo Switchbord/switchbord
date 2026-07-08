@@ -303,6 +303,18 @@ export const hasMoreInitialInboxConversations = (count: number): boolean =>
 // (last_message_at, id) cursor instead of an offset that drifts under realtime
 // reordering.
 const INBOX_KEYSET_PAGE_SIZE = 40;
+// BORD-912/914 interaction: page-1 unread-overlay rows live BELOW the keyset
+// frontier, so a later keyset page can consist entirely of rows we already
+// hold. Virtuoso's endReached only re-arms when the list GROWS (the old
+// IntersectionObserver sentinel re-fired while visible), so an all-duplicate
+// page would stall load-more permanently. loadMoreConversations therefore
+// chains up to this many pages until at least one unseen row arrives or the
+// cursor is exhausted.
+export const MAX_KEYSET_LOAD_MORE_CHAIN = 5;
+export const pageContainsUnseenConversation = (
+	loadedIds: ReadonlySet<string>,
+	incoming: readonly { readonly id: string }[],
+): boolean => incoming.some((conversation) => !loadedIds.has(conversation.id));
 const NO_TEMPLATE_VALUE = "__none__";
 
 export type InboxConversationCursor = {
@@ -687,6 +699,13 @@ export const shouldRequestSelectedConversationDetail = ({
  * is a window artifact, not a server-intentional removal. Rows at-or-above the
  * frontier that are missing from `refreshed` WERE intentionally dropped
  * (archived, filtered out) and stay dropped.
+ *
+ * Server-filter changes are safe with the union: appended rows from a
+ * previous filter view may not match the new server filter, but the sidebar
+ * re-applies assignee/label/group/section filters client-side on every
+ * render, so non-matching survivors are hidden rather than shown. Archived
+ * rows below the frontier are likewise routed to the Archive section
+ * client-side.
  */
 export const applyBroadRefreshPreservation = (
 	current: Conversation[],
@@ -1918,38 +1937,60 @@ export const InboxWorkspace = ({
 		if (isLoadingMore || !hasMoreConversations) return;
 		setIsLoadingMore(true);
 		try {
-			const params = new URLSearchParams({
-				limit: String(INBOX_KEYSET_PAGE_SIZE),
-			});
-			// Keyset cursor: page by (last_message_at, id) instead of a numeric
-			// offset. Offset paging re-fetched already-seen rows whenever realtime
-			// reordered the list, so "load more" merged duplicates and appeared to
-			// do nothing (worst under the "Mine" assignee filter). We page by the
-			// monotonic server cursor once we have one; for the first keyset page
-			// (no server cursor yet) we seed from the oldest loaded frontier so it
-			// continues strictly after the SSR snapshot.
-			const cursor =
-				conversationCursorRef.current ??
-				deriveConversationCursorFrontier(localConversations);
-			if (cursor) {
-				params.set("cursorLastMessageAt", cursor.lastMessageAt);
-				params.set("cursorId", cursor.id);
-			}
-			appendConversationFilterParams(params, { includeArchived: true });
-			const response = await fetch(
-				`/api/inbox/conversations?${params.toString()}`,
-				{ cache: "no-store" },
+			// Chain pages until one delivers an unseen row (or the cursor is
+			// exhausted / the chain fuse trips). Needed because page-1 unread
+			// overlay rows (BORD-914) already occupy id-space below the keyset
+			// frontier, so a single keyset page can be 100% duplicates — and
+			// Virtuoso's endReached (BORD-912) won't re-fire unless the list
+			// visibly grows, which would strand load-more.
+			const loadedIds = new Set(
+				localConversations.map((conversation) => conversation.id),
 			);
-			if (!response.ok) return;
-			const payload = (await response.json()) as {
-				conversations?: Conversation[];
-				nextCursor?: { lastMessageAt: string; id: string } | null;
-			};
-			const incoming = payload.conversations ?? [];
-			const nextCursor = payload.nextCursor ?? null;
-			conversationCursorRef.current = nextCursor;
-			setHasMoreConversations(nextCursor !== null);
-			setLocalConversations((current) => mergeConversations(current, incoming));
+			for (let hop = 0; hop < MAX_KEYSET_LOAD_MORE_CHAIN; hop++) {
+				const params = new URLSearchParams({
+					limit: String(INBOX_KEYSET_PAGE_SIZE),
+				});
+				// Keyset cursor: page by (last_message_at, id) instead of a numeric
+				// offset. Offset paging re-fetched already-seen rows whenever realtime
+				// reordered the list, so "load more" merged duplicates and appeared to
+				// do nothing (worst under the "Mine" assignee filter). We page by the
+				// monotonic server cursor once we have one; for the first keyset page
+				// (no server cursor yet) we seed from the oldest loaded frontier so it
+				// continues strictly after the SSR snapshot.
+				const cursor =
+					conversationCursorRef.current ??
+					deriveConversationCursorFrontier(localConversations);
+				if (cursor) {
+					params.set("cursorLastMessageAt", cursor.lastMessageAt);
+					params.set("cursorId", cursor.id);
+				}
+				appendConversationFilterParams(params, { includeArchived: true });
+				const response = await fetch(
+					`/api/inbox/conversations?${params.toString()}`,
+					{ cache: "no-store" },
+				);
+				if (!response.ok) return;
+				const payload = (await response.json()) as {
+					conversations?: Conversation[];
+					nextCursor?: { lastMessageAt: string; id: string } | null;
+				};
+				const incoming = payload.conversations ?? [];
+				const nextCursor = payload.nextCursor ?? null;
+				conversationCursorRef.current = nextCursor;
+				setHasMoreConversations(nextCursor !== null);
+				setLocalConversations((current) =>
+					mergeConversations(current, incoming),
+				);
+				if (
+					nextCursor === null ||
+					pageContainsUnseenConversation(loadedIds, incoming)
+				) {
+					break;
+				}
+				for (const conversation of incoming) {
+					loadedIds.add(conversation.id);
+				}
+			}
 		} finally {
 			setIsLoadingMore(false);
 		}

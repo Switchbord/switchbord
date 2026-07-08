@@ -163,4 +163,36 @@ describe("mergeUnreadOverlayRows", () => {
 			mergeUnreadOverlayRows([], [{ id: "old-unread" }]).map((r) => r.id),
 		).toEqual(["old-unread"]);
 	});
+
+	it("caps the combined set so hydration never exceeds the pre-overlay worst case", () => {
+		const recency = Array.from({ length: 3 }, (_, i) => ({ id: `new-${i}` }));
+		const overlay = Array.from({ length: 5 }, (_, i) => ({ id: `old-${i}` }));
+		const merged = mergeUnreadOverlayRows(recency, overlay, 5);
+		expect(merged.map((r) => r.id)).toEqual([
+			"new-0",
+			"new-1",
+			"new-2",
+			"old-0",
+			"old-1",
+		]);
+	});
+
+	it("never truncates recency rows even when they alone exceed the cap", () => {
+		const recency = Array.from({ length: 4 }, (_, i) => ({ id: `new-${i}` }));
+		const merged = mergeUnreadOverlayRows(recency, [{ id: "old-0" }], 2);
+		expect(merged.map((r) => r.id)).toEqual([
+			"new-0",
+			"new-1",
+			"new-2",
+			"new-3",
+		]);
+	});
+
+	it("does not let deduped duplicates consume cap budget", () => {
+		const recency = [{ id: "both-a" }, { id: "both-b" }];
+		const overlay = [{ id: "both-a" }, { id: "both-b" }, { id: "old-0" }];
+		expect(
+			mergeUnreadOverlayRows(recency, overlay, 3).map((r) => r.id),
+		).toEqual(["both-a", "both-b", "old-0"]);
+	});
 });
