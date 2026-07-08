@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.94 — 2026-07-08
+
+- **refactor(inbox):** Phase 1 of breaking up the 6,619-line `inbox-workspace.tsx` "use client" island. (1) Extracted ~1,000 lines of pure, JSX-free helpers (conversation merge/preservation logic, realtime message/status application, cursor-frontier derivation, tab title/subtitle builders, dedup/draft guards, notification record parsing) into a new plain-TypeScript module `inbox-workspace-helpers.ts`; `inbox-workspace.tsx` re-exports the module's public surface so every existing importer (sibling components, lib modules, and all unit tests) keeps importing from `./inbox-workspace` unchanged — fully behavior-preserving (includes v0.18.93's BORD-912/913/914 helper changes, ported into the new module verbatim). (2) First `next/dynamic` usage in the app: `EmojiPicker` (which drags a 1,378-line emoji data table into the bundle), `ImageLightbox`, and `NewConversationDialog` are now code-split (`ssr: false`) in both `inbox-workspace.tsx` and `inbox-mobile-layout.tsx`, with a layout-stable trigger placeholder for the emoji picker — trimming eager JS and hydration work from the `/inbox` critical path. (3) Hardened the stray, currently-uncalled `initPostHog()` in `apps/app/lib/posthog.ts` with `disable_session_recording: true` + `autocapture: false` so an accidental future import can't silently re-enable rrweb session recording (recording starts via async remote config AFTER init, so such a regression would be invisible at boot). No behavior change; all existing tests pass unchanged.
+- **fix(telemetry):** The v0.18.92 `inbox_mount` diagnostic mark never landed in `client_performance_events` — the client emitted it, but `/api/telemetry/performance` silently dropped it as out-of-vocabulary (`ALLOWED_METRICS` was never updated). Added `inbox_mount` to the ingest vocabulary so the block-vs-artifact FCP disambiguation can actually produce data.
+
 ## v0.18.93 — 2026-07-08
 
 - feat(inbox): unread conversations are never cut off by the recency window — first-page unread overlay query (bounded, deduped, cursor-neutral) with a partial index on unread non-archived conversations (BORD-914)

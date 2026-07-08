@@ -29,8 +29,10 @@ import {
 	PaperclipIcon,
 	SendIcon,
 	ShieldCheckIcon,
+	SmileIcon,
 	User,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatDateTime } from "@/lib/format-date";
@@ -56,8 +58,36 @@ import {
 } from "./inbox/conversation-actions-menu";
 import { CtwaAttributionCard } from "./inbox/ctwa-attribution-card";
 import { CtwaInlineAttributionCard } from "./inbox/ctwa-inline-attribution";
-import { EmojiPicker } from "./inbox/emoji-picker";
-import { ImageLightbox } from "./inbox/image-lightbox";
+
+// BORD-FCP phase 1: keep the emoji-data table and lightbox out of the eager
+// /inbox bundle (this file is statically imported by inbox-workspace.tsx, so a
+// static import here would defeat the code-split there). ssr: false is safe —
+// neither renders in the server shell. The loading placeholder mirrors the
+// picker's real trigger button (size-8 via className below) to avoid layout
+// shift while the chunk loads.
+const EmojiPicker = dynamic(
+	() => import("./inbox/emoji-picker").then((m) => m.EmojiPicker),
+	{
+		ssr: false,
+		loading: () => (
+			<Button
+				variant="ghost"
+				size="icon"
+				type="button"
+				disabled
+				className="size-8 shrink-0 text-muted-foreground"
+			>
+				<SmileIcon className="size-4" />
+			</Button>
+		),
+	},
+);
+// Only visible once a user opens media; renders nothing until `open` flips.
+const ImageLightbox = dynamic(
+	() => import("./inbox/image-lightbox").then((m) => m.ImageLightbox),
+	{ ssr: false },
+);
+
 import {
 	INBOX_MESSAGE_DATE_SEPARATOR_CLASS,
 	INBOX_MOBILE_COMPOSER_CLASS,
