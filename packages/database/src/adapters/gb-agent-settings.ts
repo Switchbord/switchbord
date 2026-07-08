@@ -128,7 +128,18 @@ const normalizeProactiveTriggerKeywords = (
  * Pure trigger decision for the webhook adapter (BORD-818 follow-up:
  * flow-completion trigger + auto-send-first).
  *
- * • all_inbound mode → always fires ("all_inbound").
+ * • all_inbound mode → always fires. The reason is still CLASSIFIED: a
+ *   WhatsApp Flow completion → "flow_completion", an exact keyword match →
+ *   "keyword", everything else → "all_inbound". Classification matters
+ *   because the worker's auto-send gate (b) only permits
+ *   flow_completion/keyword/continuation reasons — before this change,
+ *   switching a workspace from flow_completion mode to all_inbound (to get
+ *   drafts on every inbound) silently KILLED auto-send entirely, because
+ *   every job (including genuine Flow completions) was blanket-labelled
+ *   "all_inbound" and hard-blocked at the gate. Observed in prod
+ *   2026-07-07 18:03Z: last auto-send at 18:03, mode flipped via settings UI,
+ *   zero auto-sends after. all_inbound is now a superset of flow_completion
+ *   mode: same auto-send behavior, plus draft-only coverage of the rest.
  * • flow_completion mode → fires when the inbound is a WhatsApp Flow
  *   completion (payload.replyKind === "interactive_flow" → "flow_completion")
  *   or its trimmed lowercase body exactly matches a configured trigger
@@ -143,6 +154,19 @@ export const resolveProactiveTriggerReason = (input: {
 	readonly body: string | null | undefined;
 }): ProactiveDraftTriggerReason | null => {
 	if (input.settings.proactiveDraftTriggerMode !== "flow_completion") {
+		// all_inbound: everything fires, but PRESERVE the specific classification
+		// so the worker's auto-send gate (flow_completion/keyword/continuation
+		// only) keeps working. See doc comment: blanket "all_inbound" labelling
+		// here silently disabled auto-send when the mode was switched.
+		if (input.replyKind === "interactive_flow") return "flow_completion";
+		if (
+			matchesProactiveTriggerKeyword(
+				input.body,
+				input.settings.proactiveDraftTriggerKeywords,
+			)
+		) {
+			return "keyword";
+		}
 		return "all_inbound";
 	}
 	if (input.replyKind === "interactive_flow") return "flow_completion";
@@ -172,7 +196,16 @@ export const resolveProactiveContinuationTriggerReason = async (
 		>;
 	},
 ): Promise<ProactiveDraftTriggerReason | null> => {
-	if (input.settings.proactiveDraftTriggerMode !== "flow_completion")
+	// Continuations are valid in BOTH trigger modes: flow_completion (this is
+	// its original home) and all_inbound (where the initial classification is
+	// "all_inbound" = draft-only, but a plain-text reply inside an existing
+	// autonomous chain must still classify as "continuation" so the chain can
+	// keep auto-sending up to the depth cap). Only disable when the workspace
+	// hasn't opted into auto-send at all.
+	if (
+		input.settings.proactiveDraftTriggerMode !== "flow_completion" &&
+		input.settings.proactiveDraftTriggerMode !== "all_inbound"
+	)
 		return null;
 	if (input.settings.proactiveDraftAutoSendFirst !== true) return null;
 	if (input.settings.proactiveDraftAutoSendMaxDepth <= 1) return null;

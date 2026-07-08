@@ -1897,15 +1897,25 @@ export const processStoredWebhookEventInSupabase = async (
 						replyKind: message.replyKind,
 						body: message.body,
 					});
+					// Continuation upgrade: a plain-text inbound inside an existing
+					// autonomous chain classifies as "continuation" (auto-send
+					// eligible) rather than the mode's default. In flow_completion
+					// mode the initial reason is null for such messages (the
+					// original `??` behavior); in all_inbound mode the initial
+					// reason is the draft-only "all_inbound", which the
+					// continuation resolver may upgrade so auto-send chains keep
+					// working after the mode switch (see resolver doc comment).
 					const triggerReason =
-						initialTriggerReason ??
-						(await resolveProactiveContinuationTriggerReason(admin, {
-							workspaceId: context.workspaceId,
-							conversationId: conversation.id,
-							messageType: message.type,
-							replyKind: message.replyKind,
-							settings: gbAgentSettings,
-						}));
+						initialTriggerReason === null ||
+						initialTriggerReason === "all_inbound"
+							? ((await resolveProactiveContinuationTriggerReason(admin, {
+									workspaceId: context.workspaceId,
+									conversationId: conversation.id,
+									messageType: message.type,
+									replyKind: message.replyKind,
+									settings: gbAgentSettings,
+								})) ?? initialTriggerReason)
+							: initialTriggerReason;
 					if (triggerReason !== null) {
 						// (triggerReason === null means flow_completion mode and this
 						// inbound is neither a Flow completion, trigger keyword, nor an
