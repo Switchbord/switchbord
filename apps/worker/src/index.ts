@@ -15,6 +15,7 @@ import {
 	type RealtimeJobListenerHandle,
 	startRealtimeJobListener,
 } from "./realtime-job-listener";
+import { createRealtimeWakeupScheduler } from "./realtime-wakeup-scheduler";
 import { runWorkerCycle, startWorker } from "./worker";
 
 const logger = createLogger("worker-index");
@@ -55,19 +56,27 @@ const startCampaignScheduler = () => {
  * Build the self-healing Realtime outbox-job listener (see
  * ./realtime-job-listener.ts). Pickup correctness always falls back to the 1 s
  * polling loop in startWorker(); this listener only reduces pickup latency.
+ *
+ * IMPORTANT: Realtime INSERT notifications can arrive in large bursts during
+ * webhook/campaign storms. Do not run one unrestricted worker cycle per event —
+ * that bypasses WORKER_DISPATCH_CONCURRENCY and the fast/slow lane reservations.
+ * Coalesce the burst into at most one extra claim at a time; the polling loops
+ * remain the real scheduler and preserve the configured lane model.
  */
-const buildRealtimeJobListener = (env = workerHandle?.env) =>
-	startRealtimeJobListener({
+const buildRealtimeJobListener = (env = workerHandle?.env) => {
+	const scheduler = createRealtimeWakeupScheduler({
 		logger,
-		onPendingJob: () => {
-			void runWorkerCycle(undefined, logger, env).catch((err) => {
-				logger.error("Realtime-triggered worker cycle failed", { err });
-			});
-		},
+		runCycle: () => runWorkerCycle(undefined, logger, env),
+	});
+
+	return startRealtimeJobListener({
+		logger,
+		onPendingJob: scheduler.requestWakeup,
 		captureMessage: (message, extra) => {
 			Sentry.captureMessage(message, { level: "warning", extra });
 		},
 	});
+};
 
 let realtimeListener: RealtimeJobListenerHandle | null = null;
 let shuttingDown = false;
