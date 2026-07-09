@@ -64,6 +64,7 @@ const settingsPatchSchema = z
 			.max(MAX_TRIGGER_KEYWORD_COUNT)
 			.optional(),
 		proactiveDraftAutoSendFirst: z.boolean().optional(),
+		proactiveDraftAutoSendAllInbound: z.boolean().optional(),
 		proactiveDraftAutoSendMaxDepth: z
 			.number()
 			.int()
@@ -95,6 +96,7 @@ type SafeGbAgentSettings = {
 	readonly proactiveDraftTriggerMode: (typeof PROACTIVE_TRIGGER_MODES)[number];
 	readonly proactiveDraftTriggerKeywords: readonly string[];
 	readonly proactiveDraftAutoSendFirst: boolean;
+	readonly proactiveDraftAutoSendAllInbound: boolean;
 	readonly proactiveDraftAutoSendMaxDepth: number;
 	readonly proactiveDraftSuppressAfterHumanReplyMinutes: number;
 	readonly includeCustomerTravelContext: boolean;
@@ -128,6 +130,7 @@ const toSafeSettings = (
 	proactiveDraftTriggerMode: settings.proactiveDraftTriggerMode,
 	proactiveDraftTriggerKeywords: settings.proactiveDraftTriggerKeywords,
 	proactiveDraftAutoSendFirst: settings.proactiveDraftAutoSendFirst,
+	proactiveDraftAutoSendAllInbound: settings.proactiveDraftAutoSendAllInbound,
 	proactiveDraftAutoSendMaxDepth: settings.proactiveDraftAutoSendMaxDepth,
 	proactiveDraftSuppressAfterHumanReplyMinutes:
 		settings.proactiveDraftSuppressAfterHumanReplyMinutes,
@@ -234,6 +237,8 @@ export const PATCH = async (request: Request) => {
 			proactiveDraftTriggerMode: payload.proactiveDraftTriggerMode,
 			proactiveDraftTriggerKeywords: payload.proactiveDraftTriggerKeywords,
 			proactiveDraftAutoSendFirst: payload.proactiveDraftAutoSendFirst,
+			proactiveDraftAutoSendAllInbound:
+				payload.proactiveDraftAutoSendAllInbound,
 			proactiveDraftAutoSendMaxDepth: payload.proactiveDraftAutoSendMaxDepth,
 			proactiveDraftSuppressAfterHumanReplyMinutes:
 				payload.proactiveDraftSuppressAfterHumanReplyMinutes,

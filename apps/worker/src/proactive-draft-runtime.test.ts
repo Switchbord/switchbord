@@ -58,7 +58,7 @@ describe("parseProactiveDraftJobPayload", () => {
 			inboundMessageId: "msg",
 			// Legacy jobs (queued before the flow-completion trigger shipped)
 			// carry no triggerReason — parser defaults to all_inbound, which
-			// never auto-sends.
+			// does not auto-send unless YOLO mode is explicitly enabled.
 			triggerReason: "all_inbound",
 		});
 	});
@@ -649,6 +649,7 @@ describe("auto-send-first via runProactiveDraftJob", () => {
 			proactiveDraftTriggerMode: "flow_completion",
 			proactiveDraftTriggerKeywords: ["sent"],
 			proactiveDraftAutoSendFirst: true,
+			proactiveDraftAutoSendAllInbound: false,
 			proactiveDraftAutoSendMaxDepth: 1,
 			...overrides,
 		});
@@ -843,7 +844,7 @@ describe("auto-send-first via runProactiveDraftJob", () => {
 		expect(result.summary).not.toContain("auto-sent");
 	});
 
-	it("never auto-sends for all_inbound trigger reason", async () => {
+	it("keeps all_inbound trigger reason draft-only when YOLO mode is off", async () => {
 		getSettingsMock.mockResolvedValue(autoSendSettings());
 		happyDraftRun();
 		const result = await runProactiveDraftJob({
@@ -858,6 +859,40 @@ describe("auto-send-first via runProactiveDraftJob", () => {
 		});
 		expect(acceptAutoSendMock).not.toHaveBeenCalled();
 		expect(result.summary).not.toContain("auto-sent");
+	});
+
+	it("auto-sends all_inbound drafts only when YOLO mode is enabled", async () => {
+		getSettingsMock.mockResolvedValue(
+			autoSendSettings({
+				proactiveDraftTriggerMode: "all_inbound",
+				proactiveDraftAutoSendAllInbound: true,
+			}),
+		);
+		happyDraftRun();
+		acceptAutoSendMock.mockResolvedValue({
+			accepted: true,
+			messageId: "msg-out-yolo",
+			reason: null,
+		});
+
+		const result = await runProactiveDraftJob({
+			job: proactiveJob(), // legacy payload defaults to all_inbound
+			admin: gateAdmin({
+				workspaces: workspaceWithEndpoint(
+					"https://gb-agent.example.com/api/agent/draft-run",
+				),
+				conversations: conversationRow(),
+				messageDraftResults: [emptyRows, emptyRows, pendingSendableDraft],
+				messageResults: [emptyRows],
+			}),
+		});
+
+		expect(acceptAutoSendMock).toHaveBeenCalledTimes(1);
+		expect(acceptAutoSendMock.mock.calls[0]?.[1]).toMatchObject({
+			draftId: "draft-1",
+			autoSendReason: "all_inbound",
+		});
+		expect(result.summary).toContain("[auto-sent draft=draft-1]");
 	});
 
 	it("never auto-sends when the workspace toggle is off", async () => {

@@ -34,6 +34,7 @@ type GbAgentWorkspaceSettingsRow = {
 	readonly proactive_draft_trigger_mode?: string | null;
 	readonly proactive_draft_trigger_keywords?: string[] | null;
 	readonly proactive_draft_auto_send_first?: boolean | null;
+	readonly proactive_draft_auto_send_all_inbound?: boolean | null;
 	readonly proactive_draft_auto_send_max_depth?: number | null;
 	readonly proactive_draft_suppress_after_human_reply_minutes?: number | null;
 	readonly include_customer_travel_context?: boolean | null;
@@ -60,6 +61,7 @@ const SETTINGS_SELECT_CORE =
 // selectSettingsRow retries with SETTINGS_SELECT_CORE and rowToSettings fills
 // each missing field from its normalizer default (undefined -> default).
 const SETTINGS_SELECT_RECENT_COLUMNS = [
+	"proactive_draft_auto_send_all_inbound",
 	"proactive_draft_suppress_after_human_reply_minutes",
 	"include_customer_travel_context",
 ] as const;
@@ -335,6 +337,8 @@ const rowToSettings = (
 			row.proactive_draft_trigger_keywords,
 		),
 		proactiveDraftAutoSendFirst: row.proactive_draft_auto_send_first === true,
+		proactiveDraftAutoSendAllInbound:
+			row.proactive_draft_auto_send_all_inbound === true,
 		proactiveDraftAutoSendMaxDepth: normalizeProactiveAutoSendMaxDepth(
 			row.proactive_draft_auto_send_max_depth,
 		),
@@ -544,6 +548,9 @@ export const updateGbAgentWorkspaceSettingsInSupabase = async (
 		),
 		proactive_draft_auto_send_first:
 			input.proactiveDraftAutoSendFirst ?? current.proactiveDraftAutoSendFirst,
+		proactive_draft_auto_send_all_inbound:
+			input.proactiveDraftAutoSendAllInbound ??
+			current.proactiveDraftAutoSendAllInbound,
 		proactive_draft_auto_send_max_depth: normalizeProactiveAutoSendMaxDepth(
 			input.proactiveDraftAutoSendMaxDepth ??
 				current.proactiveDraftAutoSendMaxDepth,

@@ -68,6 +68,7 @@ describe("GbAgentSettingsPanel", () => {
 		proactiveDraftTriggerMode: "all_inbound",
 		proactiveDraftTriggerKeywords: [],
 		proactiveDraftAutoSendFirst: false,
+		proactiveDraftAutoSendAllInbound: false,
 		proactiveDraftAutoSendMaxDepth: 1,
 		proactiveDraftSuppressAfterHumanReplyMinutes: 10,
 		includeCustomerTravelContext: false,
@@ -220,6 +221,7 @@ describe("GbAgentSettingsPanel", () => {
 			proactiveDraftTriggerMode: "all_inbound",
 			proactiveDraftTriggerKeywords: [],
 			proactiveDraftAutoSendFirst: false,
+			proactiveDraftAutoSendAllInbound: false,
 			proactiveDraftAutoSendMaxDepth: 1,
 			proactiveDraftSuppressAfterHumanReplyMinutes: 10,
 			includeCustomerTravelContext: false,
@@ -290,6 +292,38 @@ describe("GbAgentSettingsPanel", () => {
 		expect(payload.proactiveDraftTriggerKeywords).toEqual(["sent", "inviato"]);
 		expect(payload.proactiveDraftAutoSendFirst).toBe(true);
 		expect(payload.proactiveDraftAutoSendMaxDepth).toBe(1);
+	});
+
+	it("saves the YOLO all-inbound auto-send toggle", async () => {
+		const fetchMock = stubFetch({
+			proactiveDraftEnabled: true,
+			proactiveDraftAutoSendFirst: true,
+		});
+
+		renderPanel();
+
+		await screen.findByText("GB-Agent connector");
+		fireEvent.click(
+			screen.getByLabelText("YOLO mode: auto-send all inbound replies"),
+		);
+		fireEvent.click(screen.getByRole("button", { name: /save settings/i }));
+
+		await waitFor(() => {
+			expect(fetchMock).toHaveBeenCalledWith(
+				"/api/settings/connectors/gb-agent/settings",
+				expect.objectContaining({ method: "PATCH" }),
+			);
+		});
+
+		const patchCall = fetchMock.mock.calls.find(
+			([url, init]) =>
+				url === "/api/settings/connectors/gb-agent/settings" &&
+				init?.method === "PATCH",
+		);
+		expect(
+			JSON.parse(patchCall?.[1]?.body as string)
+				.proactiveDraftAutoSendAllInbound,
+		).toBe(true);
 	});
 
 	it("saves the customer travel context toggle", async () => {
