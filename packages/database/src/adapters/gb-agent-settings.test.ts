@@ -586,6 +586,7 @@ describe("gb-agent settings deploy-before-migrate resilience", () => {
 		expect(settings.proactiveDraftEnabled).toBe(true);
 		expect(settings.proactiveDraftAutoSendFirst).toBe(true);
 		expect(settings.proactiveDraftAutoSendMaxDepth).toBe(2);
+		expect(settings.proactiveDraftAutoSendAllInbound).toBe(false);
 		// ...while the missing recent column degrades to its normalizer default,
 		// not a crash.
 		expect(settings.proactiveDraftSuppressAfterHumanReplyMinutes).toBe(

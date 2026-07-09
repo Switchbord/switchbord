@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.100 — 2026-07-08
+
+- **feat(gb-agent):** Add an explicit YOLO auto-send mode for GB-Agent proactive replies. Workspaces can now keep the normal auto-send-first behavior for Flow completion / keyword / continuation triggers, or separately opt into sending successful plain `all_inbound` drafts automatically without operator review. The dangerous mode is off by default, visible as a warning-styled settings toggle, and still preserves the existing hard stops: `human_review` handoffs never send, non-pending/non-`draft_reply` drafts never send, duplicate/race checks stay inside the draft-accept RPC, the human-operator suppression window still applies, and the global worker kill switch can still disable auto-send. Adds the additive `proactive_draft_auto_send_all_inbound` workspace-setting column and regression coverage for both draft-only and YOLO all-inbound paths.
+
 ## v0.18.99 — 2026-07-08
 
 - **fix(inbox):** Restore rich client/contact context in the `/inbox` Bio pane for ordinary list-selected conversations. The fast selected-thread pipeline intentionally keeps targeted refreshes `envelopeOnly=1`, which protects PII and avoids heavy detail hydration on every click — but it also meant GB/Travio `clientContext` and workspace-defined `contactContextRows` only appeared for deep-linked/SSR-detail conversations or already-preserved rows. Opening the desktop Bio drawer or mobile Info pane now triggers a selected-detail fetch from the existing full-detail conversations endpoint and merges it back into local state, while list/envelope/cache paths remain stripped.

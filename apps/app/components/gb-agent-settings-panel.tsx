@@ -77,6 +77,7 @@ type GbAgentSettings = {
 	readonly proactiveDraftTriggerMode: GbAgentProactiveTriggerMode;
 	readonly proactiveDraftTriggerKeywords: readonly string[];
 	readonly proactiveDraftAutoSendFirst: boolean;
+	readonly proactiveDraftAutoSendAllInbound: boolean;
 	readonly proactiveDraftAutoSendMaxDepth: number;
 	readonly proactiveDraftSuppressAfterHumanReplyMinutes: number;
 	readonly includeCustomerTravelContext: boolean;
@@ -119,6 +120,7 @@ const emptySettings: GbAgentSettings = {
 	proactiveDraftTriggerMode: "all_inbound",
 	proactiveDraftTriggerKeywords: [],
 	proactiveDraftAutoSendFirst: false,
+	proactiveDraftAutoSendAllInbound: false,
 	proactiveDraftAutoSendMaxDepth: 1,
 	proactiveDraftSuppressAfterHumanReplyMinutes: 10,
 	includeCustomerTravelContext: false,
@@ -286,6 +288,8 @@ export const GbAgentSettingsPanel = () => {
 					proactiveDraftTriggerMode: settings.proactiveDraftTriggerMode,
 					proactiveDraftTriggerKeywords: settings.proactiveDraftTriggerKeywords,
 					proactiveDraftAutoSendFirst: settings.proactiveDraftAutoSendFirst,
+					proactiveDraftAutoSendAllInbound:
+						settings.proactiveDraftAutoSendAllInbound,
 					proactiveDraftAutoSendMaxDepth:
 						settings.proactiveDraftAutoSendMaxDepth,
 					proactiveDraftSuppressAfterHumanReplyMinutes:
@@ -801,38 +805,59 @@ export const GbAgentSettingsPanel = () => {
 								</div>
 
 								{settings.proactiveDraftAutoSendFirst ? (
-									<div className="space-y-2 rounded-lg border border-amber-500/30 px-3 py-3">
-										<FieldLabel htmlFor="gb-agent-proactive-auto-send-max-depth">
-											{t("proactiveDraft.autoSendMaxDepthLabel")}
-										</FieldLabel>
-										<FieldDescription className="text-amber-600">
-											{t("proactiveDraft.autoSendMaxDepthDescription")}
-										</FieldDescription>
-										<Select
-											disabled={loading || settingsPending}
-											onValueChange={(value) =>
-												updateSettings({
-													proactiveDraftAutoSendMaxDepth: Number(value),
-												})
-											}
-											value={String(settings.proactiveDraftAutoSendMaxDepth)}
-										>
-											<SelectTrigger id="gb-agent-proactive-auto-send-max-depth">
-												<SelectValue />
-											</SelectTrigger>
-											<SelectContent>
-												<SelectItem value="1">
-													{t("proactiveDraft.autoSendMaxDepthOne")}
-												</SelectItem>
-												<SelectItem value="2">
-													{t("proactiveDraft.autoSendMaxDepthTwo")}
-												</SelectItem>
-												<SelectItem value="3">
-													{t("proactiveDraft.autoSendMaxDepthThree")}
-												</SelectItem>
-											</SelectContent>
-										</Select>
-									</div>
+									<>
+										<div className="flex items-center justify-between gap-4 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-3">
+											<div className="space-y-1">
+												<FieldLabel htmlFor="gb-agent-proactive-auto-send-all-inbound">
+													{t("proactiveDraft.autoSendAllInboundLabel")}
+												</FieldLabel>
+												<FieldDescription className="text-destructive">
+													{t("proactiveDraft.autoSendAllInboundDescription")}
+												</FieldDescription>
+											</div>
+											<Switch
+												checked={settings.proactiveDraftAutoSendAllInbound}
+												disabled={loading || settingsPending}
+												id="gb-agent-proactive-auto-send-all-inbound"
+												onCheckedChange={(proactiveDraftAutoSendAllInbound) =>
+													updateSettings({ proactiveDraftAutoSendAllInbound })
+												}
+											/>
+										</div>
+
+										<div className="space-y-2 rounded-lg border border-amber-500/30 px-3 py-3">
+											<FieldLabel htmlFor="gb-agent-proactive-auto-send-max-depth">
+												{t("proactiveDraft.autoSendMaxDepthLabel")}
+											</FieldLabel>
+											<FieldDescription className="text-amber-600">
+												{t("proactiveDraft.autoSendMaxDepthDescription")}
+											</FieldDescription>
+											<Select
+												disabled={loading || settingsPending}
+												onValueChange={(value) =>
+													updateSettings({
+														proactiveDraftAutoSendMaxDepth: Number(value),
+													})
+												}
+												value={String(settings.proactiveDraftAutoSendMaxDepth)}
+											>
+												<SelectTrigger id="gb-agent-proactive-auto-send-max-depth">
+													<SelectValue />
+												</SelectTrigger>
+												<SelectContent>
+													<SelectItem value="1">
+														{t("proactiveDraft.autoSendMaxDepthOne")}
+													</SelectItem>
+													<SelectItem value="2">
+														{t("proactiveDraft.autoSendMaxDepthTwo")}
+													</SelectItem>
+													<SelectItem value="3">
+														{t("proactiveDraft.autoSendMaxDepthThree")}
+													</SelectItem>
+												</SelectContent>
+											</Select>
+										</div>
+									</>
 								) : null}
 
 								<div className="space-y-2">

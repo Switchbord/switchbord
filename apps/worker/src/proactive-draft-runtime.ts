@@ -453,13 +453,18 @@ const maybeAutoSendFirstProactiveDraft = async (input: {
 		// auto-send authority comes from the per-widget aiMode read below.
 		if (input.settings.proactiveDraftAutoSendFirst !== true) return "";
 
-		// Gate (b): only flow_completion / keyword / continuation triggers may
+		// Gate (b): flow_completion / keyword / continuation triggers may
 		// auto-send here. Plain all_inbound proactive drafts (including legacy
-		// jobs whose payload carries no triggerReason) are ALWAYS draft-only.
+		// jobs whose payload carries no triggerReason) are draft-only unless the
+		// workspace explicitly opts into the dangerous YOLO all-inbound mode.
+		const yoloAllInbound =
+			input.triggerReason === "all_inbound" &&
+			input.settings.proactiveDraftAutoSendAllInbound === true;
 		if (
 			input.triggerReason !== "flow_completion" &&
 			input.triggerReason !== "keyword" &&
-			input.triggerReason !== "continuation"
+			input.triggerReason !== "continuation" &&
+			!yoloAllInbound
 		) {
 			return "";
 		}

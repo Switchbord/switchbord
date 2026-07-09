@@ -965,6 +965,8 @@
 				"triggerKeywordsPlaceholder": "es. sent",
 				"autoSendFirstLabel": "Invio automatico della prima risposta",
 				"autoSendFirstDescription": "Attenzione: se attivo, le bozze riuscite dopo un flow/keyword vengono inviate automaticamente al cliente senza revisione dell'operatore, fino alla profondità sotto. Lascia disattivo per avere solo bozze nel composer.",
+				"autoSendAllInboundLabel": "Modalità YOLO: auto-invia tutti gli inbound",
+				"autoSendAllInboundDescription": "Pericoloso: quando attivo, ogni bozza GB-Agent idonea generata da qualsiasi messaggio inbound viene inviata automaticamente senza revisione operatore. Gli handoff human-review e le bozze non inviabili restano bloccati.",
 				"autoSendMaxDepthLabel": "Profondità risposte autonome",
 				"autoSendMaxDepthDescription": "Numero massimo di messaggi GB-Agent che possono essere inviati automaticamente nella stessa catena prima che risponda un operatore umano. Usa 1 per il comportamento attuale; 2 consente un follow-up dopo la risposta del cliente.",
 				"autoSendMaxDepthOne": "1 risposta (solo la prima)",

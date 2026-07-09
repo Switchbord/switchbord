@@ -965,6 +965,8 @@
 				"triggerKeywordsPlaceholder": "z. B. sent",
 				"autoSendFirstLabel": "Erste Antwort automatisch senden",
 				"autoSendFirstDescription": "Warning: when enabled, successful agent drafts after a Flow completion/keyword trigger are accepted through the normal draft-send RPC and sent automatically to the client without operator review, up to the depth below. Keep off for draft-in-composer only.",
+				"autoSendAllInboundLabel": "YOLO mode: auto-send all inbound replies",
+				"autoSendAllInboundDescription": "Dangerous: when enabled, every eligible GB-Agent draft generated from any inbound message is sent automatically without operator review. Human-review handoffs and non-sendable drafts still stop.",
 				"autoSendMaxDepthLabel": "Autonomous response depth",
 				"autoSendMaxDepthDescription": "Maximum number of GB-Agent messages that can be auto-sent in one chain before a human operator replies. Use 1 for the current first-reply-only behavior; 2 allows one follow-up after the customer answers.",
 				"autoSendMaxDepthOne": "1 response (first reply only)",

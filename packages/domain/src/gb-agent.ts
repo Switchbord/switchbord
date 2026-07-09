@@ -111,6 +111,12 @@ export interface GbAgentWorkspaceSettings {
 	 */
 	readonly proactiveDraftAutoSendFirst: boolean;
 	/**
+	 * Explicit YOLO opt-in: when true, plain all_inbound proactive drafts may
+	 * also be accepted and sent automatically without operator review.
+	 * Human-review handoffs and non-sendable drafts remain blocked.
+	 */
+	readonly proactiveDraftAutoSendAllInbound: boolean;
+	/**
 	 * Max autonomous GB-Agent sends in one no-human-intervention chain. Default 1
 	 * preserves auto-send-first behavior. Range 1–3.
 	 */
@@ -170,6 +176,7 @@ export interface GbAgentWorkspaceSettingsUpdate {
 	readonly proactiveDraftTriggerMode?: GbAgentProactiveTriggerMode;
 	readonly proactiveDraftTriggerKeywords?: readonly string[];
 	readonly proactiveDraftAutoSendFirst?: boolean;
+	readonly proactiveDraftAutoSendAllInbound?: boolean;
 	readonly proactiveDraftAutoSendMaxDepth?: number;
 	readonly proactiveDraftSuppressAfterHumanReplyMinutes?: number;
 	readonly includeCustomerTravelContext?: boolean;
@@ -204,6 +211,7 @@ export const DEFAULT_GB_AGENT_WORKSPACE_SETTINGS = {
 	proactiveDraftTriggerMode: "all_inbound" as const,
 	proactiveDraftTriggerKeywords: [] as const,
 	proactiveDraftAutoSendFirst: false,
+	proactiveDraftAutoSendAllInbound: false,
 	proactiveDraftAutoSendMaxDepth: 1,
 	proactiveDraftSuppressAfterHumanReplyMinutes: 10,
 	includeCustomerTravelContext: false,
