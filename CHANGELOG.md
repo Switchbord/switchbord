@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.101 — 2026-07-09
+
+- **fix(worker):** Bound Supabase Realtime outbox wakeups so webhook/campaign insert storms can no longer bypass `WORKER_DISPATCH_CONCURRENCY` and the fast/slow lane reservations. Realtime remains a latency hint, but bursts are coalesced into at most one extra worker cycle at a time; the polling loops remain the scheduler that preserves lane guarantees. This prevents priority-10 webhook/status traffic and priority-30 campaign dispatches from spawning hundreds of unrestricted claims while priority-55 GB-Agent proactive drafts are limited to the slow lane.
+
 ## v0.18.100 — 2026-07-08
 
 - **feat(gb-agent):** Add an explicit YOLO auto-send mode for GB-Agent proactive replies. Workspaces can now keep the normal auto-send-first behavior for Flow completion / keyword / continuation triggers, or separately opt into sending successful plain `all_inbound` drafts automatically without operator review. The dangerous mode is off by default, visible as a warning-styled settings toggle, and still preserves the existing hard stops: `human_review` handoffs never send, non-pending/non-`draft_reply` drafts never send, duplicate/race checks stay inside the draft-accept RPC, the human-operator suppression window still applies, and the global worker kill switch can still disable auto-send. Adds the additive `proactive_draft_auto_send_all_inbound` workspace-setting column and regression coverage for both draft-only and YOLO all-inbound paths.
