@@ -26,6 +26,7 @@ import { Textarea } from "@repo/design-system/components/ui/textarea";
 import {
 	ArchiveIcon,
 	BellOffIcon,
+	FlagOffIcon,
 	LinkIcon,
 	MailIcon,
 	MoreHorizontalIcon,
@@ -40,6 +41,7 @@ export interface ConversationActionsState {
 	readonly pinned: boolean;
 	readonly archived: boolean;
 	readonly mutedUntil: string | null;
+	readonly flagged?: boolean;
 }
 
 interface ConversationActionsMenuProps {
@@ -154,6 +156,11 @@ export const ConversationActionsMenu = ({
 		);
 	}, [run, state]);
 
+	const unflag = useCallback(
+		() => run({ action: "unflag" }, { ...state, flagged: false }),
+		[run, state],
+	);
+
 	const markUnread = useCallback(() => {
 		void run({ action: "mark_unread" }, state);
 		onMarkUnread?.();
@@ -239,6 +246,12 @@ export const ConversationActionsMenu = ({
 							: t("overrideConsent")}
 					</DropdownMenuItem>
 					<DropdownMenuSeparator />
+					{state.flagged ? (
+						<DropdownMenuItem onSelect={unflag}>
+							<FlagOffIcon className="size-4" />
+							Unflag conversation
+						</DropdownMenuItem>
+					) : null}
 					<DropdownMenuItem onSelect={togglePin}>
 						<PinIcon className="size-4" />
 						{state.pinned ? t("unpinConversation") : t("pinConversation")}
@@ -423,11 +436,17 @@ export const sortConversationsByInboxPriority = <
 		lastMessageAt: string;
 		unreadCount?: number;
 		messages?: readonly InboxPriorityMessage[];
+		activeFlags?: readonly { readonly activatedAt: string }[];
 	},
 >(
 	items: readonly T[],
 ): T[] => {
 	const now = Date.now();
+	const latestFlagActivation = (item: T) =>
+		(item.activeFlags ?? []).reduce(
+			(latest, flag) => Math.max(latest, parseTimestamp(flag.activatedAt)),
+			0,
+		);
 	const score = (item: T) => {
 		const lastMessage = getLatestInboxPriorityMessage(item);
 		if (
@@ -442,6 +461,8 @@ export const sortConversationsByInboxPriority = <
 		return 1;
 	};
 	return [...items].sort((a, b) => {
+		const flagDelta = latestFlagActivation(b) - latestFlagActivation(a);
+		if (flagDelta !== 0) return flagDelta;
 		const scoreDelta = score(b) - score(a);
 		if (scoreDelta !== 0) return scoreDelta;
 		return parseTimestamp(b.lastMessageAt) - parseTimestamp(a.lastMessageAt);

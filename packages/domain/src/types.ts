@@ -408,6 +408,16 @@ export interface ConversationGbAgentDraftSummary {
 	readonly proposedAt: string;
 }
 
+/** A durable, currently active inbox flag matched by an inbound chat message. */
+export interface ConversationFlag {
+	readonly id: string;
+	readonly ruleId: string;
+	readonly matchText: string;
+	readonly color: "amber" | "rose" | "violet" | "sky" | "emerald";
+	readonly behavior: "send_to_top";
+	readonly activatedAt: string;
+}
+
 export interface Conversation {
 	readonly id: string;
 	readonly contact: Contact;
@@ -424,6 +434,7 @@ export interface Conversation {
 	readonly attribution?: ConversationAttributionSummary | null;
 	readonly review?: ConversationReviewState | null;
 	readonly gbAgentDraft?: ConversationGbAgentDraftSummary | null;
+	readonly activeFlags?: readonly ConversationFlag[];
 	readonly clientContext?: ConversationClientContext | null;
 	readonly contactContextRows?: readonly ContactContextRow[] | null;
 	readonly isGroup?: boolean;

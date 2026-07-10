@@ -1207,6 +1207,65 @@ describe("mergeConversations preserves hydrated clientContext on list refresh", 
 	});
 });
 
+describe("active flag cache preservation", () => {
+	const activeFlags = [
+		{
+			id: "flag-instance-1",
+			ruleId: "rule-1",
+			matchText: "refund",
+			color: "amber" as const,
+			behavior: "send_to_top" as const,
+			activatedAt: "2026-07-10T10:00:00Z",
+		},
+	];
+
+	it("keeps active flags when an older cache or envelope payload omits the field", () => {
+		const current = makeConversation({
+			id: "flagged-thread",
+			lastMessageAt: "2026-07-10T10:00:00Z",
+			activeFlags,
+		});
+		const staleIncoming = makeConversation({
+			id: "flagged-thread",
+			lastMessageAt: "2026-07-10T10:01:00Z",
+		});
+
+		const [merged] = mergeConversations([current], [staleIncoming]);
+		expect(merged.activeFlags).toEqual(activeFlags);
+	});
+
+	it("accepts an explicit empty flag list from Unflag as authoritative", () => {
+		const current = makeConversation({
+			id: "flagged-thread",
+			lastMessageAt: "2026-07-10T10:00:00Z",
+			activeFlags,
+		});
+		const unflagged = makeConversation({
+			id: "flagged-thread",
+			lastMessageAt: "2026-07-10T10:01:00Z",
+			activeFlags: [],
+		});
+
+		const [merged] = mergeConversations([current], [unflagged]);
+		expect(merged.activeFlags).toEqual([]);
+	});
+
+	it("keeps active flags during a broad refresh when an old list cache omits them", () => {
+		const current = makeConversation({
+			id: "flagged-thread",
+			lastMessageAt: "2026-07-10T10:00:00Z",
+			activeFlags,
+		});
+		const staleBroadRow = makeConversation({
+			id: "flagged-thread",
+			lastMessageAt: "2026-07-10T10:01:00Z",
+		});
+
+		const [merged] = applyBroadRefreshPreservation([current], [staleBroadRow]);
+		expect(merged.activeFlags).toEqual(activeFlags);
+	});
+});
+
 describe("selected conversation detail refresh gating", () => {
 	it("requests detail hydration for a single selected conversation only", () => {
 		expect(

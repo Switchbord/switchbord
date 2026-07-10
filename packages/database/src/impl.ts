@@ -47,7 +47,16 @@ import {
 import type { TemplateVersionPerformanceRollupOptions } from "./adapters/template-version-performance";
 
 export type { ConversationCursor } from "./adapters/conversations";
+export type { InboxFlagColor, InboxFlagRule } from "./adapters/inbox-flags";
 
+import {
+	createInboxFlagRule as createInboxFlagRuleRaw,
+	deleteInboxFlagRule as deleteInboxFlagRuleRaw,
+	type InboxFlagColor,
+	type InboxFlagRule,
+	listInboxFlagRules as listInboxFlagRulesRaw,
+	updateInboxFlagRule as updateInboxFlagRuleRaw,
+} from "./adapters/inbox-flags";
 import {
 	sendTransactionalTemplateInSupabase,
 	type TransactionalTemplateSendInput,
@@ -2815,6 +2824,32 @@ export const deleteAssignmentRuleFromSupabase = async (input: {
 }): Promise<void> => {
 	return deleteAssignmentRuleRaw(createAdminClient(), input);
 };
+
+export const getInboxFlagRulesFromSupabase = async (
+	workspaceId: string,
+): Promise<InboxFlagRule[]> =>
+	listInboxFlagRulesRaw(createAdminClient(), workspaceId);
+
+export const createInboxFlagRuleInSupabase = async (input: {
+	workspaceId: string;
+	matchText: string;
+	color: InboxFlagColor;
+}): Promise<InboxFlagRule> =>
+	createInboxFlagRuleRaw(createAdminClient(), input);
+
+export const updateInboxFlagRuleInSupabase = async (input: {
+	workspaceId: string;
+	ruleId: string;
+	matchText?: string;
+	color?: InboxFlagColor;
+	isActive?: boolean;
+}): Promise<InboxFlagRule> =>
+	updateInboxFlagRuleRaw(createAdminClient(), input);
+
+export const deleteInboxFlagRuleFromSupabase = async (input: {
+	workspaceId: string;
+	ruleId: string;
+}): Promise<void> => deleteInboxFlagRuleRaw(createAdminClient(), input);
 
 export const assignConversationByRule = async (input: {
 	workspaceId: string;
