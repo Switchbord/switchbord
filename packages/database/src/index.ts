@@ -197,6 +197,7 @@ export {
 	signInboundWebhookPayload,
 	verifyInboundWebhookSignature,
 } from "./adapters/inbound-webhooks";
+export { INBOX_FLAG_COLORS } from "./adapters/inbox-flags";
 // BORD: durable media caching — used by the inbox template-header-image route
 // to cache-on-first-read (upload to the object store, write back media_* cols).
 export type {

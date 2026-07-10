@@ -398,6 +398,12 @@ const conversationRowFieldsEqual = (a: Conversation, b: Conversation) => {
 		return false;
 	}
 	if (
+		JSON.stringify(a.activeFlags ?? null) !==
+		JSON.stringify(b.activeFlags ?? null)
+	) {
+		return false;
+	}
+	if (
 		a.contact?.id !== b.contact?.id ||
 		a.contact?.name !== b.contact?.name ||
 		a.contact?.phoneNumber !== b.contact?.phoneNumber ||
@@ -554,10 +560,13 @@ export const applyBroadRefreshPreservation = (
 		const preserveContactContextRows =
 			c.contactContextRows === undefined &&
 			existing?.contactContextRows != null;
+		const preserveActiveFlags =
+			c.activeFlags === undefined && existing?.activeFlags !== undefined;
 		if (
 			!preserveMessages &&
 			!preserveClientContext &&
-			!preserveContactContextRows
+			!preserveContactContextRows &&
+			!preserveActiveFlags
 		) {
 			return c;
 		}
@@ -570,6 +579,7 @@ export const applyBroadRefreshPreservation = (
 			...(preserveContactContextRows
 				? { contactContextRows: existing?.contactContextRows }
 				: {}),
+			...(preserveActiveFlags ? { activeFlags: existing?.activeFlags } : {}),
 		};
 	});
 	// Re-append paged-in rows that sort strictly below the refreshed page's
@@ -636,11 +646,20 @@ export const mergeConversations = (
 			next.contactContextRows === undefined
 				? conversation.contactContextRows
 				: next.contactContextRows;
+		// List, envelope, cache, and direct-hydration paths can all merge into
+		// this reducer. Undefined means an older/cache payload did not know about
+		// flags; it must not erase a known active flag. An explicit [] remains
+		// authoritative (including the optimistic Unflag action).
+		const activeFlags =
+			next.activeFlags === undefined
+				? conversation.activeFlags
+				: next.activeFlags;
 		const candidate: Conversation = {
 			...next,
 			messages,
 			clientContext,
 			contactContextRows,
+			activeFlags,
 		};
 		// BORD-522: keep the existing object reference when the merged row is
 		// structurally equal to the prior one. List-row components memoized

@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { Row } from "../../types";
 import {
 	computeNextConversationCursor,
+	computeNextConversationCursorAfterOverlay,
+	mergeActiveFlagOverlayRows,
 	mergeUnreadOverlayRows,
+	shouldFetchActiveFlagOverlay,
 	shouldFetchUnreadOverlay,
 } from "./conversations";
 
@@ -127,6 +130,25 @@ describe("shouldFetchUnreadOverlay", () => {
 	});
 });
 
+describe("shouldFetchActiveFlagOverlay", () => {
+	it("uses the same bounded first-page eligibility as unread coverage", () => {
+		expect(
+			shouldFetchActiveFlagOverlay({
+				cursor: null,
+				archivedOnly: false,
+				usesServerSideMembershipFilter: false,
+			}),
+		).toBe(true);
+		expect(
+			shouldFetchActiveFlagOverlay({
+				cursor: { lastMessageAt: "2026-05-31T09:00:00Z", id: "a" },
+				archivedOnly: false,
+				usesServerSideMembershipFilter: false,
+			}),
+		).toBe(false);
+	});
+});
+
 describe("mergeUnreadOverlayRows", () => {
 	it("appends overlay rows the recency page missed, recency page first", () => {
 		const recency = [{ id: "new-1" }, { id: "new-2" }];
@@ -194,5 +216,81 @@ describe("mergeUnreadOverlayRows", () => {
 		expect(
 			mergeUnreadOverlayRows(recency, overlay, 3).map((r) => r.id),
 		).toEqual(["both-a", "both-b", "old-0"]);
+	});
+});
+
+describe("mergeActiveFlagOverlayRows", () => {
+	it("reserves first-page capacity for active flags older than the recency window", () => {
+		const recency = [
+			{ id: "recent-1" },
+			{ id: "recent-2" },
+			{ id: "recent-3" },
+		];
+		const overlay = [{ id: "old-flagged" }];
+		const result = mergeActiveFlagOverlayRows(recency, overlay, 3);
+
+		expect(result.rows.map((row) => row.id)).toEqual([
+			"recent-1",
+			"recent-2",
+			"old-flagged",
+		]);
+		expect(result.recencyRowsForCursor.map((row) => row.id)).toEqual([
+			"recent-1",
+			"recent-2",
+		]);
+	});
+
+	it("keeps the cursor after the retained recency prefix so displaced rows are not skipped", () => {
+		const fetched = [
+			makeConversationRow({
+				id: "recent-1",
+				last_message_at: "2026-05-31T12:00:00Z",
+			}),
+			makeConversationRow({
+				id: "recent-2",
+				last_message_at: "2026-05-31T11:00:00Z",
+			}),
+			makeConversationRow({
+				id: "recent-3",
+				last_message_at: "2026-05-31T10:00:00Z",
+			}),
+		];
+		const { recencyRowsForCursor } = mergeActiveFlagOverlayRows(
+			fetched,
+			[{ id: "old-flagged" }],
+			3,
+		);
+		expect(
+			computeNextConversationCursorAfterOverlay(
+				fetched,
+				recencyRowsForCursor,
+				3,
+			),
+		).toEqual({ lastMessageAt: "2026-05-31T11:00:00Z", id: "recent-2" });
+	});
+
+	it("continues after a partial source page when flags displaced recency rows", () => {
+		const fetched = [
+			makeConversationRow({
+				id: "recent-1",
+				last_message_at: "2026-05-31T12:00:00Z",
+			}),
+			makeConversationRow({
+				id: "recent-2",
+				last_message_at: "2026-05-31T11:00:00Z",
+			}),
+		];
+		const { recencyRowsForCursor } = mergeActiveFlagOverlayRows(
+			fetched,
+			[{ id: "old-flagged" }],
+			2,
+		);
+		expect(
+			computeNextConversationCursorAfterOverlay(
+				fetched,
+				recencyRowsForCursor,
+				3,
+			),
+		).toEqual({ lastMessageAt: "2026-05-31T12:00:00Z", id: "recent-1" });
 	});
 });

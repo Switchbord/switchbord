@@ -26,6 +26,7 @@ const actionSchema = z
 			"close", // legacy alias for archive
 			"reopen", // legacy alias for unarchive
 			"mark_unread",
+			"unflag",
 		]),
 		muteUntil: z.string().optional(),
 	})
@@ -94,6 +95,31 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 		}
 
 		const now = new Date().toISOString();
+		if (parsed.data.action === "unflag") {
+			// Retain history and deactivate only current instances. A later matching
+			// inbound chat can activate the conversation again through the DB trigger.
+			// biome-ignore lint/suspicious/noExplicitAny: additive migration lags generated types.
+			const unflagged = await (admin as any)
+				.from("conversation_flag_instances")
+				.update({
+					deactivated_at: now,
+					deactivated_by_user_id: authState.userId,
+				})
+				.eq("workspace_id", workspaceId)
+				.eq("conversation_id", normalizedId)
+				.is("deactivated_at", null)
+				.select("id");
+			if (unflagged.error) {
+				console.error("[conversation-action] unflag error", unflagged.error);
+				captureException(unflagged.error);
+				return NextResponse.json({ error: "update_failed" }, { status: 500 });
+			}
+			return NextResponse.json({
+				ok: true,
+				conversation: { id: normalizedId, activeFlags: [] },
+				unflaggedCount: unflagged.data?.length ?? 0,
+			});
+		}
 		const patch: Record<string, unknown> = {};
 		switch (parsed.data.action) {
 			case "pin":

@@ -145,7 +145,10 @@ import { scheduleIdleAudioWarmup } from "./inbox/audio-warmup-scheduler";
 import { runBatchSend } from "./inbox/batch-send";
 import { CampaignClientContextCard } from "./inbox/campaign-client-context-card";
 import { ContactContextRowsCard } from "./inbox/contact-context-rows-card";
-import { ConversationActionsMenu } from "./inbox/conversation-actions-menu";
+import {
+	ConversationActionsMenu,
+	type ConversationActionsState,
+} from "./inbox/conversation-actions-menu";
 import {
 	ConversationTabs,
 	type InboxConversationTab,
@@ -1811,6 +1814,31 @@ export const InboxWorkspace = ({
 			searchSelectedConversationIdRef.current = conversationId;
 			selectedConversationIdRef.current = conversationId;
 			setSelectedId(conversationId);
+			void refreshConversations([conversationId]);
+		},
+		[refreshConversations],
+	);
+
+	const applyConversationAction = useCallback(
+		(conversationId: string, next: ConversationActionsState) => {
+			setLocalConversations((previous) =>
+				previous.map((conversation) =>
+					conversation.id === conversationId
+						? {
+								...conversation,
+								pinnedAt: next.pinned
+									? (conversation.pinnedAt ?? new Date().toISOString())
+									: null,
+								archivedAt: next.archived
+									? (conversation.archivedAt ?? new Date().toISOString())
+									: null,
+								mutedUntil: next.mutedUntil,
+								activeFlags:
+									next.flagged === false ? [] : conversation.activeFlags,
+							}
+						: conversation,
+				),
+			);
 			void refreshConversations([conversationId]);
 		},
 		[refreshConversations],
@@ -3992,6 +4020,7 @@ export const InboxWorkspace = ({
 						gbTravioClientContextEnabled={gbTravioClientContextEnabled}
 						wildixClickToCallEnabled={wildixClickToCallEnabled}
 						onHydrateConversationDetail={hydrateConversationDetail}
+						onConversationAction={applyConversationAction}
 						onSearchSelectConversation={(conversationId) => {
 							searchSelectedConversationIdRef.current = conversationId;
 							selectedConversationIdRef.current = conversationId;
@@ -4448,33 +4477,16 @@ export const InboxWorkspace = ({
 														pinned: Boolean(selectedConversation.pinnedAt),
 														archived: Boolean(selectedConversation.archivedAt),
 														mutedUntil: selectedConversation.mutedUntil ?? null,
+														flagged: Boolean(
+															selectedConversation.activeFlags?.length,
+														),
 													}}
-													onChange={(next) => {
-														// Apply optimistic state immediately so the dropdown label
-														// (Archive / Unarchive) flips without waiting for the re-fetch.
-														setLocalConversations((prev) =>
-															prev.map((c) =>
-																c.id === selectedConversation.id
-																	? {
-																			...c,
-																			pinnedAt: next.pinned
-																				? (c.pinnedAt ??
-																					new Date().toISOString())
-																				: null,
-																			archivedAt: next.archived
-																				? (c.archivedAt ??
-																					new Date().toISOString())
-																				: null,
-																			mutedUntil: next.mutedUntil,
-																		}
-																	: c,
-															),
-														);
-														// Then reconcile with server truth.
-														void refreshConversations([
+													onChange={(next) =>
+														applyConversationAction(
 															selectedConversation.id,
-														]);
-													}}
+															next,
+														)
+													}
 													onMarkUnread={handleMarkUnread}
 													contactConsentState={
 														selectedConversation.contact.subscriberStatus ===

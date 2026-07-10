@@ -22,6 +22,7 @@ import {
 	fetchActiveReviewRequestsByConversationIds,
 } from "./conversation-review";
 import { sanitizeFlowResponseForInbox } from "./flow-response-redaction";
+import { fetchActiveConversationFlags } from "./inbox-flags";
 import { countRows, expectData, extractPayloadRecord } from "./shared";
 import { fetchTemplatesForWorkspace } from "./templates";
 import { resolveWorkspaceContext } from "./workspaces";
@@ -1706,6 +1707,7 @@ const hydrateConversationRows = async (
 		labelsByConversation,
 		activeReviewsByConversation,
 		pendingGbAgentDraftsByConversation,
+		activeFlagsByConversation,
 	] = await Promise.all([
 		fetchConversationLabelsByConversationIds(
 			admin,
@@ -1722,6 +1724,7 @@ const hydrateConversationRows = async (
 			resolvedWorkspaceId,
 			conversationIds,
 		),
+		fetchActiveConversationFlags(admin, resolvedWorkspaceId, conversationIds),
 	]);
 	const channelsById = await fetchConversationChannelsByIds(
 		admin,
@@ -1803,6 +1806,16 @@ const hydrateConversationRows = async (
 			),
 			gbAgentDraft:
 				pendingGbAgentDraftsByConversation.get(conversation.id) ?? null,
+			activeFlags: (activeFlagsByConversation.get(conversation.id) ?? []).map(
+				(flag) => ({
+					id: flag.id,
+					ruleId: flag.ruleId,
+					matchText: flag.matchText,
+					color: flag.color,
+					behavior: flag.behavior,
+					activatedAt: flag.activatedAt,
+				}),
+			),
 			// clientContext intentionally omitted on the list path so the inbox
 			// cache does not persist PII (kids ages, prices) and the merge
 			// reducer can distinguish a list refresh from an authoritative
@@ -1868,6 +1881,10 @@ const CONVERSATION_GROUP_METADATA_OR =
 // non-archived conversations has an operational problem no inbox ordering can
 // fix, and the fuse keeps the overlay from ever fetching unbounded rows.
 const UNREAD_OVERLAY_LIMIT = 500;
+// Active flags are durable operator state, not merely a recency signal. Keep a
+// separate bounded overlay so a flagged conversation whose last chat is older
+// than the ordinary keyset window can still be sent to the top on page one.
+const ACTIVE_FLAG_OVERLAY_LIMIT = 500;
 
 // BORD-914 pure boundaries, exported for unit tests (mirrors the
 // computeNextConversationCursor testing approach: lock the decision/merge
@@ -1878,6 +1895,8 @@ export const shouldFetchUnreadOverlay = (opts: {
 	readonly usesServerSideMembershipFilter: boolean;
 }): boolean =>
 	!opts.cursor && !opts.archivedOnly && !opts.usesServerSideMembershipFilter;
+
+export const shouldFetchActiveFlagOverlay = shouldFetchUnreadOverlay;
 
 export const mergeUnreadOverlayRows = <T extends { readonly id: string }>(
 	recencyRows: readonly T[],
@@ -1901,6 +1920,61 @@ export const mergeUnreadOverlayRows = <T extends { readonly id: string }>(
 		merged.push(row);
 	}
 	return merged;
+};
+
+// Active flags must not disappear merely because the ordinary recency page is
+// full. Reserve bounded room for flag-only rows, retain a prefix of recency
+// rows, and return that prefix separately so the next cursor continues after
+// it rather than skipping the recency rows displaced by the overlay.
+export const mergeActiveFlagOverlayRows = <T extends { readonly id: string }>(
+	recencyRows: readonly T[],
+	activeFlagRows: readonly T[],
+	maxTotal: number = MAX_KEYSET_LIMIT,
+): { rows: T[]; recencyRowsForCursor: T[] } => {
+	const recencyIds = new Set(recencyRows.map((row) => row.id));
+	const seenActiveIds = new Set<string>();
+	const activeOnlyCount = activeFlagRows.reduce((count, row) => {
+		if (seenActiveIds.has(row.id)) return count;
+		seenActiveIds.add(row.id);
+		return recencyIds.has(row.id) ? count : count + 1;
+	}, 0);
+	// When recency rows exist, always retain at least one as the keyset cursor
+	// boundary. Without that boundary the next page could repeat or skip rows.
+	const reservedForActiveOnly = Math.min(
+		activeOnlyCount,
+		recencyRows.length > 0 ? Math.max(0, maxTotal - 1) : maxTotal,
+	);
+	const recencyRowsForCursor = recencyRows.slice(
+		0,
+		recencyRows.length > 0 ? Math.max(1, maxTotal - reservedForActiveOnly) : 0,
+	);
+	return {
+		rows: mergeUnreadOverlayRows(
+			recencyRowsForCursor,
+			activeFlagRows,
+			maxTotal,
+		),
+		recencyRowsForCursor,
+	};
+};
+
+export const computeNextConversationCursorAfterOverlay = (
+	fetchedRecencyRows: readonly Row<"conversations">[],
+	recencyRowsForCursor: readonly Row<"conversations">[],
+	pageLimit: number,
+): ConversationCursor | null => {
+	if (recencyRowsForCursor.length === 0) return null;
+	// An overlay can deliberately displace part of a partial source page. That
+	// displaced suffix still needs a later keyset request, even though the source
+	// query itself returned fewer rows than its requested limit.
+	if (
+		recencyRowsForCursor.length < fetchedRecencyRows.length ||
+		fetchedRecencyRows.length === pageLimit
+	) {
+		const last = recencyRowsForCursor[recencyRowsForCursor.length - 1];
+		return { lastMessageAt: last.last_message_at, id: last.id };
+	}
+	return null;
 };
 
 export const listConversationsKeyset = async (
@@ -2013,7 +2087,56 @@ export const listConversationsKeyset = async (
 		usesServerSideMembershipFilter,
 	});
 	let overlayRows: Row<"conversations">[] = [];
+	let activeFlagOverlayRows: Row<"conversations">[] = [];
 	if (fetchOverlay) {
+		// Query instances first rather than joining the one-to-many table from
+		// conversations. That keeps this bounded by activation recency, avoids
+		// duplicate conversation rows when several rules match, and is backed by
+		// conversation_flag_instances_active_overlay_idx.
+		// biome-ignore lint/suspicious/noExplicitAny: additive migration lags generated types.
+		const activeFlagInstances = await (admin as any)
+			.from("conversation_flag_instances")
+			.select("conversation_id")
+			.eq("workspace_id", resolvedWorkspaceId)
+			.is("deactivated_at", null)
+			.order("activated_at", { ascending: false })
+			.limit(ACTIVE_FLAG_OVERLAY_LIMIT);
+		if (activeFlagInstances.error) {
+			throw new Error(
+				`list conversations active flag overlay: ${activeFlagInstances.error.message}`,
+			);
+		}
+		const activeFlagConversationIds: string[] = Array.from(
+			new Set(
+				(activeFlagInstances.data ?? [])
+					.map((row: { conversation_id?: string }) => row.conversation_id)
+					.filter((id: string | undefined): id is string => Boolean(id)),
+			),
+		);
+		if (activeFlagConversationIds.length > 0) {
+			let activeFlagQuery = admin
+				.from("conversations")
+				.select("*")
+				.eq("workspace_id", resolvedWorkspaceId)
+				.in("id", activeFlagConversationIds);
+			activeFlagQuery = asConversationArchiveQuery(activeFlagQuery).is(
+				"archived_at",
+				null,
+			);
+			if (opts.groupsOnly) {
+				activeFlagQuery = activeFlagQuery.or(CONVERSATION_GROUP_METADATA_OR);
+			}
+			activeFlagQuery = activeFlagQuery
+				.order("last_message_at", { ascending: false })
+				.order("id", { ascending: false });
+			const activeFlagResult = await activeFlagQuery;
+			activeFlagOverlayRows = expectData(
+				activeFlagResult.data,
+				activeFlagResult.error,
+				"list conversations active flag overlay rows",
+			);
+		}
+
 		let overlayQuery = admin
 			.from("conversations")
 			.select("*")
@@ -2043,7 +2166,18 @@ export const listConversationsKeyset = async (
 	// so the combined hydration set never exceeds the pre-overlay worst case
 	// (MAX_KEYSET_LIMIT) — see mergeUnreadOverlayRows. The client re-sorts by
 	// priority (unread first) anyway.
-	const combinedRows = mergeUnreadOverlayRows(conversationRows, overlayRows);
+	// Flags have a stronger delivery guarantee than the unread overlay: they are
+	// explicitly configured to "Send to top". Merge them first, then use any
+	// remaining hydration budget for unread rows. nextCursor remains derived
+	// from conversationRows below, so neither overlay changes keyset paging.
+	const activeFlagOverlay = mergeActiveFlagOverlayRows(
+		conversationRows,
+		activeFlagOverlayRows,
+	);
+	const combinedRows = mergeUnreadOverlayRows(
+		activeFlagOverlay.rows,
+		overlayRows,
+	);
 	const conversations = await hydrateConversationRows(
 		admin,
 		resolvedWorkspaceId,
@@ -2053,7 +2187,11 @@ export const listConversationsKeyset = async (
 	// nextCursor is computed from the recency-page rows ONLY so overlay rows
 	// never distort keyset paging. Overlay rows older than the frontier will
 	// be re-encountered by later keyset pages; the client merge dedupes by id.
-	const nextCursor = computeNextConversationCursor(conversationRows, pageLimit);
+	const nextCursor = computeNextConversationCursorAfterOverlay(
+		conversationRows,
+		activeFlagOverlay.recencyRowsForCursor,
+		pageLimit,
+	);
 	return { conversations, nextCursor };
 };
 
@@ -2221,6 +2359,7 @@ const hydrateConversationRow = async (
 		labelsByConversation,
 		activeReviewsByConversation,
 		pendingGbAgentDraftsByConversation,
+		activeFlagsByConversation,
 		clientContextsByConversation,
 		travelContextsByContact,
 		contactContextRowsByContact,
@@ -2250,6 +2389,9 @@ const hydrateConversationRow = async (
 			conversation.workspace_id,
 			[conversation.id],
 		),
+		fetchActiveConversationFlags(admin, conversation.workspace_id, [
+			conversation.id,
+		]),
 		fetchClientContextsForConversationRows(admin, conversation.workspace_id, [
 			conversation,
 		]),
@@ -2355,6 +2497,16 @@ const hydrateConversationRow = async (
 		),
 		gbAgentDraft:
 			pendingGbAgentDraftsByConversation.get(conversation.id) ?? null,
+		activeFlags: (activeFlagsByConversation.get(conversation.id) ?? []).map(
+			(flag) => ({
+				id: flag.id,
+				ruleId: flag.ruleId,
+				matchText: flag.matchText,
+				color: flag.color,
+				behavior: flag.behavior,
+				activatedAt: flag.activatedAt,
+			}),
+		),
 		clientContext: clientContext ?? null,
 		contactContextRows:
 			contactContextRowsByContact.get(conversation.contact_id) ?? null,

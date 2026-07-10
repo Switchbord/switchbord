@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.102 — 2026-07-10
+
+- **feat(inbox):** Add durable, workspace-scoped inbox flag rules. Administrators can configure a safe-palette “chat contains” match in Settings → Inbox; PostgreSQL activates matching inbound conversations without clearing the flag on later non-matching messages. Active flags are hydrated into inbox rows, tinted by their selected color, sent to the top, and can be explicitly cleared from either desktop or mobile conversation actions. A later matching inbound chat reactivates a cleared flag.
+
 ## v0.18.101 — 2026-07-09
 
 - **fix(worker):** Bound Supabase Realtime outbox wakeups so webhook/campaign insert storms can no longer bypass `WORKER_DISPATCH_CONCURRENCY` and the fast/slow lane reservations. Realtime remains a latency hint, but bursts are coalesced into at most one extra worker cycle at a time; the polling loops remain the scheduler that preserves lane guarantees. This prevents priority-10 webhook/status traffic and priority-30 campaign dispatches from spawning hundreds of unrestricted claims while priority-55 GB-Agent proactive drafts are limited to the slow lane.

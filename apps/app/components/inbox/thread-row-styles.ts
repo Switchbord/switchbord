@@ -15,6 +15,19 @@ const reviewThreadHighlight =
 const pendingDraftThreadHighlight =
 	"bg-orange-50/80 hover:bg-orange-50 dark:bg-orange-500/10";
 
+const flagThreadHighlight = {
+	amber:
+		"border-l-amber-500 bg-amber-50/80 hover:bg-amber-50 dark:bg-amber-500/10",
+	rose: "border-l-rose-500 bg-rose-50/80 hover:bg-rose-50 dark:bg-rose-500/10",
+	violet:
+		"border-l-violet-500 bg-violet-50/80 hover:bg-violet-50 dark:bg-violet-500/10",
+	sky: "border-l-sky-500 bg-sky-50/80 hover:bg-sky-50 dark:bg-sky-500/10",
+	emerald:
+		"border-l-emerald-500 bg-emerald-50/80 hover:bg-emerald-50 dark:bg-emerald-500/10",
+} as const;
+
+export type ConversationFlagTone = keyof typeof flagThreadHighlight;
+
 export type ConversationThreadHachureTone =
 	| "violet"
 	| "amber"
@@ -31,6 +44,7 @@ const hachureThreadHighlight: Record<ConversationThreadHachureTone, string> = {
 export const desktopConversationThreadRowClassName = ({
 	hasLabels,
 	hachureTone,
+	flagTone,
 	hasPendingDraft,
 	hasReview,
 	hasUnread,
@@ -41,6 +55,7 @@ export const desktopConversationThreadRowClassName = ({
 	// states. It has higher priority than the solid unread/review/pending fills
 	// while preserving the left-border semantic colour.
 	hachureTone?: ConversationThreadHachureTone | null;
+	flagTone?: ConversationFlagTone | null;
 	// BORD-740: orange "pending GB-Agent draft" tint. Highest-priority highlight
 	// because a staged draft is the most actionable state for the operator.
 	hasPendingDraft?: boolean;
@@ -56,16 +71,23 @@ export const desktopConversationThreadRowClassName = ({
 		// behind `motion-safe` so reduced-motion users don't get the depress effect.
 		"group relative flex w-full items-center gap-3 rounded-sm border-l-2 px-3 text-left transition-[background-color,border-color,box-shadow,transform] transform-gpu motion-safe:active:scale-[0.985]",
 		hasLabels ? "min-h-[4.875rem] py-2.5" : "min-h-16 py-2",
-		hachureTone
-			? hachureThreadHighlight[hachureTone]
-			: hasPendingDraft
-				? `border-l-orange-500 ${pendingDraftThreadHighlight}`
-				: hasUnread
-					? `border-l-emerald-500 ${unreadThreadHighlight}`
-					: hasReview
-						? `border-l-violet-500 ${reviewThreadHighlight}`
-						: `border-l-transparent ${readThreadSurface}`,
-		isSelected && !hasUnread && !hasReview && !hasPendingDraft && !hachureTone
+		flagTone
+			? flagThreadHighlight[flagTone]
+			: hachureTone
+				? hachureThreadHighlight[hachureTone]
+				: hasPendingDraft
+					? `border-l-orange-500 ${pendingDraftThreadHighlight}`
+					: hasUnread
+						? `border-l-emerald-500 ${unreadThreadHighlight}`
+						: hasReview
+							? `border-l-violet-500 ${reviewThreadHighlight}`
+							: `border-l-transparent ${readThreadSurface}`,
+		isSelected &&
+			!hasUnread &&
+			!hasReview &&
+			!hasPendingDraft &&
+			!hachureTone &&
+			!flagTone
 			? "bg-card"
 			: undefined,
 		// Thicker emerald border around the whole selected row. `ring-inset` keeps
@@ -81,12 +103,14 @@ export const desktopConversationThreadRowClassName = ({
 
 export const mobileConversationThreadRowClassName = ({
 	hachureTone,
+	flagTone,
 	hasPendingDraft,
 	hasReview,
 	hasUnread,
 	isSelected,
 }: {
 	hachureTone?: ConversationThreadHachureTone | null;
+	flagTone?: ConversationFlagTone | null;
 	hasPendingDraft?: boolean;
 	hasReview?: boolean;
 	hasUnread: boolean;
@@ -94,15 +118,17 @@ export const mobileConversationThreadRowClassName = ({
 }) =>
 	cn(
 		"flex w-full items-center gap-3 border-b border-border/40 px-4 py-3 text-left transition-colors active:bg-muted/50",
-		hachureTone
-			? hachureThreadHighlight[hachureTone]
-			: hasPendingDraft
-				? pendingDraftThreadHighlight
-				: hasUnread
-					? unreadThreadHighlight
-					: hasReview
-						? reviewThreadHighlight
-						: isSelected
-							? "bg-muted/50"
-							: undefined,
+		flagTone
+			? flagThreadHighlight[flagTone]
+			: hachureTone
+				? hachureThreadHighlight[hachureTone]
+				: hasPendingDraft
+					? pendingDraftThreadHighlight
+					: hasUnread
+						? unreadThreadHighlight
+						: hasReview
+							? reviewThreadHighlight
+							: isSelected
+								? "bg-muted/50"
+								: undefined,
 	);

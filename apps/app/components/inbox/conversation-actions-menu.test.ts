@@ -50,6 +50,35 @@ describe("sortConversationsPinnedFirst", () => {
 });
 
 describe("sortConversationsByInboxPriority", () => {
+	it("moves active conversation flags to the top by their most recent activation", () => {
+		const items = [
+			{
+				id: "recent-unflagged",
+				lastMessageAt: "2026-04-26T10:00:00Z",
+				unreadCount: 1,
+				activeFlags: [],
+			},
+			{
+				id: "older-flag",
+				lastMessageAt: "2026-04-01T10:00:00Z",
+				activeFlags: [
+					{ id: "flag-1", color: "amber", activatedAt: "2026-04-25T09:00:00Z" },
+				],
+			},
+			{
+				id: "newer-flag",
+				lastMessageAt: "2026-04-01T09:00:00Z",
+				activeFlags: [
+					{ id: "flag-2", color: "rose", activatedAt: "2026-04-26T09:00:00Z" },
+				],
+			},
+		];
+
+		expect(
+			sortConversationsByInboxPriority(items).map((item) => item.id),
+		).toEqual(["newer-flag", "older-flag", "recent-unflagged"]);
+	});
+
 	it("keeps most recent conversations at the top even when an older thread is pinned", () => {
 		const items = [
 			{

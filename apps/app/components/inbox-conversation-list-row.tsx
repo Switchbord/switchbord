@@ -19,6 +19,7 @@ import {
 } from "./inbox/conversation-actions-menu";
 import { GbAgentDraftStatusIndicator } from "./inbox/gb-agent-draft-status-indicator";
 import {
+	type ConversationFlagTone,
 	type ConversationThreadHachureTone,
 	desktopConversationThreadRowClassName,
 } from "./inbox/thread-row-styles";
@@ -244,6 +245,9 @@ const ConversationListRowComponent = ({
 	});
 	const hasActionableGbAgentDraft =
 		hasPendingDraft || gbAgentDraftStatus !== null;
+	const flagTone = conversation.activeFlags?.[0]?.color as
+		| ConversationFlagTone
+		| undefined;
 	const hasActiveReview = Boolean(
 		conversation.review && !conversation.review.closedAt,
 	);
@@ -278,9 +282,11 @@ const ConversationListRowComponent = ({
 			data-unread={effectiveHasUnread ? "true" : undefined}
 			data-hachure-tone={hachureTone ?? undefined}
 			data-pending-draft={hasActionableGbAgentDraft ? "true" : undefined}
+			data-flagged={flagTone ? "true" : undefined}
 			className={desktopConversationThreadRowClassName({
 				hasLabels: hasRowLabels,
 				hachureTone,
+				flagTone,
 				hasPendingDraft: hasActionableGbAgentDraft,
 				hasReview: hasActiveReview,
 				hasUnread: effectiveHasUnread,

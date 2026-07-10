@@ -111,6 +111,7 @@ import {
 	sendPendingMessage,
 } from "./inbox/send-queue";
 import {
+	type ConversationFlagTone,
 	type ConversationThreadHachureTone,
 	mobileConversationThreadRowClassName,
 } from "./inbox/thread-row-styles";
@@ -346,6 +347,9 @@ const ConversationListPane = ({
 						conversation.review && !conversation.review.closedAt,
 					);
 					const muted = isMutedAt(conversation.mutedUntil);
+					const flagTone = conversation.activeFlags?.[0]?.color as
+						| ConversationFlagTone
+						| undefined;
 
 					return (
 						<button
@@ -354,6 +358,7 @@ const ConversationListPane = ({
 							onClick={() => onSelect(conversation.id)}
 							className={mobileConversationThreadRowClassName({
 								hachureTone,
+								flagTone,
 								hasReview,
 								hasUnread: effectiveHasUnread,
 								isSelected,
@@ -600,6 +605,7 @@ const ConversationDetailPane = ({
 	onOptimisticMessage,
 	onAcceptedMessage,
 	onFailedMessage,
+	onConversationAction,
 	flowResponseBubbleEnabled,
 }: {
 	conversation: Conversation;
@@ -623,6 +629,10 @@ const ConversationDetailPane = ({
 		serverMessage: Message,
 	) => void;
 	onFailedMessage: (conversationId: string, localMessageId: string) => void;
+	onConversationAction: (
+		conversationId: string,
+		next: import("./inbox/conversation-actions-menu").ConversationActionsState,
+	) => void;
 	flowResponseBubbleEnabled: boolean;
 }) => {
 	const t = useTranslations("inbox.mobile.detail");
@@ -991,6 +1001,7 @@ const ConversationDetailPane = ({
 						pinned: Boolean(conversation.pinnedAt),
 						archived: Boolean(conversation.archivedAt),
 						mutedUntil: conversation.mutedUntil ?? null,
+						flagged: Boolean(conversation.activeFlags?.length),
 					}}
 					contactConsentState={
 						conversation.contact.subscriberStatus === "unsubscribed" ||
@@ -998,6 +1009,7 @@ const ConversationDetailPane = ({
 							? "opted_out"
 							: null
 					}
+					onChange={(next) => onConversationAction(conversation.id, next)}
 				/>
 				<button
 					type="button"
@@ -1354,6 +1366,7 @@ export const InboxMobileLayout = ({
 	wildixClickToCallEnabled = false,
 	onSearchSelectConversation,
 	onHydrateConversationDetail,
+	onConversationAction,
 }: {
 	conversations: Conversation[];
 	templates: Template[];
@@ -1363,6 +1376,10 @@ export const InboxMobileLayout = ({
 	wildixClickToCallEnabled?: boolean;
 	onSearchSelectConversation?: (id: string) => void;
 	onHydrateConversationDetail?: (id: string) => void;
+	onConversationAction?: (
+		conversationId: string,
+		next: import("./inbox/conversation-actions-menu").ConversationActionsState,
+	) => void;
 }) => {
 	const t = useTranslations("inbox.mobile");
 	const [selectedId, setSelectedId] = useState(conversations[0]?.id ?? "");
@@ -1526,6 +1543,7 @@ export const InboxMobileLayout = ({
 						currentOperator={currentOperator ?? null}
 						onAcceptedMessage={handleAcceptedMessage}
 						onFailedMessage={handleFailedMessage}
+						onConversationAction={onConversationAction ?? (() => undefined)}
 						onOptimisticMessage={handleOptimisticMessage}
 						flowResponseBubbleEnabled={flowResponseBubbleEnabled}
 					/>
