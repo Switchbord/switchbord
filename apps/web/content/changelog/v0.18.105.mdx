@@ -1,0 +1,9 @@
+---
+title: v0.18.105
+date: 2026-07-11
+version: v0.18.105
+---
+
+## Canonical phone-routing concurrency guard
+
+Meta phone-number ownership is now protected at the database layer during concurrent channel discovery. The routing trigger serializes claims for the same phone number and refuses cross-workspace reassignment, preventing webhook bursts or parallel setup flows from silently moving canonical inbound routing.
