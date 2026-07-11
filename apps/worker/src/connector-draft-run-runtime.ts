@@ -876,6 +876,18 @@ export const runConnectorDraftRunJob = async (input: {
 	readonly job: OutboxJob;
 	readonly payload: ConnectorDraftRunJobPayload;
 	readonly signal?: AbortSignal;
+	/**
+	 * BORD-922: per-call hard ceiling for the connector HTTPS request. The
+	 * playground-style "draft.generate" action path (proactive + auto-send-first
+	 * + Draft-with-me draining) legitimately takes 30-60s; the deterministic
+	 * path stays tight. When omitted, defaults to 240s for draft.generate and
+	 * 30s for everything else (preserves the prior v0.18.69 behavior for the
+	 * manual `connector.draft_run` job type). The proactive runtime passes the
+	 * workspace's `proactiveDraftGenerationTimeoutSeconds` setting (default
+	 * 300s, configurable 30-600s) here so a stuck GBCA call can never hold the
+	 * violet "thinking" cell open for the operator.
+	 */
+	readonly timeoutMs?: number;
 }): Promise<{ readonly jobType: string; readonly summary: string }> => {
 	const { admin, job, payload } = input;
 	if (payload.enabled !== true) {
@@ -922,6 +934,7 @@ export const runConnectorDraftRunJob = async (input: {
 			job,
 			payload,
 			signal: input.signal,
+			timeoutMs: input.timeoutMs,
 		});
 	} catch (error) {
 		await onFailure(error, Date.now() - started);
@@ -934,6 +947,7 @@ const executeConnectorDraftRunJob = async (input: {
 	readonly job: OutboxJob;
 	readonly payload: ConnectorDraftRunJobPayload;
 	readonly signal?: AbortSignal;
+	readonly timeoutMs?: number;
 }): Promise<{ readonly jobType: string; readonly summary: string }> => {
 	const { admin, job, payload } = input;
 	const { endpointAddress, endpointUrl } =
@@ -963,13 +977,18 @@ const executeConnectorDraftRunJob = async (input: {
 		inboundMessageId: payload.inboundMessageId,
 		status: "started",
 	});
-	// Playground-style generation (actionId "draft.generate") runs a multi-step
-	// Travio price-sweep that legitimately takes 30-60s; the deterministic path
-	// (default actionId) stays on the tight 30s bound. A 30s cap on the generate
-	// path would abort mid-sweep -> throw -> retry -> abort again (cost + reliability
-	// blow-up on a 25k campaign). 240s matches the app draft-run proxy UPSTREAM_TIMEOUT_MS.
+	// BORD-922: playground-style generation (actionId "draft.generate") runs a
+	// multi-step Travio price-sweep that legitimately takes 30-60s; the
+	// deterministic path (default actionId) stays on the tight 30s bound. A 30s
+	// cap on the generate path would abort mid-sweep -> throw -> retry -> abort
+	// again (cost + reliability blow-up on a 25k campaign). 240s matches the
+	// app draft-run proxy UPSTREAM_TIMEOUT_MS. The proactive runtime passes
+	// the workspace's `proactiveDraftGenerationTimeoutSeconds` setting (default
+	// 300s, configurable 30-600s) so a stuck GBCA call can never hold the
+	// violet "thinking" cell open for the operator.
 	const connectorTimeoutMs =
-		payload.actionId === GB_AGENT_DRAFT_GENERATE_ACTION_ID ? 240_000 : 30_000;
+		input.timeoutMs ??
+		(payload.actionId === GB_AGENT_DRAFT_GENERATE_ACTION_ID ? 240_000 : 30_000);
 	const controller = new AbortController();
 	const timeout = setTimeout(() => controller.abort(), connectorTimeoutMs);
 	input.signal?.addEventListener("abort", () => controller.abort(), {

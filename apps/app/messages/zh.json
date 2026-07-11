@@ -974,6 +974,10 @@
 				"autoSendMaxDepthThree": "3 responses",
 				"suppressAfterHumanReplyLabel": "操作员回复后暂停（分钟）",
 				"suppressAfterHumanReplyDescription": "当操作员在会话中发送回复后，在此分钟数内暂停主动草稿和自动发送，以免智能体紧跟在操作员之后回复。人工回复也会立即取消任何待处理的草稿。默认 10。设为 0 可禁用暂停窗口（人工回复仍会取消待处理草稿）。",
+				"generationTimeoutLabel": "Generation timeout (seconds)",
+				"generationTimeoutDescription": "Per-call hard ceiling for one GBCA generation attempt. When the connector call does not return a draft within this many seconds, the worker aborts the call and the outbox retries it (up to max retries below). A stuck GBCA generation can never hold the violet 'thinking' cell open beyond this × (max retries + 1). Default 300. Range 30-600.",
+				"generationMaxRetriesLabel": "Max retries",
+				"generationMaxRetriesDescription": "How many times the worker retries a timed-out generation before giving up. 0 = one attempt only. Default 3 (one initial + 3 retries = 4 wall-clock attempts).",
 				"includeCustomerTravelContextLabel": "包含客户旅行上下文",
 				"includeCustomerTravelContextDescription": "当选中的会话有 GB 旅行快照时，将受限的 GB 旅行快照（报价、度假村、日期、人数和儿童年龄）作为 customerTravelContext 发送给 GB-Agent。载荷仍会被清理；关闭时只发送聊天/活动上下文。"
 			},

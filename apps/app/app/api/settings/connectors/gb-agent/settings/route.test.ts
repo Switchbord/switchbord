@@ -210,6 +210,10 @@ describe("/api/settings/connectors/gb-agent/settings", () => {
 			proactiveDraftAutoSendAllInbound: undefined,
 			proactiveDraftAutoSendMaxDepth: 1,
 			proactiveDraftSuppressAfterHumanReplyMinutes: 10,
+			// BORD-922: per-workspace generation timeout + retry cap.
+			// Zod schema defaults (300s, 3 retries) when not in payload.
+			proactiveDraftGenerationTimeoutSeconds: 300,
+			proactiveDraftGenerationMaxRetries: 3,
 			includeCustomerTravelContext: false,
 		});
 	});
@@ -272,6 +276,10 @@ describe("/api/settings/connectors/gb-agent/settings", () => {
 			proactiveDraftAutoSendAllInbound: true,
 			proactiveDraftAutoSendMaxDepth: 2,
 			proactiveDraftSuppressAfterHumanReplyMinutes: 30,
+			// BORD-922: the payload does not include the new fields, so the
+			// route should pass through the zod defaults (300s, 3 retries).
+			proactiveDraftGenerationTimeoutSeconds: 300,
+			proactiveDraftGenerationMaxRetries: 3,
 			includeCustomerTravelContext: true,
 		});
 		const body = await response.json();

@@ -12,6 +12,8 @@ import {
 	GB_AGENT_MODES,
 	GB_AGENT_PROACTIVE_TRIGGER_MODES,
 	matchesProactiveTriggerKeyword,
+	normalizeProactiveDraftGenerationMaxRetries,
+	normalizeProactiveDraftGenerationTimeoutSeconds,
 	normalizeProactiveDraftSuppressAfterHumanReplyMinutes,
 	PROACTIVE_DRAFT_JOB_TYPE,
 } from "@repo/domain";
@@ -38,6 +40,8 @@ type GbAgentWorkspaceSettingsRow = {
 	readonly proactive_draft_auto_send_max_depth?: number | null;
 	readonly proactive_draft_suppress_after_human_reply_minutes?: number | null;
 	readonly include_customer_travel_context?: boolean | null;
+	readonly proactive_draft_generation_timeout_seconds?: number | null;
+	readonly proactive_draft_generation_max_retries?: number | null;
 };
 
 type UserIdRow = { readonly user_id: string };
@@ -64,6 +68,8 @@ const SETTINGS_SELECT_RECENT_COLUMNS = [
 	"proactive_draft_auto_send_all_inbound",
 	"proactive_draft_suppress_after_human_reply_minutes",
 	"include_customer_travel_context",
+	"proactive_draft_generation_timeout_seconds",
+	"proactive_draft_generation_max_retries",
 ] as const;
 
 const SETTINGS_SELECT = [
@@ -347,6 +353,14 @@ const rowToSettings = (
 				row.proactive_draft_suppress_after_human_reply_minutes,
 			),
 		includeCustomerTravelContext: row.include_customer_travel_context === true,
+		proactiveDraftGenerationTimeoutSeconds:
+			normalizeProactiveDraftGenerationTimeoutSeconds(
+				row.proactive_draft_generation_timeout_seconds,
+			),
+		proactiveDraftGenerationMaxRetries:
+			normalizeProactiveDraftGenerationMaxRetries(
+				row.proactive_draft_generation_max_retries,
+			),
 	};
 };
 
@@ -563,6 +577,16 @@ export const updateGbAgentWorkspaceSettingsInSupabase = async (
 		include_customer_travel_context:
 			input.includeCustomerTravelContext ??
 			current.includeCustomerTravelContext,
+		proactive_draft_generation_timeout_seconds:
+			normalizeProactiveDraftGenerationTimeoutSeconds(
+				input.proactiveDraftGenerationTimeoutSeconds ??
+					current.proactiveDraftGenerationTimeoutSeconds,
+			),
+		proactive_draft_generation_max_retries:
+			normalizeProactiveDraftGenerationMaxRetries(
+				input.proactiveDraftGenerationMaxRetries ??
+					current.proactiveDraftGenerationMaxRetries,
+			),
 	};
 
 	// biome-ignore lint/suspicious/noExplicitAny: generated Database types may lag this additive migration.
@@ -831,7 +855,13 @@ export const acceptProactiveDraftForAutoSendInSupabase = async (
 // PROACTIVE_DRAFT_JOB_TYPE lives in @repo/domain (BORD-854).
 
 const PROACTIVE_DRAFT_PRIORITY = 55; // slightly lower than manual (50) — background
-const PROACTIVE_DRAFT_MAX_ATTEMPTS = 3;
+// BORD-922: max attempts is now per-workspace, driven by
+// settings.proactiveDraftGenerationMaxRetries (default 3). The constant
+// below is the absolute lower-bound floor used to defend against a misconfigured
+// 0 + untrusted caller combo: the outbox will always allow at least one attempt
+// before dead-lettering, so a misconfigured workspace can never silently drop
+// every inbound-driven generation.
+const PROACTIVE_DRAFT_MIN_ATTEMPTS = 1;
 
 export const queueProactiveDraftInSupabase = async (
 	admin: SupabaseClient<Database>,
@@ -843,7 +873,7 @@ export const queueProactiveDraftInSupabase = async (
 		/**
 		 * Why the draft was triggered (flow-completion trigger + auto-send-first).
 		 * Optional for backward compat — in-flight jobs queued before this
-		 * feature carry no triggerReason; consumers default to "all_inbound".
+		 * feature carried none; consumers default to "all_inbound".
 		 * The dedupe_key format is unchanged.
 		 */
 		readonly triggerReason?: ProactiveDraftTriggerReason;
@@ -890,6 +920,14 @@ export const queueProactiveDraftInSupabase = async (
 	const delayMs = input.settings.proactiveDraftDelaySeconds * 1000;
 	const scheduledAt = new Date(Date.now() + delayMs).toISOString();
 	const dedupeKey = `gb-agent-proactive:${input.conversationId}:${input.inboundMessageId}`;
+	// BORD-922: outbox's max_attempts counts the initial attempt + retries
+	// (so 0 = "try once, dead-letter on any error"; 3 = "initial + 3 retries").
+	// Clamp to >=1 to guarantee at least one wall-clock attempt — a misconfigured
+	// 0 must never silently drop every inbound-driven generation.
+	const maxAttempts = Math.max(
+		PROACTIVE_DRAFT_MIN_ATTEMPTS,
+		Math.round(input.settings.proactiveDraftGenerationMaxRetries) + 1,
+	);
 
 	// biome-ignore lint/suspicious/noExplicitAny: outbox_jobs generated types lag migration
 	const insertResult = await (admin as any)
@@ -902,12 +940,17 @@ export const queueProactiveDraftInSupabase = async (
 				priority: PROACTIVE_DRAFT_PRIORITY,
 				scheduled_at: scheduledAt,
 				attempt_count: 0,
-				max_attempts: PROACTIVE_DRAFT_MAX_ATTEMPTS,
+				max_attempts: maxAttempts,
 				dedupe_key: dedupeKey,
 				payload: {
 					conversationId: input.conversationId,
 					inboundMessageId: input.inboundMessageId,
 					triggerReason: input.triggerReason ?? "all_inbound",
+					// BORD-922: forward the per-workspace generation timeout so the
+					// worker can read it from the outbox job payload without
+					// round-tripping to the settings table for each retry.
+					generationTimeoutSeconds:
+						input.settings.proactiveDraftGenerationTimeoutSeconds,
 				},
 			},
 			{ onConflict: "workspace_id,dedupe_key", ignoreDuplicates: true },

@@ -45,6 +45,22 @@ export type GbAgentDraftRunState = {
 	readonly handoffReason: string | null;
 	readonly inboundMessageId: string | null;
 	readonly sessionId: string | null;
+	/**
+	 * BORD-922: ISO timestamp captured when the worker broadcast the
+	 * `connector_draft_run_started` event for this run.  Used by the
+	 * client-side self-timeout (see inbox-workspace) to flip the cell red if
+	 * the worker's `failed` broadcast is missed (e.g. realtime drop, app tab
+	 * backgrounded).  Null on idle / manual-draft-only states.
+	 */
+	readonly startedAt: string | null;
+	/**
+	 * BORD-922: per-call GBCA generation timeout (ms) the WORKER used for this
+	 * run.  Carried in the store so the self-timeout knows exactly when to
+	 * flip the cell red — it would otherwise need a separate settings fetch.
+	 * Null for manual draft-with-me runs (which use the legacy 60s
+	 * DRAFT_RUN_TIMEOUT_MS ceiling in the GbAgentDraftRunAction component).
+	 */
+	readonly timeoutMs: number | null;
 	// Most recent error observed on this run (null until one fires). Persisted
 	// so the Copy-chat export can carry it for on-the-fly issue review.
 	readonly lastError: GbAgentDraftRunError | null;
@@ -74,6 +90,8 @@ export const IDLE_RUN: GbAgentDraftRunState = {
 	handoffReason: null,
 	inboundMessageId: null,
 	sessionId: null,
+	startedAt: null,
+	timeoutMs: null,
 	lastError: null,
 	readyNotifiedSessionId: null,
 	errorNotifiedSessionId: null,

@@ -357,6 +357,36 @@ describe("queueProactiveDraftInSupabase", () => {
 		expect(result).toBeNull();
 		expect(db.outbox_jobs).toHaveLength(1);
 	});
+
+	// ── BORD-922: outbox max_attempts honors the per-workspace setting ──────
+	it("uses settings.proactiveDraftGenerationMaxRetries + 1 for max_attempts", async () => {
+		const db = createDb();
+		await queueProactiveDraftInSupabase(createFakeAdmin(db), {
+			...baseInput,
+			settings: settings({ proactiveDraftGenerationMaxRetries: 3 }),
+		});
+		expect(db.outbox_jobs[0]?.max_attempts).toBe(4);
+	});
+
+	it("treats 0 retries as 1 wall-clock attempt (outbox must always allow at least one)", async () => {
+		const db = createDb();
+		await queueProactiveDraftInSupabase(createFakeAdmin(db), {
+			...baseInput,
+			settings: settings({ proactiveDraftGenerationMaxRetries: 0 }),
+		});
+		expect(db.outbox_jobs[0]?.max_attempts).toBe(1);
+	});
+
+	it("forwards the per-workspace generation timeout into the job payload", async () => {
+		const db = createDb();
+		await queueProactiveDraftInSupabase(createFakeAdmin(db), {
+			...baseInput,
+			settings: settings({ proactiveDraftGenerationTimeoutSeconds: 120 }),
+		});
+		expect(db.outbox_jobs[0]?.payload).toMatchObject({
+			generationTimeoutSeconds: 120,
+		});
+	});
 });
 
 describe("replaceProactiveDraftInSupabase", () => {

@@ -974,6 +974,10 @@
 				"autoSendMaxDepthThree": "3 responses",
 				"suppressAfterHumanReplyLabel": "Pause nach Operator-Antwort (Minuten)",
 				"suppressAfterHumanReplyDescription": "Nachdem ein Operator in einer Unterhaltung eine Antwort gesendet hat, werden proaktive Entwürfe und Auto-Versand für diese Anzahl von Minuten pausiert, damit der Agent nicht direkt nach dem Operator antwortet. Eine menschliche Antwort bricht außerdem sofort jeden ausstehenden Entwurf ab. Standard 10. Auf 0 setzen, um das Pausenfenster zu deaktivieren (eine menschliche Antwort bricht den ausstehenden Entwurf trotzdem ab).",
+				"generationTimeoutLabel": "Generation timeout (seconds)",
+				"generationTimeoutDescription": "Per-call hard ceiling for one GBCA generation attempt. When the connector call does not return a draft within this many seconds, the worker aborts the call and the outbox retries it (up to max retries below). A stuck GBCA generation can never hold the violet 'thinking' cell open beyond this × (max retries + 1). Default 300. Range 30-600.",
+				"generationMaxRetriesLabel": "Max retries",
+				"generationMaxRetriesDescription": "How many times the worker retries a timed-out generation before giving up. 0 = one attempt only. Default 3 (one initial + 3 retries = 4 wall-clock attempts).",
 				"includeCustomerTravelContextLabel": "Kunden-Reisekontext einbeziehen",
 				"includeCustomerTravelContextDescription": "Sendet den begrenzten GB-Reisesnapshot (Angebote, Resorts, Daten, Pax und Kinderalter) als customerTravelContext an GB-Agent, wenn die ausgewählte Unterhaltung einen Snapshot hat. Die Nutzlast bleibt bereinigt; deaktiviert lassen, um nur Chat-/Kampagnenkontext zu senden."
 			},

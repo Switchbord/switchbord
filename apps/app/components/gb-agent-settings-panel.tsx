@@ -80,6 +80,8 @@ type GbAgentSettings = {
 	readonly proactiveDraftAutoSendAllInbound: boolean;
 	readonly proactiveDraftAutoSendMaxDepth: number;
 	readonly proactiveDraftSuppressAfterHumanReplyMinutes: number;
+	readonly proactiveDraftGenerationTimeoutSeconds: number;
+	readonly proactiveDraftGenerationMaxRetries: number;
 	readonly includeCustomerTravelContext: boolean;
 };
 
@@ -123,6 +125,8 @@ const emptySettings: GbAgentSettings = {
 	proactiveDraftAutoSendAllInbound: false,
 	proactiveDraftAutoSendMaxDepth: 1,
 	proactiveDraftSuppressAfterHumanReplyMinutes: 10,
+	proactiveDraftGenerationTimeoutSeconds: 300,
+	proactiveDraftGenerationMaxRetries: 3,
 	includeCustomerTravelContext: false,
 };
 
@@ -294,6 +298,10 @@ export const GbAgentSettingsPanel = () => {
 						settings.proactiveDraftAutoSendMaxDepth,
 					proactiveDraftSuppressAfterHumanReplyMinutes:
 						settings.proactiveDraftSuppressAfterHumanReplyMinutes,
+					proactiveDraftGenerationTimeoutSeconds:
+						settings.proactiveDraftGenerationTimeoutSeconds,
+					proactiveDraftGenerationMaxRetries:
+						settings.proactiveDraftGenerationMaxRetries,
 					includeCustomerTravelContext: settings.includeCustomerTravelContext,
 				}),
 			})
@@ -886,6 +894,60 @@ export const GbAgentSettingsPanel = () => {
 											settings.proactiveDraftSuppressAfterHumanReplyMinutes
 										}
 									/>
+								</div>
+
+								<div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+									<div className="space-y-2">
+										<FieldLabel htmlFor="gb-agent-proactive-generation-timeout">
+											{t("proactiveDraft.generationTimeoutLabel")}
+										</FieldLabel>
+										<FieldDescription>
+											{t("proactiveDraft.generationTimeoutDescription")}
+										</FieldDescription>
+										<Input
+											className="max-w-[140px]"
+											disabled={loading || settingsPending}
+											id="gb-agent-proactive-generation-timeout"
+											max={600}
+											min={30}
+											onChange={(e) => {
+												const v = Number.parseInt(e.target.value, 10);
+												if (!Number.isNaN(v) && v >= 30 && v <= 600) {
+													updateSettings({
+														proactiveDraftGenerationTimeoutSeconds: v,
+													});
+												}
+											}}
+											step={10}
+											type="number"
+											value={settings.proactiveDraftGenerationTimeoutSeconds}
+										/>
+									</div>
+									<div className="space-y-2">
+										<FieldLabel htmlFor="gb-agent-proactive-generation-max-retries">
+											{t("proactiveDraft.generationMaxRetriesLabel")}
+										</FieldLabel>
+										<FieldDescription>
+											{t("proactiveDraft.generationMaxRetriesDescription")}
+										</FieldDescription>
+										<Input
+											className="max-w-[120px]"
+											disabled={loading || settingsPending}
+											id="gb-agent-proactive-generation-max-retries"
+											max={6}
+											min={0}
+											onChange={(e) => {
+												const v = Number.parseInt(e.target.value, 10);
+												if (!Number.isNaN(v) && v >= 0 && v <= 6) {
+													updateSettings({
+														proactiveDraftGenerationMaxRetries: v,
+													});
+												}
+											}}
+											type="number"
+											value={settings.proactiveDraftGenerationMaxRetries}
+										/>
+									</div>
 								</div>
 							</>
 						) : null}

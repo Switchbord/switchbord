@@ -137,6 +137,32 @@ export interface GbAgentWorkspaceSettings {
 	 * and campaign context only.
 	 */
 	readonly includeCustomerTravelContext: boolean;
+	/**
+	 * BORD-922: per-call hard ceiling for one GB-Agent GBCA /api/agent/draft-run
+	 * generation attempt (the playground-style "draft.generate" action used by
+	 * proactive + auto-send-first).  When the connector call does not return a
+	 * terminal outcome within this many seconds, the worker AbortController
+	 * destroys the socket, the outbox retry mechanism fires (up to
+	 * proactiveDraftGenerationMaxRetries attempts), and the inbox UI flips the
+	 * per-conversation status indicator to red.
+	 *
+	 * Default 300s (5 minutes). Range 30–600. Below the connector transport's
+	 * DNS/TCP handshake headroom, the AbortController fires prematurely and
+	 * every generation reports "aborted" — clamped to MIN at write time.
+	 */
+	readonly proactiveDraftGenerationTimeoutSeconds: number;
+	/**
+	 * BORD-922: how many times the OUTBOX retries a `connector.proactive_draft`
+	 * job that errored before sending it to dead-letter.  Each retry is itself
+	 * bounded by proactiveDraftGenerationTimeoutSeconds.  After the cap, the
+	 * outbox stops retrying and the worker surfaces a structured
+	 * `[proactive-draft] generation timed out` log + the app's per-conversation
+	 * status indicator turns red (either via the broadcast `failed` event or
+	 * the client-side self-timeout if the broadcast is missed).
+	 *
+	 * Default 3. Range 0–6. 0 means "try once and dead-letter on any error".
+	 */
+	readonly proactiveDraftGenerationMaxRetries: number;
 }
 
 /**
@@ -161,6 +187,46 @@ export const normalizeProactiveDraftSuppressAfterHumanReplyMinutes = (
 	);
 };
 
+// ── BORD-922: per-call GBCA generation timeout + outbox retry cap ────────────
+// 30s floor prevents the AbortController from firing during a slow DNS/TCP
+// handshake on a fresh socket (which would mask real errors as "aborted");
+// 600s ceiling keeps a single attempt well below the outbox's default
+// executeOutboxJob watchdog so a hung generation can still retry promptly.
+export const PROACTIVE_DRAFT_GENERATION_TIMEOUT_MIN_SECONDS = 30;
+export const PROACTIVE_DRAFT_GENERATION_TIMEOUT_MAX_SECONDS = 600;
+export const PROACTIVE_DRAFT_GENERATION_TIMEOUT_DEFAULT_SECONDS = 300;
+export const normalizeProactiveDraftGenerationTimeoutSeconds = (
+	value: unknown,
+): number => {
+	const n =
+		typeof value === "number" && Number.isFinite(value)
+			? value
+			: PROACTIVE_DRAFT_GENERATION_TIMEOUT_DEFAULT_SECONDS;
+	return Math.max(
+		PROACTIVE_DRAFT_GENERATION_TIMEOUT_MIN_SECONDS,
+		Math.min(PROACTIVE_DRAFT_GENERATION_TIMEOUT_MAX_SECONDS, Math.round(n)),
+	);
+};
+
+// 0 = "try once and dead-letter on any error". 6 is the upper bound the
+// settings UI exposes; the worker still caps the total attempts at
+// 1 + maxRetries (1 initial attempt + 6 retries = 7 wall-clock attempts).
+export const PROACTIVE_DRAFT_GENERATION_MAX_RETRIES_MIN = 0;
+export const PROACTIVE_DRAFT_GENERATION_MAX_RETRIES_MAX = 6;
+export const PROACTIVE_DRAFT_GENERATION_MAX_RETRIES_DEFAULT = 3;
+export const normalizeProactiveDraftGenerationMaxRetries = (
+	value: unknown,
+): number => {
+	const n =
+		typeof value === "number" && Number.isFinite(value)
+			? value
+			: PROACTIVE_DRAFT_GENERATION_MAX_RETRIES_DEFAULT;
+	return Math.max(
+		PROACTIVE_DRAFT_GENERATION_MAX_RETRIES_MIN,
+		Math.min(PROACTIVE_DRAFT_GENERATION_MAX_RETRIES_MAX, Math.round(n)),
+	);
+};
+
 export interface GbAgentWorkspaceSettingsUpdate {
 	readonly workspaceId: string;
 	readonly enabled?: boolean;
@@ -180,6 +246,8 @@ export interface GbAgentWorkspaceSettingsUpdate {
 	readonly proactiveDraftAutoSendMaxDepth?: number;
 	readonly proactiveDraftSuppressAfterHumanReplyMinutes?: number;
 	readonly includeCustomerTravelContext?: boolean;
+	readonly proactiveDraftGenerationTimeoutSeconds?: number;
+	readonly proactiveDraftGenerationMaxRetries?: number;
 }
 
 export type GbAgentAccessDeniedReason =
@@ -215,4 +283,8 @@ export const DEFAULT_GB_AGENT_WORKSPACE_SETTINGS = {
 	proactiveDraftAutoSendMaxDepth: 1,
 	proactiveDraftSuppressAfterHumanReplyMinutes: 10,
 	includeCustomerTravelContext: false,
+	proactiveDraftGenerationTimeoutSeconds:
+		PROACTIVE_DRAFT_GENERATION_TIMEOUT_DEFAULT_SECONDS,
+	proactiveDraftGenerationMaxRetries:
+		PROACTIVE_DRAFT_GENERATION_MAX_RETRIES_DEFAULT,
 };

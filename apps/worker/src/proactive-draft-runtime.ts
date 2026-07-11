@@ -899,13 +899,48 @@ export const runProactiveDraftJob = async (input: {
 		payload: draftRunJobPayload as unknown as Record<string, unknown>,
 	};
 
-	const result = await runConnectorDraftRunJob({
-		admin,
-		job: syntheticJob,
-		payload: parseConnectorDraftRunJobPayload(
-			draftRunJobPayload as unknown as Record<string, unknown>,
-		),
-	});
+	let result: { readonly jobType: string; readonly summary: string };
+	try {
+		result = await runConnectorDraftRunJob({
+			admin,
+			job: syntheticJob,
+			// BORD-922: honor the workspace's per-call hard ceiling. 5min default
+			// keeps a stuck GBCA generation from holding the violet "thinking"
+			// cell open for the operator; the outbox retry mechanism (up to
+			// settings.proactiveDraftGenerationMaxRetries additional attempts)
+			// handles transient failures, so the timeout SHOULD fire only on
+			// truly stuck generations.
+			timeoutMs: settings.proactiveDraftGenerationTimeoutSeconds * 1000,
+			payload: parseConnectorDraftRunJobPayload(
+				draftRunJobPayload as unknown as Record<string, unknown>,
+			),
+		});
+	} catch (error) {
+		// BORD-922: structured single-line log so ops can grep for stuck cells
+		// AND for the final attempt that just dead-lettered. The connector
+		// runtime already broadcast a `failed` event for the app UI, so the
+		// operator's violet cell flips to red via realtime; this log is the
+		// server-side audit trail.
+		const outerAttempt = job.attemptCount ?? 0;
+		const outerMaxAttempts = job.maxAttempts ?? 0;
+		const isFinalAttempt =
+			outerMaxAttempts > 0 && outerAttempt >= outerMaxAttempts;
+		const reason = error instanceof Error ? error.message : String(error);
+		console.warn("[proactive-draft] generation timed out", {
+			workspaceId: job.workspaceId,
+			conversationId,
+			inboundMessageId,
+			triggerReason: jobPayload.triggerReason,
+			attempt: outerAttempt,
+			maxAttempts: outerMaxAttempts,
+			isFinalAttempt,
+			timeoutMs: settings.proactiveDraftGenerationTimeoutSeconds * 1000,
+			timeoutSeconds: settings.proactiveDraftGenerationTimeoutSeconds,
+			maxRetries: settings.proactiveDraftGenerationMaxRetries,
+			reason: reason.slice(0, 300),
+		});
+		throw error;
+	}
 
 	// 5. Auto-send-first: only after a SUCCESSFUL draft run, and only when every
 	// gate passes (workspace opt-in, flow/keyword trigger, kill switch, first

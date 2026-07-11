@@ -71,6 +71,11 @@ describe("GbAgentSettingsPanel", () => {
 		proactiveDraftAutoSendAllInbound: false,
 		proactiveDraftAutoSendMaxDepth: 1,
 		proactiveDraftSuppressAfterHumanReplyMinutes: 10,
+		// BORD-922: per-workspace generation timeout + retry cap. The
+		// panel test factory only needs the defaults — the per-field
+		// assertions live in the domain layer.
+		proactiveDraftGenerationTimeoutSeconds: 300,
+		proactiveDraftGenerationMaxRetries: 3,
 		includeCustomerTravelContext: false,
 	};
 
@@ -224,6 +229,8 @@ describe("GbAgentSettingsPanel", () => {
 			proactiveDraftAutoSendAllInbound: false,
 			proactiveDraftAutoSendMaxDepth: 1,
 			proactiveDraftSuppressAfterHumanReplyMinutes: 10,
+			proactiveDraftGenerationTimeoutSeconds: 300,
+			proactiveDraftGenerationMaxRetries: 3,
 			includeCustomerTravelContext: false,
 		});
 		expect(
@@ -413,5 +420,41 @@ describe("GbAgentSettingsPanel", () => {
 		await waitFor(() => {
 			expect(toastCalls.error.length).toBeGreaterThan(0);
 		});
+	});
+
+	// BORD-922: per-call GBCA generation timeout + retry cap are exposed in
+	// the settings panel and saved in the PATCH payload.
+	it("renders the generation timeout + max retries controls and saves them (BORD-922)", async () => {
+		const fetchMock = stubFetch({ proactiveDraftEnabled: true });
+
+		renderPanel();
+
+		await screen.findByText("GB-Agent connector");
+		expect(screen.getByText("Generation timeout (seconds)")).toBeDefined();
+		expect(screen.getByText("Max retries")).toBeDefined();
+
+		const timeoutInput = screen.getByLabelText("Generation timeout (seconds)");
+		const retriesInput = screen.getByLabelText("Max retries");
+
+		fireEvent.change(timeoutInput, { target: { value: "180" } });
+		fireEvent.change(retriesInput, { target: { value: "5" } });
+
+		fireEvent.click(screen.getByRole("button", { name: /save settings/i }));
+
+		await waitFor(() => {
+			expect(fetchMock).toHaveBeenCalledWith(
+				"/api/settings/connectors/gb-agent/settings",
+				expect.objectContaining({ method: "PATCH" }),
+			);
+		});
+
+		const patchCall = fetchMock.mock.calls.find(
+			([url, init]) =>
+				url === "/api/settings/connectors/gb-agent/settings" &&
+				init?.method === "PATCH",
+		);
+		const payload = JSON.parse(patchCall?.[1]?.body as string);
+		expect(payload.proactiveDraftGenerationTimeoutSeconds).toBe(180);
+		expect(payload.proactiveDraftGenerationMaxRetries).toBe(5);
 	});
 });
