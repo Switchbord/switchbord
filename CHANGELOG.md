@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.115 — 2026-07-11
+
+- **fix(database):** `accept_message_draft_for_dispatch` computed its Slice 4 audit-hash telemetry by casting draft content directly to `::bytea`, which invokes Postgres's escape-format bytea *text* parser rather than a UTF-8 byte encode. Any draft body containing a literal backslash that isn't a valid octal escape — e.g. markdown-escaped star ratings like `4\*`, `5\*` (common in GB Viaggi's Italian hotel-rating drafts) — threw `22P02: invalid input syntax for type bytea` and aborted the entire accept call, permanently stuck-`pending`-ing the draft. This affected the real Accept button in the UI, not just automated call sites. The two hash computations now use `convert_to(text, 'UTF8')`, which always succeeds for any text value; every other guard, eligibility check, and telemetry column is unchanged. (BORD-944-OPS.)
+- **test(database):** New migration regression test asserting the fixed hash expression, and pinning every previously-shipped accept-RPC guard (human_review hard-block, workspace-membership check, auto-send duplicate guard, stale-sibling supersession, send-eligibility gates, grants) so a future migration can't silently regress them.
+
 ## v0.18.114 — 2026-07-11
 
 - **perf(inbox):** Replace wide `messages.*` reads on inbox list previews, CTWA attribution scans, message delta/history pages, and selected-conversation hydration with explicit, shared message projections. Rendering-critical payload and media fields remain available while transcript, search-vector, and unrelated columns no longer cross the PostgREST boundary.
