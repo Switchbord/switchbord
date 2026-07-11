@@ -11,6 +11,7 @@ import {
 	resolveInboxSelectedConversation,
 	resolveSelectedConversationAfterFilterChange,
 	shouldClearDisappearedSeededDraft,
+	shouldClearStaleComposerSeed,
 } from "./inbox-workspace";
 
 const buildConversation = (
@@ -127,6 +128,84 @@ describe("disappeared seeded draft clearing", () => {
 			),
 		).toBe(false);
 		expect(shouldClearDisappearedSeededDraft("AI draft", null)).toBe(false);
+	});
+});
+
+describe("stale composer seed clearing", () => {
+	it("clears a responder reply that was sent, even if this browser lacks its original seed metadata", () => {
+		const seed = {
+			body: "GB-Agent reply",
+			inboundMessageId: "inbound-at-draft-time",
+		};
+		const responderReply = {
+			id: "agent-outbound",
+			direction: "outbound" as const,
+			body: seed.body,
+			meta: { aiGenerated: true, sourceDraftId: "draft-1" },
+		};
+		expect(
+			shouldClearStaleComposerSeed({
+				currentDraft: seed.body,
+				latestMessage: responderReply,
+				messages: [responderReply],
+				seed: null,
+			}),
+		).toBe(true);
+		expect(
+			shouldClearStaleComposerSeed({
+				currentDraft: `${seed.body}\nHuman addition`,
+				latestMessage: responderReply,
+				messages: [responderReply],
+				seed,
+			}),
+		).toBe(false);
+	});
+
+	it("clears an untouched responder seed when the customer follows up", () => {
+		const seed = {
+			body: "GB-Agent reply",
+			inboundMessageId: "inbound-at-draft-time",
+		};
+		expect(
+			shouldClearStaleComposerSeed({
+				currentDraft: seed.body,
+				latestMessage: {
+					id: "new-inbound",
+					direction: "inbound",
+					body: "A follow-up from the customer",
+				},
+				seed,
+			}),
+		).toBe(true);
+	});
+
+	it("preserves a locally edited or still-current seed", () => {
+		const seed = {
+			body: "GB-Agent reply",
+			inboundMessageId: "inbound-at-draft-time",
+		};
+		expect(
+			shouldClearStaleComposerSeed({
+				currentDraft: "GB-Agent reply with a human edit",
+				latestMessage: {
+					id: "new-inbound",
+					direction: "inbound",
+					body: "A follow-up from the customer",
+				},
+				seed,
+			}),
+		).toBe(false);
+		expect(
+			shouldClearStaleComposerSeed({
+				currentDraft: seed.body,
+				latestMessage: {
+					id: seed.inboundMessageId,
+					direction: "inbound",
+					body: "The message that created the reply",
+				},
+				seed,
+			}),
+		).toBe(false);
 	});
 });
 

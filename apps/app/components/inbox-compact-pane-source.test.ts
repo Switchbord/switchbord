@@ -98,6 +98,11 @@ describe("compact inbox chat pane source contracts", () => {
 		expect(text).not.toMatch(
 			/disabled=\{[^}]*selectedTemplateId\s*===\s*NO_TEMPLATE_VALUE[^}]*\}/,
 		);
+		// The light-red eraser sits immediately beside the single Draft-with-me
+		// icon and clears the browser-local composer draft.
+		expect(text).toContain("<EraserIcon");
+		expect(text).toContain("onClick={clearComposer}");
+		expect(text).toContain('aria-label={t("composer.clear")}');
 		// Draft-with-me icon (still the only AI trigger).
 		expect(text).toContain("<GbAgentDraftWithMeAction");
 		expect(text).toContain("iconOnly");
