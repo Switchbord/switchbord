@@ -1,6 +1,9 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import messages from "../../messages/en.json";
 import {
 	COMPRESSED_INBOX_CONVERSATION_TAB_COUNT,
 	ConversationTabs,
@@ -11,6 +14,15 @@ import {
 	upsertInboxConversationTab,
 	writePersistedInboxTabs,
 } from "./conversation-tabs";
+
+// ConversationTabs renders GbAgentDraftStatusIndicator, which reads i18n via
+// next-intl, so every render must be wrapped in a provider.
+const withIntl = (ui: ReactElement) => (
+	<NextIntlClientProvider locale="en" messages={messages}>
+		{ui}
+	</NextIntlClientProvider>
+);
+const renderWithIntl = (ui: ReactElement) => render(withIntl(ui));
 
 const tab = (id: string, title = `Contact ${id}`): InboxConversationTab => ({
 	id,
@@ -80,7 +92,7 @@ describe("removeInboxConversationTab", () => {
 
 describe("ConversationTabs", () => {
 	it("renders contact display names as chrome-style shrinking tabs", () => {
-		render(
+		renderWithIntl(
 			<ConversationTabs
 				tabs={[tab("a", "Ada Lovelace"), tab("b", "Grace Hopper")]}
 				activeId="b"
@@ -115,7 +127,7 @@ describe("ConversationTabs", () => {
 			{ length: COMPRESSED_INBOX_CONVERSATION_TAB_COUNT },
 			(_, i) => tab(`t${i}`),
 		);
-		const { rerender } = render(
+		const { rerender } = renderWithIntl(
 			<ConversationTabs
 				tabs={tenTabs}
 				activeId="t0"
@@ -132,13 +144,15 @@ describe("ConversationTabs", () => {
 		expect(screen.getAllByTestId("inbox-conversation-tab")).toHaveLength(10);
 
 		rerender(
-			<ConversationTabs
-				tabs={[...tenTabs, tab("overflow")]}
-				activeId="overflow"
-				labels={labels}
-				onSelect={() => {}}
-				onClose={() => {}}
-			/>,
+			withIntl(
+				<ConversationTabs
+					tabs={[...tenTabs, tab("overflow")]}
+					activeId="overflow"
+					labels={labels}
+					onSelect={() => {}}
+					onClose={() => {}}
+				/>,
+			),
 		);
 
 		expect(screen.getByRole("button", { name: labels.previous })).toBeTruthy();
@@ -154,7 +168,7 @@ describe("ConversationTabs", () => {
 		const original = HTMLElement.prototype.scrollIntoView;
 		HTMLElement.prototype.scrollIntoView = scrollIntoView;
 		try {
-			render(
+			renderWithIntl(
 				<ConversationTabs
 					tabs={Array.from(
 						{ length: COMPRESSED_INBOX_CONVERSATION_TAB_COUNT + 2 },
@@ -180,7 +194,7 @@ describe("ConversationTabs", () => {
 	it("lets operators switch to and close a remembered tab", () => {
 		const onSelect = vi.fn();
 		const onClose = vi.fn();
-		render(
+		renderWithIntl(
 			<ConversationTabs
 				tabs={[tab("a", "Ada Lovelace"), tab("b", "Grace Hopper")]}
 				activeId="a"
@@ -198,7 +212,7 @@ describe("ConversationTabs", () => {
 	});
 
 	it("green-highlights tabs with unread messages and marks them on the row", () => {
-		render(
+		renderWithIntl(
 			<ConversationTabs
 				tabs={[tab("a", "Ada Lovelace"), tab("b", "Grace Hopper")]}
 				activeId="a"
@@ -227,7 +241,7 @@ describe("ConversationTabs", () => {
 			.getState()
 			.setRun("b", { status: "streaming", phase: "thinking" });
 
-		render(
+		renderWithIntl(
 			<ConversationTabs
 				tabs={[tab("a", "Ada Lovelace"), tab("b", "Grace Hopper")]}
 				activeId="a"

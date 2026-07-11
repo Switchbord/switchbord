@@ -1,13 +1,25 @@
 import { cleanup, render } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	IDLE_RUN,
 	useGbAgentDraftRunsStore,
 } from "@/stores/gb-agent-draft-runs-store";
+import messages from "../../messages/en.json";
 import { GbAgentDraftStatusIndicator } from "./gb-agent-draft-status-indicator";
 
 const setRun = (conversationId: string, patch: Record<string, unknown>) =>
 	useGbAgentDraftRunsStore.getState().setRun(conversationId, patch as never);
+
+// The indicator now derives its tooltip via next-intl (useTranslations), so it
+// must render inside an intl provider.
+const renderWithIntl = (children: ReactNode) =>
+	render(
+		<NextIntlClientProvider locale="en" messages={messages}>
+			{children}
+		</NextIntlClientProvider>,
+	);
 
 describe("GbAgentDraftStatusIndicator", () => {
 	beforeEach(() => {
@@ -16,7 +28,7 @@ describe("GbAgentDraftStatusIndicator", () => {
 	afterEach(cleanup);
 
 	it("renders nothing when there is no run for the conversation", () => {
-		const { queryByTestId } = render(
+		const { queryByTestId } = renderWithIntl(
 			<GbAgentDraftStatusIndicator conversationId="conv-1" />,
 		);
 		expect(queryByTestId("gb-agent-draft-status-indicator")).toBeNull();
@@ -24,18 +36,22 @@ describe("GbAgentDraftStatusIndicator", () => {
 
 	it("renders nothing for an idle or cancelled run", () => {
 		setRun("conv-1", IDLE_RUN);
-		const { queryByTestId, rerender } = render(
+		const { queryByTestId, rerender } = renderWithIntl(
 			<GbAgentDraftStatusIndicator conversationId="conv-1" />,
 		);
 		expect(queryByTestId("gb-agent-draft-status-indicator")).toBeNull();
 		setRun("conv-1", { status: "cancelled", phase: "cancelled" });
-		rerender(<GbAgentDraftStatusIndicator conversationId="conv-1" />);
+		rerender(
+			<NextIntlClientProvider locale="en" messages={messages}>
+				<GbAgentDraftStatusIndicator conversationId="conv-1" />
+			</NextIntlClientProvider>,
+		);
 		expect(queryByTestId("gb-agent-draft-status-indicator")).toBeNull();
 	});
 
 	it("shows a spinning violet bot icon (60 rpm) while streaming", () => {
 		setRun("conv-1", { status: "streaming", phase: "thinking" });
-		const { getByTestId } = render(
+		const { getByTestId } = renderWithIntl(
 			<GbAgentDraftStatusIndicator conversationId="conv-1" />,
 		);
 		const badge = getByTestId("gb-agent-draft-status-indicator");
@@ -54,7 +70,7 @@ describe("GbAgentDraftStatusIndicator", () => {
 			phase: "ready",
 			finalDraftText: "Ciao Marco, ecco il preventivo…",
 		});
-		const { getByTestId } = render(
+		const { getByTestId } = renderWithIntl(
 			<GbAgentDraftStatusIndicator conversationId="conv-1" />,
 		);
 		const svg = getByTestId("gb-agent-draft-status-indicator").querySelector(
@@ -70,7 +86,7 @@ describe("GbAgentDraftStatusIndicator", () => {
 			phase: "ready",
 			finalDraftText: "",
 		});
-		const { getByTestId } = render(
+		const { getByTestId } = renderWithIntl(
 			<GbAgentDraftStatusIndicator conversationId="conv-1" />,
 		);
 		const svg = getByTestId("gb-agent-draft-status-indicator").querySelector(
@@ -85,7 +101,7 @@ describe("GbAgentDraftStatusIndicator", () => {
 			phase: "failed",
 			handoffReason: "needs_pricing_confirmation",
 		});
-		const { getByTestId } = render(
+		const { getByTestId } = renderWithIntl(
 			<GbAgentDraftStatusIndicator conversationId="conv-1" />,
 		);
 		const svg = getByTestId("gb-agent-draft-status-indicator").querySelector(
@@ -94,9 +110,64 @@ describe("GbAgentDraftStatusIndicator", () => {
 		expect(svg?.getAttribute("class")).toContain("text-amber-500");
 	});
 
+	it("surfaces the handoff reason in the title attribute for amber cells", () => {
+		setRun("conv-1", {
+			status: "final",
+			phase: "failed",
+			handoffReason: "unsafe_active_inquiry_context",
+		});
+		const { getByTestId } = renderWithIntl(
+			<GbAgentDraftStatusIndicator conversationId="conv-1" />,
+		);
+		const badge = getByTestId("gb-agent-draft-status-indicator");
+		const title = badge.getAttribute("title") ?? "";
+		expect(title).toContain("unsafe_active_inquiry_context");
+		// The generic fallback must NOT be what the operator sees on hover.
+		expect(title).not.toBe("GB-Agent draft");
+		// aria-label mirrors the tooltip for screen readers.
+		expect(badge.getAttribute("aria-label")).toContain(
+			"unsafe_active_inquiry_context",
+		);
+	});
+
+	it("lets the handoff reason override a caller-provided title on amber cells", () => {
+		setRun("conv-1", {
+			status: "final",
+			phase: "failed",
+			handoffReason: "unsafe_active_inquiry_context",
+		});
+		const { getByTestId } = renderWithIntl(
+			<GbAgentDraftStatusIndicator
+				conversationId="conv-1"
+				title="Draft with me"
+			/>,
+		);
+		const title =
+			getByTestId("gb-agent-draft-status-indicator").getAttribute("title") ??
+			"";
+		expect(title).toContain("unsafe_active_inquiry_context");
+	});
+
+	it("keeps the caller-provided title on non-handoff (ready) cells", () => {
+		setRun("conv-1", {
+			status: "final",
+			phase: "ready",
+			finalDraftText: "ready text",
+		});
+		const { getByTestId } = renderWithIntl(
+			<GbAgentDraftStatusIndicator
+				conversationId="conv-1"
+				title="Draft with me"
+			/>,
+		);
+		expect(
+			getByTestId("gb-agent-draft-status-indicator").getAttribute("title"),
+		).toBe("Draft with me");
+	});
+
 	it("shows a red bot icon when generation failed", () => {
 		setRun("conv-1", { status: "error", phase: "failed" });
-		const { getByTestId } = render(
+		const { getByTestId } = renderWithIntl(
 			<GbAgentDraftStatusIndicator conversationId="conv-1" />,
 		);
 		const svg = getByTestId("gb-agent-draft-status-indicator").querySelector(
@@ -112,7 +183,9 @@ describe("GbAgentDraftStatusIndicator", () => {
 			phase: "ready",
 			finalDraftText: "ready text",
 		});
-		const a = render(<GbAgentDraftStatusIndicator conversationId="conv-1" />);
+		const a = renderWithIntl(
+			<GbAgentDraftStatusIndicator conversationId="conv-1" />,
+		);
 		expect(
 			a
 				.getByTestId("gb-agent-draft-status-indicator")
@@ -120,7 +193,9 @@ describe("GbAgentDraftStatusIndicator", () => {
 				?.getAttribute("class"),
 		).toContain("text-violet-500");
 		cleanup();
-		const b = render(<GbAgentDraftStatusIndicator conversationId="conv-2" />);
+		const b = renderWithIntl(
+			<GbAgentDraftStatusIndicator conversationId="conv-2" />,
+		);
 		expect(
 			b
 				.getByTestId("gb-agent-draft-status-indicator")

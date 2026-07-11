@@ -58,10 +58,31 @@ export interface ConnectorDraftPreviewProposedAction {
 	readonly label?: string;
 }
 
+/**
+ * The GBCA safety-guard "trip" that forced this run into human_review.
+ *
+ * The GBCA emits its granular reason as a JSON-encoded `quote` on the first
+ * `type === "connector"` evidence entry, using the keys
+ * `{reason, boundary, trippedCheck, fragment}`. This is a DIFFERENT shape than
+ * the `handoffPreview` packet (`{handoffType, recommendedQueue, ...}`), so it is
+ * surfaced as its own additive field rather than folded into `handoffPreview`.
+ *
+ * `id` is the trip identifier (e.g. `draft-stream-safety:unsafe_active_inquiry_context`),
+ * taken from the evidence entry's `id`. It is what 94% of amber cells share and
+ * the single most useful thing an operator can see about a stuck cell.
+ */
+export interface ConnectorDraftTrip {
+	readonly id: string;
+	readonly reason?: string;
+	readonly boundary?: string;
+	readonly trippedCheck?: string;
+}
+
 export interface ConnectorDraftPreview {
 	readonly kind: ConnectorDraftPreviewKind;
 	readonly connectorId?: string;
 	readonly handoffPreview: HandoffPreviewPacket | null;
+	readonly trip: ConnectorDraftTrip | null;
 	readonly proposedActions: ReadonlyArray<ConnectorDraftPreviewProposedAction>;
 	readonly evidence: ReadonlyArray<ConnectorDraftPreviewEvidence>;
 }
@@ -246,6 +267,53 @@ const findHandoffPacket = (
 };
 
 /**
+ * Extracts the GBCA safety-guard trip from the first `type === "connector"`
+ * evidence entry whose `quote` parses as JSON. The GBCA encodes the granular
+ * refusal reason as `{reason, boundary, trippedCheck, fragment}` on that quote;
+ * the trip identifier itself is the evidence entry's `id`.
+ *
+ * Returns `null` when there is no connector-type evidence at all. When the
+ * connector evidence exists but has no (or malformed) `quote`, returns a trip
+ * carrying only the `id` so the operator still sees the trip identifier.
+ */
+const parseTripFromConnectorEvidence = (
+	rawEvidence: unknown,
+): ConnectorDraftTrip | null => {
+	if (!Array.isArray(rawEvidence)) return null;
+	for (const raw of rawEvidence) {
+		if (!isPlainObject(raw)) continue;
+		if (safeString(raw.type) !== "connector") continue;
+		const id = safeString(raw.id);
+		if (id === undefined) continue;
+		const trip: {
+			id: string;
+			reason?: string;
+			boundary?: string;
+			trippedCheck?: string;
+		} = { id };
+		const quote = safeString(raw.quote);
+		if (quote !== undefined) {
+			let parsed: unknown;
+			try {
+				parsed = JSON.parse(quote);
+			} catch {
+				parsed = undefined;
+			}
+			if (isPlainObject(parsed)) {
+				const reason = safeString(parsed.reason);
+				const boundary = safeString(parsed.boundary);
+				const trippedCheck = safeString(parsed.trippedCheck);
+				if (reason !== undefined) trip.reason = reason;
+				if (boundary !== undefined) trip.boundary = boundary;
+				if (trippedCheck !== undefined) trip.trippedCheck = trippedCheck;
+			}
+		}
+		return trip;
+	}
+	return null;
+};
+
+/**
  * Extracts a render-ready preview for a connector-managed draft, or `null` for
  * legacy non-connector drafts.
  *
@@ -271,10 +339,12 @@ export const extractConnectorDraftPreview = (
 		const evidence = mapEvidence(metadata.evidence);
 		const proposedActions = mapProposedActions(metadata.proposedActions);
 		const handoffPreview = findHandoffPacket(evidence, metadata.evidence);
+		const trip = parseTripFromConnectorEvidence(metadata.evidence);
 		return {
 			kind,
 			connectorId,
 			handoffPreview,
+			trip,
 			proposedActions,
 			evidence,
 		};

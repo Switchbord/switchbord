@@ -1422,6 +1422,10 @@
 				"gbAgentHandoffEvidenceMore": "+{count} more",
 				"gbAgentHandoffAgentNote": "Agent note",
 				"gbAgentHandoffDismiss": "Dismiss",
+				"gbAgentHandoffTripTitle": "Why this needs human review",
+				"gbAgentHandoffTripReason": "Reason:",
+				"gbAgentHandoffTripCheck": "Tripped check:",
+				"gbAgentStatusTooltip": "GB-Agent: human review ({reason})",
 				"errors": {
 					"unableToAcceptWithReason": "Unable to accept draft ({reason}).",
 					"unableToAccept": "Unable to accept draft.",
