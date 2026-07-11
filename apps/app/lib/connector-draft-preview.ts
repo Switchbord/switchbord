@@ -62,20 +62,27 @@ export interface ConnectorDraftPreviewProposedAction {
  * The GBCA safety-guard "trip" that forced this run into human_review.
  *
  * The GBCA emits its granular reason as a JSON-encoded `quote` on the first
- * `type === "connector"` evidence entry, using the keys
- * `{reason, boundary, trippedCheck, fragment}`. This is a DIFFERENT shape than
- * the `handoffPreview` packet (`{handoffType, recommendedQueue, ...}`), so it is
- * surfaced as its own additive field rather than folded into `handoffPreview`.
+ * `type === "connector"` evidence entry. Two distinct shapes are observed in
+ * production, both keyed on `reason`/`boundary`:
+ *  - `{reason, boundary, trippedCheck, fragment}` — e.g.
+ *    `unsafe_active_inquiry_context`, `unsafe_model_output`.
+ *  - `{reason, boundary, blockedActions}` — e.g. `unsafe_customer_context`
+ *    (45% of human_review runs as of 2026-07-11 — the single most common
+ *    trip alongside unsafe_active_inquiry_context). This shape has no
+ *    trippedCheck; blockedActions is the operator-actionable detail instead
+ *    (e.g. `no_fake_checkout_url`, `no_secret_or_raw_phone_passthrough`).
  *
  * `id` is the trip identifier (e.g. `draft-stream-safety:unsafe_active_inquiry_context`),
- * taken from the evidence entry's `id`. It is what 94% of amber cells share and
- * the single most useful thing an operator can see about a stuck cell.
+ * taken from the evidence entry's `id`. It is what ~90% of amber cells share
+ * (split roughly evenly between the two trips above) and the single most
+ * useful thing an operator can see about a stuck cell.
  */
 export interface ConnectorDraftTrip {
 	readonly id: string;
 	readonly reason?: string;
 	readonly boundary?: string;
 	readonly trippedCheck?: string;
+	readonly blockedActions: readonly string[];
 }
 
 export interface ConnectorDraftPreview {
@@ -290,7 +297,8 @@ const parseTripFromConnectorEvidence = (
 			reason?: string;
 			boundary?: string;
 			trippedCheck?: string;
-		} = { id };
+			blockedActions: string[];
+		} = { id, blockedActions: [] };
 		const quote = safeString(raw.quote);
 		if (quote !== undefined) {
 			let parsed: unknown;
@@ -306,6 +314,10 @@ const parseTripFromConnectorEvidence = (
 				if (reason !== undefined) trip.reason = reason;
 				if (boundary !== undefined) trip.boundary = boundary;
 				if (trippedCheck !== undefined) trip.trippedCheck = trippedCheck;
+				trip.blockedActions = safeStringArray(
+					parsed.blockedActions,
+					MAX_PACKET_LIST,
+				);
 			}
 		}
 		return trip;

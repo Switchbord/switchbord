@@ -149,6 +149,40 @@ describe("extractConnectorDraftPreview", () => {
 			reason: "unsafe_active_inquiry_context",
 			boundary: "operator_review_required",
 			trippedCheck: "pii_boundary_active_inquiry",
+			blockedActions: [],
+		});
+	});
+
+	it("parses blockedActions from the unsafe_customer_context trip shape (no trippedCheck)", () => {
+		const result = extractConnectorDraftPreview(
+			humanReview({
+				evidence: [
+					{ id: "msg-1", type: "message" },
+					{
+						id: "draft-run-safety:unsafe_customer_context",
+						type: "connector",
+						quote: JSON.stringify({
+							reason: "unsafe_customer_visible_context_detected",
+							boundary: "operator_review_required",
+							blockedActions: [
+								"no_customer_visible_echo",
+								"no_fake_checkout_url",
+								"no_secret_or_raw_phone_passthrough",
+							],
+						}),
+					},
+				],
+			}),
+		);
+		expect(result?.trip).toEqual({
+			id: "draft-run-safety:unsafe_customer_context",
+			reason: "unsafe_customer_visible_context_detected",
+			boundary: "operator_review_required",
+			blockedActions: [
+				"no_customer_visible_echo",
+				"no_fake_checkout_url",
+				"no_secret_or_raw_phone_passthrough",
+			],
 		});
 	});
 
@@ -166,6 +200,7 @@ describe("extractConnectorDraftPreview", () => {
 		);
 		expect(result?.trip).toEqual({
 			id: "draft-stream-safety:unsafe_active_inquiry_context",
+			blockedActions: [],
 		});
 		expect(result?.trip?.reason).toBeUndefined();
 		expect(result?.trip?.boundary).toBeUndefined();
@@ -195,6 +230,7 @@ describe("extractConnectorDraftPreview", () => {
 		);
 		expect(result?.trip).toEqual({
 			id: "draft-stream-safety:unsafe_model_output",
+			blockedActions: [],
 		});
 	});
 

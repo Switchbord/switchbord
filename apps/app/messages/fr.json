@@ -1420,6 +1420,7 @@
 				"gbAgentHandoffTripTitle": "Why this needs human review",
 				"gbAgentHandoffTripReason": "Reason:",
 				"gbAgentHandoffTripCheck": "Tripped check:",
+				"gbAgentHandoffTripBlockedActions": "Blocked actions:",
 				"gbAgentStatusTooltip": "GB-Agent: human review ({reason})",
 				"errors": {
 					"unableToAcceptWithReason": "Impossible d’accepter le brouillon ({reason}).",

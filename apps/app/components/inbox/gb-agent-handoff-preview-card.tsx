@@ -105,6 +105,16 @@ export function GbAgentHandoffPreviewCard({
 							{t("gbAgentHandoffTripCheck")} {trip.trippedCheck}
 						</div>
 					) : null}
+					{trip.blockedActions.length > 0 ? (
+						<div className="text-[11px] text-foreground">
+							<span className="font-medium text-muted-foreground">
+								{t("gbAgentHandoffTripBlockedActions")}
+							</span>{" "}
+							<span className="font-mono text-[10px]">
+								{trip.blockedActions.join(", ")}
+							</span>
+						</div>
+					) : null}
 					{trip.boundary ? (
 						<span className="inline-flex items-center rounded bg-amber-200/70 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:bg-amber-800/50 dark:text-amber-200">
 							{trip.boundary}
