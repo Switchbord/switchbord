@@ -17,8 +17,9 @@ import messages from "../messages/en.json";
 import {
 	CONVERSATION_LIST_INITIAL_RENDER_COUNT,
 	InboxSidebar,
+	observeConversationListViewportAnchor,
+	resolveConversationListAnchorChange,
 	resolveConversationListInitialItemCount,
-	shouldShowConversationListNewItemsControl,
 	shouldVirtualizeConversationList,
 } from "./inbox-sidebar";
 
@@ -107,32 +108,111 @@ describe("shouldVirtualizeConversationList", () => {
 	});
 });
 
-describe("shouldShowConversationListNewItemsControl", () => {
-	it("only offers the return-to-top control when an anchored operator is away from the top", () => {
+describe("resolveConversationListAnchorChange", () => {
+	const scopeKey = "all";
+
+	it("preserves an off-top anchor and surfaces newer work inserted above it", () => {
 		expect(
-			shouldShowConversationListNewItemsControl({
-				itemCount: 40,
+			resolveConversationListAnchorChange({
+				anchorId: "c",
+				currentIds: ["new", "a", "b", "c", "d"],
 				isAtTop: false,
-				previousFirstId: "conversation-10",
+				previousIds: ["a", "b", "c", "d"],
+				previousScopeKey: scopeKey,
+				scopeKey,
 			}),
-		).toBe(true);
+		).toEqual({
+			anchorIndex: 3,
+			hasNewItemsAbove: true,
+			shouldPreserve: true,
+		});
 	});
 
-	it("keeps normal inbox reordering at the top and ignores an unanchored list", () => {
+	it("detects a promotion above the anchor even when item zero is unchanged", () => {
 		expect(
-			shouldShowConversationListNewItemsControl({
-				itemCount: 40,
-				isAtTop: true,
-				previousFirstId: "conversation-10",
-			}),
-		).toBe(false);
-		expect(
-			shouldShowConversationListNewItemsControl({
-				itemCount: 40,
+			resolveConversationListAnchorChange({
+				anchorId: "c",
+				currentIds: ["a", "x", "b", "c", "d"],
 				isAtTop: false,
-				previousFirstId: null,
+				previousIds: ["a", "b", "c", "d", "x"],
+				previousScopeKey: scopeKey,
+				scopeKey,
 			}),
-		).toBe(false);
+		).toEqual({
+			anchorIndex: 3,
+			hasNewItemsAbove: true,
+			shouldPreserve: true,
+		});
+	});
+
+	it("preserves visual position without advertising work for a pure removal above", () => {
+		expect(
+			resolveConversationListAnchorChange({
+				anchorId: "c",
+				currentIds: ["b", "c", "d"],
+				isAtTop: false,
+				previousIds: ["a", "b", "c", "d"],
+				previousScopeKey: scopeKey,
+				scopeKey,
+			}),
+		).toEqual({
+			anchorIndex: 1,
+			hasNewItemsAbove: false,
+			shouldPreserve: true,
+		});
+	});
+
+	it("does not preserve or badge when top-of-list or user scope changed", () => {
+		for (const input of [
+			{ isAtTop: true, previousScopeKey: scopeKey, scopeKey },
+			{ isAtTop: false, previousScopeKey: scopeKey, scopeKey: "unread" },
+		]) {
+			expect(
+				resolveConversationListAnchorChange({
+					anchorId: "c",
+					currentIds: ["new", "a", "b", "c"],
+					previousIds: ["a", "b", "c"],
+					...input,
+				}),
+			).toEqual({
+				anchorIndex: -1,
+				hasNewItemsAbove: false,
+				shouldPreserve: false,
+			});
+		}
+	});
+});
+
+describe("observeConversationListViewportAnchor", () => {
+	it("refreshes the visible anchor on every scroll even without a Virtuoso range change", () => {
+		const scroller = document.createElement("div");
+		const first = document.createElement("div");
+		const second = document.createElement("div");
+		first.dataset.conversationId = "first";
+		second.dataset.conversationId = "second";
+		scroller.append(first, second);
+		let scrollTop = 60;
+		Object.defineProperty(scroller, "scrollTop", {
+			get: () => scrollTop,
+		});
+		vi.spyOn(scroller, "getBoundingClientRect").mockReturnValue({
+			top: 0,
+			bottom: 100,
+		} as DOMRect);
+		vi.spyOn(first, "getBoundingClientRect").mockImplementation(
+			() => ({ top: -scrollTop, bottom: 40 - scrollTop }) as DOMRect,
+		);
+		vi.spyOn(second, "getBoundingClientRect").mockImplementation(
+			() => ({ top: 40 - scrollTop, bottom: 100 - scrollTop }) as DOMRect,
+		);
+		const onAnchor = vi.fn();
+		const stop = observeConversationListViewportAnchor(scroller, onAnchor);
+
+		expect(onAnchor).toHaveBeenLastCalledWith({ id: "second", offset: -20 });
+		scrollTop = 20;
+		scroller.dispatchEvent(new Event("scroll"));
+		expect(onAnchor).toHaveBeenLastCalledWith({ id: "first", offset: -20 });
+		stop();
 	});
 });
 
