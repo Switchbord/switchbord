@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.106 — 2026-07-11
+
+- **fix(inbox):** Correct conversation-list anchoring when realtime activity reprioritizes work above an operator who has scrolled down. The virtualized list now retains the actual visible row and its pixel offset—not merely its item index—detects promotions above it even if the first list row is unchanged, and does not show the return-to-newest affordance for an operator’s own filter/view change.
+
 ## v0.18.105 — 2026-07-11
 
 - **fix(database):** Serialize canonical Meta phone-number routing claims at the database boundary. The channel-routing trigger now takes a transaction-scoped advisory lock per Meta phone ID, locks existing ownership records including inactive rows, and rejects cross-workspace reassignment rather than resolving concurrent webhook discovery by overwriting the canonical route.
