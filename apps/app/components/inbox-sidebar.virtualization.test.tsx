@@ -18,6 +18,7 @@ import {
 	CONVERSATION_LIST_INITIAL_RENDER_COUNT,
 	InboxSidebar,
 	resolveConversationListInitialItemCount,
+	shouldShowConversationListNewItemsControl,
 	shouldVirtualizeConversationList,
 } from "./inbox-sidebar";
 
@@ -102,6 +103,35 @@ describe("shouldVirtualizeConversationList", () => {
 	it("never virtualizes an empty list (empty state renders outside Virtuoso)", () => {
 		expect(
 			shouldVirtualizeConversationList({ hydrated: true, itemCount: 0 }),
+		).toBe(false);
+	});
+});
+
+describe("shouldShowConversationListNewItemsControl", () => {
+	it("only offers the return-to-top control when an anchored operator is away from the top", () => {
+		expect(
+			shouldShowConversationListNewItemsControl({
+				itemCount: 40,
+				isAtTop: false,
+				previousFirstId: "conversation-10",
+			}),
+		).toBe(true);
+	});
+
+	it("keeps normal inbox reordering at the top and ignores an unanchored list", () => {
+		expect(
+			shouldShowConversationListNewItemsControl({
+				itemCount: 40,
+				isAtTop: true,
+				previousFirstId: "conversation-10",
+			}),
+		).toBe(false);
+		expect(
+			shouldShowConversationListNewItemsControl({
+				itemCount: 40,
+				isAtTop: false,
+				previousFirstId: null,
+			}),
 		).toBe(false);
 	});
 });

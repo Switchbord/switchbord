@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.103 — 2026-07-11
+
+- **fix(inbox):** Replace the layout-shifting realtime reconnect banner with a fixed, emerald `RefreshCw` indicator at the page's top right, rotating at 90 RPM and disappearing as soon as the connection is healthy. Offline remains explicit without moving any inbox panes.
+- **fix(inbox):** Keep an operator's visual place in the virtualized conversation list when newly active work is reordered above it. A 30px emerald circular up-arrow now floats over the list only while newer conversations are waiting above; selecting it returns smoothly to the current top.
+
 ## v0.18.102 — 2026-07-10
 
 - **feat(inbox):** Add durable, workspace-scoped inbox flag rules. Administrators can configure a safe-palette “chat contains” match in Settings → Inbox; PostgreSQL activates matching inbound conversations without clearing the flag on later non-matching messages. Active flags are hydrated into inbox rows, tinted by their selected color, sent to the top, and can be explicitly cleared from either desktop or mobile conversation actions. A later matching inbound chat reactivates a cleared flag.
