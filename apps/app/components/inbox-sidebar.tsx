@@ -217,15 +217,93 @@ export const shouldVirtualizeConversationList = ({
  * Keep the operator's visible rows stable when new work arrives at list index
  * zero. At the actual top, the normal priority reorder remains immediate.
  */
-export const shouldShowConversationListNewItemsControl = ({
-	itemCount,
+export const resolveConversationListAnchorChange = ({
+	currentIds,
 	isAtTop,
-	previousFirstId,
+	previousIds,
+	previousScopeKey,
+	scopeKey,
+	anchorId,
 }: {
-	readonly itemCount: number;
+	readonly currentIds: readonly string[];
 	readonly isAtTop: boolean;
-	readonly previousFirstId: string | null;
-}): boolean => itemCount > 0 && !isAtTop && previousFirstId !== null;
+	readonly previousIds: readonly string[];
+	readonly previousScopeKey: string;
+	readonly scopeKey: string;
+	readonly anchorId: string | null;
+}) => {
+	if (
+		isAtTop ||
+		anchorId === null ||
+		previousScopeKey !== scopeKey ||
+		previousIds.length === 0
+	) {
+		return { anchorIndex: -1, hasNewItemsAbove: false, shouldPreserve: false };
+	}
+
+	const previousAnchorIndex = previousIds.indexOf(anchorId);
+	const anchorIndex = currentIds.indexOf(anchorId);
+	if (previousAnchorIndex < 0 || anchorIndex < 0) {
+		return { anchorIndex, hasNewItemsAbove: false, shouldPreserve: false };
+	}
+
+	const previousPrefix = previousIds.slice(0, previousAnchorIndex);
+	const currentPrefix = currentIds.slice(0, anchorIndex);
+	const prefixChanged =
+		previousPrefix.length !== currentPrefix.length ||
+		previousPrefix.some((id, index) => id !== currentPrefix[index]);
+	// A newly arriving conversation or one promoted from below the anchor
+	// deserves the return-to-newest affordance. Pure removals above still keep
+	// the viewport anchored but do not claim that newer work is waiting above.
+	const hasNewItemsAbove = currentPrefix.some(
+		(id) => !previousPrefix.includes(id),
+	);
+
+	return {
+		anchorIndex,
+		hasNewItemsAbove,
+		shouldPreserve: prefixChanged,
+	};
+};
+
+export type ConversationListViewportAnchor = {
+	readonly id: string;
+	readonly offset: number;
+};
+
+/**
+ * Read the first row intersecting the actual viewport. This deliberately uses
+ * DOM geometry rather than Virtuoso's rendered range: overscan means the
+ * rendered range can remain unchanged while an operator scrolls through it.
+ */
+export const getConversationListViewportAnchor = (
+	scroller: HTMLElement,
+): ConversationListViewportAnchor | null => {
+	const viewport = scroller.getBoundingClientRect();
+	const row = Array.from(
+		scroller.querySelectorAll<HTMLElement>("[data-conversation-id]"),
+	).find((candidate) => {
+		const bounds = candidate.getBoundingClientRect();
+		return bounds.bottom > viewport.top && bounds.top < viewport.bottom;
+	});
+	const id = row?.dataset.conversationId;
+	if (!id || !row) return null;
+	return {
+		id,
+		offset: row.getBoundingClientRect().top - viewport.top,
+	};
+};
+
+/** Keep the anchor live for every native scroll event, not just range changes. */
+export const observeConversationListViewportAnchor = (
+	scroller: HTMLElement,
+	onAnchor: (anchor: ConversationListViewportAnchor | null) => void,
+) => {
+	const capture = () => onAnchor(getConversationListViewportAnchor(scroller));
+	scroller.addEventListener("scroll", capture, { passive: true });
+	capture();
+	return () => scroller.removeEventListener("scroll", capture);
+};
 
 type ConversationListFooterContext = {
 	readonly isLoadingMore: boolean;
@@ -761,16 +839,47 @@ const InnerSidebar = ({
 	const [hydrated, setHydrated] = useState(false);
 	useEffect(() => setHydrated(true), []);
 	const listVirtuosoRef = useRef<VirtuosoHandle | null>(null);
+	const listScrollerRef = useRef<HTMLElement | null>(null);
+	const stopObservingListScrollerRef = useRef<(() => void) | null>(null);
 	const [isConversationListAtTop, setIsConversationListAtTop] = useState(true);
 	const [hasNewConversationsAbove, setHasNewConversationsAbove] =
 		useState(false);
-	const firstVisibleConversationIdRef = useRef<string | null>(null);
-	const previousFilteredRef = useRef<Conversation[] | null>(null);
+	const anchorRef = useRef<{
+		readonly id: string;
+		readonly offset: number;
+	} | null>(null);
+	const previousListRef = useRef<{
+		readonly ids: readonly string[];
+		readonly scopeKey: string;
+	} | null>(null);
+	const captureConversationListAnchor = useCallback(() => {
+		const scroller = listScrollerRef.current;
+		if (!scroller || scroller.scrollTop <= 0) return;
+		anchorRef.current = getConversationListViewportAnchor(scroller);
+	}, []);
+	// Keep this ref callback stable. React invokes a changed callback during DOM
+	// commit before layout effects; a per-render callback would overwrite the
+	// old scroll anchor with the newly reordered DOM before it can be restored.
+	const handleListScrollerRef = useCallback(
+		(element: HTMLElement | Window | null) => {
+			stopObservingListScrollerRef.current?.();
+			listScrollerRef.current = element instanceof HTMLElement ? element : null;
+			if (!(element instanceof HTMLElement)) {
+				stopObservingListScrollerRef.current = null;
+				return;
+			}
+			stopObservingListScrollerRef.current =
+				observeConversationListViewportAnchor(element, (anchor) => {
+					anchorRef.current = anchor;
+				});
+			captureConversationListAnchor();
+		},
+		[captureConversationListAnchor],
+	);
 
-	const sectionConversations = filterConversations(
-		conversations,
-		activeSection,
-		currentOperatorId,
+	const sectionConversations = useMemo(
+		() => filterConversations(conversations, activeSection, currentOperatorId),
+		[activeSection, conversations, currentOperatorId],
 	);
 	const hasActiveFilters =
 		unreadOnly ||
@@ -781,63 +890,111 @@ const InnerSidebar = ({
 		selectedLabelIds.length > 0 ||
 		selectedCampaignIds.length > 0 ||
 		activeSection !== "all";
-	const selectedLabelSet = new Set(selectedLabelIds);
-	const filtered = sectionConversations.filter((c) => {
-		if (
-			unreadOnly &&
-			(c.unreadCount === 0 || isLatestMessageGbAgentAutoOutbound(c))
-		) {
-			return false;
-		}
-		if (unrespondedOnly) {
-			const lastMsg = getLatestConversationMessage(c);
-			if (lastMsg?.direction !== "inbound") return false;
-		}
-		if (groupsOnly && !c.isGroup) return false;
-		if (selectedLabelSet.size > 0) {
-			const labelIds = new Set([
-				...(conversationLabelsMap?.[c.id]?.map((label) => label.id) ?? []),
-				...c.tags.map((tag) => tag.id),
-			]);
-			if (
-				!Array.from(selectedLabelSet).every((labelId) => labelIds.has(labelId))
-			) {
-				return false;
-			}
-		}
+	const selectedLabelSet = useMemo(
+		() => new Set(selectedLabelIds),
+		[selectedLabelIds],
+	);
+	const filtered = useMemo(() => {
 		const activeAssigneeIds = selectedAssigneeIds.length
 			? selectedAssigneeIds
 			: assignedToMeOnly && currentOperatorId
 				? [currentOperatorId]
 				: [];
-		if (activeAssigneeIds.length > 0) {
-			const assigned =
-				c.assignees?.some((operator) =>
-					activeAssigneeIds.includes(operator.id),
-				) ||
-				(c.assignee?.id ? activeAssigneeIds.includes(c.assignee.id) : false);
-			if (!assigned) return false;
-		}
-		if (
-			selectedCampaignIds.length > 0 &&
-			(!c.campaign || !selectedCampaignIds.includes(c.campaign.id))
-		) {
-			return false;
-		}
-		if (!query) return true;
-		const target = [
-			c.contact.name,
-			c.subject,
-			c.queue,
-			c.contact.phoneNumber,
-			c.group?.name,
-			c.group?.id,
-		]
-			.join(" ")
-			.toLowerCase();
-		return target.includes(query.toLowerCase());
-	});
+		return sectionConversations.filter((c) => {
+			if (
+				unreadOnly &&
+				(c.unreadCount === 0 || isLatestMessageGbAgentAutoOutbound(c))
+			) {
+				return false;
+			}
+			if (unrespondedOnly) {
+				const lastMsg = getLatestConversationMessage(c);
+				if (lastMsg?.direction !== "inbound") return false;
+			}
+			if (groupsOnly && !c.isGroup) return false;
+			if (selectedLabelSet.size > 0) {
+				const labelIds = new Set([
+					...(conversationLabelsMap?.[c.id]?.map((label) => label.id) ?? []),
+					...c.tags.map((tag) => tag.id),
+				]);
+				if (
+					!Array.from(selectedLabelSet).every((labelId) =>
+						labelIds.has(labelId),
+					)
+				) {
+					return false;
+				}
+			}
+			if (activeAssigneeIds.length > 0) {
+				const assigned =
+					c.assignees?.some((operator) =>
+						activeAssigneeIds.includes(operator.id),
+					) ||
+					(c.assignee?.id ? activeAssigneeIds.includes(c.assignee.id) : false);
+				if (!assigned) return false;
+			}
+			if (
+				selectedCampaignIds.length > 0 &&
+				(!c.campaign || !selectedCampaignIds.includes(c.campaign.id))
+			) {
+				return false;
+			}
+			if (!query) return true;
+			const target = [
+				c.contact.name,
+				c.subject,
+				c.queue,
+				c.contact.phoneNumber,
+				c.group?.name,
+				c.group?.id,
+			]
+				.join(" ")
+				.toLowerCase();
+			return target.includes(query.toLowerCase());
+		});
+	}, [
+		assignedToMeOnly,
+		conversationLabelsMap,
+		currentOperatorId,
+		groupsOnly,
+		query,
+		sectionConversations,
+		selectedAssigneeIds,
+		selectedCampaignIds,
+		selectedLabelSet,
+		unreadOnly,
+		unrespondedOnly,
+	]);
 
+	const listScopeKey = useMemo(
+		() =>
+			JSON.stringify({
+				activeSection,
+				assignedToMeOnly,
+				groupsOnly,
+				query,
+				selectedAssigneeIds,
+				selectedCampaignIds,
+				selectedLabelIds,
+				unreadOnly,
+				unrespondedOnly,
+			}),
+		[
+			activeSection,
+			assignedToMeOnly,
+			groupsOnly,
+			query,
+			selectedAssigneeIds,
+			selectedCampaignIds,
+			selectedLabelIds,
+			unreadOnly,
+			unrespondedOnly,
+		],
+	);
+	const filteredIds = useMemo(
+		() => filtered.map((conversation) => conversation.id),
+		[filtered],
+	);
 	const isVirtualized = shouldVirtualizeConversationList({
 		hydrated,
 		itemCount: filtered.length,
@@ -845,36 +1002,45 @@ const InnerSidebar = ({
 	const initialItemCount = resolveConversationListInitialItemCount(
 		filtered.length,
 	);
+	useEffect(() => () => stopObservingListScrollerRef.current?.(), []);
 	useLayoutEffect(() => {
-		const previous = previousFilteredRef.current;
-		const previousFirstId = firstVisibleConversationIdRef.current;
-		const newIndex = previousFirstId
-			? filtered.findIndex(
-					(conversation) => conversation.id === previousFirstId,
-				)
-			: -1;
-		const hasNewItemsAbove =
-			previous !== null &&
-			previous.length > 0 &&
-			previousFirstId !== null &&
-			filtered[0]?.id !== previous[0]?.id &&
-			newIndex > 0 &&
-			shouldShowConversationListNewItemsControl({
-				itemCount: filtered.length,
-				isAtTop: isConversationListAtTop,
-				previousFirstId,
-			});
+		const previous = previousListRef.current;
+		const anchor = anchorRef.current;
+		const change = resolveConversationListAnchorChange({
+			anchorId: anchor?.id ?? null,
+			currentIds: filteredIds,
+			isAtTop: isConversationListAtTop,
+			previousIds: previous?.ids ?? [],
+			previousScopeKey: previous?.scopeKey ?? listScopeKey,
+			scopeKey: listScopeKey,
+		});
 
-		if (hasNewItemsAbove) {
-			setHasNewConversationsAbove(true);
+		if (change.shouldPreserve && anchor) {
 			listVirtuosoRef.current?.scrollToIndex({
-				index: newIndex,
+				index: change.anchorIndex,
 				align: "start",
 				behavior: "auto",
 			});
+			// scrollToIndex aligns the anchor to the viewport top. Restore the
+			// captured pixel offset on the next frame so the exact visible row
+			// position remains unchanged, including partially visible rows.
+			requestAnimationFrame(() => {
+				if (anchorRef.current?.id !== anchor.id) return;
+				listScrollerRef.current?.scrollBy({
+					top: -anchor.offset,
+					behavior: "auto",
+				});
+			});
 		}
-		previousFilteredRef.current = filtered;
-	}, [filtered, isConversationListAtTop]);
+		if (change.hasNewItemsAbove) {
+			setHasNewConversationsAbove(true);
+		}
+		if (previous && previous.scopeKey !== listScopeKey) {
+			setHasNewConversationsAbove(false);
+			anchorRef.current = null;
+		}
+		previousListRef.current = { ids: filteredIds, scopeKey: listScopeKey };
+	}, [filteredIds, isConversationListAtTop, listScopeKey]);
 	const returnConversationListToTop = useCallback(() => {
 		setHasNewConversationsAbove(false);
 		listVirtuosoRef.current?.scrollToIndex({
@@ -886,7 +1052,11 @@ const InnerSidebar = ({
 	// Shared row renderer so the pre-hydration plain list and the Virtuoso
 	// itemContent produce byte-identical markup (incl. mb-[3px] spacing).
 	const renderConversationRow = (conversation: Conversation) => (
-		<div key={conversation.id} className="mb-[3px] last:mb-0">
+		<div
+			key={conversation.id}
+			data-conversation-id={conversation.id}
+			className="mb-[3px] last:mb-0"
+		>
 			<ConversationListRow
 				conversation={conversation}
 				isSelected={conversation.id === selectedId}
@@ -1101,13 +1271,13 @@ const InnerSidebar = ({
 									computeItemKey={(_index, conversation) => conversation.id}
 									initialItemCount={initialItemCount}
 									increaseViewportBy={{ top: 400, bottom: 400 }}
+									scrollerRef={handleListScrollerRef}
 									atTopStateChange={(atTop) => {
 										setIsConversationListAtTop(atTop);
-										if (atTop) setHasNewConversationsAbove(false);
-									}}
-									rangeChanged={({ startIndex }) => {
-										firstVisibleConversationIdRef.current =
-											filtered[startIndex]?.id ?? null;
+										if (atTop) {
+											setHasNewConversationsAbove(false);
+											anchorRef.current = null;
+										}
 									}}
 									endReached={() => onLoadMore?.()}
 									context={{ isLoadingMore }}

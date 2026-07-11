@@ -30,8 +30,9 @@ describe("InboxConnectionBanner", () => {
 		expect(indicator.className).toContain("top-4");
 		expect(indicator.className).toContain("right-4");
 		expect(icon.getAttribute("class")).toContain("text-emerald-500");
-		expect(icon.getAttribute("style")).toContain(
-			"spin 0.666666667s linear infinite",
+		expect(icon.getAttribute("class")).toContain(
+			"animate-[spin_0.666666667s_linear_infinite]",
 		);
+		expect(icon.getAttribute("class")).toContain("motion-reduce:animate-none");
 	});
 });
