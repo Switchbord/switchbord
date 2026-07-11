@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.110 — 2026-07-11
+
+- **perf(inbox):** Replace wide `messages.*` reads on inbox list previews, CTWA attribution scans, message delta/history pages, and selected-conversation hydration with explicit, shared message projections. Rendering-critical payload and media fields remain available while transcript, search-vector, and unrelated columns no longer cross the PostgREST boundary.
+- **test(database):** Apply the real selected-column projection in the Supabase fake and verify required Flow/media metadata, tenant/conversation scoping, and canonical projection contracts.
+
 ## v0.18.109 — 2026-07-11
 
 - **fix(inbox):** Responder-authored composer drafts now retire automatically once the matching GB Agent response lands, and an untouched generated draft clears when a later customer message makes it stale. Draft provenance is persisted per conversation across reloads, while any operator edit immediately detaches that provenance and is never erased.

@@ -23,6 +23,15 @@ import {
 } from "./conversation-review";
 import { sanitizeFlowResponseForInbox } from "./flow-response-redaction";
 import { fetchActiveConversationFlags } from "./inbox-flags";
+import {
+	MESSAGE_CTWA_REFERRAL_COLUMNS,
+	MESSAGE_LIST_PREVIEW_COLUMNS,
+	MESSAGE_THREAD_COLUMNS,
+	type MessageCtwaReferralRow,
+	type MessageListPreviewRow,
+	type MessageThreadRow,
+	messageReadClient,
+} from "./message-projections";
 import { countRows, expectData, extractPayloadRecord } from "./shared";
 import { fetchTemplatesForWorkspace } from "./templates";
 import { resolveWorkspaceContext } from "./workspaces";
@@ -387,7 +396,7 @@ const extractTemplateButtonsFromComponents = (
 };
 
 const findTemplateForMessage = (
-	row: Row<"messages">,
+	row: MessageListPreviewRow,
 	payload: Record<string, unknown> | null,
 	templates?: readonly Pick<Template, "components" | "locale" | "name">[],
 ): Pick<Template, "components" | "locale" | "name"> | undefined => {
@@ -450,7 +459,7 @@ const normalizeCtwaReferralForConversation = (
 
 /** @internal Exported for unit tests; extracts CTWA attribution from inbound-only message rows. */
 export const readCtwaAttributionFromMessages = (
-	rows: readonly Row<"messages">[] | undefined,
+	rows: readonly MessageCtwaReferralRow[] | undefined,
 ): Conversation["attribution"] => {
 	// BORD-405 v0.15.66 hardening: enforce inbound-only inside the predicate
 	// so the list path (which pre-filters to inbound) and the single-conversation
@@ -705,7 +714,7 @@ const fetchAssigneesForConversationRows = async (
 };
 
 export const mapMessageRow = (
-	row: Row<"messages">,
+	row: MessageListPreviewRow,
 	flowEventResponses?: FlowEventResponseByMessageId,
 	templates?: readonly Pick<Template, "components" | "locale" | "name">[],
 ): Message => {
@@ -1408,7 +1417,7 @@ export const buildQuickActions = (
 	return [];
 };
 
-const isMessageMissingFlowResponseMetadata = (row: Row<"messages">) => {
+const isMessageMissingFlowResponseMetadata = (row: MessageListPreviewRow) => {
 	const payload = extractPayloadRecord(row.payload);
 	const hasPayloadFlowResponse =
 		sanitizeFlowResponseForInbox(payload?.flowResponseRedacted) !== undefined;
@@ -1416,7 +1425,7 @@ const isMessageMissingFlowResponseMetadata = (row: Row<"messages">) => {
 };
 
 const getMissingFlowResponseMessageIds = (
-	messageRows: readonly Row<"messages">[],
+	messageRows: readonly MessageListPreviewRow[],
 ): string[] =>
 	messageRows.filter(isMessageMissingFlowResponseMetadata).map((row) => row.id);
 
@@ -1461,7 +1470,7 @@ const fetchFlowEventResponsesForMessageIds = async (
 const fetchFlowEventResponsesForMessageRows = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
-	messageRows: readonly Row<"messages">[],
+	messageRows: readonly MessageListPreviewRow[],
 ): Promise<FlowEventResponseByMessageId> =>
 	fetchFlowEventResponsesForMessageIds(
 		admin,
@@ -1596,8 +1605,8 @@ const hydrateConversationRows = async (
 	// query at LIST_PREVIEW_MESSAGES_PER_CONVERSATION = 1 row.
 	const LIST_PREVIEW_MESSAGES_PER_CONVERSATION = 1;
 	const messagesByConversation = new Map<string, Message[]>();
-	const missingFlowResponseMessageRows: Row<"messages">[] = [];
-	const previewRowsByConversation = new Map<string, Row<"messages">[]>();
+	const missingFlowResponseMessageRows: MessageListPreviewRow[] = [];
+	const previewRowsByConversation = new Map<string, MessageListPreviewRow[]>();
 
 	if (conversationIds.length > 0) {
 		// Batch in groups of 20 to avoid overwhelming the DB connection pool.
@@ -1606,9 +1615,9 @@ const hydrateConversationRows = async (
 			const batch = conversationIds.slice(i, i + BATCH_SIZE);
 			const results = await Promise.all(
 				batch.map((cid) =>
-					admin
+					messageReadClient(admin)
 						.from("messages")
-						.select("*")
+						.select(MESSAGE_LIST_PREVIEW_COLUMNS)
 						.eq("workspace_id", resolvedWorkspaceId)
 						.eq("conversation_id", cid)
 						.order("created_at", { ascending: false })
@@ -1620,7 +1629,7 @@ const hydrateConversationRows = async (
 				const result = results[j];
 				if (result && !result.error && result.data) {
 					// Reverse to restore chronological (ASC) order for rendering.
-					const rows = [...result.data].reverse() as Row<"messages">[];
+					const rows = [...result.data].reverse() as MessageListPreviewRow[];
 					previewRowsByConversation.set(cid, rows);
 					missingFlowResponseMessageRows.push(
 						...rows.filter(isMessageMissingFlowResponseMetadata),
@@ -1656,18 +1665,21 @@ const hydrateConversationRows = async (
 	// Also fetch the first CTWA referral message per listed conversation so the
 	// conversation list can expose first-touch ad attribution without hydrating
 	// entire threads.
-	const referralRowsByConversation = new Map<string, Row<"messages">[]>();
+	const referralRowsByConversation = new Map<
+		string,
+		MessageCtwaReferralRow[]
+	>();
 	if (conversationIds.length > 0) {
 		const referralRowsResult = await admin
 			.from("messages")
-			.select("*")
+			.select(MESSAGE_CTWA_REFERRAL_COLUMNS)
 			.eq("workspace_id", resolvedWorkspaceId)
 			.eq("direction", "inbound")
 			.in("conversation_id", conversationIds)
 			.order("created_at", { ascending: true })
 			.limit(1000);
 		if (!referralRowsResult.error && referralRowsResult.data) {
-			for (const row of referralRowsResult.data as Row<"messages">[]) {
+			for (const row of referralRowsResult.data as MessageCtwaReferralRow[]) {
 				referralRowsByConversation.set(row.conversation_id, [
 					...(referralRowsByConversation.get(row.conversation_id) ?? []),
 					row,
@@ -2214,7 +2226,7 @@ const normalizeMessageLimit = (limit: number | undefined) => {
 	return Math.max(1, Math.min(Math.trunc(limit ?? 50), 200));
 };
 
-const sortMessageRowsAscending = (rows: readonly Row<"messages">[]) =>
+const sortMessageRowsAscending = (rows: readonly MessageThreadRow[]) =>
 	[...rows].sort((left, right) => {
 		const createdComparison = left.created_at.localeCompare(right.created_at);
 		return createdComparison === 0
@@ -2248,9 +2260,9 @@ export const listConversationMessagesFromSupabase = async (
 
 	const limit = normalizeMessageLimit(input.limit);
 	const fetchLimit = limit + 1;
-	let query = admin
+	let query = messageReadClient(admin)
 		.from("messages")
-		.select("*")
+		.select(MESSAGE_THREAD_COLUMNS)
 		.eq("workspace_id", resolvedWorkspaceId)
 		.eq("conversation_id", input.conversationId);
 
@@ -2291,7 +2303,7 @@ export const listConversationMessagesFromSupabase = async (
 		messageResult.data,
 		messageResult.error,
 		"list conversation messages",
-	) as Row<"messages">[];
+	) as MessageThreadRow[];
 	const flowEventResponses = await fetchFlowEventResponsesForMessageRows(
 		admin,
 		resolvedWorkspaceId,
@@ -2308,7 +2320,7 @@ export const listConversationMessagesFromSupabase = async (
 	const ascendingRows =
 		input.after || input.updatedAfter
 			? pageRows
-			: sortMessageRowsAscending(pageRows as Row<"messages">[]);
+			: sortMessageRowsAscending(pageRows);
 	const latestRow = ascendingRows.at(-1);
 	const latestUpdatedRow = input.updatedAfter
 		? ascendingRows.at(-1)
@@ -2370,9 +2382,9 @@ const hydrateConversationRow = async (
 		]),
 		fetchContactsByIds(admin, [conversation.contact_id]),
 		fetchTemplatesForWorkspace(admin, conversation.workspace_id),
-		admin
+		messageReadClient(admin)
 			.from("messages")
-			.select("*")
+			.select(MESSAGE_THREAD_COLUMNS)
 			.eq("workspace_id", conversation.workspace_id)
 			.eq("conversation_id", conversation.id)
 			.order("created_at", { ascending: true }),
@@ -2417,7 +2429,7 @@ const hydrateConversationRow = async (
 		messageResult.data,
 		messageResult.error,
 		"get messages for conversation",
-	) as Row<"messages">[];
+	) as MessageThreadRow[];
 
 	// BORD-405 / status-only referral conversion hardening: the single-thread
 	// hydrator must not depend on message-local referral fields. Meta may only

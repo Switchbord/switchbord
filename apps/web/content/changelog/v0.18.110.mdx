@@ -1,0 +1,18 @@
+---
+title: "v0.18.110 — Leaner inbox message reads"
+date: "2026-07-11"
+version: "v0.18.110"
+summary: "Reduce database and network work for inbox previews and message history without changing what operators see."
+---
+
+## Improved
+
+- Inbox conversation previews and message history now request explicit message fields instead of every database column.
+- Flow responses, media, templates, status changes, and CTWA attribution continue to render from the fields their respective surfaces require.
+- Large detail-only fields such as transcripts and search vectors no longer cross the PostgREST boundary on these hot reads.
+
+## Verification
+
+- Full database suite: 756 passed, 2 skipped.
+- Database and app type checks pass.
+- Independent adversarial review: pass.
