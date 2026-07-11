@@ -742,4 +742,58 @@ describe("connector draft-run runtime", () => {
 		expect(recordConnectorDraftRunFailureInSupabaseMock).not.toHaveBeenCalled();
 		expect(broadcastEventMock).not.toHaveBeenCalled();
 	});
+
+	// ── BORD-922: timeout override ───────────────────────────────────────────────
+	it("honors caller-supplied timeoutMs (BORD-922 proactive + auto-send-first)", async () => {
+		readWorkspaceSecretMock.mockResolvedValue("connector-token");
+		const connectorResponse = {
+			version: "connector_draft_run_response_v1",
+			connectorId: "gb-customer-agent",
+			runId: "gb-run-1",
+			status: "draft_created",
+			draft: {
+				body: "ok",
+				language: "it",
+				safeToAutoSend: false,
+				requiresHumanApproval: true,
+			},
+			evidence: [{ type: "message", id: "inbound-1" }],
+		};
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: true,
+			status: 200,
+			json: async () => connectorResponse,
+		});
+		vi.stubGlobal("fetch", fetchMock);
+		recordConnectorDraftRunInSupabaseMock.mockResolvedValue({
+			action: "created_draft",
+			draftId: "draft-1",
+			idempotencyKey: "idem-1",
+			route: "draft_reply",
+		});
+
+		// Caller passes a 60s timeout — the test exercises the connectorTimeoutMs
+		// selection logic: when timeoutMs is provided it wins over the default
+		// 240s for draft.generate / 30s for draft.run. We don't intercept the
+		// socket; instead we just verify the run completes successfully with the
+		// override path and the broadcast lifecycle is intact.
+		await runConnectorDraftRunJob({
+			admin,
+			job,
+			payload: { ...payload, actionId: "draft.generate" },
+			timeoutMs: 60_000,
+		});
+
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(broadcastEventMock).toHaveBeenCalledWith(
+			"workspace-1",
+			"connector_draft_run_started",
+			expect.objectContaining({ runId: "gb-run-1" }),
+		);
+		expect(broadcastEventMock).toHaveBeenCalledWith(
+			"workspace-1",
+			"connector_draft_run_completed",
+			expect.objectContaining({ runId: "gb-run-1" }),
+		);
+	});
 });

@@ -2476,6 +2476,19 @@ export const InboxWorkspace = ({
 		readonly unsubscribe: () => void;
 		readonly reconnect: () => void;
 	} | null>(null);
+	// BORD-922: per-workspace proactive-draft generation timeout (ms), kept in
+	// a ref so the realtime `started` handler (which fires on a per-conversation
+	// basis) can read the most-recent value without re-subscribing. The
+	// settings endpoint returns the per-workspace value; we refresh it on
+	// workspace change and after every settings save.
+	const proactiveDraftTimeoutMsRef = useRef<number>(5 * 60_000);
+	// BORD-922: per-conversation self-timeout timers. The realtime `failed`
+	// broadcast is the primary path that retires the violet "thinking" cell;
+	// these timers are the SAFETY NET for when the broadcast is missed
+	// (realtime drop, app tab backgrounded, etc). Keyed by conversationId.
+	const selfTimeoutRegistry = useRef<
+		Map<string, ReturnType<typeof setTimeout>>
+	>(new Map());
 	// Connection-status state driven by BOTH the channel subscribe-status
 	// callback (immediate transitions) and the keepalive heartbeat (periodic
 	// truth). Surfaced as a non-silent banner so a dead socket is visible.
@@ -2686,6 +2699,54 @@ export const InboxWorkspace = ({
 					// per-conversation Draft-with-me status store, so the header robot
 					// pulses purple while GBCA is in-flight, then flips green/amber/red
 					// once pending-draft refresh reveals the terminal route.
+					// BORD-922: schedule / cancel a per-conversation client-side
+					// self-timeout so a missed `failed` broadcast (realtime drop,
+					// backgrounded tab) cannot leave the cell violet indefinitely.
+					// The realtime broadcast is still the primary retire path; the
+					// self-timeout only fires when the broadcast never arrived.
+					const cancelSelfTimeout = (conversationId: string) => {
+						const handle = selfTimeoutRegistry.current.get(conversationId);
+						if (handle !== undefined) {
+							clearTimeout(handle);
+							selfTimeoutRegistry.current.delete(conversationId);
+						}
+					};
+					const scheduleSelfTimeout = (conversationId: string) => {
+						cancelSelfTimeout(conversationId);
+						// Generous multiplier: per-call timeout (default 300s) ×
+						// (maxRetries + 1) wall-clock attempts + 30s grace. With the
+						// default settings (300s, 3 retries) this is 300s × 4 + 30s
+						// = 1230s = 20.5 min. Operator sees a red cell only when
+						// the worker has been completely unable to broadcast a
+						// terminal outcome across all retries.
+						const perCallMs = proactiveDraftTimeoutMsRef.current;
+						const safetyMs = 30_000;
+						const selfTimeoutMs = perCallMs * 4 + safetyMs;
+						const handle = setTimeout(() => {
+							selfTimeoutRegistry.current.delete(conversationId);
+							const run =
+								useGbAgentDraftRunsStore.getState().runs[conversationId];
+							// Only fire if the run is STILL in-flight (status
+							// "streaming"); a completed/failed/cancelled run is
+							// already terminal and the cell is in its final color.
+							if (!run || run.status !== "streaming") return;
+							useGbAgentDraftRunsStore.getState().setRun(conversationId, {
+								status: "error",
+								phase: "failed",
+								startedAt: null,
+								timeoutMs: null,
+								lastError: {
+									message: "generation_timed_out_client_side",
+									detail: `no terminal broadcast within ${Math.round(
+										selfTimeoutMs / 1000,
+									)}s of started`,
+									at: new Date().toISOString(),
+								},
+							});
+							queueConversationRefresh(conversationId);
+						}, selfTimeoutMs);
+						selfTimeoutRegistry.current.set(conversationId, handle);
+					};
 					const cid =
 						typeof payload.conversationId === "string"
 							? payload.conversationId
@@ -2705,20 +2766,32 @@ export const InboxWorkspace = ({
 							? payload.inboundMessageId
 							: null;
 					if (status === "started") {
+						// BORD-922: stamp startedAt so the per-conversation
+						// self-timeout (declared below) can flip the cell red
+						// when the worker's `failed` broadcast is missed
+						// (realtime drop, backgrounded tab, etc).
 						runStore.setRun(cid, {
 							...IDLE_RUN,
 							status: "streaming",
 							phase: "thinking",
 							inboundMessageId,
 							sessionId: runId,
+							startedAt: new Date().toISOString(),
+							timeoutMs: proactiveDraftTimeoutMsRef.current,
 						});
+						scheduleSelfTimeout(cid);
 						queueConversationRefresh(cid);
 						return;
 					}
 					if (status === "failed") {
+						// A terminal failed broadcast cancels any pending
+						// self-timeout — the realtime channel already won.
+						cancelSelfTimeout(cid);
 						runStore.setRun(cid, {
 							status: "error",
 							phase: "failed",
+							startedAt: null,
+							timeoutMs: null,
 							lastError: {
 								message:
 									typeof payload.reason === "string"
@@ -2730,6 +2803,13 @@ export const InboxWorkspace = ({
 						queueConversationRefresh(cid);
 						return;
 					}
+					// BORD-922: terminal `completed` broadcast also retires the
+					// per-conversation self-timeout — the realtime channel won.
+					cancelSelfTimeout(cid);
+					runStore.setRun(cid, {
+						startedAt: null,
+						timeoutMs: null,
+					});
 					void fetchPendingDraftsRef.current(cid);
 					queueConversationRefresh(cid);
 				},
@@ -2781,6 +2861,54 @@ export const InboxWorkspace = ({
 		// Intentionally keyed on workspaceId alone: the realtime callbacks are
 		// read through refs (see refreshConversationsRef et al. above) so a
 		// filter change no longer re-subscribes the broadcast socket.
+	}, [workspaceId]);
+
+	// BORD-922: refresh the per-workspace proactive-draft generation timeout
+	// from the settings endpoint on every workspace change. The ref is the
+	// single source of truth for the per-conversation self-timeout (declared
+	// in the realtime subscription above); this effect only repopulates the
+	// ref so the next `started` broadcast uses the workspace's current
+	// setting (operators change the value from the GB-Agent settings panel,
+	// the realtime subscription doesn't re-fire).
+	useEffect(() => {
+		let cancelled = false;
+		if (!workspaceId) {
+			proactiveDraftTimeoutMsRef.current = 5 * 60_000;
+			return () => {
+				cancelled = true;
+			};
+		}
+		void fetch("/api/settings/connectors/gb-agent/settings")
+			.then(async (response) => {
+				if (!response.ok) return null;
+				const body = (await response.json().catch(() => null)) as {
+					readonly settings?: {
+						readonly proactiveDraftGenerationTimeoutSeconds?: unknown;
+					};
+				} | null;
+				const raw = body?.settings?.proactiveDraftGenerationTimeoutSeconds;
+				return typeof raw === "number" && Number.isFinite(raw) ? raw : null;
+			})
+			.then((seconds) => {
+				if (cancelled) return;
+				if (seconds !== null) {
+					proactiveDraftTimeoutMsRef.current = Math.max(30, seconds) * 1000;
+				}
+			})
+			.catch(() => {
+				// Settings fetch failure is non-fatal — fall back to the
+				// default 5 min the ref was initialised with.
+			});
+		return () => {
+			cancelled = true;
+			// Cancel every pending per-conversation self-timeout on
+			// workspace change so a stale violet cell from the previous
+			// workspace cannot leak into the new one.
+			for (const handle of selfTimeoutRegistry.current.values()) {
+				clearTimeout(handle);
+			}
+			selfTimeoutRegistry.current.clear();
+		};
 	}, [workspaceId]);
 
 	const enqueuePendingSend = useCallback(

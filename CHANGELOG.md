@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.104 — 2026-07-11
+
+- **fix(gb-agent):** Operators were seeing per-conversation "thinking" cells stay violet for 30+ minutes during autosend / Draft-with-me generation runs. The 240s per-call GBCA timeout was hard-coded in the worker and the only path to retire the violet cell was the realtime `connector_draft_run_failed` broadcast, so a missed broadcast (realtime drop, backgrounded tab) could keep the cell open indefinitely. The per-call timeout is now per-workspace (`proactiveDraftGenerationTimeoutSeconds`, default 300, range 30–600) and the outbox retry cap is also per-workspace (`proactiveDraftGenerationMaxRetries`, default 3, range 0–6); both surface in the GB-Agent settings panel. The app now also writes a `startedAt` + `timeoutMs` into the per-conversation run store on the `connector_draft_run_started` broadcast and runs a client-side self-timeout that flips the cell red if the worker's `failed` broadcast is missed — bounded by the workspace's per-call timeout × (retries + 1) + 30s grace. A new `supabase/migrations/20260711100000_gb_agent_proactive_generation_timeout.sql` migration adds the two columns; worker surfaces a structured `[proactive-draft] generation timed out` log on retry exhaustion with `workspaceId`, `conversationId`, `attempt`, `maxAttempts`, `timeoutMs`, `maxRetries`, and the truncated `reason`.
+- **test(worker/database/app):** Adds 14 new tests across `@repo/domain` (clamp helpers), `@repo/database` (queue max_attempts + payload forwarding), `worker` (timeout override), and `@repo/app` (settings panel rendering + PATCH payload); updates 3 existing test factories to include the new defaults so the prior `proactiveDraftAutoSendAllInbound` and customer-travel-context tests still pass. The full database suite (736 tests) and worker suite (127 tests) pass.
+
 ## v0.18.103 — 2026-07-11
 
 - **fix(inbox):** Replace the layout-shifting realtime reconnect banner with a fixed, emerald `RefreshCw` indicator at the page's top right, rotating at 90 RPM and disappearing as soon as the connection is healthy. Offline remains explicit without moving any inbox panes.

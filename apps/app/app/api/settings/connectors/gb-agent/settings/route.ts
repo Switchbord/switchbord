@@ -21,6 +21,15 @@ const MIN_AUTO_SEND_MAX_DEPTH = 1;
 const MAX_AUTO_SEND_MAX_DEPTH = 3;
 const MIN_SUPPRESS_AFTER_HUMAN_REPLY_MINUTES = 0;
 const MAX_SUPPRESS_AFTER_HUMAN_REPLY_MINUTES = 1440;
+// BORD-922: per-call hard ceiling for the GBCA connector call. Mirrors
+// PROACTIVE_DRAFT_GENERATION_TIMEOUT_{MIN,MAX}_SECONDS in @repo/domain;
+// hard-coding the bounds here keeps the API layer's zod schema the
+// authoritative shape validation (the domain normalizer is the same
+// clamp).
+const MIN_GENERATION_TIMEOUT_SECONDS = 30;
+const MAX_GENERATION_TIMEOUT_SECONDS = 600;
+const MIN_GENERATION_MAX_RETRIES = 0;
+const MAX_GENERATION_MAX_RETRIES = 6;
 const ACCESS_MODES = ["all_members", "allowlist"] as const;
 const PROACTIVE_TRIGGER_MODES = ["all_inbound", "flow_completion"] as const;
 
@@ -79,6 +88,20 @@ const settingsPatchSchema = z
 			.max(MAX_SUPPRESS_AFTER_HUMAN_REPLY_MINUTES)
 			.optional()
 			.default(10),
+		proactiveDraftGenerationTimeoutSeconds: z
+			.number()
+			.int()
+			.min(MIN_GENERATION_TIMEOUT_SECONDS)
+			.max(MAX_GENERATION_TIMEOUT_SECONDS)
+			.optional()
+			.default(300),
+		proactiveDraftGenerationMaxRetries: z
+			.number()
+			.int()
+			.min(MIN_GENERATION_MAX_RETRIES)
+			.max(MAX_GENERATION_MAX_RETRIES)
+			.optional()
+			.default(3),
 		includeCustomerTravelContext: z.boolean().optional().default(false),
 	})
 	.strict();
@@ -99,6 +122,8 @@ type SafeGbAgentSettings = {
 	readonly proactiveDraftAutoSendAllInbound: boolean;
 	readonly proactiveDraftAutoSendMaxDepth: number;
 	readonly proactiveDraftSuppressAfterHumanReplyMinutes: number;
+	readonly proactiveDraftGenerationTimeoutSeconds: number;
+	readonly proactiveDraftGenerationMaxRetries: number;
 	readonly includeCustomerTravelContext: boolean;
 };
 
@@ -134,6 +159,10 @@ const toSafeSettings = (
 	proactiveDraftAutoSendMaxDepth: settings.proactiveDraftAutoSendMaxDepth,
 	proactiveDraftSuppressAfterHumanReplyMinutes:
 		settings.proactiveDraftSuppressAfterHumanReplyMinutes,
+	proactiveDraftGenerationTimeoutSeconds:
+		settings.proactiveDraftGenerationTimeoutSeconds,
+	proactiveDraftGenerationMaxRetries:
+		settings.proactiveDraftGenerationMaxRetries,
 	includeCustomerTravelContext: settings.includeCustomerTravelContext,
 });
 
@@ -242,6 +271,10 @@ export const PATCH = async (request: Request) => {
 			proactiveDraftAutoSendMaxDepth: payload.proactiveDraftAutoSendMaxDepth,
 			proactiveDraftSuppressAfterHumanReplyMinutes:
 				payload.proactiveDraftSuppressAfterHumanReplyMinutes,
+			proactiveDraftGenerationTimeoutSeconds:
+				payload.proactiveDraftGenerationTimeoutSeconds,
+			proactiveDraftGenerationMaxRetries:
+				payload.proactiveDraftGenerationMaxRetries,
 			includeCustomerTravelContext: payload.includeCustomerTravelContext,
 		});
 

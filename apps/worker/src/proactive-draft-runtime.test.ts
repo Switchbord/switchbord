@@ -329,6 +329,11 @@ const enabledSettings = (overrides: Record<string, unknown> = {}) => ({
 	proactiveDraftDelaySeconds: 10,
 	proactiveDraftLabelFilters: [],
 	proactiveDraftSuppressAfterHumanReplyMinutes: 10,
+	// BORD-922: the proactive runtime reads the per-workspace generation
+	// timeout from settings. Default 300s (5 min) matches
+	// PROACTIVE_DRAFT_GENERATION_TIMEOUT_DEFAULT_SECONDS in @repo/domain.
+	proactiveDraftGenerationTimeoutSeconds: 300,
+	proactiveDraftGenerationMaxRetries: 3,
 	...overrides,
 });
 
@@ -528,6 +533,11 @@ describe("runProactiveDraftJob", () => {
 			inboundMessageId: "inbound-1",
 			endpointUrl: "https://gb-agent.example.com/api/agent/draft-run",
 		});
+		// BORD-922: the proactive runtime passes the workspace's
+		// per-call generation timeout (default 300s) to the connector runtime
+		// so a stuck GBCA call can never hold the violet cell open beyond
+		// (timeoutMs × (retries + 1)) + grace.
+		expect(call.timeoutMs).toBe(5 * 60_000);
 		expect(result.jobType).toBe("connector.proactive_draft");
 		expect(result.summary).toBe(
 			"connector.proactive_draft → created_draft connector=gb-customer-agent",
