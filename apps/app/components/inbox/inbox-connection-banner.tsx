@@ -1,15 +1,14 @@
 "use client";
 
-import { Loader2Icon, WifiOffIcon } from "lucide-react";
+import { RefreshCwIcon, WifiOffIcon } from "lucide-react";
 import type { RealtimeConnectionStatus } from "@/hooks/use-realtime-keepalive";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // InboxConnectionBanner
 //
-// A thin, non-silent banner shown above the inbox when the realtime
-// connection is reconnecting or offline. The whole point of the keepalive
-// work is that the app must NEVER silently appear live while disconnected —
-// this banner is the visible counterpart to the keepalive's reconnect logic.
+// A non-layout-shifting status indicator. Reconnects are deliberately quiet:
+// an emerald refresh glyph appears at the top right without moving the chat
+// pane. An offline state remains explicit because it requires operator action.
 //
 // Renders nothing when connected (the steady state), so it adds no chrome in
 // the common case.
@@ -31,21 +30,26 @@ export const InboxConnectionBanner = ({
 	return (
 		<div
 			aria-live="polite"
-			className={
-				offline
-					? "flex items-center justify-center gap-2 bg-destructive/10 px-3 py-1.5 text-destructive text-xs font-medium"
-					: "flex items-center justify-center gap-2 bg-amber-500/10 px-3 py-1.5 text-amber-700 text-xs font-medium dark:text-amber-300"
-			}
+			className="pointer-events-none fixed top-4 right-4 z-50 sm:top-6 sm:right-6"
 			data-testid="inbox-connection-banner"
 			data-status={status}
 			role="status"
 		>
 			{offline ? (
-				<WifiOffIcon className="size-3.5" />
+				<div className="flex items-center gap-2 rounded-full border border-destructive/25 bg-background/95 px-3 py-1.5 text-destructive text-xs font-medium shadow-md backdrop-blur">
+					<WifiOffIcon className="size-3.5" />
+					<span>{offlineLabel}</span>
+				</div>
 			) : (
-				<Loader2Icon className="size-3.5 animate-spin" />
+				<>
+					<RefreshCwIcon
+						aria-label={reconnectingLabel}
+						className="size-5 text-emerald-500 drop-shadow-[0_1px_2px_rgba(5,150,105,0.42)] motion-reduce:animate-none"
+						style={{ animation: "spin 0.666666667s linear infinite" }}
+					/>
+					<span className="sr-only">{reconnectingLabel}</span>
+				</>
 			)}
-			<span>{offline ? offlineLabel : reconnectingLabel}</span>
 		</div>
 	);
 };

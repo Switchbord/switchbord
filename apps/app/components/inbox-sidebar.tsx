@@ -25,6 +25,7 @@ import {
 	ArchiveIcon,
 	CheckCheck,
 	CheckIcon,
+	CircleArrowUpIcon,
 	Clock,
 	ContactRoundIcon,
 	Inbox,
@@ -37,8 +38,15 @@ import {
 	UsersRoundIcon,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Virtuoso } from "react-virtuoso";
+import {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import type { CachedOperatorInfo } from "@/lib/inbox-cache";
 import { sanitizeOperatorInfo } from "@/lib/inbox-cache";
 import {
@@ -204,6 +212,20 @@ export const shouldVirtualizeConversationList = ({
 	readonly hydrated: boolean;
 	readonly itemCount: number;
 }): boolean => hydrated && itemCount > 0;
+
+/**
+ * Keep the operator's visible rows stable when new work arrives at list index
+ * zero. At the actual top, the normal priority reorder remains immediate.
+ */
+export const shouldShowConversationListNewItemsControl = ({
+	itemCount,
+	isAtTop,
+	previousFirstId,
+}: {
+	readonly itemCount: number;
+	readonly isAtTop: boolean;
+	readonly previousFirstId: string | null;
+}): boolean => itemCount > 0 && !isAtTop && previousFirstId !== null;
 
 type ConversationListFooterContext = {
 	readonly isLoadingMore: boolean;
@@ -738,6 +760,12 @@ const InnerSidebar = ({
 	// scroller takes over. Mirrors the thread pane's `mounted` gate.
 	const [hydrated, setHydrated] = useState(false);
 	useEffect(() => setHydrated(true), []);
+	const listVirtuosoRef = useRef<VirtuosoHandle | null>(null);
+	const [isConversationListAtTop, setIsConversationListAtTop] = useState(true);
+	const [hasNewConversationsAbove, setHasNewConversationsAbove] =
+		useState(false);
+	const firstVisibleConversationIdRef = useRef<string | null>(null);
+	const previousFilteredRef = useRef<Conversation[] | null>(null);
 
 	const sectionConversations = filterConversations(
 		conversations,
@@ -817,6 +845,44 @@ const InnerSidebar = ({
 	const initialItemCount = resolveConversationListInitialItemCount(
 		filtered.length,
 	);
+	useLayoutEffect(() => {
+		const previous = previousFilteredRef.current;
+		const previousFirstId = firstVisibleConversationIdRef.current;
+		const newIndex = previousFirstId
+			? filtered.findIndex(
+					(conversation) => conversation.id === previousFirstId,
+				)
+			: -1;
+		const hasNewItemsAbove =
+			previous !== null &&
+			previous.length > 0 &&
+			previousFirstId !== null &&
+			filtered[0]?.id !== previous[0]?.id &&
+			newIndex > 0 &&
+			shouldShowConversationListNewItemsControl({
+				itemCount: filtered.length,
+				isAtTop: isConversationListAtTop,
+				previousFirstId,
+			});
+
+		if (hasNewItemsAbove) {
+			setHasNewConversationsAbove(true);
+			listVirtuosoRef.current?.scrollToIndex({
+				index: newIndex,
+				align: "start",
+				behavior: "auto",
+			});
+		}
+		previousFilteredRef.current = filtered;
+	}, [filtered, isConversationListAtTop]);
+	const returnConversationListToTop = useCallback(() => {
+		setHasNewConversationsAbove(false);
+		listVirtuosoRef.current?.scrollToIndex({
+			index: 0,
+			align: "start",
+			behavior: "smooth",
+		});
+	}, []);
 	// Shared row renderer so the pre-hydration plain list and the Virtuoso
 	// itemContent produce byte-identical markup (incl. mb-[3px] spacing).
 	const renderConversationRow = (conversation: Conversation) => (
@@ -1001,7 +1067,7 @@ const InnerSidebar = ({
 					</div>
 
 					{/* Conversation list */}
-					<SidebarGroup className="flex-1 min-h-0 overflow-hidden !p-0">
+					<SidebarGroup className="relative flex-1 min-h-0 overflow-hidden !p-0">
 						<SidebarGroupContent
 							className={cn(
 								"h-full bg-card px-[3px] py-[3px]",
@@ -1028,12 +1094,21 @@ const InnerSidebar = ({
 							) : null}
 							{isVirtualized ? (
 								<Virtuoso
+									ref={listVirtuosoRef}
 									style={{ height: "100%" }}
 									className="min-h-0 flex-1"
 									data={filtered}
 									computeItemKey={(_index, conversation) => conversation.id}
 									initialItemCount={initialItemCount}
 									increaseViewportBy={{ top: 400, bottom: 400 }}
+									atTopStateChange={(atTop) => {
+										setIsConversationListAtTop(atTop);
+										if (atTop) setHasNewConversationsAbove(false);
+									}}
+									rangeChanged={({ startIndex }) => {
+										firstVisibleConversationIdRef.current =
+											filtered[startIndex]?.id ?? null;
+									}}
 									endReached={() => onLoadMore?.()}
 									context={{ isLoadingMore }}
 									components={{ Footer: ConversationListFooter }}
@@ -1054,6 +1129,17 @@ const InnerSidebar = ({
 								</>
 							)}
 						</SidebarGroupContent>
+						{hasNewConversationsAbove ? (
+							<button
+								type="button"
+								onClick={returnConversationListToTop}
+								className="absolute top-2 right-3 z-10 inline-flex size-[30px] items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg ring-2 ring-background transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+								aria-label="Return to newest conversations"
+								title="Return to newest conversations"
+							>
+								<CircleArrowUpIcon className="size-5 stroke-[2.75]" />
+							</button>
+						) : null}
 					</SidebarGroup>
 				</SidebarContent>
 			) : null}
