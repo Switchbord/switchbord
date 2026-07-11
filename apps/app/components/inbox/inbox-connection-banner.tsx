@@ -44,8 +44,7 @@ export const InboxConnectionBanner = ({
 				<>
 					<RefreshCwIcon
 						aria-label={reconnectingLabel}
-						className="size-5 text-emerald-500 drop-shadow-[0_1px_2px_rgba(5,150,105,0.42)] motion-reduce:animate-none"
-						style={{ animation: "spin 0.666666667s linear infinite" }}
+						className="size-5 animate-[spin_0.666666667s_linear_infinite] text-emerald-500 drop-shadow-[0_1px_2px_rgba(5,150,105,0.42)] motion-reduce:animate-none"
 					/>
 					<span className="sr-only">{reconnectingLabel}</span>
 				</>

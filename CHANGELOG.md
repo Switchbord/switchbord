@@ -2,10 +2,24 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
-## v0.18.104 — 2026-07-11
+## v0.18.108 — 2026-07-11
 
 - **fix(gb-agent):** Operators were seeing per-conversation "thinking" cells stay violet for 30+ minutes during autosend / Draft-with-me generation runs. The 240s per-call GBCA timeout was hard-coded in the worker and the only path to retire the violet cell was the realtime `connector_draft_run_failed` broadcast, so a missed broadcast (realtime drop, backgrounded tab) could keep the cell open indefinitely. The per-call timeout is now per-workspace (`proactiveDraftGenerationTimeoutSeconds`, default 300, range 30–600) and the outbox retry cap is also per-workspace (`proactiveDraftGenerationMaxRetries`, default 3, range 0–6); both surface in the GB-Agent settings panel. The app now also writes a `startedAt` + `timeoutMs` into the per-conversation run store on the `connector_draft_run_started` broadcast and runs a client-side self-timeout that flips the cell red if the worker's `failed` broadcast is missed — bounded by the workspace's per-call timeout × (retries + 1) + 30s grace. A new `supabase/migrations/20260711100000_gb_agent_proactive_generation_timeout.sql` migration adds the two columns; worker surfaces a structured `[proactive-draft] generation timed out` log on retry exhaustion with `workspaceId`, `conversationId`, `attempt`, `maxAttempts`, `timeoutMs`, `maxRetries`, and the truncated `reason`.
 - **test(worker/database/app):** Adds 14 new tests across `@repo/domain` (clamp helpers), `@repo/database` (queue max_attempts + payload forwarding), `worker` (timeout override), and `@repo/app` (settings panel rendering + PATCH payload); updates 3 existing test factories to include the new defaults so the prior `proactiveDraftAutoSendAllInbound` and customer-travel-context tests still pass. The full database suite (736 tests) and worker suite (127 tests) pass.
+
+## v0.18.107 — 2026-07-11
+
+- **fix(webhooks):** Stop rewriting the same channel row for every inbound Meta signal. Webhook channel discovery now returns the canonical active route when present, inserts only on first discovery, and resolves duplicate/lock-timeout races by rereading the committed owner. This removes the steady-state `channels` upsert that produced PostgREST 500 / PostgreSQL 55P03 lock-timeout bursts.
+- **fix(worker):** Bump the worker build marker so Railway deploys the database-adapter runtime change rather than reusing a package-only bundle.
+
+## v0.18.106 — 2026-07-11
+
+- **fix(inbox):** Correct conversation-list anchoring when realtime activity reprioritizes work above an operator who has scrolled down. The virtualized list now retains the actual visible row and its pixel offset—not merely its item index—detects promotions above it even if the first list row is unchanged, and does not show the return-to-newest affordance for an operator’s own filter/view change.
+
+## v0.18.105 — 2026-07-11
+
+- **fix(database):** Serialize canonical Meta phone-number routing claims at the database boundary. The channel-routing trigger now takes a transaction-scoped advisory lock per Meta phone ID, locks existing ownership records including inactive rows, and rejects cross-workspace reassignment rather than resolving concurrent webhook discovery by overwriting the canonical route.
+>>>>>>> origin/main
 
 ## v0.18.103 — 2026-07-11
 
