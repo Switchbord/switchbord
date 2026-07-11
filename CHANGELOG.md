@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.116 — 2026-07-11
+
+- **fix(inbox):** Stop the per-conversation composer draft map from crashing `/inbox` with `QuotaExceededError` for long-lived operator browsers. Drafts now live in a new dedicated IndexedDB database (`switchbord-inbox-drafts`) with the same Dexie open-failure recovery pattern as the conversation/message cache, while the localStorage persist blob shrinks to the small slices (filters / template selections / soft-deletes / draft seeds) that were never at risk. `setDraft` and `clearDraft` mutate the in-memory map synchronously (so React renders exactly as before) and fire-and-forget the Dexie write with `.catch(() => {})`, so a quota or open failure can no longer throw into the commit phase. A one-shot legacy-blob migration consumes any existing `state.drafts` from localStorage on the next page load, copies them into IDB, and strips them from the localStorage blob on the next persist write. Race-safe: drafts the user types during the rehydrate window win over the loaded map.
+- **test(inbox):** 21 unit tests for the new `inbox-drafts-store` module (Dexie open-failure recovery, in-memory fallback, partialize omits drafts) plus 6 tests on the rehydrate path covering the legacy migration, IDB-wins, in-progress-typing-during-rehydrate, corrupt-blob resilience, and the import-loop skip rules.
+
 ## v0.18.115 — 2026-07-11
 
 - **fix(database):** `accept_message_draft_for_dispatch` computed its Slice 4 audit-hash telemetry by casting draft content directly to `::bytea`, which invokes Postgres's escape-format bytea *text* parser rather than a UTF-8 byte encode. Any draft body containing a literal backslash that isn't a valid octal escape — e.g. markdown-escaped star ratings like `4\*`, `5\*` (common in GB Viaggi's Italian hotel-rating drafts) — threw `22P02: invalid input syntax for type bytea` and aborted the entire accept call, permanently stuck-`pending`-ing the draft. This affected the real Accept button in the UI, not just automated call sites. The two hash computations now use `convert_to(text, 'UTF8')`, which always succeeds for any text value; every other guard, eligibility check, and telemetry column is unchanged. (BORD-944-OPS.)

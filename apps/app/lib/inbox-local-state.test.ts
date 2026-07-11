@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
 	INBOX_CACHE_DB_NAME,
+	INBOX_DRAFTS_DB_NAME,
 	INBOX_STORE_STORAGE_KEY,
 	inboxTabsStorageKey,
 	resetLocalInboxState,
@@ -55,6 +56,11 @@ describe("resetLocalInboxState", () => {
 		expect(storage.getItem(inboxTabsStorageKey("ws-1"))).toBeNull();
 		expect(storage.getItem("switchbord:unrelated")).toBe("keep");
 		expect(storage.getItem("posthog")).toBe("keep");
+		// The drafts DB is a sibling concern to the cache DB; reset
+		// must clear both so a sign-out / workspace-switch wipes
+		// the operator's drafts along with the conversation
+		// cache.
 		expect(indexedDb.deleteDatabase).toHaveBeenCalledWith(INBOX_CACHE_DB_NAME);
+		expect(indexedDb.deleteDatabase).toHaveBeenCalledWith(INBOX_DRAFTS_DB_NAME);
 	});
 });
