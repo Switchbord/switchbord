@@ -1420,6 +1420,7 @@
 				"gbAgentHandoffTripTitle": "Why this needs human review",
 				"gbAgentHandoffTripReason": "Reason:",
 				"gbAgentHandoffTripCheck": "Tripped check:",
+				"gbAgentHandoffTripBlockedActions": "Blocked actions:",
 				"gbAgentStatusTooltip": "GB-Agent: human review ({reason})",
 				"errors": {
 					"unableToAcceptWithReason": "Não foi possível aceitar o rascunho ({reason}).",

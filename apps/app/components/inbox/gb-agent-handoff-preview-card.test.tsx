@@ -242,6 +242,7 @@ describe("GbAgentHandoffPreviewCard", () => {
 						reason: "unsafe_active_inquiry_context",
 						boundary: "operator_review_required",
 						trippedCheck: "pii_boundary_active_inquiry",
+						blockedActions: [],
 					},
 				})}
 				proposedAtLabel="now"
@@ -257,6 +258,33 @@ describe("GbAgentHandoffPreviewCard", () => {
 		expect(screen.getByText("operator_review_required")).toBeTruthy();
 		expect(
 			screen.getByText("pii_boundary_active_inquiry", { exact: false }),
+		).toBeTruthy();
+	});
+
+	it("renders blockedActions for the unsafe_customer_context trip shape (no trippedCheck)", () => {
+		renderWithIntl(
+			<GbAgentHandoffPreviewCard
+				preview={buildPreview({
+					trip: {
+						id: "draft-run-safety:unsafe_customer_context",
+						reason: "unsafe_customer_visible_context_detected",
+						boundary: "operator_review_required",
+						blockedActions: [
+							"no_customer_visible_echo",
+							"no_fake_checkout_url",
+							"no_secret_or_raw_phone_passthrough",
+						],
+					},
+				})}
+				proposedAtLabel="now"
+				onDismiss={() => {}}
+			/>,
+		);
+		expect(screen.getByTestId("gb-agent-handoff-trip")).toBeTruthy();
+		expect(
+			screen.getByText(
+				"no_customer_visible_echo, no_fake_checkout_url, no_secret_or_raw_phone_passthrough",
+			),
 		).toBeTruthy();
 	});
 
@@ -276,7 +304,10 @@ describe("GbAgentHandoffPreviewCard", () => {
 		renderWithIntl(
 			<GbAgentHandoffPreviewCard
 				preview={buildPreview({
-					trip: { id: "draft-stream-safety:unsafe_model_output" },
+					trip: {
+						id: "draft-stream-safety:unsafe_model_output",
+						blockedActions: [],
+					},
 				})}
 				proposedAtLabel="now"
 				onDismiss={() => {}}
