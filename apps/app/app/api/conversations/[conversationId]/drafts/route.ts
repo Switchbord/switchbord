@@ -89,7 +89,7 @@ export const GET = async (_request: Request, context: RouteContext) => {
 		const result = await (admin as any)
 			.from("message_drafts")
 			.select(
-				"id, conversation_id, workspace_id, source, agent_id, content, proposed_at, status, metadata, route, intent, confidence, handoff_reason",
+				"id, conversation_id, workspace_id, source, agent_id, content, proposed_at, status, metadata, inbound_message_id, route, intent, confidence, handoff_reason",
 			)
 			.eq("conversation_id", normalizedConversationId)
 			.eq("workspace_id", workspaceId)

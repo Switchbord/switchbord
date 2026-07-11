@@ -21,8 +21,15 @@ export interface PendingInboxAssignment {
 }
 
 interface InboxStore {
-	// Draft per conversation — persists across conversation switches
+	// Draft per conversation — persists across conversation switches/reloads.
 	drafts: Record<string, string>; // conversationId → draft text
+	// Provenance for an untouched responder-generated draft. Keeping this beside
+	// the persisted draft lets a later customer follow-up retire stale AI text
+	// even after the operator reloads or switches away and back.
+	draftSeeds: Record<
+		string,
+		{ readonly body: string; readonly inboundMessageId: string | null }
+	>;
 	selectedTemplateIds: Record<string, string>; // conversationId → templateId
 	filters: InboxFilters;
 	softDeletedMessageIds: Record<string, string>; // messageId → deletedAt
@@ -31,6 +38,15 @@ interface InboxStore {
 	setDraft: (conversationId: string, text: string) => void;
 	clearDraft: (conversationId: string) => void;
 	getDraft: (conversationId: string) => string;
+	setDraftSeed: (
+		conversationId: string,
+		seed: { readonly body: string; readonly inboundMessageId: string | null },
+	) => void;
+	clearDraftSeed: (conversationId: string) => void;
+	getDraftSeed: (conversationId: string) => {
+		readonly body: string;
+		readonly inboundMessageId: string | null;
+	} | null;
 
 	setSelectedTemplate: (conversationId: string, templateId: string) => void;
 	clearSelectedTemplate: (conversationId: string) => void;
@@ -49,6 +65,7 @@ export const useInboxStore = create<InboxStore>()(
 	persist(
 		(set, get) => ({
 			drafts: {},
+			draftSeeds: {},
 			selectedTemplateIds: {},
 			filters: {
 				assignedToMe: false,
@@ -68,11 +85,23 @@ export const useInboxStore = create<InboxStore>()(
 
 			clearDraft: (conversationId) =>
 				set((state) => {
-					const { [conversationId]: _, ...rest } = state.drafts;
-					return { drafts: rest };
+					const { [conversationId]: _draft, ...drafts } = state.drafts;
+					const { [conversationId]: _seed, ...draftSeeds } = state.draftSeeds;
+					return { drafts, draftSeeds };
 				}),
 
 			getDraft: (conversationId) => get().drafts[conversationId] ?? "",
+			setDraftSeed: (conversationId, seed) =>
+				set((state) => ({
+					draftSeeds: { ...state.draftSeeds, [conversationId]: seed },
+				})),
+			clearDraftSeed: (conversationId) =>
+				set((state) => {
+					const { [conversationId]: _, ...draftSeeds } = state.draftSeeds;
+					return { draftSeeds };
+				}),
+			getDraftSeed: (conversationId) =>
+				get().draftSeeds[conversationId] ?? null,
 
 			setSelectedTemplate: (conversationId, templateId) =>
 				set((state) => ({
@@ -137,6 +166,7 @@ export const useInboxStore = create<InboxStore>()(
 			// Only persist drafts and templateIds, not the full store
 			partialize: (state) => ({
 				drafts: state.drafts,
+				draftSeeds: state.draftSeeds,
 				selectedTemplateIds: state.selectedTemplateIds,
 				filters: state.filters,
 				softDeletedMessageIds: state.softDeletedMessageIds,

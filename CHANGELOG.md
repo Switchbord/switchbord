@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.109 — 2026-07-11
+
+- **fix(inbox):** Responder-authored composer drafts now retire automatically once the matching GB Agent response lands, and an untouched generated draft clears when a later customer message makes it stale. Draft provenance is persisted per conversation across reloads, while any operator edit immediately detaches that provenance and is never erased.
+- **feat(inbox):** Add a light-red Eraser control immediately beside **Draft with me** at the composer footer. It clears the browser-local draft, generated-draft provenance, reply target, and amber state without changing the conversation or server-side pending draft.
+- **fix(gb-agent):** Include the triggering inbound message ID in the pending-draft inbox projection, allowing stale-draft detection to distinguish the message a reply answered from a newer customer follow-up.
+
 ## v0.18.108 — 2026-07-11
 
 - **fix(gb-agent):** Operators were seeing per-conversation "thinking" cells stay violet for 30+ minutes during autosend / Draft-with-me generation runs. The 240s per-call GBCA timeout was hard-coded in the worker and the only path to retire the violet cell was the realtime `connector_draft_run_failed` broadcast, so a missed broadcast (realtime drop, backgrounded tab) could keep the cell open indefinitely. The per-call timeout is now per-workspace (`proactiveDraftGenerationTimeoutSeconds`, default 300, range 30–600) and the outbox retry cap is also per-workspace (`proactiveDraftGenerationMaxRetries`, default 3, range 0–6); both surface in the GB-Agent settings panel. The app now also writes a `startedAt` + `timeoutMs` into the per-conversation run store on the `connector_draft_run_started` broadcast and runs a client-side self-timeout that flips the cell red if the worker's `failed` broadcast is missed — bounded by the workspace's per-call timeout × (retries + 1) + 30s grace. A new `supabase/migrations/20260711100000_gb_agent_proactive_generation_timeout.sql` migration adds the two columns; worker surfaces a structured `[proactive-draft] generation timed out` log on retry exhaustion with `workspaceId`, `conversationId`, `attempt`, `maxAttempts`, `timeoutMs`, `maxRetries`, and the truncated `reason`.
@@ -19,7 +25,6 @@ All notable repository-level releases are tracked here. Dates are derived from t
 ## v0.18.105 — 2026-07-11
 
 - **fix(database):** Serialize canonical Meta phone-number routing claims at the database boundary. The channel-routing trigger now takes a transaction-scoped advisory lock per Meta phone ID, locks existing ownership records including inactive rows, and rejects cross-workspace reassignment rather than resolving concurrent webhook discovery by overwriting the canonical route.
->>>>>>> origin/main
 
 ## v0.18.103 — 2026-07-11
 

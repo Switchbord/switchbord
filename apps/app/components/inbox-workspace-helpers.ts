@@ -33,6 +33,7 @@ export interface PendingDraft {
 	readonly proposed_at: string;
 	readonly status: "pending" | "accepted" | "rejected";
 	readonly metadata?: Record<string, unknown> | null;
+	readonly inbound_message_id?: string | null;
 	// First-class columns added by BORD-564:
 	readonly route?: string | null;
 	readonly intent?: string | null;
@@ -70,6 +71,52 @@ export const shouldClearDisappearedSeededDraft = (
 	currentDraft: string,
 	seededContent: string | null | undefined,
 ): boolean => Boolean(seededContent && currentDraft === seededContent);
+
+export const shouldClearStaleComposerSeed = ({
+	currentDraft,
+	latestMessage,
+	messages = [],
+	seed,
+}: {
+	readonly currentDraft: string;
+	readonly latestMessage: Pick<
+		Message,
+		"body" | "direction" | "id" | "meta"
+	> | null;
+	readonly messages?: readonly Pick<
+		Message,
+		"body" | "direction" | "id" | "meta"
+	>[];
+	readonly seed: {
+		readonly body: string;
+		readonly inboundMessageId: string | null;
+	} | null;
+}): boolean => {
+	if (!currentDraft.trim()) return false;
+	const responderAlreadySent = messages.some(
+		(message) =>
+			message.direction === "outbound" &&
+			(Boolean(message.meta?.aiGenerated) ||
+				Boolean(message.meta?.sourceDraftId)) &&
+			message.body === currentDraft,
+	);
+	if (responderAlreadySent) return true;
+	if (!seed || currentDraft !== seed.body || !latestMessage) return false;
+	if (
+		latestMessage.direction === "outbound" &&
+		(latestMessage.meta?.aiGenerated ||
+			latestMessage.meta?.sourceDraftId ||
+			normalizeDuplicateMessageBody(latestMessage.body) ===
+				normalizeDuplicateMessageBody(seed.body))
+	) {
+		return true;
+	}
+	return (
+		latestMessage.direction === "inbound" &&
+		seed.inboundMessageId !== null &&
+		latestMessage.id !== seed.inboundMessageId
+	);
+};
 
 export const formatCurrency = (value: number) =>
 	new Intl.NumberFormat("en-US", {

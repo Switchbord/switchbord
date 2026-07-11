@@ -53,6 +53,7 @@ import {
 	ClipboardIcon,
 	ContactRoundIcon,
 	CornerUpLeftIcon,
+	EraserIcon,
 	FileIcon,
 	FileTextIcon,
 	ImageIcon,
@@ -280,6 +281,7 @@ import {
 	resolveSelectedConversationAfterFilterChange,
 	resolveSelectedThreadMessages,
 	shouldClearDisappearedSeededDraft,
+	shouldClearStaleComposerSeed,
 	shouldRefreshSelectedConversation,
 } from "./inbox-workspace-helpers";
 import { LabelPicker } from "./label-picker";
@@ -478,6 +480,9 @@ export const InboxWorkspace = ({
 		getDraft,
 		setDraft: storeDraft,
 		clearDraft,
+		setDraftSeed,
+		clearDraftSeed,
+		getDraftSeed,
 		filters,
 		setFilters,
 		softDeletedMessageIds,
@@ -495,7 +500,12 @@ export const InboxWorkspace = ({
 	);
 	const setDraft = (text: string) => {
 		const cid = selectedConversationIdRef.current;
-		if (cid) storeDraft(cid, text);
+		if (!cid) return;
+		const seed = getDraftSeed(cid);
+		if (!text.trim() || (seed && text !== seed.body)) {
+			clearDraftSeed(cid);
+		}
+		storeDraft(cid, text);
 	};
 	// Staged threaded reply: the message the operator is replying to. Rendered
 	// as a chip above the composer and sent to Meta as `context.message_id` on
@@ -528,11 +538,17 @@ export const InboxWorkspace = ({
 			if (!cid || !body.trim()) return;
 			editSeededDraftIdRef.current[cid] = null;
 			editSeededDraftContentRef.current[cid] = null;
+			setDraftSeed(cid, {
+				body,
+				inboundMessageId:
+					useGbAgentDraftRunsStore.getState().runs[cid]?.inboundMessageId ??
+					null,
+			});
 			storeDraft(cid, body);
 			markComposerAmber(cid);
 			setDraftWithMeInlineError(null);
 		},
-		[storeDraft, markComposerAmber],
+		[storeDraft, setDraftSeed, markComposerAmber],
 	);
 	const handleDraftWithMeError = useCallback((message: string) => {
 		setDraftWithMeInlineError(message);
@@ -567,9 +583,10 @@ export const InboxWorkspace = ({
 			if (!cid) return;
 			editSeededDraftIdRef.current[cid] = null;
 			editSeededDraftContentRef.current[cid] = null;
+			clearDraftSeed(cid);
 			storeDraft(cid, message.body);
 		},
-		[storeDraft],
+		[clearDraftSeed, storeDraft],
 	);
 	const handleReactToMessage = useCallback(
 		(message: Message, reactionEmoji: string) => {
@@ -2911,6 +2928,44 @@ export const InboxWorkspace = ({
 		};
 	}, [workspaceId]);
 
+	const latestThreadMessage = threadMessages.at(-1) ?? null;
+	useEffect(() => {
+		const conversationId = selectedConversation?.id;
+		if (!conversationId) return;
+		const seed = getDraftSeed(conversationId);
+		if (
+			shouldClearStaleComposerSeed({
+				currentDraft: draft,
+				latestMessage: latestThreadMessage,
+				messages: threadMessages,
+				seed,
+			})
+		) {
+			clearDraft(conversationId);
+			clearComposerAmber();
+		}
+	}, [
+		clearComposerAmber,
+		clearDraft,
+		draft,
+		getDraftSeed,
+		latestThreadMessage,
+		selectedConversation?.id,
+		threadMessages,
+	]);
+
+	const clearComposer = useCallback(() => {
+		const conversationId = selectedConversationIdRef.current;
+		if (!conversationId) return;
+		editSeededDraftIdRef.current[conversationId] = null;
+		editSeededDraftContentRef.current[conversationId] = null;
+		clearDraftSeed(conversationId);
+		clearDraft(conversationId);
+		clearComposerAmber();
+		setStagedReply(null);
+		setDraftWithMeInlineError(null);
+	}, [clearComposerAmber, clearDraft, clearDraftSeed]);
+
 	const enqueuePendingSend = useCallback(
 		(request: PendingSendRequest) => {
 			setPendingSends((current) => [...current, request]);
@@ -3588,10 +3643,11 @@ export const InboxWorkspace = ({
 			if (cid) {
 				editSeededDraftIdRef.current[cid] = null;
 				editSeededDraftContentRef.current[cid] = null;
+				clearDraftSeed(cid);
 				storeDraft(cid, body);
 			}
 		},
-		[storeDraft],
+		[clearDraftSeed, storeDraft],
 	);
 
 	// ── Saved replies: insert canned text into compose ──────────────
@@ -3599,11 +3655,12 @@ export const InboxWorkspace = ({
 		(text: string) => {
 			const cid = selectedConversationIdRef.current;
 			if (cid) {
+				clearDraftSeed(cid);
 				storeDraft(cid, (getDraft(cid) ?? "") + text);
 			}
 			composeRef.current?.focus();
 		},
-		[getDraft, storeDraft],
+		[clearDraftSeed, getDraft, storeDraft],
 	);
 
 	const replaceDraftWithSlashShortcut = useCallback(
@@ -3612,13 +3669,14 @@ export const InboxWorkspace = ({
 			if (!cid) return;
 			editSeededDraftIdRef.current[cid] = null;
 			editSeededDraftContentRef.current[cid] = null;
+			clearDraftSeed(cid);
 			storeDraft(cid, text);
 			requestAnimationFrame(() => {
 				composeRef.current?.focus();
 				composeRef.current?.setSelectionRange(text.length, text.length);
 			});
 		},
-		[storeDraft],
+		[clearDraftSeed, storeDraft],
 	);
 
 	// Insert an emoji at the current textarea cursor position (or append if
@@ -3628,6 +3686,7 @@ export const InboxWorkspace = ({
 		(emoji: string) => {
 			const cid = selectedConversationIdRef.current;
 			if (!cid) return;
+			clearDraftSeed(cid);
 			const ta = composeRef.current;
 			const current = getDraft(cid) ?? "";
 			if (
@@ -3652,7 +3711,7 @@ export const InboxWorkspace = ({
 			storeDraft(cid, current + emoji);
 			composeRef.current?.focus();
 		},
-		[getDraft, storeDraft],
+		[clearDraftSeed, getDraft, storeDraft],
 	);
 
 	// ── AI drafts (message_drafts table via PR #307 routes) ────────────────
@@ -3740,6 +3799,10 @@ export const InboxWorkspace = ({
 					editSeededDraftIdRef.current[conversationId] = firstPendingDraft.id;
 					editSeededDraftContentRef.current[conversationId] =
 						firstPendingDraft.content;
+					setDraftSeed(conversationId, {
+						body: firstPendingDraft.content,
+						inboundMessageId: firstPendingDraft.inbound_message_id ?? null,
+					});
 					// BORD-737 (Mode A): the generated answer was inserted into an
 					// empty composer through this safe, never-overwrite transition —
 					// mark the composer amber until the operator edits it.
@@ -5308,20 +5371,19 @@ export const InboxWorkspace = ({
 												onClick={clearComposerAmber}
 												onChange={(event) => {
 													const nextValue = event.target.value;
+													const conversationId = selectedConversation.id;
 													const seededContent =
-														editSeededDraftContentRef.current[
-															selectedConversation.id
-														];
+														editSeededDraftContentRef.current[conversationId];
+													const composerSeed = getDraftSeed(conversationId);
 													if (
 														!nextValue.trim() ||
-														(seededContent && nextValue !== seededContent)
+														(seededContent && nextValue !== seededContent) ||
+														(composerSeed && nextValue !== composerSeed.body)
 													) {
-														editSeededDraftIdRef.current[
-															selectedConversation.id
-														] = null;
-														editSeededDraftContentRef.current[
-															selectedConversation.id
-														] = null;
+														editSeededDraftIdRef.current[conversationId] = null;
+														editSeededDraftContentRef.current[conversationId] =
+															null;
+														clearDraftSeed(conversationId);
 													}
 													setDraft(nextValue);
 													// BORD-737 (Mode A): the first operator modification
@@ -5484,6 +5546,17 @@ export const InboxWorkspace = ({
 												</div>
 												{/* Right: draft-with-me icon + send button (ButtonGroup) */}
 												<div className="flex items-center gap-1">
+													<Button
+														variant="ghost"
+														size="icon-sm"
+														type="button"
+														className="border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700 dark:border-red-900/70 dark:bg-red-950/25 dark:text-red-300 dark:hover:bg-red-950/45"
+														onClick={clearComposer}
+														aria-label={t("composer.clear")}
+														title={t("composer.clear")}
+													>
+														<EraserIcon className="size-4" />
+													</Button>
 													<GbAgentDraftWithMeAction
 														iconOnly
 														conversationId={selectedConversation.id}
