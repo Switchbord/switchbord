@@ -2,7 +2,7 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
-## v0.18.104 — 2026-07-11
+## v0.18.105 — 2026-07-11
 
 - **fix(database):** Serialize canonical Meta phone-number routing claims at the database boundary. The channel-routing trigger now takes a transaction-scoped advisory lock per Meta phone ID, locks existing ownership records including inactive rows, and rejects cross-workspace reassignment rather than resolving concurrent webhook discovery by overwriting the canonical route.
 
