@@ -40,6 +40,7 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 	};
 	const calls: Array<{
 		readonly table: keyof FakeDb;
+		readonly selection: string;
 		readonly filters: readonly {
 			readonly column: string;
 			readonly value: unknown;
@@ -56,10 +57,12 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 			readonly ascending: boolean;
 		}> = [];
 		private limitCount: number | null = null;
+		private selection = "*";
 
 		constructor(private readonly table: keyof FakeDb) {}
 
-		select(_clause = "*") {
+		select(clause = "*") {
+			this.selection = clause;
 			return this;
 		}
 
@@ -107,7 +110,11 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 
 		// biome-ignore lint/suspicious/noThenProperty: fake Supabase query builders are awaitable in adapter tests.
 		then(resolve: (value: { data: FakeRow[]; error: null }) => unknown) {
-			calls.push({ table: this.table, filters: [...this.filters] });
+			calls.push({
+				table: this.table,
+				selection: this.selection,
+				filters: [...this.filters],
+			});
 			return Promise.resolve({ data: this.rows(), error: null }).then(resolve);
 		}
 
@@ -152,7 +159,16 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 			if (this.limitCount !== null) {
 				rows = rows.slice(0, this.limitCount);
 			}
-			return rows;
+			if (this.selection === "*") return rows;
+			const selectedColumns = this.selection
+				.split(",")
+				.map((column) => column.trim())
+				.filter(Boolean);
+			return rows.map((row) =>
+				Object.fromEntries(
+					selectedColumns.map((column) => [column, row[column]]),
+				),
+			);
 		}
 	}
 
@@ -711,6 +727,33 @@ describe("listConversationMessagesFromSupabase", () => {
 				]),
 			);
 		}
+	});
+
+	it("uses the explicit thread projection without transcript or search_vector", async () => {
+		const { admin, calls } = seed();
+
+		const page = await listConversationMessagesFromSupabase(admin, {
+			workspaceId: "ws-1",
+			conversationId: "conv-1",
+			limit: 10,
+		});
+
+		const messageRead = calls.find((call) => call.table === "messages");
+		expect(messageRead?.selection).not.toBe("*");
+		expect(messageRead?.selection).toContain("payload");
+		expect(messageRead?.selection).toContain("media_type");
+		expect(messageRead?.selection).not.toContain("transcript");
+		expect(messageRead?.selection).not.toContain("search_vector");
+		// The fake applies the projection, so this also proves required Flow and
+		// media rendering fields survive the real PostgREST column selection.
+		expect(
+			page?.messages.find((message) => message.id === "msg-flow")?.meta
+				?.flowResponseRedacted,
+		).toEqual({
+			party: "2 adulti e 1 bimbo",
+			period: "prima settimana di luglio",
+			phone: "[redacted]",
+		});
 	});
 
 	it("does not read messages when the workspace-scoped conversation is missing", async () => {

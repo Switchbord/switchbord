@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.114 — 2026-07-11
+
+- **perf(inbox):** Replace wide `messages.*` reads on inbox list previews, CTWA attribution scans, message delta/history pages, and selected-conversation hydration with explicit, shared message projections. Rendering-critical payload and media fields remain available while transcript, search-vector, and unrelated columns no longer cross the PostgREST boundary.
+- **test(database):** Apply the real selected-column projection in the Supabase fake and verify required Flow/media metadata, tenant/conversation scoping, and canonical projection contracts.
+
 ## v0.18.110 — 2026-07-11
 
 - **feat(inbox/gb-agent):** Every amber "human review" handoff card now shows a **"Why this needs human review"** section carrying the GBCA safety-trip identifier (e.g. `draft-stream-safety:unsafe_active_inquiry_context`, which is 94% of all amber cells), the human-readable reason, the tripped check, and the boundary badge. The trip is parsed from the first `type === "connector"` evidence entry's JSON `quote` (`{reason, boundary, trippedCheck}`) — a shape the previous handoff-packet parser silently dropped, so operators saw no granular reason for 6,894 human_review runs. (Audit: BORD-944 / BORD-938.)
