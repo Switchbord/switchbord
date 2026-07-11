@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.104 — 2026-07-11
+
+- **fix(database):** Serialize canonical Meta phone-number routing claims at the database boundary. The channel-routing trigger now takes a transaction-scoped advisory lock per Meta phone ID, locks existing ownership records including inactive rows, and rejects cross-workspace reassignment rather than resolving concurrent webhook discovery by overwriting the canonical route.
+
 ## v0.18.103 — 2026-07-11
 
 - **fix(inbox):** Replace the layout-shifting realtime reconnect banner with a fixed, emerald `RefreshCw` indicator at the page's top right, rotating at 90 RPM and disappearing as soon as the connection is healthy. Offline remains explicit without moving any inbox panes.
