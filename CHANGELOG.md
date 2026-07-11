@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.106 — 2026-07-11
+
+- **fix(webhooks):** Stop rewriting the same channel row for every inbound Meta signal. Webhook channel discovery now returns the canonical active route when present, inserts only on first discovery, and resolves duplicate/lock-timeout races by rereading the committed owner. This removes the steady-state `channels` upsert that produced PostgREST 500 / PostgreSQL 55P03 lock-timeout bursts.
+- **fix(worker):** Bump the worker build marker so Railway deploys the database-adapter runtime change rather than reusing a package-only bundle.
+
 ## v0.18.105 — 2026-07-11
 
 - **fix(database):** Serialize canonical Meta phone-number routing claims at the database boundary. The channel-routing trigger now takes a transaction-scoped advisory lock per Meta phone ID, locks existing ownership records including inactive rows, and rejects cross-workspace reassignment rather than resolving concurrent webhook discovery by overwriting the canonical route.
