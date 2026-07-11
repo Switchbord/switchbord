@@ -1417,6 +1417,10 @@
 				"gbAgentHandoffEvidenceMore": "+{count} more",
 				"gbAgentHandoffAgentNote": "Agent note",
 				"gbAgentHandoffDismiss": "Dismiss",
+				"gbAgentHandoffTripTitle": "Why this needs human review",
+				"gbAgentHandoffTripReason": "Reason:",
+				"gbAgentHandoffTripCheck": "Tripped check:",
+				"gbAgentStatusTooltip": "GB-Agent: human review ({reason})",
 				"errors": {
 					"unableToAcceptWithReason": "Entwurf konnte nicht akzeptiert werden ({reason}).",
 					"unableToAccept": "Entwurf konnte nicht akzeptiert werden.",
