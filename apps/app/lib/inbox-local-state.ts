@@ -2,6 +2,12 @@ export const INBOX_STORE_STORAGE_KEY = "switchbord-inbox";
 export const SAVED_VIEWS_STORAGE_KEY_PREFIX = "switchbord:saved-views";
 export const INBOX_TABS_STORAGE_PREFIX = "switchbord.inbox.tabs.";
 export const INBOX_CACHE_DB_NAME = "switchbord-inbox-cache";
+// Separate IndexedDB database for inbox composer drafts. Distinct
+// from INBOX_CACHE_DB_NAME because drafts are a personal, ephemeral
+// concern — they don't need to participate in cache lifecycle
+// (workspace-switch, signed-out, foreign-owner prune) the way the
+// conversation/message cache does.
+export const INBOX_DRAFTS_DB_NAME = "switchbord-inbox-drafts";
 
 export const savedViewsStorageKey = (workspaceId: string): string =>
 	`${SAVED_VIEWS_STORAGE_KEY_PREFIX}:${workspaceId}`;
@@ -47,5 +53,6 @@ export const resetLocalInboxState = async ({
 	}
 	if (indexedDb) {
 		await deleteIndexedDb(indexedDb, INBOX_CACHE_DB_NAME);
+		await deleteIndexedDb(indexedDb, INBOX_DRAFTS_DB_NAME);
 	}
 };

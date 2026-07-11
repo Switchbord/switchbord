@@ -2,11 +2,16 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
-## v0.18.116 — 2026-07-11
+## v0.18.117 — 2026-07-11
 
 - **fix(database):** `responder_text_edit_distance` (the Slice 4 telemetry helper that measures how much an operator edited a draft before sending) ran its full O(n·m) Levenshtein DP loop even when the two inputs were byte-for-byte identical — the overwhelmingly common case, since 100% of accepts in the prior 24h had `edited=false`. Measured live: a single call on two identical 1,866-char strings took **82.87 seconds** of pure execution time. `accept_message_draft_for_dispatch` calls this function on every accept, so accepting any sufficiently long, unedited draft could hang the whole accept transaction well past most client/proxy timeouts — a real, severe, and previously invisible contributor to drafts staying stuck pending. Added an O(1) early return for identical inputs; verified live: the same call now takes 0.776ms (a ~106,700× speedup), and non-identical inputs are unaffected (`kitten`/`sitting` still correctly returns 3). (BORD-944-OPS.)
 - **feat(inbox/gb-agent):** The "Why this needs human review" trip card now surfaces `blockedActions` — the specific policy rules that fired (e.g. `no_customer_visible_echo`, `no_fake_checkout_url`, `no_secret_or_raw_phone_passthrough`) — for the `unsafe_customer_context` trip shape, which carries no `trippedCheck` and was previously silently dropped by the trip parser. This trip is 45% of all human_review runs (tied with `unsafe_active_inquiry_context` as the two dominant trips, together ~90% of amber cells), so this closes the single largest remaining observability gap from BORD-944/v0.18.110.
 - **chore(i18n):** New key `gbAgentHandoffTripBlockedActions` added to all 7 locales (English placeholder pending translation).
+
+## v0.18.116 — 2026-07-11
+
+- **fix(inbox):** Stop the per-conversation composer draft map from crashing `/inbox` with `QuotaExceededError` for long-lived operator browsers. Drafts now live in a new dedicated IndexedDB database (`switchbord-inbox-drafts`) with the same Dexie open-failure recovery pattern as the conversation/message cache, while the localStorage persist blob shrinks to the small slices (filters / template selections / soft-deletes / draft seeds) that were never at risk. `setDraft` and `clearDraft` mutate the in-memory map synchronously (so React renders exactly as before) and fire-and-forget the Dexie write with `.catch(() => {})`, so a quota or open failure can no longer throw into the commit phase. A one-shot legacy-blob migration consumes any existing `state.drafts` from localStorage on the next page load, copies them into IDB, and strips them from the localStorage blob on the next persist write. Race-safe: drafts the user types during the rehydrate window win over the loaded map.
+- **test(inbox):** 21 unit tests for the new `inbox-drafts-store` module (Dexie open-failure recovery, in-memory fallback, partialize omits drafts) plus 6 tests on the rehydrate path covering the legacy migration, IDB-wins, in-progress-typing-during-rehydrate, corrupt-blob resilience, and the import-loop skip rules.
 
 ## v0.18.115 — 2026-07-11
 
