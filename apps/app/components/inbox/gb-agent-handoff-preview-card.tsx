@@ -44,7 +44,8 @@ export function GbAgentHandoffPreviewCard({
 	agentNote,
 }: GbAgentHandoffPreviewCardProps) {
 	const t = useTranslations("inbox.workspace.drafts");
-	const { handoffPreview, proposedActions, evidence, connectorId } = preview;
+	const { handoffPreview, trip, proposedActions, evidence, connectorId } =
+		preview;
 
 	const visibleEvidence = evidence.slice(0, MAX_VISIBLE_EVIDENCE);
 	const hiddenEvidenceCount = Math.max(
@@ -79,6 +80,38 @@ export function GbAgentHandoffPreviewCard({
 				  to avoid duplicating the value in the same card.
 				*/}
 			</div>
+
+			{trip ? (
+				<div
+					className="space-y-1.5 rounded border border-amber-300/60 bg-amber-100/50 p-2 dark:border-amber-800/60 dark:bg-amber-900/20"
+					data-testid="gb-agent-handoff-trip"
+				>
+					<div className="text-[11px] font-medium text-amber-900 dark:text-amber-200">
+						{t("gbAgentHandoffTripTitle")}
+					</div>
+					<div className="font-mono text-[10px] text-amber-900/80 dark:text-amber-300/80">
+						{trip.id}
+					</div>
+					{trip.reason ? (
+						<div className="text-[11px] text-foreground">
+							<span className="font-medium text-muted-foreground">
+								{t("gbAgentHandoffTripReason")}
+							</span>{" "}
+							<span>{trip.reason}</span>
+						</div>
+					) : null}
+					{trip.trippedCheck ? (
+						<div className="text-[10px] text-muted-foreground">
+							{t("gbAgentHandoffTripCheck")} {trip.trippedCheck}
+						</div>
+					) : null}
+					{trip.boundary ? (
+						<span className="inline-flex items-center rounded bg-amber-200/70 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:bg-amber-800/50 dark:text-amber-200">
+							{trip.boundary}
+						</span>
+					) : null}
+				</div>
+			) : null}
 
 			{handoffPreview ? (
 				<dl className="space-y-2 text-xs text-foreground">

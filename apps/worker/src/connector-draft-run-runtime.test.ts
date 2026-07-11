@@ -332,6 +332,63 @@ describe("connector draft-run runtime", () => {
 		);
 	});
 
+	it("propagates latencyMs to the success-path record on the human_review path [A1]", async () => {
+		// A1 regression guard: the amber (human_review) branch flows through the
+		// SAME success-path `recordConnectorDraftRunInSupabase` call as
+		// draft_created, so the worker-measured GBCA latency (responder_runs
+		// .latency_ms) is populated for human_review rows too — not just
+		// draft_reply. This lets us distinguish sub-second safety refusals from
+		// multi-minute GBCA hangs on the 94%-of-amber trip.
+		readWorkspaceSecretMock.mockResolvedValue("connector-token");
+		const connectorResponse = {
+			version: "connector_draft_run_response_v1",
+			connectorId: "gb-customer-agent",
+			runId: "gb-run-1",
+			status: "human_review",
+			evidence: [
+				{ type: "message", id: "inbound-1" },
+				{
+					type: "connector",
+					id: "draft-stream-safety:unsafe_active_inquiry_context",
+					quote: JSON.stringify({
+						reason: "unsafe_active_inquiry_context",
+						boundary: "operator_review_required",
+						trippedCheck: "pii_boundary_active_inquiry",
+					}),
+				},
+			],
+			proposedActions: [{ type: "human_review", requiresHumanApproval: true }],
+		};
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: true,
+			status: 200,
+			json: async () => connectorResponse,
+		});
+		vi.stubGlobal("fetch", fetchMock);
+		recordConnectorDraftRunInSupabaseMock.mockResolvedValue({
+			action: "created_draft",
+			draftId: "draft-hr-1",
+			idempotencyKey: "idem-hr-1",
+			route: "human_review",
+		});
+
+		await runConnectorDraftRunJob({ admin, job, payload });
+
+		expect(recordConnectorDraftRunInSupabaseMock).toHaveBeenCalledWith(admin, {
+			workspaceId: "workspace-1",
+			conversationId: "conversation-1",
+			inboundMessageId: "inbound-1",
+			connectorId: "gb-customer-agent",
+			connectorRunId: "gb-run-1",
+			connectorVersion: "connector:draft-run:v1",
+			latencyMs: expect.any(Number),
+			response: connectorResponse,
+		});
+		const call = recordConnectorDraftRunInSupabaseMock.mock.calls[0][1];
+		expect(call.latencyMs).toBeGreaterThanOrEqual(0);
+		expect(call.response.status).toBe("human_review");
+	});
+
 	it("passes through URL-bearing checkout drafts and evidence without auto-send side effects", async () => {
 		readWorkspaceSecretMock.mockResolvedValue("connector-token");
 		const checkoutUrl =

@@ -29,6 +29,7 @@ const buildPreview = (
 		requiredVerification: ["check VAT"],
 		dryRunBoundary: ["no autosend", "no CRM writes"],
 	},
+	trip: null,
 	proposedActions: [
 		{ type: "mark_unread", label: "Mark unread" },
 		{ type: "create_operator_task", label: "Create operator task" },
@@ -230,6 +231,63 @@ describe("GbAgentHandoffPreviewCard", () => {
 			/>,
 		);
 		expect(screen.getByText("Agent note")).toBeTruthy();
+	});
+
+	it("renders the 'Why this needs human review' trip section when trip is present", () => {
+		renderWithIntl(
+			<GbAgentHandoffPreviewCard
+				preview={buildPreview({
+					trip: {
+						id: "draft-stream-safety:unsafe_active_inquiry_context",
+						reason: "unsafe_active_inquiry_context",
+						boundary: "operator_review_required",
+						trippedCheck: "pii_boundary_active_inquiry",
+					},
+				})}
+				proposedAtLabel="now"
+				onDismiss={() => {}}
+			/>,
+		);
+		expect(screen.getByTestId("gb-agent-handoff-trip")).toBeTruthy();
+		expect(screen.getByText("Why this needs human review")).toBeTruthy();
+		expect(
+			screen.getByText("draft-stream-safety:unsafe_active_inquiry_context"),
+		).toBeTruthy();
+		expect(screen.getByText("unsafe_active_inquiry_context")).toBeTruthy();
+		expect(screen.getByText("operator_review_required")).toBeTruthy();
+		expect(
+			screen.getByText("pii_boundary_active_inquiry", { exact: false }),
+		).toBeTruthy();
+	});
+
+	it("does not render the trip section when trip is null", () => {
+		renderWithIntl(
+			<GbAgentHandoffPreviewCard
+				preview={buildPreview({ trip: null })}
+				proposedAtLabel="now"
+				onDismiss={() => {}}
+			/>,
+		);
+		expect(screen.queryByTestId("gb-agent-handoff-trip")).toBeNull();
+		expect(screen.queryByText("Why this needs human review")).toBeNull();
+	});
+
+	it("renders an id-only trip section without reason/check/boundary rows", () => {
+		renderWithIntl(
+			<GbAgentHandoffPreviewCard
+				preview={buildPreview({
+					trip: { id: "draft-stream-safety:unsafe_model_output" },
+				})}
+				proposedAtLabel="now"
+				onDismiss={() => {}}
+			/>,
+		);
+		expect(screen.getByTestId("gb-agent-handoff-trip")).toBeTruthy();
+		expect(
+			screen.getByText("draft-stream-safety:unsafe_model_output"),
+		).toBeTruthy();
+		// No reason label when the trip carries only an id.
+		expect(screen.queryByText("Reason:")).toBeNull();
 	});
 });
 

@@ -126,6 +126,78 @@ describe("extractConnectorDraftPreview", () => {
 		]);
 	});
 
+	it("parses the GBCA safety trip from connector-type evidence quote", () => {
+		const result = extractConnectorDraftPreview(
+			humanReview({
+				evidence: [
+					{ id: "conv-1", type: "conversation" },
+					{
+						id: "draft-stream-safety:unsafe_active_inquiry_context",
+						type: "connector",
+						quote: JSON.stringify({
+							reason: "unsafe_active_inquiry_context",
+							boundary: "operator_review_required",
+							trippedCheck: "pii_boundary_active_inquiry",
+							fragment: "some internal fragment we ignore",
+						}),
+					},
+				],
+			}),
+		);
+		expect(result?.trip).toEqual({
+			id: "draft-stream-safety:unsafe_active_inquiry_context",
+			reason: "unsafe_active_inquiry_context",
+			boundary: "operator_review_required",
+			trippedCheck: "pii_boundary_active_inquiry",
+		});
+	});
+
+	it("returns an id-only trip when the connector evidence has no quote", () => {
+		const result = extractConnectorDraftPreview(
+			humanReview({
+				evidence: [
+					{ id: "conv-1", type: "conversation" },
+					{
+						id: "draft-stream-safety:unsafe_active_inquiry_context",
+						type: "connector",
+					},
+				],
+			}),
+		);
+		expect(result?.trip).toEqual({
+			id: "draft-stream-safety:unsafe_active_inquiry_context",
+		});
+		expect(result?.trip?.reason).toBeUndefined();
+		expect(result?.trip?.boundary).toBeUndefined();
+		expect(result?.trip?.trippedCheck).toBeUndefined();
+	});
+
+	it("returns a null trip when there is no connector-type evidence", () => {
+		const result = extractConnectorDraftPreview(
+			humanReview({
+				evidence: [{ id: "conv-1", type: "conversation" }],
+			}),
+		);
+		expect(result?.trip).toBeNull();
+	});
+
+	it("returns an id-only trip when the connector evidence quote is malformed JSON", () => {
+		const result = extractConnectorDraftPreview(
+			humanReview({
+				evidence: [
+					{
+						id: "draft-stream-safety:unsafe_model_output",
+						type: "connector",
+						quote: "{not valid json",
+					},
+				],
+			}),
+		);
+		expect(result?.trip).toEqual({
+			id: "draft-stream-safety:unsafe_model_output",
+		});
+	});
+
 	it("clamps oversized handoff packet arrays to a safe maximum", () => {
 		const huge = Array.from({ length: 30 }, (_, i) => `task ${i + 1}`);
 		const result = extractConnectorDraftPreview(

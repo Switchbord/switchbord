@@ -2,6 +2,13 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.110 — 2026-07-11
+
+- **feat(inbox/gb-agent):** Every amber "human review" handoff card now shows a **"Why this needs human review"** section carrying the GBCA safety-trip identifier (e.g. `draft-stream-safety:unsafe_active_inquiry_context`, which is 94% of all amber cells), the human-readable reason, the tripped check, and the boundary badge. The trip is parsed from the first `type === "connector"` evidence entry's JSON `quote` (`{reason, boundary, trippedCheck}`) — a shape the previous handoff-packet parser silently dropped, so operators saw no granular reason for 6,894 human_review runs. (Audit: BORD-944 / BORD-938.)
+- **feat(inbox/gb-agent):** The conversation bot-status icon now surfaces the handoff reason in its hover tooltip (and `aria-label`) on amber cells, so an operator can hover a stuck cell and immediately read the GBCA reason instead of the generic "GB-Agent draft".
+- **test(worker):** Add an A1 regression guard proving the `human_review` branch flows through the same success-path `recordConnectorDraftRunInSupabase` call as `draft_created`, so worker-measured GBCA latency (`responder_runs.latency_ms`) is populated for amber rows — letting us distinguish sub-second safety refusals from multi-minute GBCA hangs. (The success-path latency plumbing already shipped in #1302; this locks the amber-path behavior.)
+- **chore(i18n):** New keys `gbAgentHandoffTripTitle`, `gbAgentHandoffTripReason`, `gbAgentHandoffTripCheck`, `gbAgentStatusTooltip` added to all 7 locales (English placeholders pending translation).
+
 ## v0.18.109 — 2026-07-11
 
 - **fix(inbox):** Responder-authored composer drafts now retire automatically once the matching GB Agent response lands, and an untouched generated draft clears when a later customer message makes it stale. Draft provenance is persisted per conversation across reloads, while any operator edit immediately detaches that provenance and is never erased.

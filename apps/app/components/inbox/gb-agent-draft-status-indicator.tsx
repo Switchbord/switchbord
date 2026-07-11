@@ -1,6 +1,7 @@
 "use client";
 
 import { BotMessageSquareIcon } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useGbAgentDraftRunsStore } from "@/stores/gb-agent-draft-runs-store";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -89,6 +90,7 @@ export const GbAgentDraftStatusIndicator = ({
 	readonly title?: string;
 }) => {
 	const run = useGbAgentDraftRunsStore((state) => state.runs[conversationId]);
+	const t = useTranslations("inbox.workspace.drafts");
 	const visual = run
 		? resolveVisual(
 				run.status,
@@ -114,7 +116,19 @@ export const GbAgentDraftStatusIndicator = ({
 	const resolvedVisual = visual ?? fallbackVisual;
 	if (!resolvedVisual) return null;
 
-	const label = title ?? "GB-Agent draft";
+	// Tooltip precedence:
+	//   1. When this run resolved to a handoff and the run store carries a
+	//      `handoffReason` (e.g. the GBCA safety trip), that always wins so the
+	//      operator can hover the amber bot icon and immediately see WHY the
+	//      cell needs human review — instead of the generic "Draft with me".
+	//   2. Otherwise, an explicit `title` from the caller (existing behavior).
+	//   3. Fall back to the generic label.
+	const handoffReason = run?.handoffReason?.trim() || null;
+	const derivedTooltip =
+		handoffReason && (visual?.className.includes("amber") ?? false)
+			? t("gbAgentStatusTooltip", { reason: handoffReason })
+			: null;
+	const label = derivedTooltip ?? title ?? "GB-Agent draft";
 
 	return (
 		<span
