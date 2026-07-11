@@ -959,6 +959,40 @@ export const resolveServiceWindowState = (
 	return expirationMs > Date.now() ? "open" : "template_only";
 };
 
+const SIGNAL_DISCOVERY_REREAD_DELAYS_MS = [0, 25, 75, 150] as const;
+
+const isUniqueViolationError = (
+	error:
+		| { readonly code?: string; readonly message?: string }
+		| null
+		| undefined,
+) =>
+	error?.code === "23505" ||
+	/duplicate key value violates unique constraint/i.test(error?.message ?? "");
+
+const isLockTimeoutError = (
+	error:
+		| { readonly code?: string; readonly message?: string }
+		| null
+		| undefined,
+) =>
+	error?.code === "55P03" ||
+	/(lock timeout|could not obtain lock|canceling statement due to lock timeout)/i.test(
+		error?.message ?? "",
+	);
+
+const isSignalDiscoveryRaceError = (
+	error:
+		| { readonly code?: string; readonly message?: string }
+		| null
+		| undefined,
+) => isUniqueViolationError(error) || isLockTimeoutError(error);
+
+const waitForSignalDiscoveryReread = async (delayMs: number) => {
+	if (delayMs <= 0) return;
+	await new Promise((resolve) => setTimeout(resolve, delayMs));
+};
+
 export const ensureChannelForSignal = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
@@ -973,6 +1007,55 @@ export const ensureChannelForSignal = async (
 		return input.existingChannelId ?? ensureDefaultChannel(admin, workspaceId);
 	}
 
+	const hasNumericPhoneNumberId = /^\d+$/.test(input.phoneNumberId);
+	let initialRouting:
+		| {
+				readonly workspace_id?: string;
+				readonly channel_id?: string;
+				readonly is_active?: boolean;
+		  }
+		| null
+		| undefined;
+
+	if (hasNumericPhoneNumberId) {
+		// Validate canonical ownership BEFORE writing channels. The channels table
+		// has an AFTER trigger that syncs phone_number_routing, including inactive
+		// rows with the globally unique phone_number_id. Reading first prevents a
+		// channel insert from reassigning another workspace's inactive route before
+		// this application-level guard runs.
+		// biome-ignore lint/suspicious/noExplicitAny: phone_number_routing may lag generated types
+		const initialRoutingResult = await (admin as any)
+			.from("phone_number_routing")
+			.select("workspace_id, channel_id, is_active")
+			.eq("phone_number_id", input.phoneNumberId)
+			.maybeSingle();
+		if (initialRoutingResult.error) {
+			throw new Error(
+				`read signal routing: ${initialRoutingResult.error.message}`,
+			);
+		}
+		initialRouting = initialRoutingResult.data;
+		if (initialRouting?.workspace_id !== undefined) {
+			if (initialRouting.workspace_id !== workspaceId) {
+				throw new Error(WORKSPACE_CHANNEL_ROUTING_CONFLICT_ERROR);
+			}
+			if (initialRouting.is_active && initialRouting.channel_id) {
+				return initialRouting.channel_id;
+			}
+		}
+	}
+
+	const existingChannel = await admin
+		.from("channels")
+		.select("id")
+		.eq("workspace_id", workspaceId)
+		.eq("phone_number_id", input.phoneNumberId)
+		.maybeSingle();
+
+	if (existingChannel.error) {
+		throw new Error(`read signal channel: ${existingChannel.error.message}`);
+	}
+
 	const env = keys();
 	const phoneNumberE164 = normalizePhoneNumber(
 		input.displayPhoneNumber ??
@@ -980,10 +1063,12 @@ export const ensureChannelForSignal = async (
 			"+100****0000",
 	);
 	const wabaId = input.wabaId ?? env.DEFAULT_CHANNEL_WABA_ID;
-	const result = await admin
-		.from("channels")
-		.upsert(
-			{
+	let channelId = existingChannel.data?.id;
+
+	if (!channelId) {
+		const insertResult = await admin
+			.from("channels")
+			.insert({
 				workspace_id: workspaceId,
 				waba_id: wabaId,
 				phone_number_id: input.phoneNumberId,
@@ -991,50 +1076,219 @@ export const ensureChannelForSignal = async (
 				display_name:
 					input.displayPhoneNumber ?? env.DEFAULT_CHANNEL_DISPLAY_NAME,
 				is_active: true,
-			},
-			{ onConflict: "workspace_id,phone_number_id" },
-		)
-		.select("id")
-		.single();
+			})
+			.select("id")
+			.single();
 
-	const channelId = expectData(
-		result.data,
-		result.error,
-		"ensure signal channel",
-	).id;
-	if (/^\d+$/.test(input.phoneNumberId)) {
-		// Do not let inbound webhook discovery steal a globally routed phone number.
+		if (insertResult.error) {
+			if (!isSignalDiscoveryRaceError(insertResult.error)) {
+				throw new Error(`insert signal channel: ${insertResult.error.message}`);
+			}
+
+			for (const delayMs of SIGNAL_DISCOVERY_REREAD_DELAYS_MS) {
+				await waitForSignalDiscoveryReread(delayMs);
+				const rereadResult = await admin
+					.from("channels")
+					.select("id")
+					.eq("workspace_id", workspaceId)
+					.eq("phone_number_id", input.phoneNumberId)
+					.maybeSingle();
+
+				if (rereadResult.error) {
+					throw new Error(
+						`read signal channel after insert failure: ${rereadResult.error.message}`,
+					);
+				}
+
+				const recoveredChannelId = rereadResult.data?.id;
+				if (!recoveredChannelId) continue;
+
+				// A concurrent creator must have committed the canonical active route
+				// with the channel trigger before its duplicate/lock result is visible.
+				// Never accept an orphaned, inactive, or other-channel row as recovery.
+				// biome-ignore lint/suspicious/noExplicitAny: phone_number_routing may lag generated types
+				const recoveredRoutingResult = await (admin as any)
+					.from("phone_number_routing")
+					.select("workspace_id, channel_id, is_active")
+					.eq("phone_number_id", input.phoneNumberId)
+					.maybeSingle();
+				if (recoveredRoutingResult.error) {
+					throw new Error(
+						`read signal routing after channel insert failure: ${recoveredRoutingResult.error.message}`,
+					);
+				}
+
+				const recoveredRouting = recoveredRoutingResult.data;
+				if (recoveredRouting?.workspace_id !== undefined) {
+					if (recoveredRouting.workspace_id !== workspaceId) {
+						throw new Error(WORKSPACE_CHANNEL_ROUTING_CONFLICT_ERROR);
+					}
+					if (
+						recoveredRouting.is_active &&
+						recoveredRouting.channel_id !== recoveredChannelId
+					) {
+						throw new Error(WORKSPACE_CHANNEL_ROUTING_CONFLICT_ERROR);
+					}
+					if (
+						recoveredRouting.is_active &&
+						recoveredRouting.channel_id === recoveredChannelId
+					) {
+						channelId = recoveredChannelId;
+						break;
+					}
+				}
+			}
+
+			if (!channelId) {
+				throw new Error(`insert signal channel: ${insertResult.error.message}`);
+			}
+		} else {
+			channelId = expectData(
+				insertResult.data,
+				insertResult.error,
+				"insert signal channel",
+			).id;
+		}
+	}
+	if (hasNumericPhoneNumberId) {
+		// Re-read after potential channel insert: the DB channel trigger may have
+		// created/reactivated the route for this same workspace.
 		// biome-ignore lint/suspicious/noExplicitAny: phone_number_routing may lag generated types
 		const existingRouting = await (admin as any)
 			.from("phone_number_routing")
-			.select("workspace_id, channel_id")
+			.select("workspace_id, channel_id, is_active")
 			.eq("phone_number_id", input.phoneNumberId)
-			.eq("is_active", true)
 			.maybeSingle();
 		if (existingRouting.error) {
 			throw new Error(`read signal routing: ${existingRouting.error.message}`);
 		}
-		if (
-			existingRouting.data &&
-			(existingRouting.data.workspace_id !== workspaceId ||
-				existingRouting.data.channel_id !== channelId)
-		) {
-			throw new Error(WORKSPACE_CHANNEL_ROUTING_CONFLICT_ERROR);
-		}
-		// biome-ignore lint/suspicious/noExplicitAny: phone_number_routing may lag generated types
-		const routing = await (admin as any).from("phone_number_routing").upsert(
-			{
-				phone_number_id: input.phoneNumberId,
-				workspace_id: workspaceId,
-				channel_id: channelId,
-				waba_id: wabaId,
-				display_phone_number: phoneNumberE164,
-				is_active: true,
-			},
-			{ onConflict: "phone_number_id" },
-		);
-		if (routing.error) {
-			throw new Error(`sync signal routing: ${routing.error.message}`);
+		if (existingRouting.data?.workspace_id !== undefined) {
+			if (existingRouting.data.workspace_id !== workspaceId) {
+				throw new Error(WORKSPACE_CHANNEL_ROUTING_CONFLICT_ERROR);
+			}
+			if (
+				existingRouting.data.is_active &&
+				existingRouting.data.channel_id !== channelId
+			) {
+				throw new Error(WORKSPACE_CHANNEL_ROUTING_CONFLICT_ERROR);
+			}
+			if (
+				!existingRouting.data.is_active ||
+				existingRouting.data.channel_id !== channelId
+			) {
+				// biome-ignore lint/suspicious/noExplicitAny: phone_number_routing may lag generated types
+				const routingUpdate = await (admin as any)
+					.from("phone_number_routing")
+					.update({
+						workspace_id: workspaceId,
+						channel_id: channelId,
+						waba_id: wabaId,
+						display_phone_number: phoneNumberE164,
+						is_active: true,
+					})
+					.eq("phone_number_id", input.phoneNumberId)
+					.select("phone_number_id")
+					.maybeSingle();
+				if (routingUpdate.error) {
+					if (!isSignalDiscoveryRaceError(routingUpdate.error)) {
+						throw new Error(
+							`sync signal routing: ${routingUpdate.error.message}`,
+						);
+					}
+
+					let recoveredRouting:
+						| {
+								readonly workspace_id?: string;
+								readonly channel_id?: string;
+								readonly is_active?: boolean;
+						  }
+						| null
+						| undefined;
+					for (const delayMs of SIGNAL_DISCOVERY_REREAD_DELAYS_MS) {
+						await waitForSignalDiscoveryReread(delayMs);
+						// A concurrent route reactivation may have completed after the
+						// advisory-lock wait timed out. Accept only our canonical owner.
+						// biome-ignore lint/suspicious/noExplicitAny: phone_number_routing may lag generated types
+						const rereadRouting = await (admin as any)
+							.from("phone_number_routing")
+							.select("workspace_id, channel_id, is_active")
+							.eq("phone_number_id", input.phoneNumberId)
+							.maybeSingle();
+						if (rereadRouting.error) {
+							throw new Error(
+								`read signal routing after update failure: ${rereadRouting.error.message}`,
+							);
+						}
+						recoveredRouting = rereadRouting.data;
+						if (recoveredRouting) break;
+					}
+					if (
+						!recoveredRouting ||
+						recoveredRouting.workspace_id !== workspaceId ||
+						recoveredRouting.channel_id !== channelId ||
+						!recoveredRouting.is_active
+					) {
+						throw new Error(
+							`sync signal routing: ${routingUpdate.error.message}`,
+						);
+					}
+				}
+			}
+		} else {
+			// biome-ignore lint/suspicious/noExplicitAny: phone_number_routing may lag generated types
+			const routing = await (admin as any)
+				.from("phone_number_routing")
+				.insert({
+					phone_number_id: input.phoneNumberId,
+					workspace_id: workspaceId,
+					channel_id: channelId,
+					waba_id: wabaId,
+					display_phone_number: phoneNumberE164,
+					is_active: true,
+				})
+				.select("phone_number_id")
+				.maybeSingle();
+			if (routing.error) {
+				if (!isSignalDiscoveryRaceError(routing.error)) {
+					throw new Error(`sync signal routing: ${routing.error.message}`);
+				}
+
+				let recoveredRouting:
+					| {
+							readonly workspace_id?: string;
+							readonly channel_id?: string;
+							readonly is_active?: boolean;
+					  }
+					| null
+					| undefined;
+				for (const delayMs of SIGNAL_DISCOVERY_REREAD_DELAYS_MS) {
+					await waitForSignalDiscoveryReread(delayMs);
+					// A concurrent webhook may have created the route between our read and
+					// insert. Re-read before failing so the race stays idempotent while
+					// still refusing cross-workspace/channel ownership changes.
+					// biome-ignore lint/suspicious/noExplicitAny: phone_number_routing may lag generated types
+					const rereadRouting = await (admin as any)
+						.from("phone_number_routing")
+						.select("workspace_id, channel_id, is_active")
+						.eq("phone_number_id", input.phoneNumberId)
+						.maybeSingle();
+					if (rereadRouting.error) {
+						throw new Error(
+							`read signal routing after insert failure: ${rereadRouting.error.message}`,
+						);
+					}
+					recoveredRouting = rereadRouting.data;
+					if (recoveredRouting) break;
+				}
+				if (
+					!recoveredRouting ||
+					recoveredRouting.workspace_id !== workspaceId ||
+					recoveredRouting.channel_id !== channelId ||
+					!recoveredRouting.is_active
+				) {
+					throw new Error(`sync signal routing: ${routing.error.message}`);
+				}
+			}
 		}
 	}
 

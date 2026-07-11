@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.107 — 2026-07-11
+
+- **fix(webhooks):** Stop rewriting the same channel row for every inbound Meta signal. Webhook channel discovery now returns the canonical active route when present, inserts only on first discovery, and resolves duplicate/lock-timeout races by rereading the committed owner. This removes the steady-state `channels` upsert that produced PostgREST 500 / PostgreSQL 55P03 lock-timeout bursts.
+- **fix(worker):** Bump the worker build marker so Railway deploys the database-adapter runtime change rather than reusing a package-only bundle.
+
 ## v0.18.106 — 2026-07-11
 
 - **fix(inbox):** Correct conversation-list anchoring when realtime activity reprioritizes work above an operator who has scrolled down. The virtualized list now retains the actual visible row and its pixel offset—not merely its item index—detects promotions above it even if the first list row is unchanged, and does not show the return-to-newest affordance for an operator’s own filter/view change.
