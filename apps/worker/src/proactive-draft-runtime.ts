@@ -597,7 +597,7 @@ const maybeAutoSendFirstProactiveDraft = async (input: {
 		// but only until a real human operator sends an outbound message.
 		const maxDepth = Math.max(
 			1,
-			Math.min(3, Math.round(input.settings.proactiveDraftAutoSendMaxDepth)),
+			Math.min(25, Math.round(input.settings.proactiveDraftAutoSendMaxDepth)),
 		);
 		let previousAutoSentCount = 0;
 		if (input.triggerReason === "continuation") {

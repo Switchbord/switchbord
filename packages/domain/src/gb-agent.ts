@@ -118,7 +118,7 @@ export interface GbAgentWorkspaceSettings {
 	readonly proactiveDraftAutoSendAllInbound: boolean;
 	/**
 	 * Max autonomous GB-Agent sends in one no-human-intervention chain. Default 1
-	 * preserves auto-send-first behavior. Range 1–3.
+	 * preserves auto-send-first behavior. Range 1–25.
 	 */
 	readonly proactiveDraftAutoSendMaxDepth: number;
 	/**

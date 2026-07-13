@@ -217,6 +217,44 @@ describe("gb-agent settings adapter", () => {
 		});
 	});
 
+	it("clamps proactive auto-send max depth to the 1..25 range", async () => {
+		// The dropdown offers 1,2,3,4,5,10,25; the adapter must accept the top of
+		// that range and clamp any stored value above it (fail-closed).
+		const dbAt25 = createDb({
+			gb_agent_workspace_settings: [
+				{
+					workspace_id: "ws-1",
+					enabled: true,
+					proactive_draft_auto_send_first: true,
+					proactive_draft_auto_send_max_depth: 25,
+				},
+			],
+		});
+		await expect(
+			getGbAgentWorkspaceSettingsFromSupabase(
+				createFakeAdmin(dbAt25) as never,
+				"ws-1",
+			),
+		).resolves.toMatchObject({ proactiveDraftAutoSendMaxDepth: 25 });
+
+		const dbOverMax = createDb({
+			gb_agent_workspace_settings: [
+				{
+					workspace_id: "ws-1",
+					enabled: true,
+					proactive_draft_auto_send_first: true,
+					proactive_draft_auto_send_max_depth: 999,
+				},
+			],
+		});
+		await expect(
+			getGbAgentWorkspaceSettingsFromSupabase(
+				createFakeAdmin(dbOverMax) as never,
+				"ws-1",
+			),
+		).resolves.toMatchObject({ proactiveDraftAutoSendMaxDepth: 25 });
+	});
+
 	it("upserts settings and replaces allowlist rows for allowlist mode", async () => {
 		const db = createDb({
 			gb_agent_workspace_settings: [
