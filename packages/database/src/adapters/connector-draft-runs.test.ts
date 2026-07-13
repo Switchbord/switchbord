@@ -62,6 +62,7 @@ const createFakeAdmin = (db: FakeDb) => {
 	class Query {
 		private filters: Array<(row: Row) => boolean> = [];
 		private pendingInsert: Row | null = null;
+		private pendingUpdate: Row | null = null;
 		private selectedColumns: readonly string[] | null = null;
 		constructor(private readonly table: keyof FakeDb) {}
 		select(clause = "*") {
@@ -75,6 +76,14 @@ const createFakeAdmin = (db: FakeDb) => {
 		}
 		eq(column: string, value: unknown) {
 			this.filters.push((row) => row[column] === value);
+			return this;
+		}
+		neq(column: string, value: unknown) {
+			this.filters.push((row) => row[column] !== value);
+			return this;
+		}
+		update(patch: Row) {
+			this.pendingUpdate = patch;
 			return this;
 		}
 		insert(row: Row) {
@@ -146,6 +155,30 @@ const createFakeAdmin = (db: FakeDb) => {
 					this.selectedColumns?.map((column) => [column, row[column]]) ?? [],
 				),
 			);
+		}
+		// biome-ignore lint/suspicious/noThenProperty: fake Supabase query builder intentionally supports awaitable chains.
+		then<TResult1, TResult2 = never>(
+			onfulfilled?:
+				| ((value: {
+						data: Row[];
+						error: null;
+						count: number;
+				  }) => TResult1 | PromiseLike<TResult1>)
+				| null,
+			onrejected?:
+				| ((reason: unknown) => TResult2 | PromiseLike<TResult2>)
+				| null,
+		): Promise<TResult1 | TResult2> {
+			const matching = this.rows();
+			if (this.pendingUpdate) {
+				for (const row of matching) Object.assign(row, this.pendingUpdate);
+				this.pendingUpdate = null;
+			}
+			return Promise.resolve({
+				data: this.project(matching),
+				error: null,
+				count: matching.length,
+			}).then(onfulfilled, onrejected);
 		}
 	}
 	return { from: (table: keyof FakeDb) => new Query(table) };
@@ -425,6 +458,73 @@ describe("recordConnectorDraftRunInSupabase", () => {
 		).rejects.toThrow(/response runId gb-run-1 does not match input/);
 		expect(db.message_drafts).toEqual([]);
 		expect(db.responder_runs).toEqual([]);
+	});
+
+	it("supersedes prior pending drafts for the conversation before inserting the new one", async () => {
+		const db: FakeDb = {
+			message_drafts: [
+				{
+					id: "old-draft-1",
+					workspace_id: "ws-1",
+					conversation_id: "conversation-1",
+					status: "pending",
+					route: "draft_reply",
+					metadata: { escalation: "keep-me" },
+				},
+				{
+					id: "old-draft-2",
+					workspace_id: "ws-1",
+					conversation_id: "conversation-1",
+					status: "pending",
+					route: "human_review",
+					metadata: {},
+				},
+				// A pending draft on a different conversation must be untouched.
+				{
+					id: "other-conv",
+					workspace_id: "ws-1",
+					conversation_id: "conversation-2",
+					status: "pending",
+					route: "draft_reply",
+					metadata: {},
+				},
+			],
+			responder_runs: [],
+		};
+
+		const result = await recordConnectorDraftRunInSupabase(
+			createFakeAdmin(db) as never,
+			{
+				workspaceId: "ws-1",
+				conversationId: "conversation-1",
+				inboundMessageId: "message-1",
+				connectorId: "gb-customer-agent",
+				connectorRunId: "gb-run-1",
+				response: validResponse,
+			},
+		);
+
+		expect(result.action).toBe("created_draft");
+		// Prior pending drafts for this conversation are now expired with an
+		// audit marker; existing metadata is merged (not clobbered).
+		const old1 = db.message_drafts.find((d) => d.id === "old-draft-1");
+		const old2 = db.message_drafts.find((d) => d.id === "old-draft-2");
+		expect(old1?.status).toBe("expired");
+		expect(old2?.status).toBe("expired");
+		expect((old1?.metadata as Record<string, unknown>).expiredReason).toBe(
+			"superseded_by_newer_draft",
+		);
+		expect((old1?.metadata as Record<string, unknown>).escalation).toBe(
+			"keep-me",
+		);
+		// The other conversation's draft is left pending.
+		expect(db.message_drafts.find((d) => d.id === "other-conv")?.status).toBe(
+			"pending",
+		);
+		// The freshly-inserted draft stays pending (the one live draft).
+		const inserted = db.message_drafts.find((d) => d.id === result.draftId);
+		expect(inserted?.status).toBe("pending");
+		expect(inserted?.conversation_id).toBe("conversation-1");
 	});
 });
 

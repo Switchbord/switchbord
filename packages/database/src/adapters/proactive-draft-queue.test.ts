@@ -2,6 +2,7 @@ import { matchesProactiveTriggerKeyword } from "@repo/domain";
 import { describe, expect, it } from "vitest";
 import {
 	cancelPendingProactiveDraftsInSupabase,
+	expirePendingConversationDraftsInSupabase,
 	getGbAgentWorkspaceSettingsFromSupabase,
 	hasRecentHumanReplyInSupabase,
 	queueProactiveDraftInSupabase,
@@ -967,5 +968,120 @@ describe("hasRecentHumanReplyInSupabase", () => {
 			nowIso: now,
 		});
 		expect(result).toBe(false);
+	});
+});
+
+describe("expirePendingConversationDraftsInSupabase", () => {
+	const draft = (
+		id: string,
+		conversationId: string,
+		status = "pending",
+		metadata: Record<string, unknown> = {},
+	): Row => ({
+		id,
+		workspace_id: "ws-1",
+		conversation_id: conversationId,
+		status,
+		route: "draft_reply",
+		metadata,
+	});
+
+	it("expires all pending drafts for the conversation and stamps metadata", async () => {
+		const db = createDb({
+			message_drafts: [
+				draft("d1", "conv-1", "pending", { escalation: "keep-me" }),
+				draft("d2", "conv-1"),
+			],
+		});
+		const result = await expirePendingConversationDraftsInSupabase(
+			createFakeAdmin(db),
+			{
+				workspaceId: "ws-1",
+				conversationId: "conv-1",
+				reason: "human_reply_takeover",
+			},
+		);
+		expect(result.expiredCount).toBe(2);
+		expect(db.message_drafts.every((d) => d.status === "expired")).toBe(true);
+		for (const d of db.message_drafts) {
+			expect((d.metadata as Record<string, unknown>).expiredReason).toBe(
+				"human_reply_takeover",
+			);
+			expect(typeof (d.metadata as Record<string, unknown>).expiredAt).toBe(
+				"string",
+			);
+		}
+		// Existing metadata is merged, not clobbered.
+		const d1 = db.message_drafts.find((d) => d.id === "d1");
+		expect((d1?.metadata as Record<string, unknown>).escalation).toBe(
+			"keep-me",
+		);
+	});
+
+	it("respects exceptDraftId (leaves that draft pending)", async () => {
+		const db = createDb({
+			message_drafts: [draft("keep", "conv-1"), draft("gone", "conv-1")],
+		});
+		const result = await expirePendingConversationDraftsInSupabase(
+			createFakeAdmin(db),
+			{
+				workspaceId: "ws-1",
+				conversationId: "conv-1",
+				reason: "superseded_by_newer_draft",
+				exceptDraftId: "keep",
+			},
+		);
+		expect(result.expiredCount).toBe(1);
+		expect(db.message_drafts.find((d) => d.id === "keep")?.status).toBe(
+			"pending",
+		);
+		expect(db.message_drafts.find((d) => d.id === "gone")?.status).toBe(
+			"expired",
+		);
+	});
+
+	it("leaves other conversations untouched", async () => {
+		const db = createDb({
+			message_drafts: [draft("d1", "conv-1"), draft("d2", "conv-2")],
+		});
+		const result = await expirePendingConversationDraftsInSupabase(
+			createFakeAdmin(db),
+			{
+				workspaceId: "ws-1",
+				conversationId: "conv-1",
+				reason: "human_reply_takeover",
+			},
+		);
+		expect(result.expiredCount).toBe(1);
+		expect(db.message_drafts.find((d) => d.id === "d1")?.status).toBe(
+			"expired",
+		);
+		expect(db.message_drafts.find((d) => d.id === "d2")?.status).toBe(
+			"pending",
+		);
+	});
+
+	it("is a no-op when nothing is pending (already accepted/expired)", async () => {
+		const db = createDb({
+			message_drafts: [
+				draft("d1", "conv-1", "accepted"),
+				draft("d2", "conv-1", "expired"),
+			],
+		});
+		const result = await expirePendingConversationDraftsInSupabase(
+			createFakeAdmin(db),
+			{
+				workspaceId: "ws-1",
+				conversationId: "conv-1",
+				reason: "human_reply_takeover",
+			},
+		);
+		expect(result.expiredCount).toBe(0);
+		expect(db.message_drafts.find((d) => d.id === "d1")?.status).toBe(
+			"accepted",
+		);
+		expect(db.message_drafts.find((d) => d.id === "d2")?.status).toBe(
+			"expired",
+		);
 	});
 });

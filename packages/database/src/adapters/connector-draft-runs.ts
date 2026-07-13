@@ -6,6 +6,7 @@ import {
 } from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json, TablesInsert } from "../../types";
+import { expirePendingConversationDraftsInSupabase } from "./gb-agent-settings";
 import { recordResponderRunProposalInSupabase } from "./responder-runs";
 
 export const CONNECTOR_DRAFT_RUN_FINALIZER_VERSION =
@@ -364,6 +365,27 @@ export const recordConnectorDraftRunInSupabase = async (
 		status: "pending",
 		metadata: metadata as unknown as Json,
 	};
+
+	// At-most-one-live-draft invariant: before landing this new pending draft,
+	// supersede any prior pending draft(s) for the same conversation (regardless
+	// of route) so the inbox never accumulates a stack of amber drafts. The new
+	// row is inserted immediately below and stays pending. Best-effort — a
+	// supersession failure must never block draft creation.
+	try {
+		await expirePendingConversationDraftsInSupabase(admin, {
+			workspaceId: input.workspaceId,
+			conversationId: input.conversationId,
+			reason: "superseded_by_newer_draft",
+		});
+	} catch (supersedeError) {
+		console.warn(
+			`[recordConnectorDraftRunInSupabase] supersede pending drafts failed for conversation ${input.conversationId}: ${
+				supersedeError instanceof Error
+					? supersedeError.message
+					: String(supersedeError)
+			}`,
+		);
+	}
 
 	// biome-ignore lint/suspicious/noExplicitAny: connector draft columns pending generated types refresh.
 	const insertResult = await (admin as any)
