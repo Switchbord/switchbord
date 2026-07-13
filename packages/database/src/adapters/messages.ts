@@ -26,7 +26,10 @@ import {
 import { reconcileCampaignRecipientStatusInSupabase } from "./campaigns";
 import { WORKSPACE_CHANNEL_ROUTING_CONFLICT_ERROR } from "./channels";
 import { normalizePhoneNumber } from "./contacts";
-import { cancelPendingProactiveDraftsInSupabase } from "./gb-agent-settings";
+import {
+	cancelPendingProactiveDraftsInSupabase,
+	expirePendingConversationDraftsInSupabase,
+} from "./gb-agent-settings";
 import { resolveChannelAccessToken } from "./provider-accounts";
 import {
 	addHours,
@@ -698,6 +701,16 @@ export const appendOutboundMessageInSupabase = async (
 			await cancelPendingProactiveDraftsInSupabase(admin, {
 				workspaceId: conversation.workspace_id,
 				conversationId: conversation.id,
+			});
+			// A human takeover also retires any already-staged pending draft
+			// (both draft_reply AND human_review) so the conversation stops
+			// showing amber in the inbox once the operator has replied. Kept in
+			// the same best-effort try — expiry must NEVER fail the operator's
+			// send.
+			await expirePendingConversationDraftsInSupabase(admin, {
+				workspaceId: conversation.workspace_id,
+				conversationId: conversation.id,
+				reason: "human_reply_takeover",
 			});
 		} catch (cancelError) {
 			console.warn(

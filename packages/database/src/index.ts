@@ -175,6 +175,7 @@ export { getGbAgentInsightsFromSupabase } from "./adapters/gb-agent-insights";
 export {
 	acceptProactiveDraftForAutoSendInSupabase,
 	cancelPendingProactiveDraftsInSupabase,
+	expirePendingConversationDraftsInSupabase,
 	getDefaultGbAgentWorkspaceSettings,
 	getGbAgentAccessDecisionFromSupabase,
 	getGbAgentWorkspaceSettingsFromSupabase,

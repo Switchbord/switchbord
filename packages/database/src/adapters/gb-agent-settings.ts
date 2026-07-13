@@ -1075,6 +1075,91 @@ export const cancelPendingProactiveDraftsInSupabase = async (
 	return { cancelledCount: result.count ?? 0 };
 };
 
+// ─── At-most-one-live-draft invariant: expire stale/superseded drafts ───────
+//
+// The inbox tints a conversation "amber" whenever it has a `message_drafts`
+// row with status='pending'. Two lifecycle gaps used to leave those rows
+// pending forever (a huge pile-up on prod):
+//
+//   1. A HUMAN operator replies but the staged AI draft is never touched →
+//      the chat stays amber even though the human already handled it.
+//   2. The connector finalizer inserts a fresh pending draft per inbound
+//      without retiring the prior pending one(s) → 10-20 stacked drafts.
+//
+// The invariant is "at most one live AI draft per conversation, and none once
+// a human has replied". `expirePendingConversationDraftsInSupabase` enforces
+// it by flipping every still-pending draft for the conversation to 'expired'
+// (a value already allowed by the status CHECK constraint). Because the amber
+// tint keys purely off status='pending', flipping to 'expired' clears the
+// amber with zero UI change.
+//
+// Auditability is preserved: we merge (never clobber) a marker into each row's
+// jsonb metadata recording WHY it was expired (`expiredReason`) and WHEN
+// (`expiredAt`), so the escalation/history survives. Supabase can't merge jsonb
+// in a single `.update()`, so we SELECT the pending rows' id+metadata first and
+// then update each row with its own merged metadata.
+export const expirePendingConversationDraftsInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly conversationId: string;
+		/** Recorded into metadata.expiredReason (e.g. 'human_reply_takeover'). */
+		readonly reason: string;
+		/**
+		 * When set, this draft id is left untouched (e.g. the newly-inserted
+		 * draft that is superseding the older ones).
+		 */
+		readonly exceptDraftId?: string;
+	},
+): Promise<{ readonly expiredCount: number }> => {
+	// biome-ignore lint/suspicious/noExplicitAny: message_drafts extended columns lag generated types
+	let selectQuery = (admin as any)
+		.from("message_drafts")
+		.select("id, metadata")
+		.eq("workspace_id", input.workspaceId)
+		.eq("conversation_id", input.conversationId)
+		.eq("status", "pending");
+	if (input.exceptDraftId) {
+		selectQuery = selectQuery.neq("id", input.exceptDraftId);
+	}
+	const selectResult = await selectQuery;
+	if (selectResult.error) {
+		throw new Error(
+			`expire pending conversation drafts (select) failed: ${selectResult.error.message}`,
+		);
+	}
+	const pending: ReadonlyArray<{
+		id: string;
+		metadata: Record<string, unknown> | null;
+	}> = Array.isArray(selectResult.data) ? selectResult.data : [];
+	if (pending.length === 0) return { expiredCount: 0 };
+
+	const expiredAt = new Date().toISOString();
+	let expiredCount = 0;
+	for (const draft of pending) {
+		const mergedMetadata = {
+			...(draft.metadata && typeof draft.metadata === "object"
+				? draft.metadata
+				: {}),
+			expiredReason: input.reason,
+			expiredAt,
+		};
+		// biome-ignore lint/suspicious/noExplicitAny: message_drafts extended columns lag generated types
+		const updateResult = await (admin as any)
+			.from("message_drafts")
+			.update({ status: "expired", metadata: mergedMetadata })
+			.eq("id", draft.id)
+			.eq("status", "pending");
+		if (updateResult.error) {
+			throw new Error(
+				`expire pending conversation drafts (update ${draft.id}) failed: ${updateResult.error.message}`,
+			);
+		}
+		expiredCount += 1;
+	}
+	return { expiredCount };
+};
+
 export const hasRecentHumanReplyInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: {

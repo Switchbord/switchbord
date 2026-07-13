@@ -19,6 +19,7 @@ type FakeDb = {
 	channels: Row[];
 	contacts: Row[];
 	conversations: Row[];
+	message_drafts: Row[];
 	message_events: Row[];
 	messages: Row[];
 	outbox_jobs: Row[];
@@ -35,6 +36,7 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 		channels: [],
 		contacts: [],
 		conversations: [],
+		message_drafts: [],
 		message_events: [],
 		messages: [],
 		outbox_jobs: [],
@@ -63,6 +65,19 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 
 		eq(column: string, value: unknown) {
 			this.filters.push((row) => row[column] === value);
+			return this;
+		}
+
+		neq(column: string, value: unknown) {
+			this.filters.push((row) => row[column] !== value);
+			return this;
+		}
+
+		like(column: string, pattern: string) {
+			const regex = new RegExp(
+				`^${pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*")}$`,
+			);
+			this.filters.push((row) => regex.test(String(row[column] ?? "")));
 			return this;
 		}
 
@@ -226,6 +241,19 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 
 		eq(column: string, value: unknown) {
 			this.filters.push((row) => row[column] === value);
+			return this;
+		}
+
+		neq(column: string, value: unknown) {
+			this.filters.push((row) => row[column] !== value);
+			return this;
+		}
+
+		like(column: string, pattern: string) {
+			const regex = new RegExp(
+				`^${pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*")}$`,
+			);
+			this.filters.push((row) => regex.test(String(row[column] ?? "")));
 			return this;
 		}
 
@@ -1517,6 +1545,76 @@ describe("appendOutboundMessageInSupabase", () => {
 		expect(db.contacts[0].last_outbound_at).toEqual(expect.any(String));
 		expect(db.audit_logs.some((entry) => entry.action === "message.sent")).toBe(
 			true,
+		);
+	});
+
+	it("expires pending message_drafts when a human operator sends an outbound reply (human takeover)", async () => {
+		const { admin, db } = createFakeAdmin({
+			channels: [createChannel()],
+			contacts: [createContact()],
+			conversations: [
+				createConversation({
+					service_window_state: "open",
+					service_window_closes_at: "2099-04-28T11:00:00.000Z",
+				}),
+			],
+			message_drafts: [
+				{
+					id: "draft-1",
+					workspace_id: "ws-1",
+					conversation_id: "conversation-1",
+					status: "pending",
+					route: "draft_reply",
+					metadata: { escalation: "keep-me" },
+				},
+				{
+					id: "draft-2",
+					workspace_id: "ws-1",
+					conversation_id: "conversation-1",
+					status: "pending",
+					route: "human_review",
+					metadata: {},
+				},
+				// A different conversation's pending draft must be untouched.
+				{
+					id: "draft-other",
+					workspace_id: "ws-1",
+					conversation_id: "conversation-2",
+					status: "pending",
+					route: "draft_reply",
+					metadata: {},
+				},
+			],
+		});
+
+		await appendOutboundMessageInSupabase(
+			admin as never,
+			"conversation-1",
+			{
+				body: "I'll take it from here.",
+				sendMode: "freeform",
+				clientMessageId: "operator-takeover-1",
+				authorLabel: "Nadia Operator",
+				createdBy: "user-1",
+			},
+			"ws-1",
+		);
+
+		// Both pending drafts for this conversation are now expired with an
+		// audit marker; existing metadata is merged (not clobbered).
+		const d1 = db.message_drafts.find((d) => d.id === "draft-1");
+		const d2 = db.message_drafts.find((d) => d.id === "draft-2");
+		expect(d1?.status).toBe("expired");
+		expect(d2?.status).toBe("expired");
+		expect((d1?.metadata as Record<string, unknown>).expiredReason).toBe(
+			"human_reply_takeover",
+		);
+		expect((d1?.metadata as Record<string, unknown>).escalation).toBe(
+			"keep-me",
+		);
+		// The other conversation's draft is left pending.
+		expect(db.message_drafts.find((d) => d.id === "draft-other")?.status).toBe(
+			"pending",
 		);
 	});
 
