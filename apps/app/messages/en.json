@@ -980,6 +980,21 @@
 				"includeCustomerTravelContextDescription": "Send the bounded GB travel snapshot (quotes, resorts, dates, pax and child ages) to GB-Agent as customerTravelContext when a selected conversation has one. The payload stays sanitized; leave off to send chat/campaign context only.",
 				"autoSendMaxDepthOption": "{count} responses"
 			},
+			"operations": {
+				"title": "Operations / Maintenance",
+				"description": "Bulk maintenance actions for GB-Agent in this workspace. These run against the whole workspace, so use them deliberately.",
+				"retryFailed": {
+					"title": "Retry failed responses",
+					"description": "Re-generate GB-Agent runs that failed without producing a draft, and accept + send GB-Agent draft replies still waiting to go out. Human-review handoffs, opted-out contacts, and safety-blocked runs are always skipped.",
+					"button": "Retry failed responses",
+					"running": "Retrying…",
+					"success": "Regenerated {regenerated}, sent {sent}, skipped {skipped}.",
+					"confirmTitle": "Retry all failed GB-Agent responses?",
+					"confirmDescription": "This re-generates failed runs and sends pending GB-Agent draft replies for the entire workspace (up to 500 of each). Human-review handoffs, opted-out contacts, and safety-blocked runs are never touched. This cannot be undone.",
+					"confirmCancel": "Cancel",
+					"confirmConfirm": "Retry failed responses"
+				}
+			},
 			"roles": {
 				"owner": "Owner",
 				"admin": "Admin",

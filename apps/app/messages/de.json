@@ -980,6 +980,21 @@
 				"includeCustomerTravelContextDescription": "Sendet den begrenzten GB-Reisesnapshot (Angebote, Resorts, Daten, Pax und Kinderalter) als customerTravelContext an GB-Agent, wenn die ausgewählte Unterhaltung einen Snapshot hat. Die Nutzlast bleibt bereinigt; deaktiviert lassen, um nur Chat-/Kampagnenkontext zu senden.",
 				"autoSendMaxDepthOption": "{count} Antworten"
 			},
+			"operations": {
+				"title": "Betrieb / Wartung",
+				"description": "Massen-Wartungsaktionen für GB-Agent in diesem Workspace. Sie werden für den gesamten Workspace ausgeführt, daher bewusst einsetzen.",
+				"retryFailed": {
+					"title": "Fehlgeschlagene Antworten wiederholen",
+					"description": "Generiert GB-Agent-Läufe neu, die ohne Entwurf fehlgeschlagen sind, und akzeptiert + sendet noch ausstehende GB-Agent-Antwortentwürfe. Übergaben zur menschlichen Prüfung, abgemeldete Kontakte und aus Sicherheitsgründen blockierte Läufe werden immer übersprungen.",
+					"button": "Fehlgeschlagene Antworten wiederholen",
+					"running": "Wird wiederholt…",
+					"success": "Neu generiert {regenerated}, gesendet {sent}, übersprungen {skipped}.",
+					"confirmTitle": "Alle fehlgeschlagenen GB-Agent-Antworten wiederholen?",
+					"confirmDescription": "Dies generiert fehlgeschlagene Läufe neu und sendet ausstehende GB-Agent-Antwortentwürfe für den gesamten Workspace (bis zu 500 pro Typ). Übergaben zur menschlichen Prüfung, abgemeldete Kontakte und aus Sicherheitsgründen blockierte Läufe werden nie angetastet. Kann nicht rückgängig gemacht werden.",
+					"confirmCancel": "Abbrechen",
+					"confirmConfirm": "Fehlgeschlagene Antworten wiederholen"
+				}
+			},
 			"roles": {
 				"owner": "Owner",
 				"admin": "Admin",

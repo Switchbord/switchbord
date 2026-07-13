@@ -337,6 +337,12 @@ import {
 	unassignConversation as unassignConversationRaw,
 } from "./adapters/conversation-routing";
 import {
+	type GbAgentBulkRetryCounts,
+	type GbAgentRetryRedTarget,
+	type RegenerateRunResult,
+	runGbAgentBulkRetryInSupabase,
+} from "./adapters/gb-agent-retry";
+import {
 	getGbAgentAccessDecisionFromSupabase,
 	getGbAgentWorkspaceSettingsFromSupabase,
 	updateGbAgentWorkspaceSettingsInSupabase,
@@ -387,6 +393,20 @@ export const getGbAgentAccessDecision = async (input: {
 	mode: unknown;
 }): Promise<GbAgentAccessDecision> =>
 	getGbAgentAccessDecisionFromSupabase(createAdminClient(), input);
+
+// Part C: workspace-wide bulk "Retry failed GBCA responses". RED regeneration
+// is injected via `regenerateRun` because buildPayload / getConversationById /
+// the connector endpoint live in the app layer; AMBER accept is handled inside
+// the adapter through the DB-owned accept RPC.
+export const runGbAgentBulkRetry = async (input: {
+	workspaceId: string;
+	limit?: number;
+	regenerateRun: (
+		target: GbAgentRetryRedTarget,
+	) => Promise<RegenerateRunResult>;
+	authorLabel?: string;
+}): Promise<GbAgentBulkRetryCounts> =>
+	runGbAgentBulkRetryInSupabase(createAdminClient(), input);
 
 export const getUserSettingsProfile = async (input: {
 	workspaceId: string;

@@ -980,6 +980,21 @@
 				"includeCustomerTravelContextDescription": "Envoie à GB-Agent le snapshot voyage GB borné (devis, resorts, dates, pax et âges des enfants) comme customerTravelContext quand la conversation sélectionnée en dispose. Le payload reste assaini; laissez désactivé pour n’envoyer que le contexte chat/campagne.",
 				"autoSendMaxDepthOption": "{count} réponses"
 			},
+			"operations": {
+				"title": "Opérations / Maintenance",
+				"description": "Actions de maintenance en masse pour GB-Agent dans cet espace de travail. Elles s'exécutent sur l'ensemble de l'espace de travail, alors utilisez-les avec précaution.",
+				"retryFailed": {
+					"title": "Réessayer les réponses en échec",
+					"description": "Régénère les exécutions GB-Agent ayant échoué sans produire de brouillon et accepte + envoie les brouillons de réponse GB-Agent encore en attente. Les transferts en revue humaine, les contacts désabonnés et les exécutions bloquées pour raison de sécurité sont toujours ignorés.",
+					"button": "Réessayer les réponses en échec",
+					"running": "Nouvelle tentative…",
+					"success": "Régénérées {regenerated}, envoyées {sent}, ignorées {skipped}.",
+					"confirmTitle": "Réessayer toutes les réponses GB-Agent en échec ?",
+					"confirmDescription": "Cela régénère les exécutions en échec et envoie les brouillons de réponse GB-Agent en attente pour tout l'espace de travail (jusqu'à 500 de chaque). Les transferts en revue humaine, les contacts désabonnés et les exécutions bloquées pour raison de sécurité ne sont jamais touchés. Action irréversible.",
+					"confirmCancel": "Annuler",
+					"confirmConfirm": "Réessayer les réponses en échec"
+				}
+			},
 			"roles": {
 				"owner": "Owner",
 				"admin": "Admin",

@@ -980,6 +980,21 @@
 				"includeCustomerTravelContextDescription": "当选中的会话有 GB 旅行快照时，将受限的 GB 旅行快照（报价、度假村、日期、人数和儿童年龄）作为 customerTravelContext 发送给 GB-Agent。载荷仍会被清理；关闭时只发送聊天/活动上下文。",
 				"autoSendMaxDepthOption": "{count} 条回复"
 			},
+			"operations": {
+				"title": "运维 / 维护",
+				"description": "针对本工作区 GB-Agent 的批量维护操作。这些操作会作用于整个工作区，请谨慎使用。",
+				"retryFailed": {
+					"title": "重试失败的回复",
+					"description": "重新生成未产生草稿而失败的 GB-Agent 运行，并接受并发送仍在等待发出的 GB-Agent 回复草稿。人工复核移交、已退订的联系人以及因安全被拦截的运行始终会被跳过。",
+					"button": "重试失败的回复",
+					"running": "正在重试…",
+					"success": "已重新生成 {regenerated} 条，已发送 {sent} 条，已跳过 {skipped} 条。",
+					"confirmTitle": "重试所有失败的 GB-Agent 回复？",
+					"confirmDescription": "这将为整个工作区重新生成失败的运行并发送待发送的 GB-Agent 回复草稿（每类最多 500 条）。人工复核移交、已退订的联系人以及因安全被拦截的运行绝不会被触及。此操作无法撤销。",
+					"confirmCancel": "取消",
+					"confirmConfirm": "重试失败的回复"
+				}
+			},
 			"roles": {
 				"owner": "Owner",
 				"admin": "Admin",
