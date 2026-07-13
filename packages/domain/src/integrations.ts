@@ -546,9 +546,19 @@ export const connectorDraftRunRequestV1Schema = z
 	})
 	.strict();
 
+// GBCA draft answers are NOT capped at the WhatsApp text-body limit (4096).
+// This is the answer GBCA returns for operator REVIEW in the composer — long,
+// multi-proposal replies (e.g. regional price sweeps) must survive validation
+// so the operator sees the full draft. The actual outbound SEND is still bound
+// by Meta's hard 4096-char text limit at the send route (sendMessageSchema.body
+// in apps/app/.../messages/route.ts); a long draft is trimmed/split there, not
+// here. 32000 is a generous safety ceiling (well within the Postgres text
+// column + connector transport budget) rather than an unbounded string.
+const GBCA_DRAFT_BODY_MAX = 32_000;
+
 const connectorDraftSchema = z
 	.object({
-		body: z.string().trim().min(1).max(4096),
+		body: z.string().trim().min(1).max(GBCA_DRAFT_BODY_MAX),
 		language: z.string().trim().min(2).max(20).optional(),
 		safeToAutoSend: z.literal(false, {
 			error: "safeToAutoSend must be false for connector drafts",

@@ -970,8 +970,6 @@
 				"autoSendMaxDepthLabel": "Autonomous response depth",
 				"autoSendMaxDepthDescription": "Maximum number of GB-Agent messages that can be auto-sent in one chain before a human operator replies. Use 1 for the current first-reply-only behavior; 2 allows one follow-up after the customer answers.",
 				"autoSendMaxDepthOne": "1 response (first reply only)",
-				"autoSendMaxDepthTwo": "2 responses",
-				"autoSendMaxDepthThree": "3 responses",
 				"suppressAfterHumanReplyLabel": "Pausa tras la respuesta del operador (minutos)",
 				"suppressAfterHumanReplyDescription": "Después de que un operador envía una respuesta en una conversación, pausa los borradores proactivos y el envío automático durante estos minutos, para que el agente no responda justo después del operador. Una respuesta humana también cancela de inmediato cualquier borrador pendiente. Predeterminado 10. Ponlo en 0 para desactivar la ventana de pausa (una respuesta humana igualmente cancela el borrador pendiente).",
 				"generationTimeoutLabel": "Generation timeout (seconds)",
@@ -979,7 +977,8 @@
 				"generationMaxRetriesLabel": "Max retries",
 				"generationMaxRetriesDescription": "How many times the worker retries a timed-out generation before giving up. 0 = one attempt only. Default 3 (one initial + 3 retries = 4 wall-clock attempts).",
 				"includeCustomerTravelContextLabel": "Incluir contexto de viaje del cliente",
-				"includeCustomerTravelContextDescription": "Envía a GB-Agent el snapshot de viaje GB acotado (presupuestos, resorts, fechas, pax y edades de niños) como customerTravelContext cuando la conversación seleccionada lo tenga. El payload sigue saneado; déjalo desactivado para enviar solo contexto de chat/campaña."
+				"includeCustomerTravelContextDescription": "Envía a GB-Agent el snapshot de viaje GB acotado (presupuestos, resorts, fechas, pax y edades de niños) como customerTravelContext cuando la conversación seleccionada lo tenga. El payload sigue saneado; déjalo desactivado para enviar solo contexto de chat/campaña.",
+				"autoSendMaxDepthOption": "{count} respuestas"
 			},
 			"roles": {
 				"owner": "Owner",

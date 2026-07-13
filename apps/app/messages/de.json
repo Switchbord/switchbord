@@ -970,8 +970,6 @@
 				"autoSendMaxDepthLabel": "Autonomous response depth",
 				"autoSendMaxDepthDescription": "Maximum number of GB-Agent messages that can be auto-sent in one chain before a human operator replies. Use 1 for the current first-reply-only behavior; 2 allows one follow-up after the customer answers.",
 				"autoSendMaxDepthOne": "1 response (first reply only)",
-				"autoSendMaxDepthTwo": "2 responses",
-				"autoSendMaxDepthThree": "3 responses",
 				"suppressAfterHumanReplyLabel": "Pause nach Operator-Antwort (Minuten)",
 				"suppressAfterHumanReplyDescription": "Nachdem ein Operator in einer Unterhaltung eine Antwort gesendet hat, werden proaktive Entwürfe und Auto-Versand für diese Anzahl von Minuten pausiert, damit der Agent nicht direkt nach dem Operator antwortet. Eine menschliche Antwort bricht außerdem sofort jeden ausstehenden Entwurf ab. Standard 10. Auf 0 setzen, um das Pausenfenster zu deaktivieren (eine menschliche Antwort bricht den ausstehenden Entwurf trotzdem ab).",
 				"generationTimeoutLabel": "Generation timeout (seconds)",
@@ -979,7 +977,8 @@
 				"generationMaxRetriesLabel": "Max retries",
 				"generationMaxRetriesDescription": "How many times the worker retries a timed-out generation before giving up. 0 = one attempt only. Default 3 (one initial + 3 retries = 4 wall-clock attempts).",
 				"includeCustomerTravelContextLabel": "Kunden-Reisekontext einbeziehen",
-				"includeCustomerTravelContextDescription": "Sendet den begrenzten GB-Reisesnapshot (Angebote, Resorts, Daten, Pax und Kinderalter) als customerTravelContext an GB-Agent, wenn die ausgewählte Unterhaltung einen Snapshot hat. Die Nutzlast bleibt bereinigt; deaktiviert lassen, um nur Chat-/Kampagnenkontext zu senden."
+				"includeCustomerTravelContextDescription": "Sendet den begrenzten GB-Reisesnapshot (Angebote, Resorts, Daten, Pax und Kinderalter) als customerTravelContext an GB-Agent, wenn die ausgewählte Unterhaltung einen Snapshot hat. Die Nutzlast bleibt bereinigt; deaktiviert lassen, um nur Chat-/Kampagnenkontext zu senden.",
+				"autoSendMaxDepthOption": "{count} Antworten"
 			},
 			"roles": {
 				"owner": "Owner",

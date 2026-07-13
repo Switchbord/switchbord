@@ -970,8 +970,6 @@
 				"autoSendMaxDepthLabel": "Autonomous response depth",
 				"autoSendMaxDepthDescription": "Maximum number of GB-Agent messages that can be auto-sent in one chain before a human operator replies. Use 1 for the current first-reply-only behavior; 2 allows one follow-up after the customer answers.",
 				"autoSendMaxDepthOne": "1 response (first reply only)",
-				"autoSendMaxDepthTwo": "2 responses",
-				"autoSendMaxDepthThree": "3 responses",
 				"suppressAfterHumanReplyLabel": "Pause après la réponse de l'opérateur (minutes)",
 				"suppressAfterHumanReplyDescription": "Après qu'un opérateur envoie une réponse dans une conversation, suspend les brouillons proactifs et l'envoi automatique pendant ce nombre de minutes, afin que l'agent ne réponde pas juste après l'opérateur. Une réponse humaine annule aussi immédiatement tout brouillon en attente. Par défaut 10. Mettez 0 pour désactiver la fenêtre de pause (une réponse humaine annule quand même le brouillon en attente).",
 				"generationTimeoutLabel": "Generation timeout (seconds)",
@@ -979,7 +977,8 @@
 				"generationMaxRetriesLabel": "Max retries",
 				"generationMaxRetriesDescription": "How many times the worker retries a timed-out generation before giving up. 0 = one attempt only. Default 3 (one initial + 3 retries = 4 wall-clock attempts).",
 				"includeCustomerTravelContextLabel": "Inclure le contexte voyage client",
-				"includeCustomerTravelContextDescription": "Envoie à GB-Agent le snapshot voyage GB borné (devis, resorts, dates, pax et âges des enfants) comme customerTravelContext quand la conversation sélectionnée en dispose. Le payload reste assaini; laissez désactivé pour n’envoyer que le contexte chat/campagne."
+				"includeCustomerTravelContextDescription": "Envoie à GB-Agent le snapshot voyage GB borné (devis, resorts, dates, pax et âges des enfants) comme customerTravelContext quand la conversation sélectionnée en dispose. Le payload reste assaini; laissez désactivé pour n’envoyer que le contexte chat/campagne.",
+				"autoSendMaxDepthOption": "{count} réponses"
 			},
 			"roles": {
 				"owner": "Owner",

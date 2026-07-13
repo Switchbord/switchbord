@@ -853,15 +853,15 @@ export const GbAgentSettingsPanel = () => {
 													<SelectValue />
 												</SelectTrigger>
 												<SelectContent>
-													<SelectItem value="1">
-														{t("proactiveDraft.autoSendMaxDepthOne")}
-													</SelectItem>
-													<SelectItem value="2">
-														{t("proactiveDraft.autoSendMaxDepthTwo")}
-													</SelectItem>
-													<SelectItem value="3">
-														{t("proactiveDraft.autoSendMaxDepthThree")}
-													</SelectItem>
+													{[1, 2, 3, 4, 5, 10, 25].map((depth) => (
+														<SelectItem key={depth} value={String(depth)}>
+															{depth === 1
+																? t("proactiveDraft.autoSendMaxDepthOne")
+																: t("proactiveDraft.autoSendMaxDepthOption", {
+																		count: depth,
+																	})}
+														</SelectItem>
+													))}
 												</SelectContent>
 											</Select>
 										</div>

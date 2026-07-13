@@ -365,6 +365,38 @@ describe("connector integration contracts", () => {
 		).toThrow();
 	});
 
+	it("accepts a long GBCA draft answer above the WhatsApp 4096 send limit", () => {
+		// GBCA answers are for operator REVIEW and are intentionally NOT bound by
+		// Meta's 4096-char WhatsApp text-body limit (that is enforced separately on
+		// the outbound send route). A long multi-proposal reply must survive draft
+		// validation so the operator can read/edit the full draft in the composer.
+		const longBody = "A".repeat(8000); // ~2x the old 4096 cap
+		const response = {
+			version: "connector_draft_run_response_v1",
+			connectorId: "gb-customer-agent",
+			runId: "run-long",
+			status: "draft_created",
+			draft: {
+				body: longBody,
+				language: "it",
+				safeToAutoSend: false,
+				requiresHumanApproval: true,
+			},
+			evidence: [{ type: "message", id: "message-1", quote: "preventivo" }],
+		} as const;
+
+		const parsed = connectorDraftRunResponseV1Schema.parse(response);
+		expect(parsed.draft?.body.length).toBe(8000);
+
+		// The generous 32000 safety ceiling still fails closed on a runaway body.
+		expect(() =>
+			connectorDraftRunResponseV1Schema.parse({
+				...response,
+				draft: { ...response.draft, body: "A".repeat(32001) },
+			}),
+		).toThrow();
+	});
+
 	it("accepts reviewRecommended and passes through additive envelope fields", () => {
 		const response = {
 			version: "connector_draft_run_response_v1",

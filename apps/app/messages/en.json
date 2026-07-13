@@ -970,8 +970,6 @@
 				"autoSendMaxDepthLabel": "Autonomous response depth",
 				"autoSendMaxDepthDescription": "Maximum number of GB-Agent messages that can be auto-sent in one chain before a human operator replies. Use 1 for the current first-reply-only behavior; 2 allows one follow-up after the customer answers.",
 				"autoSendMaxDepthOne": "1 response (first reply only)",
-				"autoSendMaxDepthTwo": "2 responses",
-				"autoSendMaxDepthThree": "3 responses",
 				"suppressAfterHumanReplyLabel": "Pause after operator reply (minutes)",
 				"suppressAfterHumanReplyDescription": "After an operator sends a reply in a conversation, pause proactive drafts and auto-send for this many minutes so the agent can't reply right behind the operator. A human reply also immediately cancels any pending draft. Default 10. Set to 0 to disable the pause window (a human reply still cancels the pending draft).",
 				"generationTimeoutLabel": "Generation timeout (seconds)",
@@ -979,7 +977,8 @@
 				"generationMaxRetriesLabel": "Max retries",
 				"generationMaxRetriesDescription": "How many times the worker retries a timed-out generation before giving up. 0 = one attempt only. Default 3 (one initial + 3 retries = 4 wall-clock attempts).",
 				"includeCustomerTravelContextLabel": "Include customer travel context",
-				"includeCustomerTravelContextDescription": "Send the bounded GB travel snapshot (quotes, resorts, dates, pax and child ages) to GB-Agent as customerTravelContext when a selected conversation has one. The payload stays sanitized; leave off to send chat/campaign context only."
+				"includeCustomerTravelContextDescription": "Send the bounded GB travel snapshot (quotes, resorts, dates, pax and child ages) to GB-Agent as customerTravelContext when a selected conversation has one. The payload stays sanitized; leave off to send chat/campaign context only.",
+				"autoSendMaxDepthOption": "{count} responses"
 			},
 			"roles": {
 				"owner": "Owner",

@@ -312,7 +312,7 @@ const normalizeProactiveDraftDelaySeconds = (value: unknown): number => {
 
 const normalizeProactiveAutoSendMaxDepth = (value: unknown): number => {
 	const n = typeof value === "number" ? value : 1;
-	return Math.max(1, Math.min(3, Math.round(n)));
+	return Math.max(1, Math.min(25, Math.round(n)));
 };
 
 const rowToSettings = (

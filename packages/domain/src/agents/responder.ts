@@ -108,7 +108,12 @@ export const responderEvidenceRefSchema = z
 	})
 	.strict();
 
-const replyDraftSchema = z.string().trim().min(1).max(4096);
+// GBCA / responder draft answers are for operator REVIEW and are not bound by
+// the WhatsApp text-body limit (4096). The outbound SEND enforces Meta's hard
+// 4096 cap separately (sendMessageSchema.body). Keep a generous safety ceiling
+// (32000) instead of an unbounded string so a runaway generation still fails
+// closed. Must stay in sync with GBCA_DRAFT_BODY_MAX in domain/integrations.ts.
+const replyDraftSchema = z.string().trim().min(1).max(32_000);
 
 const baseResponderOutputV1Schema = z
 	.object({
