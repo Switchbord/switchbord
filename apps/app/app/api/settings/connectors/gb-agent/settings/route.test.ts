@@ -332,7 +332,7 @@ describe("/api/settings/connectors/gb-agent/settings", () => {
 
 		for (const body of [
 			{ ...basePayload, proactiveDraftTriggerMode: "unknown_mode" },
-			{ ...basePayload, proactiveDraftAutoSendMaxDepth: 4 },
+			{ ...basePayload, proactiveDraftAutoSendMaxDepth: 26 },
 			{
 				...basePayload,
 				proactiveDraftTriggerKeywords: Array.from(
