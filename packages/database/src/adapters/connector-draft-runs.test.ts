@@ -119,6 +119,34 @@ const createFakeAdmin = (db: FakeDb) => {
 					}),
 				};
 			}
+
+			// BORD-944 Defect A: faithfully model the partial unique index
+			// `ux_message_drafts_one_pending_per_conversation` — reject a NEW pending
+			// draft when this conversation already has a pending one, surfacing the
+			// index name in the error message (as PostgREST does).
+			if (
+				this.table === "message_drafts" &&
+				row.status === "pending" &&
+				db.message_drafts.some(
+					(existing) =>
+						existing.conversation_id === row.conversation_id &&
+						existing.status === "pending",
+				)
+			) {
+				return {
+					select: () => ({
+						single: () =>
+							Promise.resolve({
+								data: null,
+								error: {
+									code: "23505",
+									message:
+										'duplicate key value violates unique constraint "ux_message_drafts_one_pending_per_conversation"',
+								},
+							}),
+					}),
+				};
+			}
 			this.pendingInsert = row;
 			return this;
 		}
@@ -317,6 +345,56 @@ describe("recordConnectorDraftRunInSupabase", () => {
 		expect(second.action).toBe("duplicate_skipped");
 		expect(second.draftId).toBe(first.draftId);
 		expect(db.message_drafts).toHaveLength(1);
+	});
+
+	it("BORD-944 Defect A: race-resolves a concurrent pending draft (partial unique index) so only the newest pending survives", async () => {
+		// Simulate the parallel-worker race: a DIFFERENT worker lane already landed
+		// a pending draft for this conversation (from an earlier inbound). The new
+		// finalizer's INSERT hits the ux_message_drafts_one_pending_per_conversation
+		// unique index. The adapter must expire the prior pending row and retry so
+		// the NEWEST draft wins and exactly ONE pending row remains.
+		const db: FakeDb = {
+			message_drafts: [
+				{
+					id: "prior-pending",
+					workspace_id: "ws-1",
+					conversation_id: "conversation-1",
+					status: "pending",
+					route: "human_review",
+					idempotency_key: "prior-key",
+					proposed_at: "2026-07-14T08:00:00.000Z",
+					metadata: {},
+				},
+			],
+			responder_runs: [],
+		};
+
+		const result = await recordConnectorDraftRunInSupabase(
+			createFakeAdmin(db) as never,
+			{
+				workspaceId: "ws-1",
+				conversationId: "conversation-1",
+				inboundMessageId: "message-2",
+				connectorId: "gb-customer-agent",
+				connectorRunId: "gb-run-race",
+				connectorVersion: "draft-run:v1",
+				response: { ...validResponse, runId: "gb-run-race" },
+			},
+		);
+
+		expect(result.action).toBe("created_draft");
+		// Prior pending draft expired by the race-resolve supersede.
+		const prior = db.message_drafts.find((r) => r.id === "prior-pending");
+		expect(prior?.status).toBe("expired");
+		expect((prior?.metadata as Record<string, unknown>)?.expiredReason).toBe(
+			"superseded_by_newer_draft",
+		);
+		// Exactly one pending draft remains for the conversation (invariant holds).
+		const pending = db.message_drafts.filter(
+			(r) => r.conversation_id === "conversation-1" && r.status === "pending",
+		);
+		expect(pending).toHaveLength(1);
+		expect(pending[0].id).toBe(result.draftId);
 	});
 
 	it("persists a non-sendable message_drafts row for human_review outcomes", async () => {
