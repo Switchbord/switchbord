@@ -518,6 +518,39 @@ describe("connector draft-run runtime", () => {
 		});
 	});
 
+	it("BORD-944 Defect B: preserves canonical /book URLs (phone-shaped slug) in transcriptText while still redacting real phone numbers", () => {
+		const bookUrl =
+			"https://www.gbviaggi.it/book/porto-rhoca-19-26-7-26-2ad-946";
+		const parsed = parseConnectorDraftRunJobPayload({
+			...payload,
+			context: {
+				...payload.context,
+				activeInquiry: {
+					version: "switchbord_active_inquiry_v1",
+					latestInboundMessageId: "inbound-1",
+					transcriptText: `Conversation:\nOUTBOUND 2026-07-13T21:40:00.000Z (GB Agent) Ecco il preventivo:\n👉 ${bookUrl}\nChiamami al +39 333 1234567`,
+					messages: [
+						{
+							id: "inbound-1",
+							direction: "inbound",
+							body: "Posso ricevere informazioni?",
+							createdAt: "2026-07-13T21:39:00.000Z",
+						},
+					],
+				},
+			},
+		});
+
+		const transcript = parsed.context.activeInquiry?.transcriptText ?? "";
+		// The canonical /book URL must survive the worker's redaction pass byte-for-byte.
+		expect(transcript).toContain(bookUrl);
+		// The slug's phone-shaped digit run must NOT be corrupted.
+		expect(transcript).not.toContain("porto-rhoca-[redacted]");
+		// A genuine phone number outside a /book URL must still be redacted.
+		expect(transcript).not.toContain("+39 333 1234567");
+		expect(transcript).toContain("[redacted]");
+	});
+
 	it("marks draft.generate requests as fullAgentMode for Draft-with-me/proactive parity", async () => {
 		readWorkspaceSecretMock.mockResolvedValue("connector-token");
 		const connectorResponse = {
