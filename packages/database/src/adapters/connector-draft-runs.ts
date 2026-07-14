@@ -74,6 +74,21 @@ const createIdempotencyKey = (input: {
 const isUniqueConstraintViolation = (error: { readonly code?: string }) =>
 	error.code === "23505";
 
+// BORD-944 Defect A: distinguish a violation of the partial unique index that
+// enforces "one pending draft per conversation" from other 23505s (e.g. the
+// idempotency-key index). PostgREST surfaces the offending index/constraint name
+// in `message`/`details`; match on the index name so we only run the race-resolve
+// path for the pending-per-conversation collision.
+const ONE_PENDING_INDEX = "ux_message_drafts_one_pending_per_conversation";
+const isOnePendingPerConversationViolation = (error: {
+	readonly message?: string;
+	readonly details?: string;
+	readonly hint?: string;
+}) =>
+	[error.message, error.details, error.hint].some(
+		(field) => typeof field === "string" && field.includes(ONE_PENDING_INDEX),
+	);
+
 const findExistingDraftByIdempotencyKey = async (
 	admin: SupabaseClient<Database>,
 	input: { readonly workspaceId: string; readonly idempotencyKey: string },
@@ -387,21 +402,56 @@ export const recordConnectorDraftRunInSupabase = async (
 		);
 	}
 
-	// biome-ignore lint/suspicious/noExplicitAny: connector draft columns pending generated types refresh.
-	const insertResult = await (admin as any)
-		.from("message_drafts")
-		.insert({
-			...insertPayload,
-			idempotency_key: idempotencyKey,
-			inbound_message_id: input.inboundMessageId,
-			agent_execution_id: null,
-			route: persistRoute,
-			intent: intentForConnector(input, response),
-			confidence: null,
-			handoff_reason: null,
-		})
-		.select("id")
-		.single();
+	const draftInsertPayload: Record<string, unknown> = {
+		...insertPayload,
+		idempotency_key: idempotencyKey,
+		inbound_message_id: input.inboundMessageId,
+		agent_execution_id: null,
+		route: persistRoute,
+		intent: intentForConnector(input, response),
+		confidence: null,
+		handoff_reason: null,
+	};
+
+	const runDraftInsert = () =>
+		// biome-ignore lint/suspicious/noExplicitAny: message_drafts connector columns pending generated types refresh.
+		(admin as any)
+			.from("message_drafts")
+			.insert(draftInsertPayload)
+			.select("id")
+			.single();
+
+	let insertResult = await runDraftInsert();
+
+	// BORD-944 Defect A: the partial unique index
+	// `ux_message_drafts_one_pending_per_conversation` makes "at most one pending
+	// draft per conversation" a hard invariant. If a PARALLEL worker lane committed
+	// a pending draft for this conversation between our supersede SELECT and this
+	// INSERT, the index rejects our row with 23505. That's the race we are closing:
+	// re-run the supersede (it now sees the just-committed sibling), then retry the
+	// insert once so the NEWEST draft wins and exactly one pending row survives.
+	if (
+		insertResult.error &&
+		isUniqueConstraintViolation(insertResult.error) &&
+		isOnePendingPerConversationViolation(insertResult.error)
+	) {
+		try {
+			await expirePendingConversationDraftsInSupabase(admin, {
+				workspaceId: input.workspaceId,
+				conversationId: input.conversationId,
+				reason: "superseded_by_newer_draft",
+			});
+		} catch (supersedeError) {
+			console.warn(
+				`[recordConnectorDraftRunInSupabase] race-resolve supersede failed for conversation ${input.conversationId}: ${
+					supersedeError instanceof Error
+						? supersedeError.message
+						: String(supersedeError)
+				}`,
+			);
+		}
+		insertResult = await runDraftInsert();
+	}
 
 	if (insertResult.error) {
 		if (isUniqueConstraintViolation(insertResult.error)) {
