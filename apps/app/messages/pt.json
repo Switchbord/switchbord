@@ -980,6 +980,21 @@
 				"includeCustomerTravelContextDescription": "Envia ao GB-Agent o snapshot de viagem GB limitado (orçamentos, resorts, datas, pax e idades das crianças) como customerTravelContext quando a conversa selecionada tiver um. O payload continua sanitizado; deixe desligado para enviar apenas contexto de chat/campanha.",
 				"autoSendMaxDepthOption": "{count} respostas"
 			},
+			"operations": {
+				"title": "Operações / Manutenção",
+				"description": "Ações de manutenção em massa para o GB-Agent neste workspace. Elas são executadas em todo o workspace, então use-as com cuidado.",
+				"retryFailed": {
+					"title": "Repetir respostas com falha",
+					"description": "Regenera execuções do GB-Agent que falharam sem produzir um rascunho e aceita + envia rascunhos de resposta do GB-Agent ainda pendentes. Encaminhamentos para revisão humana, contatos descadastrados e execuções bloqueadas por segurança são sempre ignorados.",
+					"button": "Repetir respostas com falha",
+					"running": "Repetindo…",
+					"success": "Regeneradas {regenerated}, enviadas {sent}, ignoradas {skipped}.",
+					"confirmTitle": "Repetir todas as respostas do GB-Agent com falha?",
+					"confirmDescription": "Isso regenera as execuções com falha e envia os rascunhos de resposta do GB-Agent pendentes de todo o workspace (até 500 de cada). Encaminhamentos para revisão humana, contatos descadastrados e execuções bloqueadas por segurança nunca são tocados. Não pode ser desfeito.",
+					"confirmCancel": "Cancelar",
+					"confirmConfirm": "Repetir respostas com falha"
+				}
+			},
 			"roles": {
 				"owner": "Owner",
 				"admin": "Admin",

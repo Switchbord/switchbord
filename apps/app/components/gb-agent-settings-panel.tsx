@@ -1,5 +1,15 @@
 "use client";
 
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@repo/design-system/components/ui/alert-dialog";
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
@@ -36,6 +46,7 @@ import {
 	BotIcon,
 	CheckCircle2Icon,
 	Loader2Icon,
+	RefreshCwIcon,
 	TestTubeIcon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -143,6 +154,18 @@ const emptyConnector: ConnectorStatus = {
 
 const settingsEndpoint = "/api/settings/connectors/gb-agent/settings";
 const connectorEndpoint = "/api/settings/connectors/gb-agent";
+const retryFailedEndpoint = "/api/settings/connectors/gb-agent/retry-failed";
+
+type RetryFailedResponse = {
+	readonly redsRegenerated: number;
+	readonly ambersAccepted: number;
+	readonly blocked: {
+		readonly opted_out: number;
+		readonly human_review: number;
+		readonly other: number;
+	};
+	readonly skipped: number;
+};
 
 const parseResponse = async <T,>(response: Response): Promise<T> => {
 	const body = (await response.json()) as T & { error?: string };
@@ -167,6 +190,8 @@ export const GbAgentSettingsPanel = () => {
 	const [testConnection, setTestConnection] = useState(false);
 	const [connectorPending, startConnectorTransition] = useTransition();
 	const [settingsPending, startSettingsTransition] = useTransition();
+	const [retryPending, startRetryTransition] = useTransition();
+	const [retryConfirmOpen, setRetryConfirmOpen] = useState(false);
 
 	const load = useCallback(() => {
 		setLoading(true);
@@ -268,6 +293,34 @@ export const GbAgentSettingsPanel = () => {
 					});
 					setConnectorMessage(message);
 					toast.error(message);
+				});
+		});
+	};
+
+	const retryFailed = () => {
+		setRetryConfirmOpen(false);
+		startRetryTransition(() => {
+			void fetch(retryFailedEndpoint, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({}),
+			})
+				.then((response) => parseResponse<RetryFailedResponse>(response))
+				.then((body) => {
+					toast.success(
+						t("operations.retryFailed.success", {
+							regenerated: body.redsRegenerated,
+							sent: body.ambersAccepted,
+							skipped: body.skipped + body.blocked.opted_out,
+						}),
+					);
+				})
+				.catch((error) => {
+					toast.error(
+						t("errors.saveFailed", {
+							error: error instanceof Error ? error.message : "request_failed",
+						}),
+					);
 				});
 		});
 	};
@@ -968,6 +1021,59 @@ export const GbAgentSettingsPanel = () => {
 					) : null}
 				</CardFooter>
 			</Card>
+
+			<Card>
+				<CardHeader>
+					<CardTitle>{t("operations.title")}</CardTitle>
+					<CardDescription>{t("operations.description")}</CardDescription>
+				</CardHeader>
+				<CardContent className="space-y-2">
+					<p className="font-medium text-sm">
+						{t("operations.retryFailed.title")}
+					</p>
+					<p className="text-muted-foreground text-sm">
+						{t("operations.retryFailed.description")}
+					</p>
+				</CardContent>
+				<CardFooter>
+					<Button
+						disabled={loading || retryPending}
+						onClick={() => setRetryConfirmOpen(true)}
+						type="button"
+						variant="outline"
+					>
+						{retryPending ? (
+							<Loader2Icon className="size-4 animate-spin" />
+						) : (
+							<RefreshCwIcon className="size-4" />
+						)}
+						{retryPending
+							? t("operations.retryFailed.running")
+							: t("operations.retryFailed.button")}
+					</Button>
+				</CardFooter>
+			</Card>
+
+			<AlertDialog onOpenChange={setRetryConfirmOpen} open={retryConfirmOpen}>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>
+							{t("operations.retryFailed.confirmTitle")}
+						</AlertDialogTitle>
+						<AlertDialogDescription>
+							{t("operations.retryFailed.confirmDescription")}
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel disabled={retryPending}>
+							{t("operations.retryFailed.confirmCancel")}
+						</AlertDialogCancel>
+						<AlertDialogAction disabled={retryPending} onClick={retryFailed}>
+							{t("operations.retryFailed.confirmConfirm")}
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
 		</div>
 	);
 };

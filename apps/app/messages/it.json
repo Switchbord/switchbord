@@ -980,6 +980,21 @@
 				"includeCustomerTravelContextDescription": "Invia a GB-Agent lo snapshot viaggio GB limitato (preventivi, resort, date, pax ed età bambini) come customerTravelContext quando la conversazione selezionata lo contiene. Il payload resta sanitizzato; lascia disattivo per inviare solo chat/campagna.",
 				"autoSendMaxDepthOption": "{count} risposte"
 			},
+			"operations": {
+				"title": "Operazioni / Manutenzione",
+				"description": "Azioni di manutenzione in blocco per GB-Agent in questo workspace. Vengono eseguite sull'intero workspace, quindi usale con attenzione.",
+				"retryFailed": {
+					"title": "Riprova risposte fallite",
+					"description": "Rigenera le esecuzioni GB-Agent fallite senza bozza e accetta + invia le bozze di risposta GB-Agent ancora in attesa. Gli handoff per revisione umana, i contatti disiscritti e le esecuzioni bloccate per sicurezza vengono sempre saltati.",
+					"button": "Riprova risposte fallite",
+					"running": "Riprovo…",
+					"success": "Rigenerate {regenerated}, inviate {sent}, saltate {skipped}.",
+					"confirmTitle": "Riprovare tutte le risposte GB-Agent fallite?",
+					"confirmDescription": "Questa operazione rigenera le esecuzioni fallite e invia le bozze di risposta GB-Agent in sospeso per l'intero workspace (fino a 500 per tipo). Gli handoff per revisione umana, i contatti disiscritti e le esecuzioni bloccate per sicurezza non vengono mai toccati. Non è reversibile.",
+					"confirmCancel": "Annulla",
+					"confirmConfirm": "Riprova risposte fallite"
+				}
+			},
 			"roles": {
 				"owner": "Owner",
 				"admin": "Admin",

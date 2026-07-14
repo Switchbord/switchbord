@@ -172,6 +172,20 @@ export type {
 	GbAgentOutcome,
 } from "./adapters/gb-agent-insights";
 export { getGbAgentInsightsFromSupabase } from "./adapters/gb-agent-insights";
+export type {
+	GbAgentBulkRetryCounts,
+	GbAgentRetryAmberTarget,
+	GbAgentRetryRedTarget,
+	GbAgentRetryTargets,
+	RegenerateRunResult,
+} from "./adapters/gb-agent-retry";
+export {
+	buildRetryRegenerationDedupeKey,
+	enumerateGbAgentRetryTargetsInSupabase,
+	isSafetyBlockedRun,
+	MAX_GB_AGENT_RETRY_BATCH,
+	runGbAgentBulkRetryInSupabase,
+} from "./adapters/gb-agent-retry";
 export {
 	acceptProactiveDraftForAutoSendInSupabase,
 	cancelPendingProactiveDraftsInSupabase,
