@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.123 — 2026-07-16
+
+- **fix(gb-agent/db):** Unblock GB-Agent settings saves for autonomous response depths above 3. v0.18.118 raised the UI/API/worker depth ceiling to 1–25 (dropdown: 1,2,3,4,5,10,25) but never migrated the Postgres CHECK on `gb_agent_workspace_settings.proactive_draft_auto_send_max_depth`, which stayed at `between 1 and 3`. Choosing 10 therefore failed the upsert with `gb_agent_workspace_settings_proactive_draft_auto_send_max_check` (23514) and the settings route returned `gb_agent_settings_update_failed`. Migration `20260716000000_gb_agent_autosend_depth_ceiling_1_25` replaces the CHECK with `between 1 and 25` so the range matches the already-shipped app. NOTE: Supabase migrations are not auto-applied — must be run against prod before depth 4/5/10/25 can be saved.
+
 ## v0.18.122 — 2026-07-14
 
 - **fix(gb-agent/worker):** Preserve canonical `gbviaggi.it/book/<slug>` checkout URLs in the worker's connector-payload redaction (BORD-944 Defect B — the real root cause of the residual GBCA `unsafe_active_inquiry_context` human_review trips). The `@repo/domain` payload builder already masks `/book` URLs before phone-redaction, but the worker's `redactConnectorText` ran a SECOND redaction pass over the normalized request (including `activeInquiry.transcriptText`) with no such protection. A `/book` slug carries phone-shaped date/occupancy digit runs (e.g. `porto-rhoca-19-26-7-26-2ad-946`), so that second pass mangled GB's own preventivo link into `porto-rhoca-[redacted]ad-946` — a non-canonical URL that GBCA's checkout-fabrication guard then flagged, forcing the conversation to human_review. Proven on prod via runtime diagnostic: the structured message body arrived clean while `transcriptText` carried the corrupted URL. Fix applies the same mask-redact-restore technique to `redactConnectorText`; genuine phone/email/secret redaction is unchanged. Regression test added.
