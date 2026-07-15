@@ -217,11 +217,42 @@ const campaignSource = (
 		? value
 		: undefined;
 
-const redactConnectorText = (value: string) =>
-	value.replace(
-		/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|\+?\d[\d\s().-]{7,}\d|\b(?:access[_-]?token|api[_-]?key|client[_-]?secret|flow[_-]?token|secret|password|passwd)\s*[=:]\s*[^\s&]+/gi,
-		"[redacted]",
+// Canonical gbviaggi.it/book/<slug> checkout links carry phone-shaped date/
+// occupancy digit runs in the slug (e.g. .../book/porto-rhoca-19-26-7-26-2ad-946).
+// The sensitive-pattern replacement below would otherwise mangle that slug into
+// .../book/porto-rhoca-[redacted]ad-946 — a NON-canonical URL that GBCA's
+// checkout-fabrication guard then flags, forcing every such conversation to
+// human_review (BORD-944 Defect B). This is the WORKER-side counterpart of the
+// same protection @repo/domain's redactMessageText already applies when building
+// the payload: the domain pass builds a clean transcript, but this worker pass
+// re-redacts the normalized request (incl. activeInquiry.transcriptText) and was
+// re-introducing the corruption. So mask canonical /book URLs, redact, restore.
+const CONNECTOR_CANONICAL_BOOK_URL_RE =
+	/(?:https?:\/\/)?(?:www\.)?gbviaggi\.it\/book\/[a-z0-9][a-z0-9-]*/gi;
+const CONNECTOR_BOOK_URL_DELIMITER = "\u0000";
+const CONNECTOR_SENSITIVE_RE =
+	/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|\+?\d[\d\s().-]{7,}\d|\b(?:access[_-]?token|api[_-]?key|client[_-]?secret|flow[_-]?token|secret|password|passwd)\s*[=:]\s*[^\s&]+/gi;
+
+const redactConnectorText = (value: string) => {
+	const preservedBookUrls: string[] = [];
+	CONNECTOR_CANONICAL_BOOK_URL_RE.lastIndex = 0;
+	const masked = value.replace(CONNECTOR_CANONICAL_BOOK_URL_RE, (match) => {
+		const index = preservedBookUrls.length;
+		preservedBookUrls.push(match);
+		return `${CONNECTOR_BOOK_URL_DELIMITER}BOOKURL${index}${CONNECTOR_BOOK_URL_DELIMITER}`;
+	});
+	CONNECTOR_SENSITIVE_RE.lastIndex = 0;
+	const redacted = masked.replace(CONNECTOR_SENSITIVE_RE, "[redacted]");
+	if (preservedBookUrls.length === 0) return redacted;
+	return preservedBookUrls.reduce(
+		(text, url, index) =>
+			text.replaceAll(
+				`${CONNECTOR_BOOK_URL_DELIMITER}BOOKURL${index}${CONNECTOR_BOOK_URL_DELIMITER}`,
+				url,
+			),
+		redacted,
 	);
+};
 
 const optionalRedactedString = (value: unknown, maxLength: number) => {
 	const text = optionalString(value, maxLength);
