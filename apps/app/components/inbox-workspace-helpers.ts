@@ -132,11 +132,6 @@ export const formatCurrency = (value: number) =>
 export { INITIAL_INBOX_PAGE_SIZE };
 
 export const DEFAULT_INBOX_PAGE_SIZE = 250;
-// BORD-812 Step 4: stable thread-loading skeleton. A constant floor so the
-// virtualizer has a predictable renderItemCount while the ordered window
-// loads; capped so a very high unreadCount can't blow up the DOM.
-export const INBOX_THREAD_SKELETON_COUNT = 12;
-export const INBOX_THREAD_SKELETON_MAX = 24;
 export const hasMoreInitialInboxConversations = (count: number): boolean =>
 	count >= INITIAL_INBOX_PAGE_SIZE;
 // Keyset (cursor) page size for client-driven "load more". Smaller than the

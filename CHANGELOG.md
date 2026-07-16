@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.125 — 2026-07-16
+
+- **fix(inbox):** Remove the pulse-bar thread skeleton that flashed on chat open. Opening a conversation no longer swaps the pane into 12–24 animate-pulse placeholders; warm re-opens paint the cached ordered history immediately, cold opens show the real 0–1-row list preview (or an empty pane) until the ordered window replaces it in one commit. The BORD-812 scroll-intent 0/1→N materialization keeps anchoring to bottom/restore, so the original 1→N top-fill reflow does not return.
+
 ## v0.18.124 — 2026-07-16
 
 - **fix(telemetry):** allow the live `captureInboxPerformance` custom marks (`inbox_mount`, `inbox_render_model`, `inbox_thread_direct_fetch`, `inbox_thread_state_apply`) through BOTH RUM allowlists (ingest route + DB adapter). `inbox_mount` was route-allowlisted in v0.18.94 but still dropped by the adapter, so the block-vs-bg-tab FCP diagnostic never produced a single row for a full week; only Web Vitals ever landed. Sync both lists, regression-test both layers, comment the dual-list trap so the next mark cannot silently disappear again.

@@ -253,11 +253,11 @@ describe("useLiveConversationMessages", () => {
 		});
 	});
 
-	// BORD-812 Step 3: the thread renderer gates its skeleton on this hook's
-	// `status`. A warm cache must transition loading → "hit" (never staying
-	// on "loading" or reporting "miss") and expose the messages already in
-	// ascending order, so the first non-skeleton frame is the full ordered
-	// window rather than a 1-row preview that later top-fills.
+	// BORD-812 Step 3: the thread paint path keys off this hook's `status`.
+	// A warm cache must transition loading → "hit" (never staying on
+	// "loading" or reporting "miss") and expose the messages already in
+	// ascending order, so the first paint after open is the full ordered
+	// window (no 1→N top-fill reflow).
 	it("gates: warm cache resolves loading → 'hit' with the ordered window", async () => {
 		const store = createMemoryInboxCacheStore();
 		await upsertMessages({
@@ -272,7 +272,8 @@ describe("useLiveConversationMessages", () => {
 		const { result } = renderHook(() =>
 			useLiveConversationMessages({ ...SCOPE, store, coalesce: "sync" }),
 		);
-		// First synchronous frame is the gate's "show skeleton" signal.
+		// First synchronous frame is still the pre-resolution "loading" status
+		// (the renderer no longer swaps to a pulse skeleton on this signal).
 		expect(result.current.status).toBe("loading");
 		await waitFor(() => {
 			expect(result.current.status).toBe("hit");
@@ -287,7 +288,7 @@ describe("useLiveConversationMessages", () => {
 
 	// BORD-812 Step 3: a cold cache must resolve to a definitive "miss"
 	// quickly (never stuck on "loading"), so the component can fall back to
-	// its network fetch / React-state path and eventually flip the skeleton.
+	// its network fetch / React-state path and materialize the ordered window.
 	it("gates: cold cache resolves loading → 'miss' (never stuck loading)", async () => {
 		const store = createMemoryInboxCacheStore();
 		const { result } = renderHook(() =>

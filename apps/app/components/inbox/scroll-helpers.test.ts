@@ -108,13 +108,11 @@ describe("resolveMessagePaneScrollIntent", () => {
 		).toBe("bottom");
 	});
 
-	// BORD-812 Step 5: with the scroll-intent effect now reading the SAME
-	// `threadMessages` array the renderer paints, the transition on first
-	// open is skeleton (0 real messages) → the full ordered window (N). This
-	// is a single materialization from previousMessageCount 0 → N and must
+	// BORD-812 Step 5: first open materializes empty/preview (0–1) → the full
+	// ordered window (N) as a single inflate of `threadMessages`. That must
 	// resolve to "bottom" so the pane anchors on the newest message on the
-	// first real frame (no top-fill reflow).
-	it("anchors to bottom when the skeleton (0) is replaced by the full ordered window (N)", () => {
+	// first full frame (no top-fill reflow).
+	it("anchors to bottom when empty/preview (0) is replaced by the full ordered window (N)", () => {
 		expect(
 			resolveMessagePaneScrollIntent({
 				previousConversationId: "a",
@@ -128,11 +126,25 @@ describe("resolveMessagePaneScrollIntent", () => {
 		).toBe("bottom");
 	});
 
-	// BORD-812 Step 5: a remembered scroll position on the SAME conversation
+	it("anchors to bottom when the 1-row list preview materializes into the full ordered window", () => {
+		expect(
+			resolveMessagePaneScrollIntent({
+				previousConversationId: "a",
+				currentConversationId: "a",
+				previousMessageCount: 1,
+				currentMessageCount: 42,
+				latestMessageDirection: "inbound",
+				hasRememberedScrollPosition: false,
+				viewportMetrics: null,
+			}),
+		).toBe("bottom");
+	});
+
+	// BORD-812 Step 5: a remembered scroll position on a DIFFERENT conversation
 	// must still win over the initial-materialization bottom-snap — reopening
 	// a thread the operator had scrolled up in restores their position rather
 	// than yanking them to the bottom when the window rematerializes.
-	it("restores remembered position instead of bottom on skeleton→full when a position is remembered", () => {
+	it("restores remembered position instead of bottom on preview→full when a position is remembered", () => {
 		expect(
 			resolveMessagePaneScrollIntent({
 				previousConversationId: "a",
