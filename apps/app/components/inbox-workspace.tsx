@@ -268,8 +268,6 @@ import {
 	hasDuplicateOutboundMessageBody,
 	hasMoreInitialInboxConversations,
 	INBOX_KEYSET_PAGE_SIZE,
-	INBOX_THREAD_SKELETON_COUNT,
-	INBOX_THREAD_SKELETON_MAX,
 	MAX_KEYSET_LOAD_MORE_CHAIN,
 	mergeConversations,
 	mergeMessagesPreservingLocal,
@@ -1211,33 +1209,16 @@ export const InboxWorkspace = ({
 		liveMessages: liveConversation.messages,
 		selectedMessages: selectedConversation?.messages ?? [],
 	});
-	// BORD-812 Step 3/4: gate the thread render on the live hook's status so
-	// we never paint the 1-row DESC list preview as if it were the whole
-	// thread (the source of the "latest first, older fill in above" reflow).
-	// We show a stable skeleton while the cache read is still resolving AND
-	// the React-state fallback has nothing better than the single preview
-	// bubble to offer. Once the ordered window lands (live hit, or the
-	// applied network history) the skeleton flips to the real thread in one
-	// materialization.
-	const selectedConversationStateMessageCount =
-		selectedConversation?.messages.length ?? 0;
-	const isThreadLoading =
-		Boolean(selectedConversation) &&
-		inboxCacheFlags.enabled &&
-		liveConversation.status === "loading" &&
-		threadMessages.length <= 1 &&
-		selectedConversationStateMessageCount <= 1;
-	// Skeleton count: use the list-envelope unread signal when it hints at a
-	// longer thread, otherwise a constant that comfortably fills the pane so
-	// the virtualizer's scrollToIndex(LAST) target is stable and the real
-	// items (same height) replace the skeletons without a shift.
-	const threadSkeletonCount = Math.min(
-		Math.max(
-			selectedConversation?.unreadCount ?? 0,
-			INBOX_THREAD_SKELETON_COUNT,
-		),
-		INBOX_THREAD_SKELETON_MAX,
-	);
+	// BORD-812 Step 3/5 still hold: first paint comes from `threadMessages`
+	// (live cache when warm; otherwise the 0–1 row list preview), and the
+	// scroll-intent effect materializes 0/1 → N as a single bottom/restore
+	// snap so we never stick the 1-row DESC preview as a permanent thread.
+	// The intermediate pulse skeleton was removed: on modern paths the ordered
+	// window resolves in tens of ms, so 12–24 animate-pulse bars looked like a
+	// UI glitch rather than a wait state. Warm re-open paints full history from
+	// IndexedDB with no intermediate frame; cold open shows the real preview
+	// bubble (or an empty pane) until the ordered window replaces it in one
+	// commit.
 	const selectedMessageRenderModel = useMemo(() => {
 		if (!selectedConversation) return null;
 		const startedAt = getInboxPerformanceNow();
@@ -3898,9 +3879,9 @@ export const InboxWorkspace = ({
 		// ordered window flows through `threadMessages`/`liveConversation`.
 		// Wiring them to different arrays meant the effect never re-anchored
 		// to the bottom when the full history landed. Now the count/last
-		// message are derived from `threadMessages`, so the skeleton→full
-		// transition fires `resolveMessagePaneScrollIntent` exactly once and
-		// resolves to "bottom" (or "restore") on the first real frame.
+		// message are derived from `threadMessages`, so the preview/empty→full
+		// materialization fires `resolveMessagePaneScrollIntent` exactly once
+		// and resolves to "bottom" (or "restore") on the first full frame.
 		const messageCount = threadMessages.length;
 		const renderItemCount = selectedThreadItemCount;
 		const lastMessage =
@@ -4795,44 +4776,10 @@ export const InboxWorkspace = ({
 										{(() => {
 											const renderModel = selectedMessageRenderModel;
 											if (!renderModel) return null;
-											// BORD-812 Step 3/4: while the ordered window is still
-											// resolving from cache/network, render a stable skeleton
-											// (fixed count + height) instead of the 1-row DESC list
-											// preview. This keeps the virtualizer's item count stable
-											// so scrollToIndex(LAST) lands at the bottom and the real
-											// messages replace same-height skeletons without a reflow.
-											if (isThreadLoading) {
-												return (
-													<div
-														className="flex h-full flex-col justify-end gap-3 px-5 pt-5 pb-64"
-														data-testid="inbox-thread-skeleton"
-														aria-hidden
-													>
-														{Array.from({ length: threadSkeletonCount }).map(
-															(_unused, index) => {
-																const alignRight = index % 3 === 0;
-																return (
-																	<div
-																		// biome-ignore lint/suspicious/noArrayIndexKey: static skeleton placeholders have no stable identity
-																		key={`thread-skeleton-${index}`}
-																		className={`flex ${
-																			alignRight
-																				? "justify-end"
-																				: "justify-start"
-																		}`}
-																	>
-																		<div
-																			className={`h-10 animate-pulse rounded-2xl bg-foreground/10 ${
-																				alignRight ? "w-40" : "w-56"
-																			}`}
-																		/>
-																	</div>
-																);
-															},
-														)}
-													</div>
-												);
-											}
+											// Always paint from the real message model — warm cache
+											// (full history), cold preview (0–1 rows), or empty pane —
+											// never the intermediate pulse skeleton. Scroll anchored
+											// on preview/empty→full via resolveMessagePaneScrollIntent.
 											const renderItems = renderModel.items;
 											const lightboxItems = renderModel.lightboxItems;
 											const lightboxIndex = lightboxMessageId
