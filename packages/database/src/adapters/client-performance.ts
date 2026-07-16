@@ -22,8 +22,15 @@ const MAX_ROUTE_LENGTH = 256;
 export type ClientPerformanceUnit = "ms" | "score" | "count";
 export type ClientPerformanceRating = "good" | "needs-improvement" | "poor";
 
-// Fixed metric vocabulary — MUST match the migration's documented CHECK intent
-// exactly. Web Vitals (lowercased) + our custom inbox timing marks.
+// Fixed metric vocabulary. MUST stay in lockstep with:
+//   - apps/app/app/api/telemetry/performance/route.ts ALLOWED_METRICS
+//   - every captureInboxPerformance(event, …) call site, which sinks via the
+//     RUM reporter into this adapter. A metric present client-side / on the
+//     route but missing here is silently dropped (204) and never lands in
+//     client_performance_events — that is exactly how inbox_mount vanished
+//     for a week after v0.18.92–v0.18.94. When adding a mark, update BOTH
+//     allowlists in the SAME PR, then verify with:
+//       select distinct metric from public.client_performance_events;
 const ALLOWED_METRICS = new Set<string>([
 	// Web Vitals
 	"ttfb",
@@ -32,7 +39,7 @@ const ALLOWED_METRICS = new Set<string>([
 	"cls",
 	"inp",
 	"fid",
-	// Custom inbox marks
+	// Custom inbox marks (planned / previously documented)
 	"shell_rendered",
 	"list_rendered",
 	"thread_shell_rendered",
@@ -40,6 +47,11 @@ const ALLOWED_METRICS = new Set<string>([
 	"conversation_open",
 	"cache_paint",
 	"route_transition",
+	// Live captureInboxPerformance event names (v0.18.92+)
+	"inbox_mount",
+	"inbox_render_model",
+	"inbox_thread_direct_fetch",
+	"inbox_thread_state_apply",
 ]);
 
 const ALLOWED_UNITS = new Set<ClientPerformanceUnit>(["ms", "score", "count"]);

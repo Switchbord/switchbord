@@ -91,6 +91,33 @@ describe("insertClientPerformanceEvents", () => {
 		expect(inserted[0][0]).toMatchObject({ metric: "cls", value: 0.1 });
 	});
 
+	it("accepts the live captureInboxPerformance marks (inbox_mount + siblings)", async () => {
+		// Regression: v0.18.92 emitted inbox_mount client-side, v0.18.94
+		// route-allowlisted it, but the adapter vocabulary never learned it
+		// so the diagnostic never landed for a full week. Keep these four in.
+		const { admin, inserted } = createFakeAdmin();
+		const liveMarks = [
+			"inbox_mount",
+			"inbox_render_model",
+			"inbox_thread_direct_fetch",
+			"inbox_thread_state_apply",
+		] as const;
+		const events: ClientPerformanceEventInput[] = liveMarks.map((metric) => ({
+			workspaceId: "ws-1",
+			route: "/inbox",
+			metric,
+			value: 1234,
+			unit: "ms",
+			appVersion: "0.18.124",
+			pageViewId: "pv-live",
+		}));
+
+		const result = await insertClientPerformanceEvents(admin, events);
+
+		expect(result).toEqual({ inserted: 4 });
+		expect(inserted[0].map((r) => r.metric)).toEqual([...liveMarks]);
+	});
+
 	it("clamps negative values to 0 and truncates an over-long route", async () => {
 		const { admin, inserted } = createFakeAdmin();
 		const longRoute = `/x/${"a".repeat(400)}`;

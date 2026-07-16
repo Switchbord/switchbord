@@ -26,14 +26,24 @@ export const maxDuration = 10;
 
 const MAX_EVENTS = 50;
 
-// Mirror the migration's fixed vocabulary. Anything outside this is dropped.
+// Mirror the adapter vocabulary in packages/database/.../client-performance.ts.
+// Anything outside this is dropped with a silent 204 (telemetry never
+// error-spams). Keep BOTH lists in lockstep with every
+// captureInboxPerformance(event, …) call site — a metric allowed here but
+// dropped in the adapter (or vice versa) produces zero rows forever. That is
+// how inbox_mount shipped in v0.18.92, route-allowlisted in v0.18.94, and
+// STILL never landed: the adapter hung onto the pre-diagnostic vocabulary.
+// When adding a mark, update BOTH allowlists in the SAME PR, then verify:
+//   select distinct metric from public.client_performance_events;
 const ALLOWED_METRICS = new Set<string>([
+	// Web Vitals
 	"ttfb",
 	"fcp",
 	"lcp",
 	"cls",
 	"inp",
 	"fid",
+	// Custom inbox marks (planned / previously documented)
 	"shell_rendered",
 	"list_rendered",
 	"thread_shell_rendered",
@@ -41,11 +51,11 @@ const ALLOWED_METRICS = new Set<string>([
 	"conversation_open",
 	"cache_paint",
 	"route_transition",
-	// BORD-FCP diagnostic (v0.18.92): time from navigation start to the inbox's
-	// first client mount. The mark shipped client-side in v0.18.92 but was
-	// silently dropped here (out-of-vocabulary), so no rows ever landed —
-	// keep this list in sync with every captureInboxPerformance call site.
+	// Live captureInboxPerformance event names (v0.18.92+)
 	"inbox_mount",
+	"inbox_render_model",
+	"inbox_thread_direct_fetch",
+	"inbox_thread_state_apply",
 ]);
 
 const eventSchema = z.object({

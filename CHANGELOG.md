@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.124 — 2026-07-16
+
+- **fix(telemetry):** allow the live `captureInboxPerformance` custom marks (`inbox_mount`, `inbox_render_model`, `inbox_thread_direct_fetch`, `inbox_thread_state_apply`) through BOTH RUM allowlists (ingest route + DB adapter). `inbox_mount` was route-allowlisted in v0.18.94 but still dropped by the adapter, so the block-vs-bg-tab FCP diagnostic never produced a single row for a full week; only Web Vitals ever landed. Sync both lists, regression-test both layers, comment the dual-list trap so the next mark cannot silently disappear again.
+
 ## v0.18.123 — 2026-07-16
 
 - **fix(gb-agent/db):** Unblock GB-Agent settings saves for autonomous response depths above 3. v0.18.118 raised the UI/API/worker depth ceiling to 1–25 (dropdown: 1,2,3,4,5,10,25) but never migrated the Postgres CHECK on `gb_agent_workspace_settings.proactive_draft_auto_send_max_depth`, which stayed at `between 1 and 3`. Choosing 10 therefore failed the upsert with `gb_agent_workspace_settings_proactive_draft_auto_send_max_check` (23514) and the settings route returned `gb_agent_settings_update_failed`. Migration `20260716000000_gb_agent_autosend_depth_ceiling_1_25` replaces the CHECK with `between 1 and 25` so the range matches the already-shipped app. NOTE: Supabase migrations are not auto-applied — must be run against prod before depth 4/5/10/25 can be saved.
