@@ -143,6 +143,35 @@ describe("POST /api/telemetry/performance", () => {
 		expect(events[0].metric).toBe("lcp");
 	});
 
+	it("(e) accepts live captureInboxPerformance marks (inbox_mount + siblings)", async () => {
+		// Complements the adapter regression: route and adapter must both
+		// accept the same live custom-mark vocabulary.
+		insertClientPerformanceEventsMock.mockResolvedValue({ inserted: 4 });
+		const liveMarks = [
+			"inbox_mount",
+			"inbox_render_model",
+			"inbox_thread_direct_fetch",
+			"inbox_thread_state_apply",
+		];
+
+		const response = await POST(
+			beacon({
+				events: liveMarks.map((metric) => ({
+					route: "/inbox",
+					metric,
+					value: 1234,
+					unit: "ms" as const,
+					appVersion: "0.18.124",
+					pageViewId: "pv-live",
+				})),
+			}),
+		);
+
+		expect(response.status).toBe(204);
+		const [, events] = insertClientPerformanceEventsMock.mock.calls[0];
+		expect(events.map((e: { metric: string }) => e.metric)).toEqual(liveMarks);
+	});
+
 	it("returns 400 only for a truly malformed (unparseable) body", async () => {
 		const request = new Request("http://localhost/api/telemetry/performance", {
 			method: "POST",
