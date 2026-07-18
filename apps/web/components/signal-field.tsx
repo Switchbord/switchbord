@@ -3,30 +3,30 @@
 import { useEffect, useRef } from "react";
 
 /**
- * SignalField — emerald-phosphor ASCII field.
+ * SignalField — emerald-on-paper ASCII switchboard.
  *
- * A hand-rolled ASCII renderer (no WebGL needed for the core effect): an
- * offscreen canvas rasterises drifting "incoming message" glyphs + a chat-
- * bubble mask, we sample its luminance on a grid and map brightness to a
- * charset, then paint the result as terminal text on the visible canvas.
- * Mouse movement sends a ripple through the field. Occasionally a cell
- * flips to "✓✓" — the WhatsApp double-tick — at low probability.
+ * Re-architected for performance: NO per-frame getImageData / pixel readback.
+ * Every glyph is an independent entity drawn directly to the canvas, batched
+ * by color so we pay ~4 fillStyle changes per frame instead of thousands.
  *
- * Honours prefers-reduced-motion (renders one static frame), caps DPR,
- * cleans up listeners, and is aria-hidden. All copy stays in i18n; the
- * glyphs themselves are decorative.
+ * The scene: a vintage telephone switchboard rendered in ASCII — a static
+ * grid of jacks (sockets) along the bottom, with "conversations" drifting as
+ * glyphs above. Move the cursor and plug-cords (· · ·) stretch from the
+ * nearest jacks to the pointer, like an operator patching a call through.
+ * ✓✓ apparitions resolve at low probability; the WhatsApp double-tick.
+ *
+ * Emerald ink on paper (light) — the opposite of the old dark slab.
+ * prefers-reduced-motion renders one static frame. DPR-capped, listeners
+ * cleaned up, aria-hidden. Pure decoration.
  */
 
-const CELL = 9; // px per ASCII cell (pre-DPR)
-const DENSITY = " .·:-~=+*#%@"; // dark → bright
+const PHOSPHOR = "#059669"; // emerald-600
+const HOT = "#10b981"; // emerald-500
+const DIM = "#a7c4b5"; // soft emerald-gray for the static grid
 const TICK = "✓✓";
-const PHOSPHOR = "#34d399"; // emerald-400
-const PHOSPHOR_HOT = "#6ee7b7"; // emerald-300
-const PHOSPHOR_DIM = "#059669"; // emerald-600
-const BG = "#0a0f0d"; // near-black green ink
 
-type Glyph = {
-	x: number; // 0..1 field coords
+type Drifter = {
+	x: number; // px
 	y: number;
 	vx: number;
 	vy: number;
@@ -35,25 +35,20 @@ type Glyph = {
 	maxLife: number;
 };
 
-const randomGlyphChar = () => {
+const randChar = () => {
 	const r = Math.random();
-	if (r < 0.06) return "✓";
-	if (r < 0.12) return "✗";
-	const alpha = "abcdefghijklmnopqrstuvwxyz0123456789";
-	return alpha[Math.floor(Math.random() * alpha.length)];
+	if (r < 0.05) return "✓";
+	if (r < 0.1) return "·";
+	const a = "abcdefghijklmnopqrstuvwxyz0123456789-+=*";
+	return a[Math.floor(Math.random() * a.length)];
 };
 
 export const SignalField = ({
 	className = "",
 	staticFrame = false,
-	intensity = 1,
 }: {
 	className?: string;
-	/** Render one static frame (used for the reduced-motion / no-JS fallback). */
 	staticFrame?: boolean;
-	/** 0..1 — scales glyph density + ambient floor. Heroes use ~0.8 so the
-	    headline reads; standalone slabs use 1. */
-	intensity?: number;
 }) => {
 	const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -70,19 +65,15 @@ export const SignalField = ({
 
 		let raf = 0;
 		let running = true;
-		let glyphs: Glyph[] = [];
-		const mouse = { x: -1, y: -1, active: false };
-
-		const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
 		let W = 0;
 		let H = 0;
-		let cols = 0;
-		let rows = 0;
+		let drifters: Drifter[] = [];
+		let jacks: { x: number; y: number }[] = [];
+		const mouse = { x: -1, y: -1, active: false };
 
-		// Offscreen source we sample.
-		const src = document.createElement("canvas");
-		const sctx = src.getContext("2d");
-		if (!sctx) return;
+		const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+		const GLYPH = 15; // px per glyph slot
+		const JACK_GAP = 34; // px between switchboard jacks
 
 		const resize = () => {
 			const rect = canvas.getBoundingClientRect();
@@ -91,177 +82,130 @@ export const SignalField = ({
 			canvas.width = Math.floor(W * dpr);
 			canvas.height = Math.floor(H * dpr);
 			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-			src.width = W;
-			src.height = H;
-			cols = Math.floor(W / CELL);
-			rows = Math.floor(H / CELL);
-			seedGlyphs();
+			buildScene();
+			if (still) drawFrame();
 		};
 
-		const seedGlyphs = () => {
-			const count = Math.floor(((cols * rows) / 28) * intensity);
-			glyphs = Array.from({ length: count }, () => spawnGlyph(true));
+		const buildScene = () => {
+			// switchboard jack grid pinned to the lower third
+			jacks = [];
+			const rows = 3;
+			const cols = Math.floor(W / JACK_GAP);
+			for (let r = 0; r < rows; r++) {
+				for (let c = 0; c < cols; c++) {
+					jacks.push({
+						x: c * JACK_GAP + JACK_GAP / 2,
+						y: H - rows * 26 + r * 26 + 12,
+					});
+				}
+			}
+			// drifting conversation glyphs in the upper two-thirds
+			const count = Math.floor((W * H) / 16000);
+			drifters = Array.from({ length: count }, () => spawn(true));
 		};
 
-		const spawnGlyph = (anywhere = false): Glyph => {
+		const spawn = (anywhere = false): Drifter => {
 			const fromLeft = Math.random() < 0.5;
-			const x = anywhere ? Math.random() : fromLeft ? -0.05 : 1.05;
-			const y = Math.random();
-			const speed = 0.00012 + Math.random() * 0.00035;
+			const speed = 0.12 + Math.random() * 0.3;
 			return {
-				x,
-				y,
+				x: anywhere ? Math.random() * W : fromLeft ? -20 : W + 20,
+				y: Math.random() * H * 0.6 + H * 0.05,
 				vx: fromLeft ? speed : -speed,
-				vy: (Math.random() - 0.5) * 0.0002,
-				ch: randomGlyphChar(),
+				vy: (Math.random() - 0.5) * 0.12,
+				ch: randChar(),
 				life: 0,
-				maxLife: 600 + Math.random() * 900,
+				maxLife: 500 + Math.random() * 700,
 			};
 		};
 
-		// Chat-bubble mask: brightness is higher inside a rounded-rect bubble so
-		// the ASCII resolves into a bubble silhouette drifting across the field.
-		const bubbleField = (nx: number, ny: number, t: number) => {
-			const cx = 0.5 + Math.sin(t * 0.00012) * 0.08;
-			const cy = 0.5 + Math.cos(t * 0.00009) * 0.05;
-			const bw = 0.34;
-			const bh = 0.24;
-			const dx = Math.abs(nx - cx) / bw;
-			const dy = Math.abs(ny - cy) / bh;
-			// rounded-rect-ish falloff
-			const d = Math.max(dx, dy);
-			if (d > 1) return 0;
-			return (1 - d) * 0.55;
-		};
+		const drawFrame = () => {
+			ctx.clearRect(0, 0, W, H);
+			ctx.font = `400 ${GLYPH}px "VT323", "JetBrains Mono", monospace`;
+			ctx.textBaseline = "middle";
+			ctx.textAlign = "center";
 
-		const renderSource = (t: number) => {
-			sctx.fillStyle = BG;
-			sctx.fillRect(0, 0, W, H);
-
-			// bubble mask (bright plate)
-			const grad = sctx.createRadialGradient(
-				W * 0.5,
-				H * 0.5,
-				0,
-				W * 0.5,
-				H * 0.5,
-				Math.max(W, H) * 0.55,
-			);
-			grad.addColorStop(0, "rgba(255,255,255,0.14)");
-			grad.addColorStop(1, "rgba(255,255,255,0)");
-			sctx.fillStyle = grad;
-			sctx.fillRect(0, 0, W, H);
-
-			// drifting glyphs
-			for (const g of glyphs) {
-				const gx = g.x * W;
-				const gy = g.y * H;
-				const fade = Math.sin((g.life / g.maxLife) * Math.PI); // in/out
-				sctx.font = `600 ${CELL * 1.5}px "JetBrains Mono", monospace`;
-				sctx.fillStyle = `rgba(255,255,255,${0.85 * fade})`;
-				sctx.fillText(g.ch, gx, gy);
+			// ── 1. static switchboard grid (dim) ───────────────────────────────
+			ctx.fillStyle = DIM;
+			for (const j of jacks) {
+				ctx.fillText("o", j.x, j.y); // jack socket
 			}
 
-			// mouse ripple — bright ring around cursor
+			// ── 2. plug-cords from nearest jacks to cursor (stroked catenary) ──
 			if (mouse.active) {
-				const rg = sctx.createRadialGradient(
-					mouse.x,
-					mouse.y,
-					0,
-					mouse.x,
-					mouse.y,
-					CELL * 9,
-				);
-				rg.addColorStop(0, "rgba(255,255,255,0.55)");
-				rg.addColorStop(1, "rgba(255,255,255,0)");
-				sctx.fillStyle = rg;
-				sctx.fillRect(0, 0, W, H);
-			}
-			return t;
-		};
-
-		const drawAscii = (t: number) => {
-			renderSource(t);
-			const data = sctx.getImageData(0, 0, W, H).data;
-
-			ctx.fillStyle = BG;
-			ctx.fillRect(0, 0, W, H);
-			ctx.font = `${CELL * 1.05}px "VT323", "JetBrains Mono", monospace`;
-			ctx.textBaseline = "top";
-
-			const tickChance = 0.0035 + (mouse.active ? 0.006 : 0);
-			for (let r = 0; r < rows; r++) {
-				for (let c = 0; c < cols; c++) {
-					const sx = Math.min(W - 1, c * CELL + (CELL >> 1));
-					const sy = Math.min(H - 1, r * CELL + (CELL >> 1));
-					const idx = (sy * W + sx) * 4;
-					const lum =
-						(data[idx] * 0.2126 +
-							data[idx + 1] * 0.7152 +
-							data[idx + 2] * 0.0722) /
-						255;
-
-					const nx = c / cols;
-					const ny = r / rows;
-					const bubble = bubbleField(nx, ny, t);
-					// ambient floor keeps the field alive even where nothing drifts
-					const ambient =
-						(0.05 +
-							0.03 *
-								Math.sin(c * 0.32 + t * 0.0011) *
-								Math.cos(r * 0.21 - t * 0.0007)) *
-						intensity;
-					const energy = Math.min(1, lum + bubble * 0.55 + ambient);
-
-					if (energy < 0.03) continue;
-
-					const px = c * CELL;
-					const py = r * CELL;
-
-					// ✓✓ apparition — brighter cells randomly resolve to the double-tick.
-					const nearMouse =
-						mouse.active && Math.hypot(px - mouse.x, py - mouse.y) < CELL * 7;
-					if (
-						energy > 0.24 &&
-						Math.random() < (nearMouse ? 0.08 : tickChance)
-					) {
-						ctx.fillStyle = PHOSPHOR_HOT;
-						ctx.globalAlpha = 0.95;
-						ctx.fillText(TICK, px, py);
-						ctx.globalAlpha = 1;
-						continue;
-					}
-
-					const level = Math.min(
-						DENSITY.length - 1,
-						Math.floor(energy * DENSITY.length),
+				// find 5 nearest jacks
+				const nearest = [...jacks]
+					.sort(
+						(a, b) =>
+							Math.hypot(a.x - mouse.x, a.y - mouse.y) -
+							Math.hypot(b.x - mouse.x, b.y - mouse.y),
+					)
+					.slice(0, 5);
+				ctx.strokeStyle = PHOSPHOR;
+				ctx.lineWidth = 2;
+				ctx.lineCap = "round";
+				for (const j of nearest) {
+					const dist = Math.hypot(mouse.x - j.x, mouse.y - j.y);
+					const sag = Math.min(70, dist * 0.24);
+					ctx.beginPath();
+					ctx.moveTo(j.x, j.y);
+					ctx.quadraticCurveTo(
+						(j.x + mouse.x) / 2,
+						Math.max(j.y, mouse.y) + sag,
+						mouse.x,
+						mouse.y,
 					);
-					const ch = DENSITY[level];
-					ctx.fillStyle =
-						energy > 0.62
-							? PHOSPHOR_HOT
-							: energy > 0.34
-								? PHOSPHOR
-								: PHOSPHOR_DIM;
-					ctx.globalAlpha = 0.32 + energy * 0.68;
-					ctx.fillText(ch, px, py);
-					ctx.globalAlpha = 1;
+					ctx.stroke();
+					// the jack "lights up" where the cord leaves it
+					ctx.fillStyle = HOT;
+					ctx.beginPath();
+					ctx.arc(j.x, j.y, 5, 0, Math.PI * 2);
+					ctx.fill();
+				}
+				// the glowing plug at the cursor
+				ctx.fillStyle = PHOSPHOR;
+				ctx.beginPath();
+				ctx.arc(mouse.x, mouse.y, 7, 0, Math.PI * 2);
+				ctx.fill();
+				ctx.strokeStyle = HOT;
+				ctx.lineWidth = 2;
+				ctx.beginPath();
+				ctx.arc(mouse.x, mouse.y, 14, 0, Math.PI * 2);
+				ctx.stroke();
+			}
+
+			// ── 3. drifting conversation glyphs (kept faint so cords pop) ──────
+			ctx.fillStyle = PHOSPHOR;
+			for (const g of drifters) {
+				const fade = Math.sin((g.life / g.maxLife) * Math.PI);
+				ctx.globalAlpha = 0.12 + fade * 0.38;
+				ctx.fillText(g.ch, g.x, g.y);
+			}
+			ctx.globalAlpha = 1;
+
+			// ── 4. ✓✓ apparitions near bright drifters / cursor ────────────────
+			ctx.fillStyle = HOT;
+			const tickP = mouse.active ? 0.05 : 0.012;
+			for (const g of drifters) {
+				const nearMouse =
+					mouse.active && Math.hypot(g.x - mouse.x, g.y - mouse.y) < 90;
+				if (Math.random() < (nearMouse ? 0.12 : tickP * (g.life % 2))) {
+					ctx.fillText(TICK, g.x, g.y);
 				}
 			}
 		};
 
-		const step = (t: number) => {
+		const step = () => {
 			if (!running) return;
-			for (let i = 0; i < glyphs.length; i++) {
-				const g = glyphs[i];
+			for (let i = 0; i < drifters.length; i++) {
+				const g = drifters[i];
 				g.x += g.vx;
 				g.y += g.vy;
 				g.life += 1;
-				if (g.life > g.maxLife || g.x < -0.08 || g.x > 1.08) {
-					glyphs[i] = spawnGlyph();
+				if (g.life > g.maxLife || g.x < -30 || g.x > W + 30) {
+					drifters[i] = spawn();
 				}
 			}
-			drawAscii(t);
+			drawFrame();
 			if (!still) raf = requestAnimationFrame(step);
 		};
 
@@ -280,9 +224,8 @@ export const SignalField = ({
 		canvas.addEventListener("pointermove", onMove);
 		canvas.addEventListener("pointerleave", onLeave);
 
-		// Defer animation start to idle so the field never blocks LCP.
 		if (still) {
-			drawAscii(1200);
+			drawFrame();
 		} else {
 			const ric =
 				typeof window.requestIdleCallback === "function"
@@ -300,7 +243,7 @@ export const SignalField = ({
 			canvas.removeEventListener("pointermove", onMove);
 			canvas.removeEventListener("pointerleave", onLeave);
 		};
-	}, [staticFrame, intensity]);
+	}, [staticFrame]);
 
 	return (
 		<canvas

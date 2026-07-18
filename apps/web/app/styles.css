@@ -2,9 +2,8 @@
 
 /* -------------------------------------------------------------------------- */
 /* Switchbord web — editorial paper theme                                      */
-/* The operator app keeps the design-system "public-beta mist"; the marketing  */
-/* site shifts to warm paper so the emerald signal and serif display read as   */
-/* print, not chrome. Scoped to apps/web only.                                 */
+/* Warm paper background so the emerald signal and serif display read as print.*/
+/* Scoped to apps/web only; the operator app keeps its own tokens.             */
 /* -------------------------------------------------------------------------- */
 :root {
 	--background: oklch(0.984 0.003 95); /* warm paper */
@@ -24,8 +23,8 @@
 
 /* -------------------------------------------------------------------------- */
 /* Typography                                                                  */
-/* Display: Aleo (slab serif) via --font-display, wired in layout.tsx.         */
-/* Mono terminal accents: VT323 via --font-terminal. Body stays IBM Plex Sans. */
+/* Display: Aleo (slab serif) via --font-display. Terminal accents: VT323.     */
+/* Body stays IBM Plex Sans.                                                   */
 /* -------------------------------------------------------------------------- */
 .font-display {
 	font-family: var(--font-display), "Georgia", serif;
@@ -59,7 +58,8 @@
 }
 
 /* -------------------------------------------------------------------------- */
-/* Signal Field — the emerald-phosphor ASCII slab                              */
+/* Signal Field — emerald-on-paper ASCII switchboard                           */
+/* The field sits directly on the warm-paper background; no dark ink slab.     */
 /* -------------------------------------------------------------------------- */
 .signal-field {
 	position: absolute;
@@ -68,44 +68,4 @@
 	width: 100%;
 	height: 100%;
 	cursor: crosshair;
-}
-
-.signal-ink {
-	background: radial-gradient(
-		120% 90% at 50% 0%,
-		oklch(0.17 0.02 160) 0%,
-		oklch(0.11 0.014 160) 55%,
-		oklch(0.08 0.01 160) 100%
-	);
-	color: oklch(0.93 0.02 150);
-}
-
-/* Scanline sweep — a single slow highlight band crossing the field. */
-.scanline {
-	position: absolute;
-	inset-inline: 0;
-	height: 22%;
-	top: -25%;
-	pointer-events: none;
-	background: linear-gradient(
-		to bottom,
-		transparent 0%,
-		oklch(0.62 0.19 152 / 0.05) 45%,
-		oklch(0.62 0.19 152 / 0.1) 50%,
-		oklch(0.62 0.19 152 / 0.05) 55%,
-		transparent 100%
-	);
-	animation: scanline 9s linear infinite;
-}
-@keyframes scanline {
-	to {
-		top: 125%;
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.scanline {
-		animation: none;
-		opacity: 0;
-	}
 }

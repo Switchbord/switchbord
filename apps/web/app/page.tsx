@@ -204,57 +204,50 @@ const Page = async () => {
 			<JsonLd code={organizationJsonLd} />
 			<LandingNav />
 
-			{/* ───────────────────────── Hero — the Signal Field itself ───────────────────────── */}
-			<section id="hero" className="signal-ink relative overflow-hidden">
-				{/* the artwork is the first thing you see */}
-				<SignalField intensity={0.82} />
+			{/* ───────────────── Hero — emerald switchboard on paper ───────────────── */}
+			<section
+				id="hero"
+				className="relative overflow-hidden border-b border-border"
+			>
+				{/* emerald ASCII switchboard on the paper field */}
+				<SignalField />
 				<noscript>
 					<div className="absolute inset-0 opacity-60">
-						<SignalField staticFrame intensity={0.82} />
+						<SignalField staticFrame />
 					</div>
 				</noscript>
-				<div className="scanline" aria-hidden="true" />
 
-				{/* legibility: deepen the field behind the headline */}
+				{/* legibility: a soft paper wash behind the headline */}
 				<div
 					aria-hidden="true"
 					className="pointer-events-none absolute inset-0"
 					style={{
 						background:
-							"radial-gradient(58% 46% at 50% 40%, rgba(6,14,11,0.78) 0%, rgba(6,14,11,0.38) 48%, transparent 78%)",
+							"radial-gradient(60% 48% at 50% 42%, rgba(250,250,248,0.72) 0%, rgba(250,250,248,0.3) 52%, transparent 82%)",
 					}}
 				/>
 
 				<div className="relative mx-auto max-w-6xl px-6 pb-32 pt-32 text-center sm:pt-40">
-					<p className="eyebrow text-emerald-300/80">{t("hero.eyebrow")}</p>
+					<p className="eyebrow">{t("hero.eyebrow")}</p>
 
-					<h1 className="font-display mx-auto mt-6 max-w-3xl text-5xl leading-[1.03] text-emerald-50 sm:text-6xl lg:text-7xl">
+					<h1 className="font-display mx-auto mt-6 max-w-3xl text-5xl leading-[1.03] sm:text-6xl lg:text-7xl">
 						{t("hero.title")}{" "}
-						<span className="italic text-emerald-300">
+						<span className="italic text-emerald-600">
 							{t("hero.titleHighlight")}
 						</span>
 					</h1>
 
-					<p className="mx-auto mt-7 max-w-xl text-lg leading-relaxed text-emerald-100/70">
+					<p className="mx-auto mt-7 max-w-xl text-lg leading-relaxed text-muted-foreground">
 						{t("hero.description")}
 					</p>
 
 					<div className="mt-10 flex flex-wrap items-center justify-center gap-3">
-						<Button
-							asChild
-							size="lg"
-							className="bg-emerald-500 text-[#06110c] hover:bg-emerald-400"
-						>
+						<Button asChild size="lg">
 							<a href="https://app.switchbord.ai/sign-up">
 								{t("hero.primaryCta")}
 							</a>
 						</Button>
-						<Button
-							asChild
-							size="lg"
-							variant="outline"
-							className="border-emerald-500/40 bg-transparent text-emerald-200 hover:bg-emerald-500/10 hover:text-emerald-100"
-						>
+						<Button asChild size="lg" variant="outline">
 							<a href="https://github.com/GBVAI/switchbord">
 								{/* GitHub mark */}
 								<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -267,7 +260,7 @@ const Page = async () => {
 					</div>
 
 					{/* terminal micro-bullets */}
-					<div className="font-terminal mt-10 flex flex-wrap items-center justify-center gap-x-7 gap-y-2 text-[15px] text-emerald-300/60">
+					<div className="font-terminal mt-10 flex flex-wrap items-center justify-center gap-x-7 gap-y-2 text-[15px] text-muted-foreground">
 						<span>{t("hero.bullets.license")}</span>
 						<span>{t("hero.bullets.selfHost")}</span>
 						<span className="tick" aria-hidden="true">
@@ -522,48 +515,44 @@ const Page = async () => {
 				</div>
 			</section>
 
-			{/* ─────────────── SIGNAL SLAB — open source, in the dark ─────────────── */}
-			<section className="signal-ink relative overflow-hidden">
-				{/* ASCII field (client, idle-mounted) */}
+			{/* ─────────────── SIGNAL SLAB — open source, emerald on paper ─────────────── */}
+			<section className="relative overflow-hidden border-b border-border bg-emerald-50/40">
+				{/* emerald switchboard, denser for the standalone slab */}
 				<SignalField />
-				{/* no-JS / reduced-motion static frame */}
 				<noscript>
 					<div className="absolute inset-0 opacity-60">
 						<SignalField staticFrame />
 					</div>
 				</noscript>
-				<div className="scanline" aria-hidden="true" />
 
 				<div className="relative mx-auto max-w-5xl px-6 py-32">
-					{/* legibility scrim behind the copy block */}
+					{/* soft paper wash behind the copy block */}
 					<div
 						aria-hidden="true"
 						className="pointer-events-none absolute left-1/2 top-0 h-[120%] w-[130%] -translate-x-1/2 -translate-y-[8%]"
 						style={{
 							background:
-								"radial-gradient(60% 55% at 50% 42%, rgba(6,14,11,0.72) 0%, rgba(6,14,11,0.35) 45%, transparent 75%)",
+								"radial-gradient(60% 55% at 50% 42%, rgba(250,250,248,0.85) 0%, rgba(250,250,248,0.4) 45%, transparent 75%)",
 						}}
 					/>
-					<p className="eyebrow relative text-emerald-300/80">
-						{t("openSource.eyebrow")}
-					</p>
-					<h2 className="font-display relative mt-5 max-w-2xl text-5xl leading-[1.05] text-emerald-50 sm:text-6xl">
+					<p className="eyebrow relative">{t("openSource.eyebrow")}</p>
+					<h2 className="font-display relative mt-5 max-w-2xl text-5xl leading-[1.05] sm:text-6xl">
 						{t("openSource.title")}
 					</h2>
-					<p className="relative mt-6 max-w-xl text-lg leading-relaxed text-emerald-100/75">
+					<p className="relative mt-6 max-w-xl text-lg leading-relaxed text-muted-foreground">
 						{t("openSource.description")}
 					</p>
 
-					<div className="relative mt-14 grid gap-px overflow-hidden rounded-lg border border-emerald-500/25 bg-emerald-500/10 sm:grid-cols-2 lg:grid-cols-4">
+					<div className="relative mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
 						{["license", "docker", "deployAnywhere", "oneClick"].map((item) => (
 							<div
 								key={item}
-								className="bg-[#0a0f0d]/80 p-5 backdrop-blur-sm transition-colors hover:bg-[#0d1512]/80"
+								className="rounded-lg border border-emerald-500/25 bg-card/80 p-5 backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/50 hover:shadow-md"
 							>
-								<h3 className="font-terminal text-[15px] uppercase tracking-wider text-emerald-300">
+								<h3 className="font-terminal text-[15px] uppercase tracking-wider text-emerald-700">
 									{t(`openSource.cards.${item}.title`)}
 								</h3>
-								<p className="mt-2 text-sm leading-relaxed text-emerald-100/60">
+								<p className="mt-2 text-sm leading-relaxed text-muted-foreground">
 									{t(`openSource.cards.${item}.description`)}
 								</p>
 							</div>
@@ -571,11 +560,7 @@ const Page = async () => {
 					</div>
 
 					<div className="relative mt-12 flex flex-wrap items-center gap-3">
-						<Button
-							asChild
-							size="lg"
-							className="bg-emerald-500 text-[#06110c] hover:bg-emerald-400"
-						>
+						<Button asChild size="lg">
 							<a href="https://github.com/GBVAI/switchbord">
 								<GitForkIcon />
 								{t("openSource.buttons.github")}
@@ -598,13 +583,7 @@ const Page = async () => {
 								label: t("openSource.buttons.vercel"),
 							},
 						].map((b) => (
-							<Button
-								key={b.label}
-								asChild
-								variant="outline"
-								size="lg"
-								className="border-emerald-500/30 bg-transparent text-emerald-200 hover:bg-emerald-500/10 hover:text-emerald-100"
-							>
+							<Button key={b.label} asChild variant="outline" size="lg">
 								<a href={b.href}>
 									<b.icon />
 									{b.label}
@@ -613,7 +592,7 @@ const Page = async () => {
 						))}
 					</div>
 
-					<p className="font-terminal relative mt-10 text-[14px] text-emerald-300/70">
+					<p className="font-terminal relative mt-10 text-[14px] text-muted-foreground/70">
 						{t("openSource.terminal")}
 					</p>
 				</div>
