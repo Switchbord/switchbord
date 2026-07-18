@@ -224,9 +224,9 @@
 	"home": {
 		"hero": {
 			"badge": "开源 WhatsApp 运营",
-			"title": "The WhatsApp operations platform for growing teams.",
-			"titleHighlight": "Open source.",
-			"description": "Manage broadcasts, templates, and customer conversations at scale. Self-host for full data sovereignty, or use our EU-hosted cloud.",
+			"title": "每一次 WhatsApp 对话，",
+			"titleHighlight": "尽在你的掌控。",
+			"description": "广播、模板与实时共享收件箱——既可使用我们的欧盟云，也可自托管实现完全的数据主权。",
 			"primaryCta": "免费开始",
 			"secondaryCta": "在 GitHub 加星",
 			"bullets": {
@@ -234,12 +234,14 @@
 				"selfHost": "Self-host ready",
 				"italianCloud": "Italian-hosted cloud",
 				"delivered": "已送达 ✓✓"
-			}
+			},
+			"eyebrow": "开源 · 自托管"
 		},
 		"mockup": {
 			"typeMessage": "Type a message…",
 			"live": "实时",
-			"delivered": "已送达"
+			"delivered": "已送达",
+			"eyebrow": "实时产品"
 		},
 		"featuresSection": {
 			"title": "Everything you need for WhatsApp ops",
@@ -361,6 +363,14 @@
 			"title": "Built with modern tools",
 			"description": "A stack you already know and trust.",
 			"eyebrow": "技术栈"
+		},
+		"cta": {
+			"title": "把 WhatsApp",
+			"titleHighlight": "带回家。",
+			"description": "开源、AGPLv3、可部署到任何地方。在我们的欧盟云上免费开始，或在几分钟内运行于您自己的技术栈。",
+			"primary": "免费开始",
+			"secondary": "阅读快速上手",
+			"terminal": "switchbord — 自托管或欧盟云 · agplv3"
 		}
 	},
 	"cta": {

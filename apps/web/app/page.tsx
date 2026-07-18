@@ -204,30 +204,57 @@ const Page = async () => {
 			<JsonLd code={organizationJsonLd} />
 			<LandingNav />
 
-			{/* ───────────────────────── Hero ───────────────────────── */}
-			<section
-				id="hero"
-				className="relative overflow-hidden border-b border-border"
-			>
-				<div className="relative mx-auto max-w-6xl px-6 pb-28 pt-24 text-center">
-					<h1 className="font-display mx-auto max-w-3xl text-5xl leading-[1.04] sm:text-6xl lg:text-7xl">
+			{/* ───────────────────────── Hero — the Signal Field itself ───────────────────────── */}
+			<section id="hero" className="signal-ink relative overflow-hidden">
+				{/* the artwork is the first thing you see */}
+				<SignalField intensity={0.82} />
+				<noscript>
+					<div className="absolute inset-0 opacity-60">
+						<SignalField staticFrame intensity={0.82} />
+					</div>
+				</noscript>
+				<div className="scanline" aria-hidden="true" />
+
+				{/* legibility: deepen the field behind the headline */}
+				<div
+					aria-hidden="true"
+					className="pointer-events-none absolute inset-0"
+					style={{
+						background:
+							"radial-gradient(58% 46% at 50% 40%, rgba(6,14,11,0.78) 0%, rgba(6,14,11,0.38) 48%, transparent 78%)",
+					}}
+				/>
+
+				<div className="relative mx-auto max-w-6xl px-6 pb-32 pt-32 text-center sm:pt-40">
+					<p className="eyebrow text-emerald-300/80">{t("hero.eyebrow")}</p>
+
+					<h1 className="font-display mx-auto mt-6 max-w-3xl text-5xl leading-[1.03] text-emerald-50 sm:text-6xl lg:text-7xl">
 						{t("hero.title")}{" "}
-						<span className="italic text-emerald-600">
+						<span className="italic text-emerald-300">
 							{t("hero.titleHighlight")}
 						</span>
 					</h1>
 
-					<p className="mx-auto mt-6 max-w-xl text-lg text-muted-foreground">
+					<p className="mx-auto mt-7 max-w-xl text-lg leading-relaxed text-emerald-100/70">
 						{t("hero.description")}
 					</p>
 
-					<div className="mt-9 flex flex-wrap items-center justify-center gap-3">
-						<Button asChild size="lg">
+					<div className="mt-10 flex flex-wrap items-center justify-center gap-3">
+						<Button
+							asChild
+							size="lg"
+							className="bg-emerald-500 text-[#06110c] hover:bg-emerald-400"
+						>
 							<a href="https://app.switchbord.ai/sign-up">
 								{t("hero.primaryCta")}
 							</a>
 						</Button>
-						<Button asChild size="lg" variant="outline">
+						<Button
+							asChild
+							size="lg"
+							variant="outline"
+							className="border-emerald-500/40 bg-transparent text-emerald-200 hover:bg-emerald-500/10 hover:text-emerald-100"
+						>
 							<a href="https://github.com/GBVAI/switchbord">
 								{/* GitHub mark */}
 								<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -240,16 +267,21 @@ const Page = async () => {
 					</div>
 
 					{/* terminal micro-bullets */}
-					<div className="font-terminal mt-8 flex flex-wrap items-center justify-center gap-x-7 gap-y-2 text-[15px] text-muted-foreground">
+					<div className="font-terminal mt-10 flex flex-wrap items-center justify-center gap-x-7 gap-y-2 text-[15px] text-emerald-300/60">
 						<span>{t("hero.bullets.license")}</span>
 						<span>{t("hero.bullets.selfHost")}</span>
 						<span className="tick" aria-hidden="true">
 							{t("hero.bullets.delivered")}
 						</span>
 					</div>
+				</div>
+			</section>
 
-					{/* Hero artifact — the living inbox */}
-					<div className="mx-auto mt-16 max-w-4xl text-left">
+			{/* ───────────────────── Hero artifact — the living inbox, on paper ───────────────────── */}
+			<section className="border-b border-border">
+				<div className="mx-auto max-w-5xl px-6 py-24">
+					<Eyebrow>{t("mockup.eyebrow")}</Eyebrow>
+					<div className="mt-8">
 						<HeroMockup t={t} />
 					</div>
 				</div>
@@ -602,6 +634,34 @@ const Page = async () => {
 							</a>
 						))}
 					</div>
+				</div>
+			</section>
+
+			{/* ───────────────────── Closing CTA — the paper finale ───────────────────── */}
+			<section className="relative overflow-hidden border-b border-border">
+				<div className="mx-auto max-w-4xl px-6 py-32 text-center">
+					<h2 className="font-display text-5xl leading-[1.05] sm:text-6xl">
+						{t("cta.title")}{" "}
+						<span className="italic text-emerald-600">
+							{t("cta.titleHighlight")}
+						</span>
+					</h2>
+					<p className="mx-auto mt-6 max-w-lg text-lg text-muted-foreground">
+						{t("cta.description")}
+					</p>
+					<div className="mt-10 flex flex-wrap items-center justify-center gap-3">
+						<Button asChild size="lg">
+							<a href="https://app.switchbord.ai/sign-up">{t("cta.primary")}</a>
+						</Button>
+						<Button asChild size="lg" variant="outline">
+							<a href="https://docs.switchbord.ai/quickstart">
+								{t("cta.secondary")}
+							</a>
+						</Button>
+					</div>
+					<p className="font-terminal mt-10 text-[14px] text-muted-foreground/70">
+						{t("cta.terminal")}
+					</p>
 				</div>
 			</section>
 

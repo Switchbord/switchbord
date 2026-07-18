@@ -224,9 +224,9 @@
 	"home": {
 		"hero": {
 			"badge": "Operaciones de WhatsApp open source",
-			"title": "The WhatsApp operations platform for growing teams.",
-			"titleHighlight": "Open source.",
-			"description": "Manage broadcasts, templates, and customer conversations at scale. Self-host for full data sovereignty, or use our EU-hosted cloud.",
+			"title": "Cada conversación de WhatsApp,",
+			"titleHighlight": "bajo tu techo.",
+			"description": "Difusiones, plantillas y una bandeja compartida en tiempo real — en nuestra nube europea o autoalojado para una soberanía total de tus datos.",
 			"primaryCta": "Empieza gratis",
 			"secondaryCta": "Dale estrella en GitHub",
 			"bullets": {
@@ -234,12 +234,14 @@
 				"selfHost": "Self-host ready",
 				"italianCloud": "Italian-hosted cloud",
 				"delivered": "entregado ✓✓"
-			}
+			},
+			"eyebrow": "Código abierto · autoalojado"
 		},
 		"mockup": {
 			"typeMessage": "Type a message…",
 			"live": "en vivo",
-			"delivered": "entregado"
+			"delivered": "entregado",
+			"eyebrow": "El producto, en vivo"
 		},
 		"featuresSection": {
 			"title": "Everything you need for WhatsApp ops",
@@ -361,6 +363,14 @@
 			"title": "Built with modern tools",
 			"description": "A stack you already know and trust.",
 			"eyebrow": "El stack"
+		},
+		"cta": {
+			"title": "Trae WhatsApp",
+			"titleHighlight": "a casa.",
+			"description": "Código abierto, AGPLv3, desplegable en cualquier lugar. Empieza gratis en nuestra nube europea o ejecútalo en tu propio stack en minutos.",
+			"primary": "Empieza gratis",
+			"secondary": "Lee la guía rápida",
+			"terminal": "switchbord — autoalojado o nube UE · agplv3"
 		}
 	},
 	"cta": {

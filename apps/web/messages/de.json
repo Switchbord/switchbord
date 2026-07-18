@@ -224,9 +224,9 @@
 	"home": {
 		"hero": {
 			"badge": "Open-Source WhatsApp-Ops",
-			"title": "The WhatsApp operations platform for growing teams.",
-			"titleHighlight": "Open source.",
-			"description": "Manage broadcasts, templates, and customer conversations at scale. Self-host for full data sovereignty, or use our EU-hosted cloud.",
+			"title": "Jede WhatsApp-Unterhaltung,",
+			"titleHighlight": "unter deinem Dach.",
+			"description": "Broadcasts, Vorlagen und ein geteilter Echtzeit-Posteingang — in unserer EU-Cloud oder selbst gehostet für volle Datensouveränität.",
 			"primaryCta": "Kostenlos starten",
 			"secondaryCta": "Auf GitHub sternen",
 			"bullets": {
@@ -234,12 +234,14 @@
 				"selfHost": "Self-host ready",
 				"italianCloud": "Italian-hosted cloud",
 				"delivered": "zugestellt ✓✓"
-			}
+			},
+			"eyebrow": "Open Source · selbst gehostet"
 		},
 		"mockup": {
 			"typeMessage": "Type a message…",
 			"live": "live",
-			"delivered": "zugestellt"
+			"delivered": "zugestellt",
+			"eyebrow": "Das Produkt, live"
 		},
 		"featuresSection": {
 			"title": "Everything you need for WhatsApp ops",
@@ -361,6 +363,14 @@
 			"title": "Built with modern tools",
 			"description": "A stack you already know and trust.",
 			"eyebrow": "Der Stack"
+		},
+		"cta": {
+			"title": "Hol WhatsApp",
+			"titleHighlight": "nach Hause.",
+			"description": "Open Source, AGPLv3, überall einsetzbar. Starte kostenlos in unserer EU-Cloud oder betreibe es in Minuten auf deinem eigenen Stack.",
+			"primary": "Kostenlos starten",
+			"secondary": "Schnellstart lesen",
+			"terminal": "switchbord — selbst gehostet oder EU-Cloud · agplv3"
 		}
 	},
 	"cta": {

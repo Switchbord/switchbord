@@ -46,10 +46,14 @@ const randomGlyphChar = () => {
 export const SignalField = ({
 	className = "",
 	staticFrame = false,
+	intensity = 1,
 }: {
 	className?: string;
 	/** Render one static frame (used for the reduced-motion / no-JS fallback). */
 	staticFrame?: boolean;
+	/** 0..1 — scales glyph density + ambient floor. Heroes use ~0.8 so the
+	    headline reads; standalone slabs use 1. */
+	intensity?: number;
 }) => {
 	const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -95,7 +99,7 @@ export const SignalField = ({
 		};
 
 		const seedGlyphs = () => {
-			const count = Math.floor((cols * rows) / 28);
+			const count = Math.floor(((cols * rows) / 28) * intensity);
 			glyphs = Array.from({ length: count }, () => spawnGlyph(true));
 		};
 
@@ -202,10 +206,11 @@ export const SignalField = ({
 					const bubble = bubbleField(nx, ny, t);
 					// ambient floor keeps the field alive even where nothing drifts
 					const ambient =
-						0.05 +
-						0.03 *
-							Math.sin(c * 0.32 + t * 0.0011) *
-							Math.cos(r * 0.21 - t * 0.0007);
+						(0.05 +
+							0.03 *
+								Math.sin(c * 0.32 + t * 0.0011) *
+								Math.cos(r * 0.21 - t * 0.0007)) *
+						intensity;
 					const energy = Math.min(1, lum + bubble * 0.55 + ambient);
 
 					if (energy < 0.03) continue;
@@ -295,7 +300,7 @@ export const SignalField = ({
 			canvas.removeEventListener("pointermove", onMove);
 			canvas.removeEventListener("pointerleave", onLeave);
 		};
-	}, [staticFrame]);
+	}, [staticFrame, intensity]);
 
 	return (
 		<canvas
