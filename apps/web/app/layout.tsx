@@ -1,8 +1,10 @@
 import { DesignSystemProvider } from "@repo/design-system";
 import { fonts } from "@repo/design-system/lib/fonts";
+import { Aleo, VT323 } from "next/font/google";
 import { cookies, headers } from "next/headers";
 import { getMessages, getTranslations } from "next-intl/server";
 import "./styles.css";
+import { cn } from "@repo/design-system/lib/utils";
 import type { Metadata } from "next";
 import Script from "next/script";
 import type { ReactNode } from "react";
@@ -13,6 +15,22 @@ import {
 	LOCALE_COOKIE,
 	type Locale,
 } from "@/i18n/routing";
+
+/* Web-only display + terminal faces. Body stays IBM Plex Sans (design-system).
+   Aleo carries headlines (editorial slab); VT323 carries ASCII/eyebrow/tick
+   accents. Both are loaded once at the root so there is no FOUT/CLS. */
+const aleo = Aleo({
+	subsets: ["latin"],
+	weight: ["300", "400"],
+	variable: "--font-display",
+	display: "swap",
+});
+const vt323 = VT323({
+	subsets: ["latin"],
+	weight: "400",
+	variable: "--font-terminal",
+	display: "swap",
+});
 
 const META_PIXEL_ID = "1027827489567428";
 
@@ -95,7 +113,7 @@ const WebLayout = async ({ children }: { children: ReactNode }) => {
 					href="/changelog/feed.xml"
 				/>
 			</head>
-			<body className={fonts}>
+			<body className={cn(fonts, aleo.variable, vt323.variable)}>
 				<DesignSystemProvider
 					attribute="class"
 					defaultTheme="light"

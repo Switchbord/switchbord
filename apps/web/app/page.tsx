@@ -10,7 +10,6 @@ import {
 	CloudIcon,
 	CodeIcon,
 	ContainerIcon,
-	ExternalLinkIcon,
 	GitForkIcon,
 	InboxIcon,
 	LockIcon,
@@ -25,8 +24,11 @@ import {
 import type { Route } from "next";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
+import { FooterMotd } from "@/components/footer-motd";
 import { GitHubStarsBadge } from "@/components/github-stars";
 import { LandingNav } from "@/components/landing-nav";
+import { MockupLiveThread } from "@/components/mockup-live-thread";
+import { SignalField } from "@/components/signal-field";
 import { SocialProofStrip } from "@/components/social-proof-strip";
 import { StickyCta } from "@/components/sticky-cta";
 
@@ -79,17 +81,28 @@ const inboxContacts = [
 	{ name: "Giulia Neri", preview: "Perfetto, confermato." },
 ];
 
+/* Editorial eyebrow label. */
+const Eyebrow = ({
+	children,
+	dark = false,
+}: {
+	children: React.ReactNode;
+	dark?: boolean;
+}) => (
+	<p className={cn("eyebrow", dark && "text-emerald-200/60")}>{children}</p>
+);
+
 const HeroMockup = ({ t }: { t: (key: string) => string }) => (
 	<div className="overflow-hidden rounded-xl border border-emerald-500/20 bg-white shadow-[0_24px_80px_-32px_rgba(16,185,129,0.35)]">
 		<div className="flex h-8 items-center gap-2 border-b border-border bg-muted/40 px-3">
 			<div className="size-2 rounded-full bg-destructive/60" />
 			<div className="size-2 rounded-full bg-amber-400/80" />
 			<div className="size-2 rounded-full bg-emerald-500/80" />
-			<span className="ml-auto font-mono text-[11px] text-muted-foreground">
+			<span className="ml-auto font-terminal text-[13px] text-muted-foreground">
 				app.switchbord.ai/inbox
 			</span>
 		</div>
-		<div className="grid min-h-[360px] grid-cols-[200px_1fr]">
+		<div className="grid min-h-[380px] grid-cols-[200px_1fr]">
 			{/* Inbox list panel */}
 			<div className="space-y-1 border-r border-border bg-muted/20 p-2">
 				{inboxContacts.map((contact, i) => (
@@ -126,21 +139,16 @@ const HeroMockup = ({ t }: { t: (key: string) => string }) => (
 					</div>
 				))}
 			</div>
-			{/* Conversation panel */}
+			{/* Conversation panel — plays the live loop */}
 			<div className="flex flex-col">
-				<div className="border-b border-border px-4 py-2 text-xs font-medium">
-					Laura Bianchi
+				<div className="flex items-center justify-between border-b border-border px-4 py-2 text-xs font-medium">
+					<span>Laura Bianchi</span>
+					<span className="font-terminal text-[12px] text-muted-foreground">
+						{t("mockup.live")}
+					</span>
 				</div>
 				<div className="flex-1 space-y-2 p-4">
-					<div className="max-w-[70%] rounded-2xl bg-muted/60 px-3 py-2 text-xs text-foreground/90">
-						Ciao! Vorrei sapere il prezzo del tour.
-					</div>
-					<div className="ml-auto max-w-[70%] rounded-2xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs">
-						Ciao Laura! Il prezzo è €299 per persona. Vuoi prenotare?
-					</div>
-					<div className="max-w-[70%] rounded-2xl bg-muted/60 px-3 py-2 text-xs text-foreground/90">
-						Sì, grazie! 🌟
-					</div>
+					<MockupLiveThread deliveredLabel={t("mockup.delivered")} />
 				</div>
 				<div className="flex items-center gap-2 border-t border-border p-3">
 					<div className="flex-1 rounded-md border border-border bg-background px-3 py-1.5 text-xs text-muted-foreground">
@@ -167,7 +175,7 @@ const PreviewCard = ({
 	<div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 hover:shadow-md">
 		<div className="flex items-center justify-between border-b border-border bg-muted/30 px-4 py-2">
 			<span className="text-xs font-medium">{title}</span>
-			<span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+			<span className="font-terminal text-[12px] uppercase tracking-wider text-muted-foreground">
 				{label}
 			</span>
 		</div>
@@ -198,125 +206,119 @@ const Page = async () => {
 			<JsonLd code={organizationJsonLd} />
 			<LandingNav />
 
-			{/* Hero */}
+			{/* ───────────────────────── Hero ───────────────────────── */}
 			<section
 				id="hero"
 				className="relative overflow-hidden border-b border-border"
 			>
-				<div className="pointer-events-none absolute inset-0 bg-mesh-emerald" />
-				<div className="relative mx-auto max-w-6xl px-6 pt-20 pb-24">
-					<div className="grid items-center gap-12 lg:grid-cols-12">
-						<div className="lg:col-span-5">
-							<Badge
-								variant="secondary"
-								className="mb-5 border border-emerald-500/20 bg-emerald-50 text-emerald-700"
-							>
-								{t("hero.badge")}
-							</Badge>
+				<div className="relative mx-auto max-w-6xl px-6 pb-28 pt-24 text-center">
+					<Badge
+						variant="secondary"
+						className="mb-6 border border-emerald-500/20 bg-emerald-50 text-emerald-700"
+					>
+						{t("hero.badge")}
+					</Badge>
 
-							<h1 className="text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">
-								{t("hero.title")}{" "}
-								<span className="text-emerald-600">
-									{t("hero.titleHighlight")}
-								</span>
-							</h1>
+					<h1 className="font-display mx-auto max-w-3xl text-5xl leading-[1.04] sm:text-6xl lg:text-7xl">
+						{t("hero.title")}{" "}
+						<span className="italic text-emerald-600">
+							{t("hero.titleHighlight")}
+						</span>
+					</h1>
 
-							<p className="mt-5 max-w-xl text-lg text-muted-foreground">
-								{t("hero.description")}
-							</p>
+					<p className="mx-auto mt-6 max-w-xl text-lg text-muted-foreground">
+						{t("hero.description")}
+					</p>
 
-							<div className="mt-8 flex flex-wrap items-center gap-3">
-								<Button asChild size="lg">
-									<a href="https://app.switchbord.ai/sign-up">
-										{t("hero.primaryCta")}
-										<ExternalLinkIcon />
-									</a>
-								</Button>
-								<Button asChild size="lg" variant="outline">
-									<a href="https://github.com/GBVAI/switchbord">
-										<StarIcon />
-										{t("hero.secondaryCta")}
-									</a>
-								</Button>
-							</div>
+					<div className="mt-9 flex flex-wrap items-center justify-center gap-3">
+						<Button asChild size="lg">
+							<a href="https://app.switchbord.ai/sign-up">
+								{t("hero.primaryCta")}
+							</a>
+						</Button>
+						<Button asChild size="lg" variant="outline">
+							<a href="https://github.com/GBVAI/switchbord">
+								<StarIcon />
+								{t("hero.secondaryCta")}
+							</a>
+						</Button>
+					</div>
 
-							{/* Live GitHub stars badge */}
-							<div className="mt-4">
-								<GitHubStarsBadge variant="hero" />
-							</div>
+					<div className="mt-5 flex justify-center">
+						<GitHubStarsBadge variant="hero" />
+					</div>
 
-							<div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
-								<span className="flex items-center gap-1.5">
-									<span className="size-1.5 rounded-full bg-emerald-500" />
-									{t("hero.bullets.license")}
-								</span>
-								<span className="flex items-center gap-1.5">
-									<span className="size-1.5 rounded-full bg-emerald-500" />
-									{t("hero.bullets.selfHost")}
-								</span>
-								<span className="flex items-center gap-1.5">
-									<span className="size-1.5 rounded-full bg-emerald-500" />
-									{t("hero.bullets.italianCloud")}
-								</span>
-							</div>
-						</div>
+					{/* terminal micro-bullets */}
+					<div className="font-terminal mt-8 flex flex-wrap items-center justify-center gap-x-7 gap-y-2 text-[15px] text-muted-foreground">
+						<span>{t("hero.bullets.license")}</span>
+						<span>{t("hero.bullets.selfHost")}</span>
+						<span className="tick" aria-hidden="true">
+							{t("hero.bullets.delivered")}
+						</span>
+					</div>
 
-						<div className="lg:col-span-7">
-							<HeroMockup t={t} />
-						</div>
+					{/* Hero artifact — the living inbox */}
+					<div className="mx-auto mt-16 max-w-4xl text-left">
+						<HeroMockup t={t} />
 					</div>
 				</div>
 			</section>
 
-			{/* Social proof strip — open-source badge, live GitHub stars, tech logos */}
 			<SocialProofStrip />
 
-			{/* Features Grid */}
+			{/* ───────────────────── Features (numbered) ───────────────────── */}
 			<section className="border-b border-border">
-				<div className="mx-auto max-w-6xl px-6 py-24">
-					<div className="mb-12 text-center">
-						<h2 className="text-3xl font-semibold tracking-tight">
-							{t("featuresSection.title")}
-						</h2>
-						<p className="mt-3 text-muted-foreground">
-							{t("featuresSection.description")}
-						</p>
-					</div>
+				<div className="mx-auto max-w-5xl px-6 py-24">
+					<Eyebrow>{t("featuresSection.eyebrow")}</Eyebrow>
+					<h2 className="font-display mt-4 max-w-2xl text-4xl leading-tight sm:text-5xl">
+						{t("featuresSection.title")}
+					</h2>
+					<p className="mt-4 max-w-xl text-muted-foreground">
+						{t("featuresSection.description")}
+					</p>
 
-					<div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-						{features.map((feature) => (
+					<div className="mt-14">
+						{features.map((feature, i) => (
 							<div
 								key={feature.titleKey}
-								className="group rounded-lg border border-border bg-card/80 p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 hover:shadow-md"
+								className="group grid grid-cols-[auto_1fr_auto] items-baseline gap-5 border-t border-border py-5 transition-colors last:border-b hover:bg-muted/30"
 							>
-								<div className="flex size-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 transition-transform group-hover:scale-105">
-									<feature.icon className="size-5" />
+								<span className="font-terminal w-9 text-[15px] text-muted-foreground/70">
+									{String(i + 1).padStart(2, "0")}
+								</span>
+								<div>
+									<h3 className="flex items-center gap-3 text-lg font-semibold tracking-tight">
+										<feature.icon className="size-4 text-emerald-700" />
+										{t(feature.titleKey)}
+									</h3>
+									<p className="mt-1.5 max-w-lg text-sm text-muted-foreground">
+										{t(feature.descriptionKey)}
+									</p>
 								</div>
-								<h3 className="mt-4 text-base font-semibold">
-									{t(feature.titleKey)}
-								</h3>
-								<p className="mt-2 text-sm text-muted-foreground">
-									{t(feature.descriptionKey)}
-								</p>
+								<span
+									className="tick text-lg opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+									aria-hidden="true"
+								>
+									✓✓
+								</span>
 							</div>
 						))}
 					</div>
 				</div>
 			</section>
 
-			{/* {t("preview.title")} */}
+			{/* ───────────────────── Product previews ───────────────────── */}
 			<section className="border-b border-border bg-muted/20">
 				<div className="mx-auto max-w-6xl px-6 py-24">
-					<div className="mb-12 text-center">
-						<h2 className="text-3xl font-semibold tracking-tight">
-							{t("preview.title")}
-						</h2>
-						<p className="mt-3 text-muted-foreground">
-							{t("preview.description")}
-						</p>
-					</div>
+					<Eyebrow>{t("preview.eyebrow")}</Eyebrow>
+					<h2 className="font-display mt-4 text-4xl leading-tight sm:text-5xl">
+						{t("preview.title")}
+					</h2>
+					<p className="mt-4 max-w-xl text-muted-foreground">
+						{t("preview.description")}
+					</p>
 
-					<div className="grid gap-6 md:grid-cols-3">
+					<div className="mt-14 grid gap-6 md:grid-cols-3">
 						<PreviewCard
 							label={t("preview.cards.inbox.label")}
 							title={t("preview.cards.inbox.title")}
@@ -409,7 +411,7 @@ const Page = async () => {
 									<div className="font-medium">
 										{t("preview.cards.settings.webhookUrl")}
 									</div>
-									<div className="mt-1 truncate font-mono text-[10px] text-muted-foreground">
+									<div className="font-terminal mt-1 truncate text-[13px] text-muted-foreground">
 										https://api.switchbord.ai/wh/…
 									</div>
 								</div>
@@ -443,180 +445,190 @@ const Page = async () => {
 				</div>
 			</section>
 
-			{/* Docs entry strip */}
-			<section className="border-b border-border bg-muted/20">
-				<div className="mx-auto max-w-6xl px-6 py-20">
-					<div className="mb-10 text-center">
-						<h2 className="text-3xl font-semibold tracking-tight">
-							{t("docs.title")}
-						</h2>
-						<p className="mt-3 text-muted-foreground">
-							{t("docs.description")}
-						</p>
-					</div>
+			{/* ───────────────────── Docs entry ───────────────────── */}
+			<section className="border-b border-border">
+				<div className="mx-auto max-w-6xl px-6 py-24">
+					<Eyebrow>{t("docs.eyebrow")}</Eyebrow>
+					<h2 className="font-display mt-4 text-4xl leading-tight sm:text-5xl">
+						{t("docs.title")}
+					</h2>
+					<p className="mt-4 max-w-xl text-muted-foreground">
+						{t("docs.description")}
+					</p>
 
-					<div className="grid gap-6 sm:grid-cols-3">
-						<a
-							href="https://docs.switchbord.ai/quickstart"
-							className="group flex flex-col rounded-xl border border-border bg-card/80 p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 hover:shadow-md"
-						>
-							<div className="flex size-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 transition-transform group-hover:scale-105">
-								<ZapIcon className="size-5" />
-							</div>
-							<h3 className="mt-4 text-base font-semibold">
-								{t("docs.quickstart.title")}
-							</h3>
-							<p className="mt-2 flex-1 text-sm text-muted-foreground">
-								{t("docs.quickstart.description")}
-							</p>
-							<span className="mt-4 flex items-center gap-1 text-sm font-medium text-emerald-700 transition-gap group-hover:gap-2">
-								{t("docs.quickstart.link")}{" "}
-								<ArrowRightIcon className="size-3.5" />
-							</span>
-						</a>
-
-						<a
-							href="https://docs.switchbord.ai/api-reference/introduction"
-							className="group flex flex-col rounded-xl border border-border bg-card/80 p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 hover:shadow-md"
-						>
-							<div className="flex size-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 transition-transform group-hover:scale-105">
-								<TerminalIcon className="size-5" />
-							</div>
-							<h3 className="mt-4 text-base font-semibold">
-								{t("docs.api.title")}
-							</h3>
-							<p className="mt-2 flex-1 text-sm text-muted-foreground">
-								{t("docs.api.description")}
-							</p>
-							<span className="mt-4 flex items-center gap-1 text-sm font-medium text-emerald-700 transition-gap group-hover:gap-2">
-								{t("docs.api.link")} <ArrowRightIcon className="size-3.5" />
-							</span>
-						</a>
-
-						<a
-							href="https://docs.switchbord.ai/development"
-							className="group flex flex-col rounded-xl border border-border bg-card/80 p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 hover:shadow-md"
-						>
-							<div className="flex size-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 transition-transform group-hover:scale-105">
-								<BookOpenIcon className="size-5" />
-							</div>
-							<h3 className="mt-4 text-base font-semibold">
-								{t("docs.selfHosting.title")}
-							</h3>
-							<p className="mt-2 flex-1 text-sm text-muted-foreground">
-								{t("docs.selfHosting.description")}
-							</p>
-							<span className="mt-4 flex items-center gap-1 text-sm font-medium text-emerald-700 transition-gap group-hover:gap-2">
-								{t("docs.selfHosting.link")}{" "}
-								<ArrowRightIcon className="size-3.5" />
-							</span>
-						</a>
+					<div className="mt-14 grid gap-6 sm:grid-cols-3">
+						{[
+							{
+								href: "https://docs.switchbord.ai/quickstart",
+								icon: ZapIcon,
+								title: t("docs.quickstart.title"),
+								desc: t("docs.quickstart.description"),
+								link: t("docs.quickstart.link"),
+							},
+							{
+								href: "https://docs.switchbord.ai/api-reference/introduction",
+								icon: TerminalIcon,
+								title: t("docs.api.title"),
+								desc: t("docs.api.description"),
+								link: t("docs.api.link"),
+							},
+							{
+								href: "https://docs.switchbord.ai/development",
+								icon: BookOpenIcon,
+								title: t("docs.selfHosting.title"),
+								desc: t("docs.selfHosting.description"),
+								link: t("docs.selfHosting.link"),
+							},
+						].map((d) => (
+							<a
+								key={d.title}
+								href={d.href}
+								className="group flex flex-col border-t border-border pt-6 transition-colors hover:border-emerald-500/50"
+							>
+								<d.icon className="size-5 text-emerald-700 transition-transform group-hover:-translate-y-0.5" />
+								<h3 className="mt-4 text-base font-semibold">{d.title}</h3>
+								<p className="mt-2 flex-1 text-sm text-muted-foreground">
+									{d.desc}
+								</p>
+								<span className="mt-4 flex items-center gap-1 text-sm font-medium text-emerald-700 transition-gap group-hover:gap-2">
+									{d.link} <ArrowRightIcon className="size-3.5" />
+								</span>
+							</a>
+						))}
 					</div>
 				</div>
 			</section>
 
-			{/* {t("openSource.badge")} Section */}
-			<section className="border-b border-border">
-				<div className="mx-auto max-w-6xl px-6 py-24">
-					<div className="mb-12 text-center">
-						<Badge variant="outline" className="mb-4">
-							<CodeIcon className="size-3" />
-							{t("openSource.badge")}
-						</Badge>
-						<h2 className="text-3xl font-semibold tracking-tight">
-							{t("openSource.title")}
-						</h2>
-						<p className="mx-auto mt-3 max-w-2xl text-muted-foreground">
-							{t("openSource.description")}
-						</p>
+			{/* ─────────────── SIGNAL SLAB — open source, in the dark ─────────────── */}
+			<section className="signal-ink relative overflow-hidden">
+				{/* ASCII field (client, idle-mounted) */}
+				<SignalField />
+				{/* no-JS / reduced-motion static frame */}
+				<noscript>
+					<div className="absolute inset-0 opacity-60">
+						<SignalField staticFrame />
 					</div>
+				</noscript>
+				<div className="scanline" aria-hidden="true" />
 
-					<div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+				<div className="relative mx-auto max-w-5xl px-6 py-32">
+					{/* legibility scrim behind the copy block */}
+					<div
+						aria-hidden="true"
+						className="pointer-events-none absolute left-1/2 top-0 h-[120%] w-[130%] -translate-x-1/2 -translate-y-[8%]"
+						style={{
+							background:
+								"radial-gradient(60% 55% at 50% 42%, rgba(6,14,11,0.72) 0%, rgba(6,14,11,0.35) 45%, transparent 75%)",
+						}}
+					/>
+					<p className="eyebrow relative text-emerald-300/80">
+						{t("openSource.eyebrow")}
+					</p>
+					<h2 className="font-display relative mt-5 max-w-2xl text-5xl leading-[1.05] text-emerald-50 sm:text-6xl">
+						{t("openSource.title")}
+					</h2>
+					<p className="relative mt-6 max-w-xl text-lg leading-relaxed text-emerald-100/75">
+						{t("openSource.description")}
+					</p>
+
+					<div className="relative mt-14 grid gap-px overflow-hidden rounded-lg border border-emerald-500/25 bg-emerald-500/10 sm:grid-cols-2 lg:grid-cols-4">
 						{["license", "docker", "deployAnywhere", "oneClick"].map((item) => (
 							<div
 								key={item}
-								className="rounded-lg border border-border bg-card/80 p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 hover:shadow-md"
+								className="bg-[#0a0f0d]/80 p-5 backdrop-blur-sm transition-colors hover:bg-[#0d1512]/80"
 							>
-								<h3 className="text-sm font-semibold">
+								<h3 className="font-terminal text-[15px] uppercase tracking-wider text-emerald-300">
 									{t(`openSource.cards.${item}.title`)}
 								</h3>
-								<p className="mt-2 text-sm text-muted-foreground">
+								<p className="mt-2 text-sm leading-relaxed text-emerald-100/60">
 									{t(`openSource.cards.${item}.description`)}
 								</p>
 							</div>
 						))}
 					</div>
 
-					<div className="mt-10 flex flex-wrap items-center justify-center gap-4">
-						<Button asChild variant="outline" size="lg">
+					<div className="relative mt-12 flex flex-wrap items-center gap-3">
+						<Button
+							asChild
+							size="lg"
+							className="bg-emerald-500 text-[#06110c] hover:bg-emerald-400"
+						>
 							<a href="https://github.com/GBVAI/switchbord">
 								<GitForkIcon />
 								{t("openSource.buttons.github")}
 							</a>
 						</Button>
-						<Button asChild variant="outline" size="lg">
-							<a href="https://docs.switchbord.ai/quickstart">
-								<ContainerIcon />
-								{t("openSource.buttons.selfHosting")}
-							</a>
-						</Button>
-						<Button asChild variant="outline" size="lg">
-							<a href="https://railway.com/template/switchbord">
-								<RocketIcon />
-								{t("openSource.buttons.railway")}
-							</a>
-						</Button>
-						<Button asChild variant="outline" size="lg">
-							<a href="https://vercel.com/new/clone?repository-url=https://github.com/GBVAI/switchbord">
-								<ServerIcon />
-								{t("openSource.buttons.vercel")}
-							</a>
-						</Button>
+						{[
+							{
+								href: "https://docs.switchbord.ai/quickstart",
+								icon: ContainerIcon,
+								label: t("openSource.buttons.selfHosting"),
+							},
+							{
+								href: "https://railway.com/template/switchbord",
+								icon: RocketIcon,
+								label: t("openSource.buttons.railway"),
+							},
+							{
+								href: "https://vercel.com/new/clone?repository-url=https://github.com/GBVAI/switchbord",
+								icon: ServerIcon,
+								label: t("openSource.buttons.vercel"),
+							},
+						].map((b) => (
+							<Button
+								key={b.label}
+								asChild
+								variant="outline"
+								size="lg"
+								className="border-emerald-500/30 bg-transparent text-emerald-200 hover:bg-emerald-500/10 hover:text-emerald-100"
+							>
+								<a href={b.href}>
+									<b.icon />
+									{b.label}
+								</a>
+							</Button>
+						))}
 					</div>
+
+					<p className="font-terminal relative mt-10 text-[14px] text-emerald-300/70">
+						{t("openSource.terminal")}
+					</p>
 				</div>
 			</section>
 
-			{/* Tech Stack */}
-			<section className="border-b border-border bg-muted/30">
-				<div className="mx-auto max-w-6xl px-6 py-24">
-					<div className="text-center">
-						<h2 className="text-3xl font-semibold tracking-tight">
-							{t("tech.title")}
-						</h2>
-						<p className="mt-3 text-muted-foreground">
-							{t("tech.description")}
-						</p>
-					</div>
-
-					<div className="mt-10 flex flex-wrap items-center justify-center gap-3">
+			{/* ───────────────────── Tech stack ───────────────────── */}
+			<section className="border-b border-border">
+				<div className="mx-auto max-w-5xl px-6 py-20">
+					<Eyebrow>{t("tech.eyebrow")}</Eyebrow>
+					<div className="mt-6 flex flex-wrap items-baseline gap-x-8 gap-y-3">
 						{techStack.map((tech) => (
-							<Badge
+							<a
 								key={tech.name}
-								variant="secondary"
-								className="px-4 py-1.5 text-sm"
-								asChild
+								href={tech.href}
+								className="font-display text-2xl text-foreground/70 transition-colors hover:text-emerald-700"
 							>
-								<a href={tech.href}>{tech.name}</a>
-							</Badge>
+								{tech.name}
+							</a>
 						))}
 					</div>
 				</div>
 			</section>
 
-			{/* Footer */}
+			{/* ───────────────────── Footer ───────────────────── */}
 			<footer className="border-t border-border bg-card/30">
 				<div className="mx-auto max-w-6xl px-6 py-14">
 					<div className="grid gap-10 md:grid-cols-[1.4fr_repeat(4,1fr)]">
-						{/* Col 1 — Wordmark + tagline + social */}
 						<div>
-							<div className="flex items-center gap-2">
-								<span className="text-base font-semibold tracking-tight">
-									switchbord
-								</span>
-							</div>
+							<span className="font-display text-xl tracking-tight">
+								switchbord
+							</span>
 							<p className="mt-3 max-w-xs text-sm text-muted-foreground">
 								{footer("tagline")}
 							</p>
+							<FooterMotd
+								prompt={footer("motd.prompt")}
+								response={footer("motd.response")}
+							/>
 							<div className="mt-5 flex items-center gap-3">
 								<a
 									href="https://github.com/GBVAI/switchbord"
@@ -649,183 +661,126 @@ const Page = async () => {
 									</svg>
 								</a>
 							</div>
-							{/* Live stars badge */}
 							<div className="mt-3">
 								<GitHubStarsBadge variant="footer" />
 							</div>
 						</div>
 
-						{/* Col 2 — Product */}
-						<div>
-							<h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-								{footer("columns.product.title")}
-							</h4>
-							<ul className="space-y-2 text-sm">
-								<li>
-									<a
-										href="https://app.switchbord.ai/inbox"
-										className="text-muted-foreground transition-colors hover:text-foreground"
-									>
-										{footer("columns.product.inbox")}
-									</a>
-								</li>
-								<li>
-									<a
-										href="https://app.switchbord.ai/templates"
-										className="text-muted-foreground transition-colors hover:text-foreground"
-									>
-										{footer("columns.product.templates")}
-									</a>
-								</li>
-								<li>
-									<a
-										href="https://app.switchbord.ai/campaigns"
-										className="text-muted-foreground transition-colors hover:text-foreground"
-									>
-										{footer("columns.product.broadcasts")}
-									</a>
-								</li>
-								<li>
-									<a
-										href="https://app.switchbord.ai/campaigns"
-										className="text-muted-foreground transition-colors hover:text-foreground"
-									>
-										{footer("columns.product.campaigns")}
-									</a>
-								</li>
-								<li>
-									<a
-										href="https://app.switchbord.ai/journeys"
-										className="text-muted-foreground transition-colors hover:text-foreground"
-									>
-										{footer("columns.product.journeyEditor")}
-									</a>
-								</li>
-								<li>
-									<Link
-										href={"/pricing" as Route}
-										className="text-muted-foreground transition-colors hover:text-foreground"
-									>
-										{footer("columns.product.pricing")}
-									</Link>
-								</li>
-							</ul>
-						</div>
-
-						{/* Col 3 — Developers */}
-						<div>
-							<h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-								{footer("columns.developers.title")}
-							</h4>
-							<ul className="space-y-2 text-sm">
-								<li>
-									<a
-										href="https://docs.switchbord.ai"
-										className="text-muted-foreground transition-colors hover:text-foreground"
-									>
-										{footer("columns.developers.docs")}
-									</a>
-								</li>
-								<li>
-									<a
-										href="https://docs.switchbord.ai/api-reference/introduction"
-										className="text-muted-foreground transition-colors hover:text-foreground"
-									>
-										{footer("columns.developers.apiReference")}
-									</a>
-								</li>
-								<li>
-									<a
-										href="https://docs.switchbord.ai/development"
-										className="text-muted-foreground transition-colors hover:text-foreground"
-									>
-										{footer("columns.developers.selfHosting")}
-									</a>
-								</li>
-								<li>
-									<a
-										href="https://github.com/GBVAI/switchbord"
-										className="text-muted-foreground transition-colors hover:text-foreground"
-									>
-										GitHub
-									</a>
-								</li>
-							</ul>
-						</div>
-						{/* Col 4 — Company */}
-						<div>
-							<h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-								{footer("columns.company.title")}
-							</h4>
-							<ul className="space-y-2 text-sm">
-								<li>
-									<Link
-										href="https://github.com/GBVAI/switchbord"
-										className="text-muted-foreground transition-colors hover:text-foreground"
-									>
-										{footer("columns.company.about")}
-									</Link>
-								</li>
-								<li>
-									<Link
-										href={"/customers" as Route}
-										className="text-muted-foreground transition-colors hover:text-foreground"
-									>
-										{footer("columns.company.customers")}
-									</Link>
-								</li>
-								<li>
-									<Link
-										href={"/changelog" as Route}
-										className="text-muted-foreground transition-colors hover:text-foreground"
-									>
-										{footer("columns.company.changelog")}
-									</Link>
-								</li>
-								<li>
-									<Link
-										href={"/security" as Route}
-										className="text-muted-foreground transition-colors hover:text-foreground"
-									>
-										{footer("columns.company.security")}
-									</Link>
-								</li>
-								<li>
-									<a
-										href="https://github.com/GBVAI/switchbord"
-										className="text-muted-foreground transition-colors hover:text-foreground"
-									>
-										{footer("columns.company.openSource")}
-									</a>
-								</li>
-							</ul>
-						</div>
-
-						{/* Col 5 — Compare */}
-						<div>
-							<h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-								{footer("columns.compare.title")}
-							</h4>
-							<ul className="space-y-2 text-sm">
-								<li>
-									<Link
-										href={"/compare/respond-io" as Route}
-										className="text-muted-foreground transition-colors hover:text-foreground"
-									>
-										{footer("columns.compare.respondIo")}
-									</Link>
-								</li>
-								<li>
-									<Link
-										href={"/compare/charles" as Route}
-										className="text-muted-foreground transition-colors hover:text-foreground"
-									>
-										{footer("columns.compare.charles")}
-									</Link>
-								</li>
-								{/* vs Sinch and vs Superchat comparison pages planned — see BORD-185 follow-ups */}
-							</ul>
-						</div>
+						{[
+							{
+								title: footer("columns.product.title"),
+								links: [
+									{
+										label: footer("columns.product.inbox"),
+										href: "https://app.switchbord.ai/inbox",
+									},
+									{
+										label: footer("columns.product.templates"),
+										href: "https://app.switchbord.ai/templates",
+									},
+									{
+										label: footer("columns.product.broadcasts"),
+										href: "https://app.switchbord.ai/campaigns",
+									},
+									{
+										label: footer("columns.product.journeyEditor"),
+										href: "https://app.switchbord.ai/journeys",
+									},
+									{
+										label: footer("columns.product.pricing"),
+										href: "/pricing",
+										route: true,
+									},
+								],
+							},
+							{
+								title: footer("columns.developers.title"),
+								links: [
+									{
+										label: footer("columns.developers.docs"),
+										href: "https://docs.switchbord.ai",
+									},
+									{
+										label: footer("columns.developers.apiReference"),
+										href: "https://docs.switchbord.ai/api-reference/introduction",
+									},
+									{
+										label: footer("columns.developers.selfHosting"),
+										href: "https://docs.switchbord.ai/development",
+									},
+									{
+										label: "GitHub",
+										href: "https://github.com/GBVAI/switchbord",
+									},
+								],
+							},
+							{
+								title: footer("columns.company.title"),
+								links: [
+									{
+										label: footer("columns.company.customers"),
+										href: "/customers",
+										route: true,
+									},
+									{
+										label: footer("columns.company.changelog"),
+										href: "/changelog",
+										route: true,
+									},
+									{
+										label: footer("columns.company.security"),
+										href: "/security",
+										route: true,
+									},
+									{
+										label: footer("columns.company.openSource"),
+										href: "https://github.com/GBVAI/switchbord",
+									},
+								],
+							},
+							{
+								title: footer("columns.compare.title"),
+								links: [
+									{
+										label: footer("columns.compare.respondIo"),
+										href: "/compare/respond-io",
+										route: true,
+									},
+									{
+										label: footer("columns.compare.charles"),
+										href: "/compare/charles",
+										route: true,
+									},
+								],
+							},
+						].map((col) => (
+							<div key={col.title}>
+								<h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+									{col.title}
+								</h4>
+								<ul className="space-y-2 text-sm">
+									{col.links.map((l) => (
+										<li key={l.label}>
+											{l.route ? (
+												<Link
+													href={l.href as Route}
+													className="text-muted-foreground transition-colors hover:text-foreground"
+												>
+													{l.label}
+												</Link>
+											) : (
+												<a
+													href={l.href}
+													className="text-muted-foreground transition-colors hover:text-foreground"
+												>
+													{l.label}
+												</a>
+											)}
+										</li>
+									))}
+								</ul>
+							</div>
+						))}
 					</div>
 
 					<div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center">

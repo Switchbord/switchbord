@@ -1,15 +1,111 @@
 @import "@repo/design-system/styles/globals.css";
 
-.bg-mesh-emerald {
-	background-image:
-		radial-gradient(
-			circle 600px at 25% 15%,
-			oklch(0.92 0.08 160 / 0.45),
-			transparent 70%
-		),
-		radial-gradient(
-			circle 500px at 85% 60%,
-			oklch(0.95 0.04 175 / 0.35),
-			transparent 70%
-		);
+/* -------------------------------------------------------------------------- */
+/* Switchbord web — editorial paper theme                                      */
+/* The operator app keeps the design-system "public-beta mist"; the marketing  */
+/* site shifts to warm paper so the emerald signal and serif display read as   */
+/* print, not chrome. Scoped to apps/web only.                                 */
+/* -------------------------------------------------------------------------- */
+:root {
+	--background: oklch(0.984 0.003 95); /* warm paper */
+	--card: oklch(0.995 0.002 95);
+	--muted: oklch(0.952 0.004 95);
+	--border: oklch(0.905 0.004 95);
+	--border-hairline: oklch(0.912 0.003 95);
+	--signal: oklch(0.62 0.19 152); /* phosphor emerald */
+	--signal-ink: oklch(0.145 0.008 160); /* near-black green-ink */
+}
+
+/* Selection: emerald on ink — the one-line gallery tell. */
+::selection {
+	background: var(--signal);
+	color: oklch(0.99 0.01 160);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Typography                                                                  */
+/* Display: Aleo (slab serif) via --font-display, wired in layout.tsx.         */
+/* Mono terminal accents: VT323 via --font-terminal. Body stays IBM Plex Sans. */
+/* -------------------------------------------------------------------------- */
+.font-display {
+	font-family: var(--font-display), "Georgia", serif;
+	font-weight: 300;
+	letter-spacing: -0.02em;
+}
+
+.font-terminal {
+	font-family: var(--font-terminal), "JetBrains Mono", ui-monospace, monospace;
+	font-weight: 400;
+}
+
+/* Uppercase micro-eyebrow: the editorial label above section headlines. */
+.eyebrow {
+	font-family: var(--font-terminal), ui-monospace, monospace;
+	font-size: 0.72rem;
+	letter-spacing: 0.22em;
+	text-transform: uppercase;
+	color: var(--muted-foreground);
+}
+.eyebrow::before {
+	content: "· ";
+	color: var(--signal);
+}
+
+/* ✓✓ delivered glyph — always emerald, always terminal. */
+.tick {
+	font-family: var(--font-terminal), ui-monospace, monospace;
+	color: var(--signal);
+	letter-spacing: -0.05em;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Signal Field — the emerald-phosphor ASCII slab                              */
+/* -------------------------------------------------------------------------- */
+.signal-field {
+	position: absolute;
+	inset: 0;
+	display: block;
+	width: 100%;
+	height: 100%;
+	cursor: crosshair;
+}
+
+.signal-ink {
+	background: radial-gradient(
+		120% 90% at 50% 0%,
+		oklch(0.17 0.02 160) 0%,
+		oklch(0.11 0.014 160) 55%,
+		oklch(0.08 0.01 160) 100%
+	);
+	color: oklch(0.93 0.02 150);
+}
+
+/* Scanline sweep — a single slow highlight band crossing the field. */
+.scanline {
+	position: absolute;
+	inset-inline: 0;
+	height: 22%;
+	top: -25%;
+	pointer-events: none;
+	background: linear-gradient(
+		to bottom,
+		transparent 0%,
+		oklch(0.62 0.19 152 / 0.05) 45%,
+		oklch(0.62 0.19 152 / 0.1) 50%,
+		oklch(0.62 0.19 152 / 0.05) 55%,
+		transparent 100%
+	);
+	animation: scanline 9s linear infinite;
+}
+@keyframes scanline {
+	to {
+		top: 125%;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.scanline {
+		animation: none;
+		opacity: 0;
+	}
 }

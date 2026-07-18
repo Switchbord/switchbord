@@ -232,15 +232,19 @@
 			"bullets": {
 				"license": "AGPLv3 licensed",
 				"selfHost": "Self-host ready",
-				"italianCloud": "Italian-hosted cloud"
+				"italianCloud": "Italian-hosted cloud",
+				"delivered": "entregado ✓✓"
 			}
 		},
 		"mockup": {
-			"typeMessage": "Type a message…"
+			"typeMessage": "Type a message…",
+			"live": "en vivo",
+			"delivered": "entregado"
 		},
 		"featuresSection": {
 			"title": "Everything you need for WhatsApp ops",
-			"description": "Built for teams that need reliability, control, and transparency."
+			"description": "Built for teams that need reliability, control, and transparency.",
+			"eyebrow": "La plataforma"
 		},
 		"features": {
 			"webhook": {
@@ -299,7 +303,8 @@
 					"keys": "4 keys",
 					"encrypted": "Encrypted at rest"
 				}
-			}
+			},
+			"eyebrow": "En el producto"
 		},
 		"docs": {
 			"title": "Start building in minutes",
@@ -318,7 +323,8 @@
 				"title": "Self-hosting",
 				"description": "Deploy on your infrastructure with Docker Compose.",
 				"link": "Deploy guide"
-			}
+			},
+			"eyebrow": "Construye"
 		},
 		"openSource": {
 			"badge": "Open Source",
@@ -347,11 +353,14 @@
 				"selfHosting": "Self-hosting guide",
 				"railway": "Deploy to Railway",
 				"vercel": "Deploy to Vercel"
-			}
+			},
+			"eyebrow": "Código abierto · AGPLv3",
+			"terminal": "switchbord — sesión iniciada 2026 · agplv3"
 		},
 		"tech": {
 			"title": "Built with modern tools",
-			"description": "A stack you already know and trust."
+			"description": "A stack you already know and trust.",
+			"eyebrow": "El stack"
 		}
 	},
 	"cta": {
@@ -402,7 +411,11 @@
 			}
 		},
 		"license": "MIT / AGPLv3 licensed",
-		"madeIn": "Hecho con cariño en Italia 🇮🇹"
+		"madeIn": "Hecho con cariño en Italia 🇮🇹",
+		"motd": {
+			"prompt": "switchbord:~$",
+			"response": "entregado ✓✓"
+		}
 	},
 	"pricing": {
 		"metadata": {
