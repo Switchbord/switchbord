@@ -23,11 +23,9 @@ import type { Route } from "next";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { FooterMotd } from "@/components/footer-motd";
-import { GitHubStarsBadge } from "@/components/github-stars";
 import { LandingNav } from "@/components/landing-nav";
 import { MockupLiveThread } from "@/components/mockup-live-thread";
 import { SignalField } from "@/components/signal-field";
-import { SocialProofStrip } from "@/components/social-proof-strip";
 import { StickyCta } from "@/components/sticky-cta";
 
 const features = [
@@ -139,11 +137,8 @@ const HeroMockup = ({ t }: { t: (key: string) => string }) => (
 			</div>
 			{/* Conversation panel — plays the live loop */}
 			<div className="flex flex-col">
-				<div className="flex items-center justify-between border-b border-border px-4 py-2 text-xs font-medium">
-					<span>Laura Bianchi</span>
-					<span className="font-terminal text-[12px] text-muted-foreground">
-						{t("mockup.live")}
-					</span>
+				<div className="border-b border-border px-4 py-2 text-xs font-medium">
+					Laura Bianchi
 				</div>
 				<div className="flex-1 space-y-2 p-4">
 					<MockupLiveThread deliveredLabel={t("mockup.delivered")} />
@@ -273,14 +268,9 @@ const Page = async () => {
 			{/* ───────────────────── Hero artifact — the living inbox, on paper ───────────────────── */}
 			<section className="border-b border-border">
 				<div className="mx-auto max-w-5xl px-6 py-24">
-					<Eyebrow>{t("mockup.eyebrow")}</Eyebrow>
-					<div className="mt-8">
-						<HeroMockup t={t} />
-					</div>
+					<HeroMockup t={t} />
 				</div>
 			</section>
-
-			<SocialProofStrip />
 
 			{/* ───────────────────── Features (numbered) ───────────────────── */}
 			<section className="border-b border-border">
@@ -690,9 +680,6 @@ const Page = async () => {
 										<path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
 									</svg>
 								</a>
-							</div>
-							<div className="mt-3">
-								<GitHubStarsBadge variant="footer" />
 							</div>
 						</div>
 

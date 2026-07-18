@@ -239,9 +239,7 @@
 		},
 		"mockup": {
 			"typeMessage": "Type a message…",
-			"live": "ao vivo",
-			"delivered": "entregue",
-			"eyebrow": "O produto, ao vivo"
+			"delivered": "entregue"
 		},
 		"featuresSection": {
 			"title": "Everything you need for WhatsApp ops",
@@ -378,15 +376,6 @@
 			"prompt": "Pronto para lançar operações WhatsApp?",
 			"button": "Comece grátis →"
 		}
-	},
-	"socialProof": {
-		"badges": {
-			"openSource": "100% open source",
-			"euHosted": "EU-hosted",
-			"gdprReady": "GDPR ready",
-			"whatsappApi": "WhatsApp Business API"
-		},
-		"builtWith": "Criado com"
 	},
 	"footer": {
 		"tagline": "The open-source WhatsApp operations platform. Self-host or run on our GDPR-compliant EU cloud.",

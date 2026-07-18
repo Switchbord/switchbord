@@ -239,9 +239,7 @@
 		},
 		"mockup": {
 			"typeMessage": "Type a message…",
-			"live": "实时",
-			"delivered": "已送达",
-			"eyebrow": "实时产品"
+			"delivered": "已送达"
 		},
 		"featuresSection": {
 			"title": "Everything you need for WhatsApp ops",
@@ -378,15 +376,6 @@
 			"prompt": "准备好发布 WhatsApp 运营了吗？",
 			"button": "免费开始 →"
 		}
-	},
-	"socialProof": {
-		"badges": {
-			"openSource": "100% open source",
-			"euHosted": "EU-hosted",
-			"gdprReady": "GDPR ready",
-			"whatsappApi": "WhatsApp Business API"
-		},
-		"builtWith": "构建于"
 	},
 	"footer": {
 		"tagline": "The open-source WhatsApp operations platform. Self-host or run on our GDPR-compliant EU cloud.",
