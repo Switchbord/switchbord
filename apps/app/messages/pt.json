@@ -1249,6 +1249,8 @@
 			},
 			"muted": "Muted",
 			"mutedIndefinitely": "Muted indefinitely",
+			"robotPaused": "Robot em pausa",
+			"robotPausedIndefinitely": "Robot em pausa indefinidamente",
 			"metaAdLabel": "From Meta ad",
 			"gbAgentDraftNeedsHuman": "GB-Agent tried — human review needed",
 			"gbAgentDraftReady": "GB-Agent draft ready",
@@ -1294,6 +1296,7 @@
 				"description": "Conversations matching this view will appear here."
 			},
 			"muted": "Muted",
+			"robotPaused": "Robot em pausa",
 			"backToList": "Back to list",
 			"viewContactInfo": "View contact info",
 			"sendingMessages": "Sending messages",
@@ -1619,6 +1622,19 @@
 				"confirm": "Override opt-out",
 				"submitting": "Applying…"
 			}
+		},
+		"robotPause": {
+			"pauseRobot": "Pausar robot",
+			"paused": "Pausado",
+			"pausedMinutes": "Pausado · {minutes}m",
+			"minutes10": "10 minutos",
+			"minutes60": "60 minutos",
+			"fullStop": "Paragem total",
+			"unpause": "Retomar",
+			"listIcon": "Robot em pausa",
+			"listIconUntil": "Robot em pausa até {when}",
+			"listIconIndefinite": "Robot em pausa indefinidamente",
+			"error": "Não foi possível atualizar a pausa do robot"
 		},
 		"newConversation": {
 			"title": "Nova mensagem",

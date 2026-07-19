@@ -453,6 +453,8 @@ export interface Conversation {
 	// BORD-346: conversation actions — pin / mute / close.
 	readonly pinnedAt?: string | null;
 	readonly mutedUntil?: string | null;
+	/** Pause Robot — GBCA/agent silence. null/off; ISO timed; "infinity" full stop. */
+	readonly robotPausedUntil?: string | null;
 	readonly closedAt?: string | null;
 	readonly archivedAt?: string | null;
 }

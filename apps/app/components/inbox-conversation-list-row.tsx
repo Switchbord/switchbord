@@ -8,7 +8,8 @@ import {
 } from "@repo/design-system/components/ui/popover";
 import { cn } from "@repo/design-system/lib/utils";
 import type { Conversation } from "@repo/domain";
-import { BellOff, UsersRoundIcon } from "lucide-react";
+import { isRobotPausedAt } from "@repo/domain";
+import { BellOff, Pause, UsersRoundIcon } from "lucide-react";
 import Image from "next/image";
 import { memo, useEffect, useMemo, useState } from "react";
 import { formatInboxActivityTimestamp } from "@/lib/inbox-activity-time";
@@ -39,6 +40,8 @@ export interface ConversationListRowProps {
 	readonly locale: string;
 	readonly mutedLabel: string;
 	readonly mutedIndefinitelyLabel: string;
+	readonly robotPausedLabel: string;
+	readonly robotPausedIndefinitelyLabel: string;
 	readonly metaAdLabel: string;
 	readonly gbAgentDraftNeedsHumanLabel: string;
 	readonly gbAgentDraftReadyLabel: string;
@@ -217,6 +220,8 @@ const ConversationListRowComponent = ({
 	locale,
 	mutedLabel,
 	mutedIndefinitelyLabel,
+	robotPausedLabel,
+	robotPausedIndefinitelyLabel,
 	metaAdLabel,
 	gbAgentDraftNeedsHumanLabel,
 	gbAgentDraftReadyLabel,
@@ -256,6 +261,12 @@ const ConversationListRowComponent = ({
 		? conversation.mutedUntil === "infinity"
 			? mutedIndefinitelyLabel
 			: mutedLabel
+		: undefined;
+	const robotPaused = isRobotPausedAt(conversation.robotPausedUntil);
+	const robotPausedTitle = conversation.robotPausedUntil
+		? conversation.robotPausedUntil === "infinity"
+			? robotPausedIndefinitelyLabel
+			: robotPausedLabel
 		: undefined;
 	const hasMetaAttribution = isMetaAttributionSource(
 		conversation.attribution?.sourceType,
@@ -347,6 +358,17 @@ const ConversationListRowComponent = ({
 							role="img"
 						>
 							<BellOff className="size-3" />
+						</span>
+					) : null}
+					{robotPaused ? (
+						<span
+							className="shrink-0 text-amber-700/80 dark:text-amber-300/80"
+							title={robotPausedTitle ?? robotPausedLabel}
+							aria-label={robotPausedTitle ?? robotPausedLabel}
+							role="img"
+							data-testid="conversation-row-robot-paused"
+						>
+							<Pause className="size-3" />
 						</span>
 					) : null}
 					{/* GB-Agent "Draft with me" generation status for THIS chat —
@@ -498,6 +520,8 @@ const propsEqual = (
 	prev.locale === next.locale &&
 	prev.mutedLabel === next.mutedLabel &&
 	prev.mutedIndefinitelyLabel === next.mutedIndefinitelyLabel &&
+	prev.robotPausedLabel === next.robotPausedLabel &&
+	prev.robotPausedIndefinitelyLabel === next.robotPausedIndefinitelyLabel &&
 	prev.metaAdLabel === next.metaAdLabel &&
 	prev.assignedToLabel === next.assignedToLabel &&
 	prev.unreadCountLabel === next.unreadCountLabel &&

@@ -411,6 +411,7 @@ const conversationRowFieldsEqual = (a: Conversation, b: Conversation) => {
 		a.closedAt !== b.closedAt ||
 		a.pinnedAt !== b.pinnedAt ||
 		a.mutedUntil !== b.mutedUntil ||
+		a.robotPausedUntil !== b.robotPausedUntil ||
 		a.subject !== b.subject ||
 		a.serviceWindowState !== b.serviceWindowState ||
 		a.isGroup !== b.isGroup ||

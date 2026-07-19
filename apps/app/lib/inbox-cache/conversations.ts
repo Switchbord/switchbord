@@ -64,6 +64,7 @@ const CONVERSATION_RAW_FIELDS = [
 	"slaFirstResponseAt",
 	"pinnedAt",
 	"mutedUntil",
+	"robotPausedUntil",
 	"closedAt",
 	"archivedAt",
 	"updatedAt",

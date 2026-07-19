@@ -589,6 +589,7 @@ export const readConversationActionColumns = (
 ): {
 	readonly pinnedAt: string | null;
 	readonly mutedUntil: string | null;
+	readonly robotPausedUntil: string | null;
 	readonly closedAt: string | null;
 	readonly archivedAt: string | null;
 	readonly campaignId: string | null;
@@ -596,6 +597,7 @@ export const readConversationActionColumns = (
 	const loose = row as unknown as {
 		pinned_at?: string | null;
 		muted_until?: string | null;
+		robot_paused_until?: string | null;
 		closed_at?: string | null;
 		archived_at?: string | null;
 		campaign_id?: string | null;
@@ -603,6 +605,7 @@ export const readConversationActionColumns = (
 	return {
 		pinnedAt: loose.pinned_at ?? null,
 		mutedUntil: loose.muted_until ?? null,
+		robotPausedUntil: loose.robot_paused_until ?? null,
 		closedAt: loose.closed_at ?? null,
 		archivedAt: loose.archived_at ?? null,
 		campaignId: loose.campaign_id ?? null,
@@ -1849,6 +1852,7 @@ const hydrateConversationRows = async (
 			messages: messagesByConversation.get(conversation.id) ?? [],
 			pinnedAt: actionColumns.pinnedAt,
 			mutedUntil: actionColumns.mutedUntil,
+			robotPausedUntil: actionColumns.robotPausedUntil,
 			closedAt: actionColumns.closedAt,
 			archivedAt: actionColumns.archivedAt,
 		};
@@ -2535,6 +2539,7 @@ const hydrateConversationRow = async (
 		),
 		pinnedAt: actionColumns.pinnedAt,
 		mutedUntil: actionColumns.mutedUntil,
+		robotPausedUntil: actionColumns.robotPausedUntil,
 		closedAt: actionColumns.closedAt,
 		archivedAt: actionColumns.archivedAt,
 		attribution: mergeEnrichedAttribution(

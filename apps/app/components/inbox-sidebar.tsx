@@ -812,6 +812,8 @@ const InnerSidebar = ({
 	// don't see new prop identities on every parent render.
 	const mutedLabel = t("muted");
 	const mutedIndefinitelyLabel = t("mutedIndefinitely");
+	const robotPausedLabel = t("robotPaused");
+	const robotPausedIndefinitelyLabel = t("robotPausedIndefinitely");
 	const metaAdLabel = t("metaAdLabel");
 	const gbAgentDraftNeedsHumanLabel = t("gbAgentDraftNeedsHuman");
 	const gbAgentDraftReadyLabel = t("gbAgentDraftReady");
@@ -1067,6 +1069,8 @@ const InnerSidebar = ({
 				locale={locale}
 				mutedLabel={mutedLabel}
 				mutedIndefinitelyLabel={mutedIndefinitelyLabel}
+				robotPausedLabel={robotPausedLabel}
+				robotPausedIndefinitelyLabel={robotPausedIndefinitelyLabel}
 				metaAdLabel={metaAdLabel}
 				gbAgentDraftNeedsHumanLabel={gbAgentDraftNeedsHumanLabel}
 				gbAgentDraftReadyLabel={gbAgentDraftReadyLabel}

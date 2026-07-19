@@ -161,6 +161,7 @@ import {
 import { CtwaAttributionCard } from "./inbox/ctwa-attribution-card";
 import { CtwaInlineAttributionCard } from "./inbox/ctwa-inline-attribution";
 import { DropZoneOverlay } from "./inbox/drop-zone-overlay";
+import { PauseRobotControl } from "./inbox/pause-robot-control";
 
 // BORD-FCP phase 1: code-split heavy, conditionally-visible leaves out of the
 // eager /inbox bundle. EmojiPicker drags in the full emoji-data table (~1.4k
@@ -373,6 +374,7 @@ export const InboxWorkspace = ({
 		gbAgentHumanReviewPreviewAllowed,
 		setGbAgentHumanReviewPreviewAllowed,
 	] = useState(false);
+	const [gbAgentAccessAllowed, setGbAgentAccessAllowed] = useState(false);
 	const [selectedId, setSelectedId] = useState(
 		initialConversationId &&
 			initialConversations.some(
@@ -424,21 +426,41 @@ export const InboxWorkspace = ({
 	useEffect(() => {
 		let cancelled = false;
 		setGbAgentHumanReviewPreviewAllowed(false);
+		setGbAgentAccessAllowed(false);
 		void fetch("/api/inbox/gb-agent/access")
 			.then(async (response) => {
-				if (!response.ok) return false;
+				if (!response.ok) {
+					return {
+						humanReview: false,
+						anyAllowed: false,
+					};
+				}
 				const body = (await response.json().catch(() => ({}))) as {
 					readonly modes?: {
+						readonly draft_reply?: { readonly allowed?: boolean };
+						readonly draft_with_me?: { readonly allowed?: boolean };
 						readonly human_review_preview?: { readonly allowed?: boolean };
 					};
 				};
-				return body.modes?.human_review_preview?.allowed === true;
+				const draftReply = body.modes?.draft_reply?.allowed === true;
+				const draftWithMe = body.modes?.draft_with_me?.allowed === true;
+				const humanReview = body.modes?.human_review_preview?.allowed === true;
+				return {
+					humanReview,
+					anyAllowed: draftReply || draftWithMe || humanReview,
+				};
 			})
-			.then((allowed) => {
-				if (!cancelled) setGbAgentHumanReviewPreviewAllowed(allowed);
+			.then((access) => {
+				if (!cancelled) {
+					setGbAgentHumanReviewPreviewAllowed(access.humanReview);
+					setGbAgentAccessAllowed(access.anyAllowed);
+				}
 			})
 			.catch(() => {
-				if (!cancelled) setGbAgentHumanReviewPreviewAllowed(false);
+				if (!cancelled) {
+					setGbAgentHumanReviewPreviewAllowed(false);
+					setGbAgentAccessAllowed(false);
+				}
 			});
 		return () => {
 			cancelled = true;
@@ -4193,6 +4215,17 @@ export const InboxWorkspace = ({
 						wildixClickToCallEnabled={wildixClickToCallEnabled}
 						onHydrateConversationDetail={hydrateConversationDetail}
 						onConversationAction={applyConversationAction}
+						gbAgentAccessAllowed={gbAgentAccessAllowed}
+						onRobotPauseChange={(conversationId, next) => {
+							setLocalConversations((previous) =>
+								previous.map((conversation) =>
+									conversation.id === conversationId
+										? { ...conversation, robotPausedUntil: next }
+										: conversation,
+								),
+							);
+							void refreshConversations([conversationId]);
+						}}
 						onSearchSelectConversation={(conversationId) => {
 							searchSelectedConversationIdRef.current = conversationId;
 							selectedConversationIdRef.current = conversationId;
@@ -4642,6 +4675,28 @@ export const InboxWorkspace = ({
 														{action.label}
 													</Button>
 												))}
+												<PauseRobotControl
+													conversationId={selectedConversation.id}
+													robotPausedUntil={
+														selectedConversation.robotPausedUntil ?? null
+													}
+													enabled={gbAgentAccessAllowed}
+													onChange={(next) => {
+														setLocalConversations((previous) =>
+															previous.map((conversation) =>
+																conversation.id === selectedConversation.id
+																	? {
+																			...conversation,
+																			robotPausedUntil: next,
+																		}
+																	: conversation,
+															),
+														);
+														void refreshConversations([
+															selectedConversation.id,
+														]);
+													}}
+												/>
 												{/* BORD-346: pin / mute / archive menu */}
 												<ConversationActionsMenu
 													conversationId={selectedConversation.id}

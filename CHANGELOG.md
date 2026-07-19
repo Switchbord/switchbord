@@ -2,6 +2,13 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.126 — 2026-07-19
+
+### Features
+- **Inbox Pause Robot:** operators with GB-Agent access get a prominent split-button control on the open chat header (desktop + mobile) to silence per-conversation autonomous GBCA / `agent.run` replies for 10 minutes, 60 minutes, or until Unpause (`infinity`). The conversation list shows a pause icon while active. Mute and Pause Robot remain independent fields.
+- Migration `20260719000000_conversation_robot_paused_until.sql` adds `conversations.robot_paused_until` (same `timestamptz` + `infinity` convention as `muted_until`). **Not auto-applied** — apply manually in Supabase before relying on the control in prod. Generated DB types may lag; adapters cast `(admin as any)` like other additive conversation columns.
+- Enforcement: webhook does not enqueue `connector.proactive_draft` or channel `agent.run` while paused; worker proactive-draft runtime skips claimed jobs with a clear summary; `agent.run` runtime also short-circuits when paused; auto-send re-checks pause before accept/send (fail-closed). Pause cancels pending proactive draft jobs and pending `agent.run` jobs for that conversation (best-effort). Manual Draft-with-me remains allowed. Campaign-responder draft path remains draft-only and is a follow-up for full silence.
+
 ## v0.18.125 — 2026-07-16
 
 - **fix(inbox):** Remove the pulse-bar thread skeleton that flashed on chat open. Opening a conversation no longer swaps the pane into 12–24 animate-pulse placeholders; warm re-opens paint the cached ordered history immediately, cold opens show the real 0–1-row list preview (or an empty pane) until the ordered window replaces it in one commit. The BORD-812 scroll-intent 0/1→N materialization keeps anchoring to bottom/restore, so the original 1→N top-fill reflow does not return.

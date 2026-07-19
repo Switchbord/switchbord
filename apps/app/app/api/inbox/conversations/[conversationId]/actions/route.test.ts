@@ -4,12 +4,16 @@ const authMock = vi.hoisted(() => vi.fn());
 const resolveAccessMock = vi.hoisted(() => vi.fn());
 const createAdminClientMock = vi.hoisted(() => vi.fn());
 const captureExceptionMock = vi.hoisted(() => vi.fn());
+const cancelPendingProactiveDraftsMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@repo/auth/server", () => ({ auth: authMock }));
 vi.mock("@/lib/operator-access", () => ({
 	resolveOperatorWorkspaceAccessForRequest: resolveAccessMock,
 }));
-vi.mock("@repo/database", () => ({ createAdminClient: createAdminClientMock }));
+vi.mock("@repo/database", () => ({
+	createAdminClient: createAdminClientMock,
+	cancelPendingProactiveDraftsInSupabase: cancelPendingProactiveDraftsMock,
+}));
 vi.mock("@repo/observability/error", () => ({
 	captureException: captureExceptionMock,
 }));
@@ -52,12 +56,51 @@ const adminForUnflag = () => {
 	};
 };
 
+const adminForConversationPatch = (updatedRow: Record<string, unknown>) => {
+	const single = vi.fn(async () => ({ data: updatedRow, error: null }));
+	const select = vi.fn(() => ({ single }));
+	const eq2 = vi.fn(() => ({ select }));
+	const eq1 = vi.fn(() => ({ eq: eq2 }));
+	const update = vi.fn(() => ({ eq: eq1 }));
+	return {
+		from: vi.fn((table: string) => {
+			if (table === "conversations") {
+				return {
+					select: vi.fn(() => ({
+						eq: vi.fn(() => ({
+							eq: vi.fn(() => ({
+								maybeSingle: vi.fn(async () => ({
+									data: { id: "conv-1", workspace_id: "ws-1" },
+									error: null,
+								})),
+							})),
+						})),
+					})),
+					update,
+				};
+			}
+			throw new Error(`unexpected table ${table}`);
+		}),
+		update,
+		lastEq2: eq2,
+		lastSelect: select,
+	};
+};
+
+const patchRequest = (body: Record<string, unknown>) =>
+	new Request("http://localhost/api/inbox/conversations/conv-1/actions", {
+		method: "PATCH",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify(body),
+	});
+
 describe("PATCH /api/inbox/conversations/[conversationId]/actions unflag", () => {
 	beforeEach(() => {
 		authMock.mockReset();
 		resolveAccessMock.mockReset();
 		createAdminClientMock.mockReset();
 		captureExceptionMock.mockReset();
+		cancelPendingProactiveDraftsMock.mockReset();
 		authMock.mockResolvedValue({
 			userId: "user-1",
 			user: { email: "operator@example.com", email_confirmed_at: "now" },
@@ -72,14 +115,7 @@ describe("PATCH /api/inbox/conversations/[conversationId]/actions unflag", () =>
 		const admin = adminForUnflag();
 		createAdminClientMock.mockReturnValue(admin);
 		const { PATCH } = await import("./route");
-		const response = await PATCH(
-			new Request("http://localhost/api/inbox/conversations/conv-1/actions", {
-				method: "PATCH",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ action: "unflag" }),
-			}),
-			context,
-		);
+		const response = await PATCH(patchRequest({ action: "unflag" }), context);
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toMatchObject({
 			ok: true,
@@ -89,5 +125,155 @@ describe("PATCH /api/inbox/conversations/[conversationId]/actions unflag", () =>
 		expect(admin.update).toHaveBeenCalledWith(
 			expect.objectContaining({ deactivated_by_user_id: "user-1" }),
 		);
+	});
+});
+
+describe("PATCH /api/inbox/conversations/[conversationId]/actions pause_robot", () => {
+	beforeEach(() => {
+		authMock.mockReset();
+		resolveAccessMock.mockReset();
+		createAdminClientMock.mockReset();
+		captureExceptionMock.mockReset();
+		cancelPendingProactiveDraftsMock.mockReset();
+		cancelPendingProactiveDraftsMock.mockResolvedValue({ cancelledCount: 1 });
+		authMock.mockResolvedValue({
+			userId: "user-1",
+			user: { email: "operator@example.com", email_confirmed_at: "now" },
+		});
+		resolveAccessMock.mockResolvedValue({
+			status: "active",
+			workspace: { id: "ws-1" },
+		});
+		// Fresh module so PATCH sees latest mocks after vi.mock of database.
+		vi.resetModules();
+	});
+
+	it("pauses for a timed ISO until and cancels pending proactive drafts", async () => {
+		const until = "2026-07-19T12:10:00.000Z";
+		const admin = adminForConversationPatch({
+			id: "conv-1",
+			pinned_at: null,
+			muted_until: null,
+			robot_paused_until: until,
+			closed_at: null,
+			archived_at: null,
+		});
+		createAdminClientMock.mockReturnValue(admin);
+		const { PATCH } = await import("./route");
+		const response = await PATCH(
+			patchRequest({ action: "pause_robot", robotPauseUntil: until }),
+			context,
+		);
+		expect(response.status).toBe(200);
+		await expect(response.json()).resolves.toMatchObject({
+			ok: true,
+			conversation: { id: "conv-1", robot_paused_until: until },
+		});
+		expect(admin.update).toHaveBeenCalledWith({
+			robot_paused_until: until,
+		});
+		expect(cancelPendingProactiveDraftsMock).toHaveBeenCalledWith(
+			admin,
+			expect.objectContaining({
+				workspaceId: "ws-1",
+				conversationId: "conv-1",
+			}),
+		);
+	});
+
+	it("pauses forever with infinity", async () => {
+		const admin = adminForConversationPatch({
+			id: "conv-1",
+			robot_paused_until: "infinity",
+		});
+		createAdminClientMock.mockReturnValue(admin);
+		const { PATCH } = await import("./route");
+		const response = await PATCH(
+			patchRequest({ action: "pause_robot", robotPauseUntil: "infinity" }),
+			context,
+		);
+		expect(response.status).toBe(200);
+		expect(admin.update).toHaveBeenCalledWith({
+			robot_paused_until: "infinity",
+		});
+		expect(cancelPendingProactiveDraftsMock).toHaveBeenCalled();
+	});
+
+	it("unpauses by clearing robot_paused_until and does not cancel drafts", async () => {
+		const admin = adminForConversationPatch({
+			id: "conv-1",
+			robot_paused_until: null,
+		});
+		createAdminClientMock.mockReturnValue(admin);
+		const { PATCH } = await import("./route");
+		const response = await PATCH(
+			patchRequest({ action: "unpause_robot" }),
+			context,
+		);
+		expect(response.status).toBe(200);
+		expect(admin.update).toHaveBeenCalledWith({
+			robot_paused_until: null,
+		});
+		expect(cancelPendingProactiveDraftsMock).not.toHaveBeenCalled();
+	});
+
+	it("returns 400 when pause_robot is missing robotPauseUntil", async () => {
+		createAdminClientMock.mockReturnValue(adminForConversationPatch({}));
+		const { PATCH } = await import("./route");
+		const response = await PATCH(
+			patchRequest({ action: "pause_robot" }),
+			context,
+		);
+		expect(response.status).toBe(400);
+		await expect(response.json()).resolves.toMatchObject({
+			error: "invalid_payload",
+		});
+		expect(cancelPendingProactiveDraftsMock).not.toHaveBeenCalled();
+	});
+
+	it("returns 404 for a conversation outside the operator workspace", async () => {
+		const admin = {
+			from: vi.fn(() => ({
+				select: vi.fn(() => ({
+					eq: vi.fn(() => ({
+						eq: vi.fn(() => ({
+							maybeSingle: vi.fn(async () => ({
+								data: null,
+								error: null,
+							})),
+						})),
+					})),
+				})),
+			})),
+		};
+		createAdminClientMock.mockReturnValue(admin);
+		const { PATCH } = await import("./route");
+		const response = await PATCH(
+			patchRequest({
+				action: "pause_robot",
+				robotPauseUntil: "infinity",
+			}),
+			context,
+		);
+		expect(response.status).toBe(404);
+	});
+
+	it("still returns ok when cancel pending drafts fails after pause", async () => {
+		const until = "infinity";
+		const admin = adminForConversationPatch({
+			id: "conv-1",
+			robot_paused_until: until,
+		});
+		createAdminClientMock.mockReturnValue(admin);
+		cancelPendingProactiveDraftsMock.mockRejectedValue(
+			new Error("cancel boom"),
+		);
+		const { PATCH } = await import("./route");
+		const response = await PATCH(
+			patchRequest({ action: "pause_robot", robotPauseUntil: until }),
+			context,
+		);
+		expect(response.status).toBe(200);
+		expect(captureExceptionMock).toHaveBeenCalled();
 	});
 });

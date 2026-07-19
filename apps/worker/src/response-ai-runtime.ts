@@ -3,7 +3,7 @@ import {
 	readWorkspaceSecret,
 	runResponseAiDraftFinalizerInSupabase,
 } from "@repo/database";
-import type { OutboxJob } from "@repo/domain";
+import { isRobotPausedAt, type OutboxJob } from "@repo/domain";
 import { persistFreeTextOptOutBeforeResponseAi } from "./response-ai-opt-out-policy";
 import { coerceGenericAgentResultToResponderOutput } from "./response-ai-structured-output";
 
@@ -154,6 +154,42 @@ export const runResponseAiAgentJob = async (input: {
 	}
 
 	const conversation = convResult.data;
+
+	// Pause Robot: separate lean lookup so generated-types lag on browser
+	// robot_paused_until cannot poison the main conversation select type.
+	try {
+		// biome-ignore lint/suspicious/noExplicitAny: robot_paused_until lags generated types
+		const pauseRow = await (admin as any)
+			.from("conversations")
+			.select("robot_paused_until")
+			.eq("id", conversationId)
+			.eq("workspace_id", job.workspaceId)
+			.maybeSingle();
+		const until =
+			typeof pauseRow?.data?.robot_paused_until === "string"
+				? pauseRow.data.robot_paused_until
+				: null;
+		if (isRobotPausedAt(until)) {
+			return {
+				jobType: job.jobType,
+				summary: `agent.run skipped: robot paused on conversation ${conversationId} until ${until ?? "unknown"}`,
+			};
+		}
+	} catch (pauseError) {
+		// Fail closed for claimed agent.run: do not call the model if we cannot
+		// prove the conversation is unpaused.
+		console.warn("[response-ai] robot pause check failed; skipping agent.run", {
+			workspaceId: job.workspaceId,
+			conversationId,
+			error:
+				pauseError instanceof Error ? pauseError.message : String(pauseError),
+		});
+		return {
+			jobType: job.jobType,
+			summary: `agent.run skipped: robot pause check failed for conversation ${conversationId}`,
+		};
+	}
+
 	let agentConfig: Record<string, unknown> | null = payload.agentConfig ?? null;
 
 	if (!agentConfig && payloadAgentId) {

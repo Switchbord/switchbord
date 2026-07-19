@@ -63,6 +63,7 @@ describe("readConversationActionColumns", () => {
 		expect(result).toEqual({
 			pinnedAt: null,
 			mutedUntil: null,
+			robotPausedUntil: null,
 			closedAt: null,
 			archivedAt: null,
 			campaignId: null,
@@ -74,16 +75,30 @@ describe("readConversationActionColumns", () => {
 			buildRow({
 				pinned_at: "2026-04-22T17:00:00Z",
 				muted_until: "infinity",
+				robot_paused_until: "2026-07-19T12:10:00Z",
 				closed_at: "2026-04-22T10:00:00Z",
 			}),
 		);
 		expect(result).toEqual({
 			pinnedAt: "2026-04-22T17:00:00Z",
 			mutedUntil: "infinity",
+			robotPausedUntil: "2026-07-19T12:10:00Z",
 			closedAt: "2026-04-22T10:00:00Z",
 			archivedAt: null,
 			campaignId: null,
 		});
+	});
+
+	it("maps robot_paused_until infinity and null", () => {
+		expect(
+			readConversationActionColumns(
+				buildRow({ robot_paused_until: "infinity" }),
+			).robotPausedUntil,
+		).toBe("infinity");
+		expect(
+			readConversationActionColumns(buildRow({ robot_paused_until: null }))
+				.robotPausedUntil,
+		).toBeNull();
 	});
 
 	it("coalesces undefined and null to null", () => {
@@ -92,6 +107,7 @@ describe("readConversationActionColumns", () => {
 		);
 		expect(result.pinnedAt).toBeNull();
 		expect(result.mutedUntil).toBeNull();
+		expect(result.robotPausedUntil).toBeNull();
 	});
 });
 

@@ -16,6 +16,7 @@ import { Textarea } from "@repo/design-system/components/ui/textarea";
 import { ConversationStatusBadge } from "@repo/design-system/components/whatsapp/conversation-status-badge";
 import { cn } from "@repo/design-system/lib/utils";
 import type { Conversation, Message, Template } from "@repo/domain";
+import { isRobotPausedAt } from "@repo/domain";
 import {
 	ArchiveIcon,
 	ArrowLeftIcon,
@@ -27,6 +28,7 @@ import {
 	MessageSquare,
 	MessageSquareIcon,
 	PaperclipIcon,
+	Pause,
 	SendIcon,
 	ShieldCheckIcon,
 	SmileIcon,
@@ -58,6 +60,7 @@ import {
 } from "./inbox/conversation-actions-menu";
 import { CtwaAttributionCard } from "./inbox/ctwa-attribution-card";
 import { CtwaInlineAttributionCard } from "./inbox/ctwa-inline-attribution";
+import { PauseRobotControl } from "./inbox/pause-robot-control";
 
 // BORD-FCP phase 1: keep the emoji-data table and lightbox out of the eager
 // /inbox bundle (this file is statically imported by inbox-workspace.tsx, so a
@@ -347,6 +350,7 @@ const ConversationListPane = ({
 						conversation.review && !conversation.review.closedAt,
 					);
 					const muted = isMutedAt(conversation.mutedUntil);
+					const robotPaused = isRobotPausedAt(conversation.robotPausedUntil);
 					const flagTone = conversation.activeFlags?.[0]?.color as
 						| ConversationFlagTone
 						| undefined;
@@ -384,6 +388,16 @@ const ConversationListPane = ({
 											role="img"
 										>
 											<BellOff className="size-3" />
+										</span>
+									) : null}
+									{robotPaused ? (
+										<span
+											className="shrink-0 text-amber-700/80 dark:text-amber-300/80"
+											aria-label={t("robotPaused")}
+											title={t("robotPaused")}
+											role="img"
+										>
+											<Pause className="size-3" />
 										</span>
 									) : null}
 								</div>
@@ -606,6 +620,8 @@ const ConversationDetailPane = ({
 	onAcceptedMessage,
 	onFailedMessage,
 	onConversationAction,
+	onRobotPauseChange,
+	gbAgentAccessAllowed = false,
 	flowResponseBubbleEnabled,
 }: {
 	conversation: Conversation;
@@ -633,6 +649,8 @@ const ConversationDetailPane = ({
 		conversationId: string,
 		next: import("./inbox/conversation-actions-menu").ConversationActionsState,
 	) => void;
+	onRobotPauseChange?: (conversationId: string, next: string | null) => void;
+	gbAgentAccessAllowed?: boolean;
 	flowResponseBubbleEnabled: boolean;
 }) => {
 	const t = useTranslations("inbox.mobile.detail");
@@ -994,6 +1012,13 @@ const ConversationDetailPane = ({
 						<PresenceIndicator lastSeenAt={conversation.contact.lastSeenAt} />
 					</div>
 				</div>
+				{/* Pause Robot (GBCA) */}
+				<PauseRobotControl
+					conversationId={conversation.id}
+					robotPausedUntil={conversation.robotPausedUntil ?? null}
+					enabled={gbAgentAccessAllowed}
+					onChange={(next) => onRobotPauseChange?.(conversation.id, next)}
+				/>
 				{/* BORD-346 / BORD-349: pin/mute/close menu */}
 				<ConversationActionsMenu
 					conversationId={conversation.id}
@@ -1367,6 +1392,8 @@ export const InboxMobileLayout = ({
 	onSearchSelectConversation,
 	onHydrateConversationDetail,
 	onConversationAction,
+	onRobotPauseChange,
+	gbAgentAccessAllowed = false,
 }: {
 	conversations: Conversation[];
 	templates: Template[];
@@ -1380,6 +1407,8 @@ export const InboxMobileLayout = ({
 		conversationId: string,
 		next: import("./inbox/conversation-actions-menu").ConversationActionsState,
 	) => void;
+	onRobotPauseChange?: (conversationId: string, next: string | null) => void;
+	gbAgentAccessAllowed?: boolean;
 }) => {
 	const t = useTranslations("inbox.mobile");
 	const [selectedId, setSelectedId] = useState(conversations[0]?.id ?? "");
@@ -1544,6 +1573,8 @@ export const InboxMobileLayout = ({
 						onAcceptedMessage={handleAcceptedMessage}
 						onFailedMessage={handleFailedMessage}
 						onConversationAction={onConversationAction ?? (() => undefined)}
+						onRobotPauseChange={onRobotPauseChange}
+						gbAgentAccessAllowed={gbAgentAccessAllowed}
 						onOptimisticMessage={handleOptimisticMessage}
 						flowResponseBubbleEnabled={flowResponseBubbleEnabled}
 					/>
