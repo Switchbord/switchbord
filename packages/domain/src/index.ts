@@ -2,6 +2,7 @@ export * from "./agent-tools";
 export * from "./agents";
 export * from "./agents/responder";
 export * from "./campaigns";
+export * from "./conversation-silence";
 export * from "./env";
 export * from "./gb-agent";
 export * from "./gb-agent-connector-payload";

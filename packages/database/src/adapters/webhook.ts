@@ -1,4 +1,5 @@
 import {
+	isRobotPausedAt,
 	type OutboxJob,
 	PROACTIVE_DRAFT_JOB_TYPE,
 	type WebhookDelivery,
@@ -1830,11 +1831,17 @@ export const processStoredWebhookEventInSupabase = async (
 				const conversationNeedsHuman =
 					(conversation as unknown as Record<string, unknown>).needs_human ===
 					true;
+				// Pause Robot: independent of needs_human — operator silence for robot.
+				const conversationRobotPaused = isRobotPausedAt(
+					(conversation as unknown as { robot_paused_until?: string | null })
+						.robot_paused_until ?? null,
+				);
 
 				if (
 					autoReplyMode !== "off" &&
 					autoReplyAgentId &&
-					!conversationNeedsHuman
+					!conversationNeedsHuman &&
+					!conversationRobotPaused
 				) {
 					await admin.from("outbox_jobs").insert({
 						workspace_id: context.workspaceId,
@@ -1892,81 +1899,88 @@ export const processStoredWebhookEventInSupabase = async (
 				);
 
 				if (gbAgentSettings.enabled && gbAgentSettings.proactiveDraftEnabled) {
-					const initialTriggerReason = resolveProactiveTriggerReason({
-						settings: gbAgentSettings,
-						replyKind: message.replyKind,
-						body: message.body,
-					});
-					// Continuation upgrade: a plain-text inbound inside an existing
-					// autonomous chain classifies as "continuation" (auto-send
-					// eligible) rather than the mode's default. In flow_completion
-					// mode the initial reason is null for such messages (the
-					// original `??` behavior); in all_inbound mode the initial
-					// reason is the draft-only "all_inbound", which the
-					// continuation resolver may upgrade so auto-send chains keep
-					// working after the mode switch (see resolver doc comment).
-					const triggerReason =
-						initialTriggerReason === null ||
-						initialTriggerReason === "all_inbound"
-							? ((await resolveProactiveContinuationTriggerReason(admin, {
+					// Pause Robot: fail-closed — do not enqueue connector.proactive_draft.
+					const robotPaused = isRobotPausedAt(
+						(conversation as unknown as { robot_paused_until?: string | null })
+							.robot_paused_until ?? null,
+					);
+					if (!robotPaused) {
+						const initialTriggerReason = resolveProactiveTriggerReason({
+							settings: gbAgentSettings,
+							replyKind: message.replyKind,
+							body: message.body,
+						});
+						// Continuation upgrade: a plain-text inbound inside an existing
+						// autonomous chain classifies as "continuation" (auto-send
+						// eligible) rather than the mode's default. In flow_completion
+						// mode the initial reason is null for such messages (the
+						// original `??` behavior); in all_inbound mode the initial
+						// reason is the draft-only "all_inbound", which the
+						// continuation resolver may upgrade so auto-send chains keep
+						// working after the mode switch (see resolver doc comment).
+						const triggerReason =
+							initialTriggerReason === null ||
+							initialTriggerReason === "all_inbound"
+								? ((await resolveProactiveContinuationTriggerReason(admin, {
+										workspaceId: context.workspaceId,
+										conversationId: conversation.id,
+										messageType: message.type,
+										replyKind: message.replyKind,
+										settings: gbAgentSettings,
+									})) ?? initialTriggerReason)
+								: initialTriggerReason;
+						if (triggerReason !== null) {
+							// (triggerReason === null means flow_completion mode and this
+							// inbound is neither a Flow completion, trigger keyword, nor an
+							// eligible continuation after a prior autonomous send — skip
+							// silently.)
+							// Check whether a pending proactive draft already exists for a
+							// prior message in this conversation and replace it atomically.
+							// NOTE: a parallel-webhook race (rapid double-sends) can leave more
+							// than one pending proactive job for the same conversation, so we
+							// must NOT assume a single row here. Take the newest pending job
+							// deterministically; replaceProactiveDraftInSupabase cancels ALL
+							// pending jobs for the conversation, which heals any stray rows.
+							// biome-ignore lint/suspicious/noExplicitAny: outbox_jobs generated types lag migration
+							const existingJob = await (admin as any)
+								.from("outbox_jobs")
+								.select("dedupe_key, payload")
+								.eq("workspace_id", context.workspaceId)
+								.eq("job_type", PROACTIVE_DRAFT_JOB_TYPE)
+								.eq("status", "pending")
+								.like("dedupe_key", `gb-agent-proactive:${conversation.id}:%`)
+								.order("created_at", { ascending: false })
+								.limit(1)
+								.maybeSingle();
+
+							const supersededMessageId =
+								existingJob.data?.payload &&
+								typeof existingJob.data.payload === "object" &&
+								"inboundMessageId" in existingJob.data.payload &&
+								typeof existingJob.data.payload.inboundMessageId === "string"
+									? (existingJob.data.payload.inboundMessageId as string)
+									: null;
+
+							if (supersededMessageId) {
+								// Follow-up: cancel the stale job and re-queue
+								await replaceProactiveDraftInSupabase(admin, {
 									workspaceId: context.workspaceId,
 									conversationId: conversation.id,
-									messageType: message.type,
-									replyKind: message.replyKind,
+									inboundMessageId: persistedMessage.id,
+									supersededMessageId,
 									settings: gbAgentSettings,
-								})) ?? initialTriggerReason)
-							: initialTriggerReason;
-					if (triggerReason !== null) {
-						// (triggerReason === null means flow_completion mode and this
-						// inbound is neither a Flow completion, trigger keyword, nor an
-						// eligible continuation after a prior autonomous send — skip
-						// silently.)
-						// Check whether a pending proactive draft already exists for a
-						// prior message in this conversation and replace it atomically.
-						// NOTE: a parallel-webhook race (rapid double-sends) can leave more
-						// than one pending proactive job for the same conversation, so we
-						// must NOT assume a single row here. Take the newest pending job
-						// deterministically; replaceProactiveDraftInSupabase cancels ALL
-						// pending jobs for the conversation, which heals any stray rows.
-						// biome-ignore lint/suspicious/noExplicitAny: outbox_jobs generated types lag migration
-						const existingJob = await (admin as any)
-							.from("outbox_jobs")
-							.select("dedupe_key, payload")
-							.eq("workspace_id", context.workspaceId)
-							.eq("job_type", PROACTIVE_DRAFT_JOB_TYPE)
-							.eq("status", "pending")
-							.like("dedupe_key", `gb-agent-proactive:${conversation.id}:%`)
-							.order("created_at", { ascending: false })
-							.limit(1)
-							.maybeSingle();
-
-						const supersededMessageId =
-							existingJob.data?.payload &&
-							typeof existingJob.data.payload === "object" &&
-							"inboundMessageId" in existingJob.data.payload &&
-							typeof existingJob.data.payload.inboundMessageId === "string"
-								? (existingJob.data.payload.inboundMessageId as string)
-								: null;
-
-						if (supersededMessageId) {
-							// Follow-up: cancel the stale job and re-queue
-							await replaceProactiveDraftInSupabase(admin, {
-								workspaceId: context.workspaceId,
-								conversationId: conversation.id,
-								inboundMessageId: persistedMessage.id,
-								supersededMessageId,
-								settings: gbAgentSettings,
-								triggerReason,
-							});
-						} else {
-							// Fresh proactive draft
-							await queueProactiveDraftInSupabase(admin, {
-								workspaceId: context.workspaceId,
-								conversationId: conversation.id,
-								inboundMessageId: persistedMessage.id,
-								settings: gbAgentSettings,
-								triggerReason,
-							});
+									triggerReason,
+								});
+							} else {
+								// Fresh proactive draft
+								await queueProactiveDraftInSupabase(admin, {
+									workspaceId: context.workspaceId,
+									conversationId: conversation.id,
+									inboundMessageId: persistedMessage.id,
+									settings: gbAgentSettings,
+									triggerReason,
+								});
+							}
 						}
 					}
 				}

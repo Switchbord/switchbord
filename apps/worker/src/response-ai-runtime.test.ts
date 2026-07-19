@@ -612,4 +612,39 @@ describe("runResponseAiAgentJob", () => {
 		expect(db.message_drafts).toHaveLength(0);
 		expect(queueOutboxJobMock).not.toHaveBeenCalled();
 	});
+
+	it("skips claimed agent.run when the conversation robot is paused", async () => {
+		const { runResponseAiAgentJob } = await import("./response-ai-runtime");
+		const db = createAgentRunDb();
+		(db.conversations[0] as Record<string, unknown>).robot_paused_until =
+			"infinity";
+
+		const result = await runResponseAiAgentJob({
+			admin: createAdmin(db) as never,
+			job: {
+				id: "job-paused",
+				workspaceId: "workspace-1",
+				jobType: "agent.run",
+				status: "running",
+				priority: 60,
+				createdAt: "2026-01-01T00:00:00.000Z",
+				scheduledAt: "2026-01-01T00:00:00.000Z",
+				attemptCount: 1,
+				maxAttempts: 5,
+				payloadSummary: "agent.run",
+			},
+			payload: {
+				agentId: "agent-1",
+				conversationId: "conversation-1",
+				messageId: "message-1",
+				mode: "auto_send",
+				triggerSource: "webhook.inbound",
+			},
+		});
+
+		expect(result.summary).toContain("robot paused");
+		expect(executeAgentMock).not.toHaveBeenCalled();
+		expect(runResponseAiDraftFinalizerInSupabaseMock).not.toHaveBeenCalled();
+		expect(queueOutboxJobMock).not.toHaveBeenCalled();
+	});
 });

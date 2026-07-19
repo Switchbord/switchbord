@@ -39,6 +39,7 @@ import {
 	GB_AGENT_CONNECTOR_ID,
 	GB_AGENT_DRAFT_GENERATE_ACTION_ID,
 	type GbAgentWorkspaceSettings,
+	isRobotPausedAt,
 	type Message,
 	type OutboxJob,
 	type ProactiveDraftTriggerReason,
@@ -475,6 +476,43 @@ const maybeAutoSendFirstProactiveDraft = async (input: {
 	// widget path too.
 	if (!isProactiveAutoSendEnabled(input.env)) return "";
 
+	// Pause Robot re-check: operator may have paused after draft generation
+	// but before this auto-send path runs — refuse autonomous accept/send.
+	try {
+		// biome-ignore lint/suspicious/noExplicitAny: robot_paused_until lags generated types
+		const pauseRow = await (admin as any)
+			.from("conversations")
+			.select("robot_paused_until")
+			.eq("id", conversationId)
+			.eq("workspace_id", workspaceId)
+			.maybeSingle();
+		const until =
+			typeof pauseRow?.data?.robot_paused_until === "string"
+				? pauseRow.data.robot_paused_until
+				: null;
+		if (isRobotPausedAt(until)) {
+			console.log("[proactive-draft] auto-send skipped: robot paused", {
+				workspaceId,
+				conversationId,
+				until,
+			});
+			return " [auto-send skipped: robot_paused]";
+		}
+	} catch (pauseError) {
+		// Fail closed for autonomous send: do not auto-send if we cannot confirm
+		// the conversation is unpaused.
+		console.warn(
+			"[proactive-draft] auto-send robot pause check failed; refusing auto-send",
+			{
+				workspaceId,
+				conversationId,
+				error:
+					pauseError instanceof Error ? pauseError.message : String(pauseError),
+			},
+		);
+		return " [auto-send skipped: robot_pause_check_failed]";
+	}
+
 	try {
 		if (isWidgetTrigger) {
 			// Widget gate (a'/b'): FRESH read of the widget's own settings at
@@ -740,6 +778,38 @@ export const runProactiveDraftJob = async (input: {
 		};
 	}
 
+	// Run before expensive endpoint/GBCA work so a paused conversation skips quickly.
+	// Soft-fail open on lookup errors (mirrors suppression); fail closed when the
+	// column is present and active.
+	try {
+		// biome-ignore lint/suspicious/noExplicitAny: robot_paused_until lags generated types
+		const pauseLookup = await (admin as any)
+			.from("conversations")
+			.select("robot_paused_until")
+			.eq("id", conversationId)
+			.eq("workspace_id", job.workspaceId)
+			.maybeSingle();
+		const robotPausedUntil =
+			typeof pauseLookup?.data?.robot_paused_until === "string"
+				? pauseLookup.data.robot_paused_until
+				: pauseLookup?.data?.robot_paused_until === null
+					? null
+					: undefined;
+		if (isRobotPausedAt(robotPausedUntil ?? null)) {
+			return {
+				jobType: job.jobType,
+				summary: `connector.proactive_draft skipped: robot paused on conversation ${conversationId} until ${robotPausedUntil ?? "unknown"}`,
+			};
+		}
+	} catch (pauseError) {
+		console.warn("[proactive-draft] robot pause check failed; proceeding", {
+			workspaceId: job.workspaceId,
+			conversationId,
+			error:
+				pauseError instanceof Error ? pauseError.message : String(pauseError),
+		});
+	}
+
 	// Split-brain guard: if a HUMAN operator sent an outbound reply in this
 	// conversation within the suppression window, skip generating entirely so
 	// the auto-responder doesn't fire a reply right behind the operator. This
@@ -790,7 +860,7 @@ export const runProactiveDraftJob = async (input: {
 	const convResult = await (admin as any)
 		.from("conversations")
 		.select(
-			"id, workspace_id, channel_id, contact_id, channels(provider), contacts(id, phone_e164, name, locale, email, subscriber_status, consent_state), messages(id, direction, body, created_at, author_label, template_name, payload)",
+			"id, workspace_id, channel_id, contact_id, robot_paused_until, channels(provider), contacts(id, phone_e164, name, locale, email, subscriber_status, consent_state), messages(id, direction, body, created_at, author_label, template_name, payload)",
 		)
 		.eq("id", conversationId)
 		.eq("workspace_id", job.workspaceId)
@@ -804,6 +874,14 @@ export const runProactiveDraftJob = async (input: {
 	}
 
 	const conv = convResult.data;
+	// Defense in depth: re-check after full conversation load (column may have
+	// flipped mid-flight between the lean lookup and this select).
+	if (isRobotPausedAt(conv.robot_paused_until ?? null)) {
+		return {
+			jobType: job.jobType,
+			summary: `connector.proactive_draft skipped: robot paused on conversation ${conversationId} until ${conv.robot_paused_until ?? "unknown"}`,
+		};
+	}
 	// channels(provider) embed: object for a single-row FK join; be defensive
 	// about array shape (PostgREST returns arrays for non-unique embeds).
 	const channelEmbed = Array.isArray(conv.channels)

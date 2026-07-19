@@ -74,6 +74,8 @@ const baseProps = {
 	locale: "en",
 	mutedLabel: "Muted",
 	mutedIndefinitelyLabel: "Muted indefinitely",
+	robotPausedLabel: "Robot paused",
+	robotPausedIndefinitelyLabel: "Robot paused indefinitely",
 	metaAdLabel: "From Meta ad",
 	gbAgentDraftNeedsHumanLabel: "GB-Agent tried — human review needed",
 	gbAgentDraftReadyLabel: "GB-Agent draft ready",
@@ -85,6 +87,37 @@ const baseProps = {
 		`${count} participants`,
 	onSelect: () => {},
 };
+
+describe("ConversationListRow robot paused icon", () => {
+	it("renders the pause icon when robot is paused", () => {
+		cleanup();
+		const conversation = makeConversation({
+			id: "paused",
+			lastMessageAt: "2026-05-01T10:00:00Z",
+			robotPausedUntil: "infinity",
+		});
+		const { getByTestId } = renderWithIntl(
+			<ConversationListRow {...baseProps} conversation={conversation} />,
+		);
+		expect(getByTestId("conversation-row-robot-paused")).toBeTruthy();
+	});
+
+	it("does not render the pause icon when robot is not paused", () => {
+		cleanup();
+		const conversation = makeConversation({
+			id: "active-robot",
+			lastMessageAt: "2026-05-01T10:00:00Z",
+		});
+		// Explicitly ensure the field is absent/null.
+		expect(conversation.robotPausedUntil).toBeUndefined();
+		const { container } = renderWithIntl(
+			<ConversationListRow {...baseProps} conversation={conversation} />,
+		);
+		expect(
+			container.querySelector('[data-testid="conversation-row-robot-paused"]'),
+		).toBeNull();
+	});
+});
 
 describe("ConversationListRow activity timestamp", () => {
 	it("labels the row timestamp as thread activity, not customer last seen", () => {

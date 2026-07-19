@@ -404,6 +404,66 @@ describe("runProactiveDraftJob", () => {
 		);
 	});
 
+	it("skips when robot is paused indefinitely on the conversation", async () => {
+		getSettingsMock.mockResolvedValue(enabledSettings());
+		const conv = conversationRow();
+		(conv.data as { robot_paused_until?: string }).robot_paused_until =
+			"infinity";
+		const result = await runProactiveDraftJob({
+			job: proactiveJob(),
+			admin: fakeAdmin({
+				workspaces: workspaceWithEndpoint(
+					"https://gb-agent.example.com/api/agent/draft-run",
+				),
+				conversations: conv,
+			}),
+		});
+		expect(result.summary).toContain("robot paused");
+		expect(result.summary).toContain("infinity");
+		expect(runConnectorDraftRunJobMock).not.toHaveBeenCalled();
+	});
+
+	it("skips when robot is paused until a future ISO timestamp", async () => {
+		getSettingsMock.mockResolvedValue(enabledSettings());
+		const future = new Date(Date.now() + 30 * 60_000).toISOString();
+		const conv = conversationRow();
+		(conv.data as { robot_paused_until?: string }).robot_paused_until = future;
+		const result = await runProactiveDraftJob({
+			job: proactiveJob(),
+			admin: fakeAdmin({
+				workspaces: workspaceWithEndpoint(
+					"https://gb-agent.example.com/api/agent/draft-run",
+				),
+				conversations: conv,
+			}),
+		});
+		expect(result.summary).toContain("robot paused");
+		expect(runConnectorDraftRunJobMock).not.toHaveBeenCalled();
+	});
+
+	it("does not skip for an expired robot pause timestamp", async () => {
+		getSettingsMock.mockResolvedValue(enabledSettings());
+		runConnectorDraftRunJobMock.mockResolvedValue({
+			jobType: "connector.draft_run",
+			summary: "created_draft connector=gb-customer-agent",
+		});
+		const past = new Date(Date.now() - 60_000).toISOString();
+		const conv = conversationRow();
+		(conv.data as { robot_paused_until?: string | null }).robot_paused_until =
+			past;
+		const result = await runProactiveDraftJob({
+			job: proactiveJob(),
+			admin: fakeAdmin({
+				workspaces: workspaceWithEndpoint(
+					"https://gb-agent.example.com/api/agent/draft-run",
+				),
+				conversations: conv,
+			}),
+		});
+		expect(runConnectorDraftRunJobMock).toHaveBeenCalledTimes(1);
+		expect(result.summary).not.toContain("robot paused");
+	});
+
 	it("still generates when the suppression check throws (degrades open)", async () => {
 		getSettingsMock.mockResolvedValue(enabledSettings());
 		hasRecentHumanReplyMock.mockRejectedValue(new Error("db down"));

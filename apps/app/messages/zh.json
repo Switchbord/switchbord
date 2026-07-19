@@ -1249,6 +1249,8 @@
 			},
 			"muted": "Muted",
 			"mutedIndefinitely": "Muted indefinitely",
+			"robotPaused": "机器人已暂停",
+			"robotPausedIndefinitely": "机器人无限期暂停",
 			"metaAdLabel": "From Meta ad",
 			"gbAgentDraftNeedsHuman": "GB-Agent tried — human review needed",
 			"gbAgentDraftReady": "GB-Agent draft ready",
@@ -1294,6 +1296,7 @@
 				"description": "Conversations matching this view will appear here."
 			},
 			"muted": "Muted",
+			"robotPaused": "机器人已暂停",
 			"backToList": "Back to list",
 			"viewContactInfo": "View contact info",
 			"sendingMessages": "Sending messages",
@@ -1619,6 +1622,19 @@
 				"confirm": "Override opt-out",
 				"submitting": "Applying…"
 			}
+		},
+		"robotPause": {
+			"pauseRobot": "暂停机器人",
+			"paused": "已暂停",
+			"pausedMinutes": "已暂停 · {minutes}分钟",
+			"minutes10": "10 分钟",
+			"minutes60": "60 分钟",
+			"fullStop": "完全停止",
+			"unpause": "取消暂停",
+			"listIcon": "机器人已暂停",
+			"listIconUntil": "机器人暂停至 {when}",
+			"listIconIndefinite": "机器人无限期暂停",
+			"error": "无法更新机器人暂停状态"
 		},
 		"newConversation": {
 			"title": "新消息",
