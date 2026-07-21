@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## Unreleased
+
+### Performance
+- **Inbox GB-Agent access gate resolved server-side (BORD-994, BORD-PERF a2).** The Pause Robot control and all GBCA chrome were gated behind a client mount-time fetch to `/api/inbox/gb-agent/access`, which recomputed its answer from `getSettingsOverview(workspaceId)` — the same query the inbox page already runs in SSR. The client was re-fetching a value the server already knew on every navigation, adding a render-blocking waterfall before the button could paint. The gate is now resolved in the inbox page SSR (`resolveGbAgentInboxAccess`: connector-configured check from the already-fetched settingsOverview + three parallel mode decisions, failing closed on error) and passed to `InboxWorkspace` as `initialGbAgentAccess`; the mount fetch is skipped when SSR provided it (retained as a fallback for non-SSR mounts). Pause Robot / GBCA chrome now paint on first commit with no network round-trip, no hidden→shown flash, and one duplicate `getSettingsOverview` query eliminated per load. Server enforcement of `robot_paused_until` in webhook/worker is unchanged — this is UI-visibility only.
+
 ## v0.18.128 — 2026-07-21
 
 ### Fixed

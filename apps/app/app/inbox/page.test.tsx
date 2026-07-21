@@ -11,6 +11,7 @@ const getSettingsOverviewMock = vi.hoisted(() => vi.fn());
 const listConversationsMock = vi.hoisted(() => vi.fn());
 const listTemplatesMock = vi.hoisted(() => vi.fn());
 const inboxWorkspaceMock = vi.hoisted(() => vi.fn());
+const resolveGbAgentInboxAccessMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@repo/auth/server", () => ({
 	auth: authMock,
@@ -55,6 +56,10 @@ vi.mock("@/lib/operator-access", () => ({
 	resolveOperatorWorkspaceAccessForRequest: resolveAccessMock,
 }));
 
+vi.mock("@/lib/gb-agent-inbox-access", () => ({
+	resolveGbAgentInboxAccess: resolveGbAgentInboxAccessMock,
+}));
+
 const runtimeStatus = { connected: true };
 const settingsOverview = {
 	onboarding: { complete: true, checklist: {} },
@@ -92,6 +97,10 @@ describe("InboxPage conversation handoff links", () => {
 		getRuntimeStatusMock.mockResolvedValue(runtimeStatus);
 		getSettingsOverviewMock.mockResolvedValue(settingsOverview);
 		getConversationByIdMock.mockResolvedValue(deepLinkedConversation);
+		resolveGbAgentInboxAccessMock.mockResolvedValue({
+			anyAllowed: true,
+			humanReview: false,
+		});
 	});
 
 	it("hydrates a shared conversation link even when it is outside the initial inbox page", async () => {
@@ -127,6 +136,29 @@ describe("InboxPage conversation handoff links", () => {
 			expect.objectContaining({
 				initialConversationId: "2c366a3f-8f13-4fd7-a7a9-44f0af4a8c8e",
 				initialConversations: [deepLinkedConversation, recentConversation],
+			}),
+		);
+	});
+
+	it("resolves the GB-Agent UI gate server-side and hands it to InboxWorkspace", async () => {
+		const { default: InboxPage } = await import("./page");
+
+		render(
+			await InboxPage({
+				searchParams: Promise.resolve({}),
+			}),
+		);
+
+		// BORD-PERF (a2): the gate is computed from the SSR settingsOverview +
+		// operator identity, not a client mount fetch.
+		expect(resolveGbAgentInboxAccessMock).toHaveBeenCalledWith({
+			workspaceId: "ws-1",
+			userId: "user-1",
+			settingsOverview,
+		});
+		expect(inboxWorkspaceMock).toHaveBeenCalledWith(
+			expect.objectContaining({
+				initialGbAgentAccess: { anyAllowed: true, humanReview: false },
 			}),
 		);
 	});

@@ -12,6 +12,7 @@ import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { AppShell } from "@/components/app-shell";
 import { InboxWorkspace } from "@/components/inbox-workspace";
+import { resolveGbAgentInboxAccess } from "@/lib/gb-agent-inbox-access";
 import {
 	isGbTravioClientContextEnabled,
 	stripClientContextUnlessEnabled,
@@ -104,6 +105,16 @@ const InboxPage = async ({
 		// no longer has an env-based fallback.
 		getSettingsOverview(access.workspace.id),
 	]);
+	// BORD-PERF (a2): resolve the GB-Agent UI gate on the server from data we
+	// already have (settingsOverview + operator identity), so the client does
+	// not re-fetch /api/inbox/gb-agent/access on every mount. This removes a
+	// render-blocking waterfall from the inbox critical path and lets the
+	// Pause Robot control paint on first commit.
+	const gbAgentAccess = await resolveGbAgentInboxAccess({
+		workspaceId: access.workspace.id,
+		userId: authState.userId,
+		settingsOverview,
+	});
 	const gbTravioClientContextEnabled = isGbTravioClientContextEnabled(
 		access.workspace.id,
 	);
@@ -179,6 +190,7 @@ const InboxPage = async ({
 				flowResponseBubbleEnabled={flowResponseBubbleEnabled}
 				gbTravioClientContextEnabled={gbTravioClientContextEnabled}
 				wildixClickToCallEnabled={wildixClickToCallEnabled}
+				initialGbAgentAccess={gbAgentAccess}
 			/>
 		</AppShell>
 	);
