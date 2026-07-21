@@ -126,6 +126,25 @@ describe("compact inbox chat pane source contracts", () => {
 		expect(text).toContain("selectedConversation.id,");
 	});
 
+	it("re-hydrates Bio pane detail when the selected conversation changes while the pane is already open", () => {
+		// Regression guard for the gap left by #1554: the toggle-click hydration
+		// only fires on closed→open transitions. Operators who keep the Bio
+		// drawer pinned while stepping through the list were seeing the pane
+		// render the previous thread's list-envelope (clientContext stripped)
+		// for every subsequent selection, silently dropping Travio/attribute
+		// cards. The fix is a desktop useEffect keyed on
+		// (isContactPaneOpen, selectedConversation?.id) that ref-guards exactly
+		// one hydration per (pane, id) pair so the merge can't loop.
+		const text = source();
+		expect(text).toContain("bioPaneHydratedIdRef");
+		expect(text).toContain("if (!isContactPaneOpen) {");
+		expect(text).toContain("if (bioPaneHydratedIdRef.current === id) return;");
+		expect(text).toContain("bioPaneHydratedIdRef.current = id;");
+		expect(text).toContain(
+			"}, [isContactPaneOpen, selectedConversation?.id, hydrateConversationDetail]);",
+		);
+	});
+
 	it("resolves every literal inbox.workspace-scoped t(...) call against en.json (regression: gbAgentDraftWithMeAction MISSING_MESSAGE)", () => {
 		// inbox-workspace.tsx binds `const t = useTranslations("inbox.workspace")`
 		// at the top of the component. Every literal `t("key")` / `t("a.b.key")`

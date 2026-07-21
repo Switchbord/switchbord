@@ -1614,6 +1614,31 @@ export const InboxWorkspace = ({
 		[],
 	);
 
+	// Desktop counterpart to the mobile `handleOpenContact` hydration trigger:
+	// when the operator already has the Bio/Contact drawer open and clicks a
+	// different conversation in the list, no toggle click fires, so without this
+	// effect the newly-selected thread keeps whatever `clientContext` /
+	// `contactContextRows` the list-path payload carried (both stripped as
+	// undefined). The pane then renders only the Profile/Orders/LTV/Tags rows
+	// and silently drops the Travio client card + workspace attribute rows.
+	// Ref-guard ensures we hydrate exactly once per (pane open, selected id)
+	// pair and do not loop on our own merge.
+	const bioPaneHydratedIdRef = useRef<string | null>(null);
+	useEffect(() => {
+		if (!isContactPaneOpen) {
+			bioPaneHydratedIdRef.current = null;
+			return;
+		}
+		const id = selectedConversation?.id ?? null;
+		if (!id) {
+			bioPaneHydratedIdRef.current = null;
+			return;
+		}
+		if (bioPaneHydratedIdRef.current === id) return;
+		bioPaneHydratedIdRef.current = id;
+		void hydrateConversationDetail(id);
+	}, [isContactPaneOpen, selectedConversation?.id, hydrateConversationDetail]);
+
 	const selectedPendingSendCount = useMemo(
 		() =>
 			selectedConversation
