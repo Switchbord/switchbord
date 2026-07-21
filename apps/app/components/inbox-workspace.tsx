@@ -227,6 +227,7 @@ const NewConversationDialog = dynamic(
 	{ ssr: false },
 );
 
+import type { GbAgentInboxAccess } from "@/lib/gb-agent-inbox-access";
 import { PresenceIndicator } from "./inbox/presence-indicator";
 import {
 	NEAR_BOTTOM_THRESHOLD_PX,
@@ -235,7 +236,6 @@ import {
 	resolveVirtualizedScrollCommand,
 	shouldRenderVirtualizedThread,
 } from "./inbox/scroll-helpers";
-
 import {
 	buildOptimisticMessage,
 	createLocalMessageId,
@@ -317,6 +317,7 @@ export const InboxWorkspace = ({
 	flowResponseBubbleEnabled = true,
 	gbTravioClientContextEnabled = false,
 	wildixClickToCallEnabled = false,
+	initialGbAgentAccess,
 }: {
 	initialConversations: Conversation[];
 	templates: Template[];
@@ -329,6 +330,10 @@ export const InboxWorkspace = ({
 	flowResponseBubbleEnabled?: boolean;
 	gbTravioClientContextEnabled?: boolean;
 	wildixClickToCallEnabled?: boolean;
+	// BORD-PERF (a2): GB-Agent UI gate resolved in the inbox page SSR. When
+	// provided, the mount-effect refetch of /api/inbox/gb-agent/access is
+	// skipped — the control paints on first commit with no client waterfall.
+	initialGbAgentAccess?: GbAgentInboxAccess;
 }) => {
 	// BORD-626 / BORD-628: useIsMobile() returns false during SSR and resolves
 	// to the real value only after the first useEffect fires on the client.
@@ -373,8 +378,10 @@ export const InboxWorkspace = ({
 	const [
 		gbAgentHumanReviewPreviewAllowed,
 		setGbAgentHumanReviewPreviewAllowed,
-	] = useState(false);
-	const [gbAgentAccessAllowed, setGbAgentAccessAllowed] = useState(false);
+	] = useState(initialGbAgentAccess?.humanReview ?? false);
+	const [gbAgentAccessAllowed, setGbAgentAccessAllowed] = useState(
+		initialGbAgentAccess?.anyAllowed ?? false,
+	);
 	const [selectedId, setSelectedId] = useState(
 		initialConversationId &&
 			initialConversations.some(
@@ -424,6 +431,14 @@ export const InboxWorkspace = ({
 	}, [workspaceId, conversationTabs]);
 
 	useEffect(() => {
+		// BORD-PERF (a2): when the inbox page SSR already resolved the GB-Agent
+		// gate (initialGbAgentAccess), state was initialized from it and there is
+		// nothing to fetch — skip the mount waterfall entirely. The server still
+		// re-validates robot_paused_until on every pause/action, so UI visibility
+		// from the SSR value is safe for the lifetime of this page view. Only
+		// fall back to the client fetch when the prop was not provided (legacy /
+		// non-SSR mounts).
+		if (initialGbAgentAccess) return;
 		let cancelled = false;
 		setGbAgentHumanReviewPreviewAllowed(false);
 		setGbAgentAccessAllowed(false);
@@ -465,7 +480,9 @@ export const InboxWorkspace = ({
 		return () => {
 			cancelled = true;
 		};
-	}, []);
+		// initialGbAgentAccess presence is decided once per page load (SSR);
+		// when present we return early before any fetch.
+	}, [initialGbAgentAccess]);
 	const {
 		dismissPopupNotification,
 		onInboundMessage,
