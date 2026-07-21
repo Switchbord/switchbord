@@ -1,23 +1,25 @@
 /**
  * Shared Open Graph image template for the Switchbord marketing site.
  *
- * Used by every route's opengraph-image.tsx file. Renders a 1200×630 dark
- * card matching the existing og.png aesthetic: near-black background, white
- * wordmark, emerald accent bar, and per-page title + description text.
+ * Used by every route's opengraph-image.tsx file. Renders a 1200×630 card in
+ * the landing aesthetic: warm-paper background, ink wordmark, an emerald ASCII
+ * switchboard backdrop (deterministic — stable across builds), serif-weight
+ * title, and a ✓✓ delivered glyph.
  *
- * The wordmark is loaded at runtime by fetching the public PNG asset so this
- * works in both Node.js and Edge runtimes without needing fs access.
+ * The wordmark is read from the public/ directory so this works in both
+ * Node.js and Edge runtimes without needing fs access.
  */
 
 import { ImageResponse } from "next/og";
-
 export const OG_WIDTH = 1200;
 export const OG_HEIGHT = 630;
 
-// Emerald-500 from the design system (#10b981 ≈ oklch(0.686 0.134 163.601))
-const EMERALD = "#10b981";
-// Background matches existing og.png: rgb(10,10,15) = #0a0a0f
-const BG = "#0a0a0f";
+// Warm paper + emerald, matching the new landing aesthetic.
+const PAPER = "#fafaf8";
+const INK = "#10160f";
+const EMERALD = "#059669";
+const EMERALD_DIM = "#a7c4b5";
+const MUTED = "#5a6258";
 
 interface OgImageOptions {
 	title: string;
@@ -27,18 +29,117 @@ interface OgImageOptions {
 	wordmarkDataUrl: string;
 }
 
-export function buildOgImage({
+/**
+ * Deterministic pseudo-random (no Math.random — OG renders must be stable
+ * across builds so the cached image doesn't regenerate differently).
+ */
+const prand = (seed: number) => {
+	let s = seed % 2147483647;
+	if (s <= 0) s += 2147483646;
+	return () => {
+		s = (s * 16807) % 2147483647;
+		return (s - 1) / 2147483646;
+	};
+};
+
+/**
+ * ASCII switchboard backdrop — a field of drifting glyphs over a jack grid,
+ * rendered as a static decorative layer behind the card content. Deterministic
+ * so the OG image is stable. Emerald ink on paper, like the live hero.
+ */
+const SwitchboardBackdrop = () => {
+	const rand = prand(20260721);
+	const cols = 30;
+	const rows = 15;
+	const glyphs = "abcdefghijklmnopqrstuvwxyz0123456789-+=*·";
+	const cells: { x: number; y: number; ch: string; hot: boolean }[] = [];
+	for (let r = 0; r < rows; r++) {
+		for (let c = 0; c < cols; c++) {
+			if (rand() < 0.62) continue; // present enough to read as a field
+			cells.push({
+				x: c * 40 + 12,
+				y: r * 40 + 20,
+				ch: glyphs[Math.floor(rand() * glyphs.length)],
+				hot: rand() < 0.2,
+			});
+		}
+	}
+	// jack grid along the bottom
+	const jacks: number[] = [];
+	for (let c = 0; c < 34; c++) jacks.push(c * 36 + 18);
+	return (
+		<div
+			style={{
+				position: "absolute",
+				top: 0,
+				left: 0,
+				width: OG_WIDTH,
+				height: OG_HEIGHT,
+				display: "flex",
+				overflow: "hidden",
+			}}
+		>
+			{cells.map((cell, i) => (
+				<div
+					key={i}
+					style={{
+						position: "absolute",
+						left: cell.x,
+						top: cell.y,
+						fontSize: 21,
+						fontFamily: "JetBrainsMono",
+						color: cell.hot ? EMERALD : EMERALD_DIM,
+						opacity: cell.hot ? 0.95 : 0.7,
+					}}
+				>
+					{cell.ch}
+				</div>
+			))}
+			{jacks.map((x, i) => (
+				<div
+					key={`j${i}`}
+					style={{
+						position: "absolute",
+						left: x,
+						top: OG_HEIGHT - 58,
+						fontSize: 23,
+						fontFamily: "JetBrainsMono",
+						color: EMERALD,
+						opacity: 0.9,
+					}}
+				>
+					o
+				</div>
+			))}
+			{/* soft paper wash so the text reads over the field (kept translucent so
+			    the switchboard texture stays visible at the edges) */}
+			<div
+				style={{
+					position: "absolute",
+					top: 0,
+					left: 0,
+					width: OG_WIDTH,
+					height: OG_HEIGHT,
+					background:
+						"radial-gradient(62% 52% at 42% 50%, rgba(250,250,248,0.78) 0%, rgba(250,250,248,0.34) 54%, rgba(250,250,248,0.02) 100%)",
+				}}
+			/>
+		</div>
+	);
+};
+
+export async function buildOgImage({
 	title,
 	description,
 	category,
 	wordmarkDataUrl,
-}: OgImageOptions): ImageResponse {
+}: OgImageOptions): Promise<ImageResponse> {
 	return new ImageResponse(
 		<div
 			style={{
 				width: OG_WIDTH,
 				height: OG_HEIGHT,
-				background: BG,
+				background: PAPER,
 				display: "flex",
 				flexDirection: "column",
 				justifyContent: "space-between",
@@ -47,20 +148,9 @@ export function buildOgImage({
 				position: "relative",
 			}}
 		>
-			{/* Subtle emerald radial glow — top-left */}
-			<div
-				style={{
-					position: "absolute",
-					top: 0,
-					left: 0,
-					width: 600,
-					height: 400,
-					background:
-						"radial-gradient(circle 400px at 20% 20%, rgba(16,185,129,0.12), transparent 70%)",
-				}}
-			/>
+			<SwitchboardBackdrop />
 
-			{/* Wordmark */}
+			{/* Wordmark (recolored to ink via filter on the transparent PNG) */}
 			{/* biome-ignore lint/performance/noImgElement: ImageResponse context — next/image not available here */}
 			<img
 				src={wordmarkDataUrl}
@@ -77,6 +167,7 @@ export function buildOgImage({
 					flexDirection: "column",
 					gap: 16,
 					maxWidth: 860,
+					position: "relative",
 				}}
 			>
 				{category && (
@@ -102,6 +193,7 @@ export function buildOgImage({
 								color: EMERALD,
 								letterSpacing: "0.04em",
 								textTransform: "uppercase",
+								fontFamily: "JetBrainsMono",
 							}}
 						>
 							{category}
@@ -111,10 +203,10 @@ export function buildOgImage({
 
 				<div
 					style={{
-						fontSize: title.length > 40 ? 48 : 60,
-						fontWeight: 700,
-						color: "#f5f5f7",
-						lineHeight: 1.1,
+						fontSize: title.length > 40 ? 46 : 58,
+						fontWeight: 400,
+						color: INK,
+						lineHeight: 1.06,
 						letterSpacing: "-0.02em",
 					}}
 				>
@@ -124,7 +216,7 @@ export function buildOgImage({
 				<div
 					style={{
 						fontSize: 24,
-						color: "#8a8f98",
+						color: MUTED,
 						lineHeight: 1.4,
 						maxWidth: 760,
 					}}
@@ -133,7 +225,7 @@ export function buildOgImage({
 				</div>
 			</div>
 
-			{/* Bottom-right domain badge */}
+			{/* Bottom-right ✓✓ delivered glyph */}
 			<div
 				style={{
 					position: "absolute",
@@ -141,29 +233,62 @@ export function buildOgImage({
 					right: 72,
 					display: "flex",
 					alignItems: "center",
-					gap: 8,
+					gap: 10,
 				}}
 			>
-				<div
-					style={{
-						width: 8,
-						height: 8,
-						borderRadius: "50%",
-						background: EMERALD,
-					}}
-				/>
 				<span
 					style={{
 						fontSize: 18,
-						color: "#5a6070",
+						color: MUTED,
 						letterSpacing: "0.02em",
 					}}
 				>
 					switchbord.ai
 				</span>
+				<span
+					style={{
+						fontSize: 20,
+						color: EMERALD,
+						fontFamily: "JetBrainsMono, monospace",
+						letterSpacing: "-0.05em",
+					}}
+				>
+					✓✓
+				</span>
 			</div>
 		</div>,
-		{ width: OG_WIDTH, height: OG_HEIGHT },
+		{
+			width: OG_WIDTH,
+			height: OG_HEIGHT,
+			fonts: [
+				{
+					name: "JetBrainsMono",
+					data: await fetchJetBrainsMono(),
+					style: "normal",
+					weight: 400,
+				},
+			],
+		},
+	);
+}
+
+/**
+ * Load JetBrains Mono (has the ✓ glyph) for the terminal accents in the OG
+ * image. Read from public/ so it works offline and is deterministic across
+ * builds (no runtime font-CDN dependency).
+ */
+async function fetchJetBrainsMono(): Promise<ArrayBuffer> {
+	const fs = await import("node:fs/promises");
+	const path = await import("node:path");
+	const filePath = path.join(
+		process.cwd(),
+		"public",
+		"JetBrainsMono-Regular.ttf",
+	);
+	const buffer = await fs.readFile(filePath);
+	return buffer.buffer.slice(
+		buffer.byteOffset,
+		buffer.byteOffset + buffer.byteLength,
 	);
 }
 
@@ -185,7 +310,7 @@ export async function fetchWordmarkDataUrl(_baseUrl?: string): Promise<string> {
 	const filePath = path.join(
 		process.cwd(),
 		"public",
-		"switchbord_wordmark_transparent_white.png",
+		"switchbord_wordmark_transparent.png",
 	);
 	const buffer = await fs.readFile(filePath);
 	const b64 = buffer.toString("base64");

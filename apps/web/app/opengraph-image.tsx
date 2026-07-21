@@ -5,7 +5,7 @@ export const revalidate = 86400; // 24 h
 
 export default async function og() {
 	const wordmark = await fetchWordmarkDataUrl(getSiteBaseUrl());
-	return buildOgImage({
+	return await buildOgImage({
 		title: "Switchbord",
 		description: "Open-source WhatsApp operations platform",
 		wordmarkDataUrl: wordmark,
