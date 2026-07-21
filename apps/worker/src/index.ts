@@ -66,7 +66,8 @@ const startCampaignScheduler = () => {
 const buildRealtimeJobListener = (env = workerHandle?.env) => {
 	const scheduler = createRealtimeWakeupScheduler({
 		logger,
-		runCycle: () => runWorkerCycle(undefined, logger, env),
+		runCycle: () =>
+			runWorkerCycle(undefined, logger, env, { onlyRealtimeJobs: true }),
 	});
 
 	return startRealtimeJobListener({

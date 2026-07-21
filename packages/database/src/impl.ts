@@ -94,6 +94,7 @@ import {
 	type ContactInput,
 	type ContactPatch,
 	claimNextOutboxJobFromSupabase,
+	claimNextRealtimeOutboxJobFromSupabase,
 	completeOutboxJobInSupabase,
 	createApiKeyInSupabase,
 	createCampaignInSupabase,
@@ -1791,6 +1792,15 @@ export const claimNextOutboxJob = async (
 		workspaceId,
 		excludeJobTypes,
 		includeJobTypes,
+	);
+};
+
+export const claimNextRealtimeOutboxJob = async (
+	workspaceId?: string,
+): Promise<OutboxJob | null> => {
+	return claimNextRealtimeOutboxJobFromSupabase(
+		createAdminClient(),
+		workspaceId,
 	);
 };
 

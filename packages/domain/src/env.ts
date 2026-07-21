@@ -49,15 +49,14 @@ const workerSchema = commonSchema.extend({
 		.max(64)
 		.default(1),
 
-	// Fast-lane reservation. The first N dispatch loops claim FAST jobs only
-	// (skipping slow 30-60s LLM draft jobs: connector.draft_run /
-	// connector.proactive_draft / agent.run / campaign.responder.draft), so the
-	// inbound-webhook-persistence and outbound-message-dispatch fast path always
-	// has worker capacity even when a campaign floods the queue with proactive
-	// drafts. Clamped at runtime to < WORKER_DISPATCH_CONCURRENCY so at least one
-	// loop can still drain slow jobs. Default 0 preserves prior behaviour (every
-	// loop claims anything). Recommended for a draft-heavy campaign: ~25-30% of
-	// concurrency (e.g. 8 of 30).
+	// Realtime-lane reservation. The first N dispatch loops claim only actual
+	// inbound/user-preference webhooks and customer-visible outbound work,
+	// including non-campaign transactional templates. Campaign templates, status
+	// receipts, and slow 30-60s LLM jobs cannot consume these slots. This protects
+	// inbox/reply latency from both campaign receipt storms and draft floods.
+	// Clamped at runtime to < WORKER_DISPATCH_CONCURRENCY so unrestricted work can
+	// still drain. Default 0 preserves prior behaviour. Recommended for campaign
+	// traffic: ~25-30% of concurrency (e.g. 8 of 30).
 	WORKER_FAST_LANE_RESERVED: z.coerce.number().int().min(0).max(64).default(0),
 
 	// Slow-lane reservation — the symmetric guarantee to the fast lane. The LAST

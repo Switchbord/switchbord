@@ -277,6 +277,7 @@ export {
 // ─── Outbox ───
 export {
 	claimNextOutboxJobFromSupabase,
+	claimNextRealtimeOutboxJobFromSupabase,
 	completeOutboxJobInSupabase,
 	executeOutboxJobInSupabase,
 	failOutboxJobInSupabase,

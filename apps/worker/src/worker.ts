@@ -1,6 +1,7 @@
 import "./load-env";
 import {
 	claimNextOutboxJob,
+	claimNextRealtimeOutboxJob,
 	completeOutboxJob,
 	createAdminClient,
 	executeOutboxJob,
@@ -29,7 +30,7 @@ import { Sentry } from "./sentry";
 // packages (packages/database, packages/whatsapp, etc.) change code the
 // worker depends on. Railway watches packages/**, but keeping this marker
 // visible in startup logs makes it easy to prove which worker build is live.
-const WORKER_BUILD_MARKER = "channel-upsert-lock-v018106" as const;
+const WORKER_BUILD_MARKER = "realtime-lane-campaign-guard-v018128" as const;
 
 // Slow, loop-occupying job types: LLM generation that holds a dispatch loop for
 // 30-60s each. A reserved subset of loops (WORKER_FAST_LANE_RESERVED) excludes
@@ -135,7 +136,7 @@ export const runWorkerCycle = async (
 	logger = createLogger("worker-cycle"),
 	env = parseWorkerEnv(),
 	options?: {
-		readonly excludeSlowJobs?: boolean;
+		readonly onlyRealtimeJobs?: boolean;
 		readonly onlySlowJobs?: boolean;
 	},
 ) => {
@@ -161,18 +162,22 @@ export const runWorkerCycle = async (
 	await maybeLogBacklogSnapshot(logger, env);
 
 	// Lane reservation (see SLOW_OUTBOX_JOB_TYPES):
-	// • excludeSlowJobs (fast lane): claim ONLY fast jobs, skipping the slow
-	//   30-60s LLM draft jobs, so inbound persistence / outbound dispatch always
-	//   has capacity when proactive drafts flood the queue.
+	// • onlyRealtimeJobs (realtime lane): claim actual inbound/user-preference
+	//   webhooks and customer-visible outbound work (including non-campaign
+	//   transactional templates). This excludes BOTH slow LLM work and high-volume
+	//   campaign/status traffic, so priority mistakes cannot starve customer-visible
+	//   work (2026-07-21 incident).
 	// • onlySlowJobs (slow lane): claim ONLY the slow LLM job types, so draft
 	//   generation always has capacity when a deep lower-priority dispatch
 	//   backlog would otherwise monopolize every unrestricted loop via the
 	//   strict (priority ASC, scheduled_at ASC) picker (2026-07-08 incident).
-	const job = await claimNextOutboxJob(
-		undefined,
-		options?.excludeSlowJobs ? SLOW_OUTBOX_JOB_TYPES : undefined,
-		options?.onlySlowJobs ? SLOW_OUTBOX_JOB_TYPES : undefined,
-	);
+	const job = options?.onlyRealtimeJobs
+		? await claimNextRealtimeOutboxJob()
+		: await claimNextOutboxJob(
+				undefined,
+				undefined,
+				options?.onlySlowJobs ? SLOW_OUTBOX_JOB_TYPES : undefined,
+			);
 	if (!job) {
 		logger.debug("No outbox job available");
 		return;
@@ -320,9 +325,11 @@ export const startWorker = (
 	const queue = new JobQueue();
 	const logger = createLogger("worker");
 	const concurrency = Math.max(1, env.WORKER_DISPATCH_CONCURRENCY);
-	// Reserve up to this many loops as a FAST LANE that never claims slow LLM jobs,
-	// guaranteeing inbound-persistence / outbound-dispatch capacity during a draft
-	// flood. Clamped to < concurrency so at least one loop can still run slow jobs.
+	// Reserve up to this many loops as a REALTIME LANE that claims only actual
+	// inbound/user-preference webhooks and customer-visible outbound work, including
+	// non-campaign transactional templates. This protects customer-visible capacity
+	// from slow LLM work and campaign/status floods. Clamped to < concurrency so
+	// unrestricted work still drains.
 	const fastLaneReserved = Math.min(
 		Math.max(0, env.WORKER_FAST_LANE_RESERVED),
 		Math.max(0, concurrency - 1),
@@ -377,13 +384,13 @@ export const startWorker = (
 			}
 
 			try {
-				// Lane assignment: the first `fastLaneReserved` loops claim FAST jobs
+				// Lane assignment: the first `fastLaneReserved` loops claim REALTIME jobs
 				// only; the LAST `slowLaneReserved` loops claim SLOW LLM jobs only;
 				// the middle loops claim anything. This bounds slow-job occupancy at
 				// (concurrency - fastLaneReserved) while guaranteeing
 				// `slowLaneReserved` loops of draft capacity under any backlog shape.
 				await runWorkerCycle(undefined, logger, env, {
-					excludeSlowJobs: loopId < fastLaneReserved,
+					onlyRealtimeJobs: loopId < fastLaneReserved,
 					onlySlowJobs: loopId >= concurrency - slowLaneReserved,
 				});
 				consecutiveErrors = 0;

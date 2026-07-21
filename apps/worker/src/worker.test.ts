@@ -23,6 +23,7 @@ const mockOutboxJob = (
 });
 
 const mockClaimNextOutboxJob = vi.fn();
+const mockClaimNextRealtimeOutboxJob = vi.fn();
 const mockCompleteOutboxJob = vi.fn();
 const mockExecuteOutboxJob = vi.fn();
 const mockFailOutboxJob = vi.fn();
@@ -60,6 +61,7 @@ vi.mock("./connector-draft-run-runtime", () => ({
 // Mock @repo/database so tests don't need a real Supabase connection
 vi.mock("@repo/database", () => ({
 	claimNextOutboxJob: mockClaimNextOutboxJob,
+	claimNextRealtimeOutboxJob: mockClaimNextRealtimeOutboxJob,
 	createAdminClient: mockCreateAdminClient,
 	completeOutboxJob: mockCompleteOutboxJob,
 	executeOutboxJob: mockExecuteOutboxJob,
@@ -73,6 +75,7 @@ describe("worker cycle", () => {
 	beforeEach(() => {
 		vi.restoreAllMocks();
 		mockClaimNextOutboxJob.mockReset();
+		mockClaimNextRealtimeOutboxJob.mockReset();
 		mockCompleteOutboxJob.mockReset();
 		mockExecuteOutboxJob.mockReset();
 		mockFailOutboxJob.mockReset();
@@ -146,20 +149,14 @@ describe("worker cycle", () => {
 		expect(call[1]).toBeUndefined();
 	});
 
-	test("fast-lane loop (excludeSlowJobs) claims only fast jobs by excluding slow LLM job types", async () => {
-		mockClaimNextOutboxJob.mockResolvedValueOnce(null);
+	test("realtime-lane loop claims only inbound and realtime work through the dedicated picker", async () => {
+		mockClaimNextRealtimeOutboxJob.mockResolvedValueOnce(null);
 		const { runWorkerCycle } = await import("./worker");
 		await runWorkerCycle(undefined, undefined, undefined, {
-			excludeSlowJobs: true,
+			onlyRealtimeJobs: true,
 		});
-		const call = mockClaimNextOutboxJob.mock.calls[0] ?? [];
-		expect(call[1]).toEqual([
-			"connector.draft_run",
-			"connector.proactive_draft",
-			"agent.run",
-			"campaign.responder.draft",
-			"audio.transcribe",
-		]);
+		expect(mockClaimNextRealtimeOutboxJob).toHaveBeenCalledTimes(1);
+		expect(mockClaimNextOutboxJob).not.toHaveBeenCalled();
 	});
 
 	test("slow-lane loop (onlySlowJobs) claims only slow LLM job types via the include filter", async () => {
@@ -552,6 +549,35 @@ describe("worker cycle", () => {
 
 		// 4 loops × at least 1 claim each in the 300ms window.
 		expect(mockClaimNextOutboxJob.mock.calls.length).toBeGreaterThanOrEqual(4);
+	});
+
+	test("startWorker assigns configured reserved loops to realtime and slow pickers", async () => {
+		vi.useFakeTimers();
+		vi.spyOn(console, "log").mockImplementation(() => undefined);
+		mockClaimNextRealtimeOutboxJob.mockResolvedValue(null);
+		mockClaimNextOutboxJob.mockResolvedValue(null);
+
+		const { startWorker } = await import("./worker");
+		const worker = startWorker({
+			NODE_ENV: "production",
+			WORKER_OUTBOX_OBSERVABILITY_INTERVAL_MS: "60000",
+			WORKER_POLL_INTERVAL_MS: "100",
+			WORKER_DISPATCH_CONCURRENCY: "5",
+			WORKER_FAST_LANE_RESERVED: "2",
+			WORKER_SLOW_LANE_RESERVED: "1",
+		});
+
+		await vi.advanceTimersByTimeAsync(240);
+		worker.stop();
+
+		expect(
+			mockClaimNextRealtimeOutboxJob.mock.calls.length,
+		).toBeGreaterThanOrEqual(2);
+		const slowLaneClaims = mockClaimNextOutboxJob.mock.calls.filter(
+			(call) =>
+				Array.isArray(call[2]) && call[2].includes("connector.proactive_draft"),
+		);
+		expect(slowLaneClaims.length).toBeGreaterThanOrEqual(1);
 	});
 
 	test("startWorker continues dispatching after a worker cycle throws", async () => {
