@@ -9,6 +9,13 @@ const migration = readFileSync(
 	),
 	"utf8",
 );
+const indexMigration = readFileSync(
+	join(
+		process.cwd(),
+		"../../supabase/migrations/20260721000001_outbox_realtime_lane_index.sql",
+	),
+	"utf8",
+);
 
 describe("outbox realtime lane and campaign activation guard migration", () => {
 	it("adds an atomic realtime-only claim function", () => {
@@ -26,10 +33,7 @@ describe("outbox realtime lane and campaign activation guard migration", () => {
 		);
 		expect(migration).toContain("job_type = 'message.reaction.dispatch'");
 		expect(migration).toContain("for update skip locked");
-		expect(migration).toContain("create index concurrently");
-		expect(migration.indexOf("create index concurrently")).toBeLessThan(
-			migration.indexOf("begin;"),
-		);
+		expect(migration).not.toContain("create index concurrently");
 		expect(migration).toContain("commit;");
 		expect(migration).toContain(
 			"revoke all on function public.claim_next_realtime_outbox_job(uuid) from public",
@@ -37,6 +41,19 @@ describe("outbox realtime lane and campaign activation guard migration", () => {
 		expect(migration).toContain(
 			"revoke all on function public.claim_next_realtime_outbox_job(uuid) from anon, authenticated",
 		);
+	});
+
+	it("keeps the realtime partial index in a standalone non-transactional migration", () => {
+		expect(indexMigration).toContain(
+			"create index concurrently if not exists idx_outbox_jobs_realtime_due",
+		);
+		expect(indexMigration).toContain(
+			"payload->>'topic' in ('messages', 'user_preferences')",
+		);
+		expect(indexMigration).toContain("payload ? 'batchKey'");
+		expect(indexMigration).not.toContain("begin;");
+		expect(indexMigration).not.toContain("commit;");
+		expect(indexMigration).not.toContain("create or replace function");
 	});
 
 	it("quarantines invalid/inactive current campaign rows before normalizing active campaigns", () => {

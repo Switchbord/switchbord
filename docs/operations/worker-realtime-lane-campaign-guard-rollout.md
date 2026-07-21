@@ -1,6 +1,6 @@
 # Worker realtime lane and campaign guard rollout
 
-Release: v0.18.128
+Release: v0.18.131
 
 ## Why
 
@@ -13,8 +13,11 @@ On 2026-07-21, 4,000 campaign `message.dispatch` jobs were activated at priority
 ## Mandatory rollout order
 
 1. Confirm there is no campaign launch in progress.
-2. Apply `supabase/migrations/20260721000000_outbox_realtime_lane_campaign_guard.sql` to production.
-3. Verify the new RPC and guards exist before worker deployment:
+2. Apply the transactional guard migration
+   `supabase/migrations/20260721000000_outbox_realtime_lane_campaign_guard.sql`.
+3. Apply the standalone non-transactional index migration
+   `supabase/migrations/20260721000001_outbox_realtime_lane_index.sql`.
+4. Verify the new RPC, guards, and index exist before worker deployment:
 
 ```sql
 select to_regprocedure('public.claim_next_realtime_outbox_job(uuid)');
@@ -30,15 +33,26 @@ where tgrelid in ('public.outbox_jobs'::regclass, 'public.campaigns'::regclass)
     'trg_guard_campaign_dispatch_activation',
     'trg_cancel_inactive_campaign_dispatches'
   );
+select indexname
+from pg_indexes
+where schemaname = 'public'
+  and tablename = 'outbox_jobs'
+  and indexname = 'idx_outbox_jobs_realtime_due';
 ```
 
-Expected: RPC present, constraint `convalidated = true`, both triggers present.
+Expected: RPC present, constraint `convalidated = true`, both triggers present,
+and the realtime partial index present.
 
-4. Deploy the worker commit containing build marker `realtime-lane-campaign-guard-v018128`.
-5. Verify startup logs show the new build marker and non-zero configured realtime reservation. The last verified production settings were 30 total loops, 8 reserved fast/realtime loops, and 3 reserved slow loops; re-check live values before declaring success.
-6. Observe queue latency for at least 15 minutes. During a campaign/status burst, actual inbound `messages` and non-campaign realtime dispatch should continue to claim through reserved realtime loops.
+5. Deploy the worker commit containing build marker `realtime-lane-campaign-guard-v018131`.
+6. Verify startup logs show the new build marker and non-zero configured realtime reservation. The last verified production settings were 30 total loops, 8 reserved fast/realtime loops, and 3 reserved slow loops; re-check live values before declaring success.
+7. Observe queue latency for at least 15 minutes. During a campaign/status burst, actual inbound `messages` and non-campaign realtime dispatch should continue to claim through reserved realtime loops.
 
 Do not deploy the worker before the migration. Reserved realtime loops and the Realtime wake path call the new RPC; deploying first would cause those loops to back off on a missing-function error.
+
+Pausing a campaign terminally cancels its still-eligible template dispatch rows.
+This matches the current API lifecycle: paused campaigns cannot be relaunched or
+rescheduled. A future resume feature must explicitly define job revival semantics
+instead of relying on the current dedupe keys.
 
 ## Read-only verification queries
 

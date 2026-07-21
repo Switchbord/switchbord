@@ -53,6 +53,7 @@ insert into public.outbox_jobs(id,workspace_id,job_type,status,priority,schedule
  ('20000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','message.dispatch','running',5,now()-interval '5m',jsonb_build_object('sendMode','template','campaignId','00000000-0000-0000-0000-000000000002'));
 
 \i supabase/migrations/20260721000000_outbox_realtime_lane_campaign_guard.sql
+\i supabase/migrations/20260721000001_outbox_realtime_lane_index.sql
 \i supabase/migrations/20260515000000_release_stuck_outbox_jobs.sql
 
 DO $$

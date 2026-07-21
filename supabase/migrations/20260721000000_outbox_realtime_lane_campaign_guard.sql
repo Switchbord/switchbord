@@ -15,6 +15,11 @@
 -- 2. Enforces the canonical campaign template priority floor (40, kept in sync
 --    with packages/database/src/outbox-priorities.ts TEMPLATE_DISPATCH) and blocks
 --    activation of campaign template rows while the campaign is paused/inert.
+--
+-- Transactional migration. The concurrent support index is intentionally isolated
+-- in 20260721000001_outbox_realtime_lane_index.sql.
+
+begin;
 
 create or replace function public.claim_next_realtime_outbox_job(
   p_workspace_id uuid default null
@@ -81,39 +86,8 @@ revoke all on function public.claim_next_realtime_outbox_job(uuid) from public;
 revoke all on function public.claim_next_realtime_outbox_job(uuid) from anon, authenticated;
 grant execute on function public.claim_next_realtime_outbox_job(uuid) to service_role;
 
-create index concurrently if not exists idx_outbox_jobs_realtime_due
-  on public.outbox_jobs (priority, scheduled_at)
-  where status in ('pending', 'rate_limited')
-    and (
-      (
-        job_type = 'process_webhook_event'
-        and payload->>'topic' in ('messages', 'user_preferences')
-      )
-      or (
-        job_type = 'message.dispatch'
-        and (
-          (
-            payload ? 'sendMode'
-            and payload->>'sendMode' <> 'template'
-          )
-          or (
-            payload->>'sendMode' = 'template'
-            and not (
-              payload ? 'campaignId'
-              or payload ? 'campaignRecipientId'
-              or payload ? 'batchKey'
-              or lower(coalesce(payload->>'macroTag', '')) = 'campaign'
-            )
-          )
-        )
-      )
-      or job_type = 'message.reaction.dispatch'
-    );
-
--- The concurrent index must run outside a transaction. Everything that changes
--- campaign eligibility below is kept atomic so workers cannot race between
--- cleanup, constraint validation, and trigger installation.
-begin;
+-- Campaign eligibility changes remain in this transaction so workers cannot race
+-- between cleanup, constraint validation, and trigger installation.
 
 -- Stop any currently eligible rows whose campaign is still paused/inert. This
 -- closes the exact out-of-band activation state observed on 2026-07-21.
