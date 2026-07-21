@@ -335,7 +335,7 @@ const PricingPage = async () => {
 					>
 						{t("hero.badge")}
 					</Badge>
-					<h1 className="text-4xl font-bold tracking-tight sm:text-5xl">
+					<h1 className="font-display text-4xl tracking-tight sm:text-5xl">
 						{t("hero.title")}
 					</h1>
 					<p className="mx-auto mt-5 max-w-xl text-lg text-muted-foreground">
@@ -451,7 +451,7 @@ const PricingPage = async () => {
 			<section className="border-b border-border bg-muted/20">
 				<div className="mx-auto max-w-6xl px-6 py-20">
 					<div className="mb-12 text-center">
-						<h2 className="text-3xl font-semibold tracking-tight">
+						<h2 className="font-display text-3xl tracking-tight">
 							{t("comparison.title")}
 						</h2>
 						<p className="mt-3 text-muted-foreground">
@@ -522,7 +522,7 @@ const PricingPage = async () => {
 			<section className="border-b border-border">
 				<div className="mx-auto max-w-3xl px-6 py-20">
 					<div className="mb-12 text-center">
-						<h2 className="text-3xl font-semibold tracking-tight">
+						<h2 className="font-display text-3xl tracking-tight">
 							{t("faq.title")}
 						</h2>
 						<p className="mt-3 text-muted-foreground">{t("faq.description")}</p>
@@ -554,7 +554,7 @@ const PricingPage = async () => {
 			{/* CTA Footer */}
 			<section className="bg-muted/20">
 				<div className="mx-auto max-w-6xl px-6 py-24 text-center">
-					<h2 className="text-3xl font-semibold tracking-tight">
+					<h2 className="font-display text-3xl tracking-tight">
 						{t("cta.title")}
 					</h2>
 					<p className="mx-auto mt-4 max-w-xl text-muted-foreground">

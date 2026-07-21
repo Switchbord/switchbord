@@ -632,7 +632,7 @@ const Page = async () => {
 					>
 						{t("hero.badge")}
 					</Badge>
-					<h1 className="text-4xl font-bold tracking-tight sm:text-5xl">
+					<h1 className="font-display text-4xl tracking-tight sm:text-5xl">
 						{t("hero.title")}
 					</h1>
 					<p className="mt-4 text-lg text-muted-foreground max-w-2xl mx-auto">
@@ -668,7 +668,7 @@ const Page = async () => {
 						>
 							{t("differentiators.badge")}
 						</Badge>
-						<h2 className="text-3xl font-bold tracking-tight mb-3">
+						<h2 className="font-display text-3xl tracking-tight mb-3">
 							{t("differentiators.title")}
 						</h2>
 						<p className="text-muted-foreground">
@@ -696,7 +696,7 @@ const Page = async () => {
 
 			<section className="border-b border-border bg-muted/20">
 				<div className="mx-auto max-w-6xl px-6 py-16">
-					<h2 className="text-2xl font-semibold tracking-tight text-center mb-10">
+					<h2 className="font-display text-2xl tracking-tight text-center mb-10">
 						{t("summary.title")}
 					</h2>
 					<div className="grid gap-6 md:grid-cols-3">
@@ -716,7 +716,7 @@ const Page = async () => {
 
 			<section className="border-b border-border">
 				<div className="mx-auto max-w-6xl px-6 py-16">
-					<h2 className="text-2xl font-semibold tracking-tight text-center mb-3">
+					<h2 className="font-display text-2xl tracking-tight text-center mb-3">
 						{t("features.title")}
 					</h2>
 					<p className="text-center text-sm text-muted-foreground mb-10 max-w-2xl mx-auto">
@@ -807,7 +807,7 @@ const Page = async () => {
 
 			<section className="border-b border-border bg-muted/20">
 				<div className="mx-auto max-w-4xl px-6 py-16">
-					<h2 className="text-2xl font-semibold tracking-tight text-center mb-3">
+					<h2 className="font-display text-2xl tracking-tight text-center mb-3">
 						{t("pricing.title")}
 					</h2>
 					<p className="text-center text-sm text-muted-foreground mb-10 max-w-2xl mx-auto">
@@ -861,7 +861,7 @@ const Page = async () => {
 
 			<section className="border-b border-border">
 				<div className="mx-auto max-w-4xl px-6 py-16">
-					<h2 className="text-2xl font-semibold tracking-tight text-center mb-10">
+					<h2 className="font-display text-2xl tracking-tight text-center mb-10">
 						{t("honest.title")}
 					</h2>
 					<div className="grid gap-6 sm:grid-cols-2">
@@ -916,7 +916,7 @@ const Page = async () => {
 							<WebhookIcon className="size-6" />
 						</div>
 					</div>
-					<h2 className="text-2xl font-semibold tracking-tight mb-3">
+					<h2 className="font-display text-2xl tracking-tight mb-3">
 						{t("developer.title")}
 					</h2>
 					<p className="text-muted-foreground max-w-xl mx-auto text-sm leading-relaxed">
@@ -952,7 +952,7 @@ const Page = async () => {
 					>
 						{t("cta.badge")}
 					</Badge>
-					<h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
+					<h2 className="font-display text-3xl tracking-tight sm:text-4xl">
 						{t("cta.title")}
 					</h2>
 					<p className="mt-4 text-lg text-muted-foreground max-w-xl mx-auto">
