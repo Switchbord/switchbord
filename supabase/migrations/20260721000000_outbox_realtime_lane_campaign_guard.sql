@@ -78,6 +78,7 @@ end;
 $$;
 
 revoke all on function public.claim_next_realtime_outbox_job(uuid) from public;
+revoke all on function public.claim_next_realtime_outbox_job(uuid) from anon, authenticated;
 grant execute on function public.claim_next_realtime_outbox_job(uuid) to service_role;
 
 create index concurrently if not exists idx_outbox_jobs_realtime_due
@@ -288,6 +289,7 @@ end;
 $$;
 
 revoke all on function public.guard_campaign_dispatch_activation() from public;
+revoke all on function public.guard_campaign_dispatch_activation() from anon, authenticated;
 
 drop trigger if exists trg_guard_campaign_dispatch_activation
   on public.outbox_jobs;
@@ -325,6 +327,7 @@ end;
 $$;
 
 revoke all on function public.cancel_inactive_campaign_dispatches() from public;
+revoke all on function public.cancel_inactive_campaign_dispatches() from anon, authenticated;
 
 drop trigger if exists trg_cancel_inactive_campaign_dispatches
   on public.campaigns;

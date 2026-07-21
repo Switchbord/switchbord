@@ -1,6 +1,8 @@
 \set ON_ERROR_STOP on
 
 create role service_role;
+create role anon;
+create role authenticated;
 
 create type public.outbox_job_status as enum (
   'pending','running','completed','failed','rate_limited','cancelled'
@@ -51,9 +53,19 @@ insert into public.outbox_jobs(id,workspace_id,job_type,status,priority,schedule
  ('20000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','message.dispatch','running',5,now()-interval '5m',jsonb_build_object('sendMode','template','campaignId','00000000-0000-0000-0000-000000000002'));
 
 \i supabase/migrations/20260721000000_outbox_realtime_lane_campaign_guard.sql
+\i supabase/migrations/20260515000000_release_stuck_outbox_jobs.sql
 
 DO $$
 BEGIN
+	IF has_function_privilege('anon', 'public.claim_next_realtime_outbox_job(uuid)', 'EXECUTE') THEN
+		RAISE EXCEPTION 'anon unexpectedly has realtime claim EXECUTE';
+	END IF;
+	IF has_function_privilege('authenticated', 'public.claim_next_realtime_outbox_job(uuid)', 'EXECUTE') THEN
+		RAISE EXCEPTION 'authenticated unexpectedly has realtime claim EXECUTE';
+	END IF;
+	IF NOT has_function_privilege('service_role', 'public.claim_next_realtime_outbox_job(uuid)', 'EXECUTE') THEN
+		RAISE EXCEPTION 'service_role lacks realtime claim EXECUTE';
+	END IF;
   IF NOT EXISTS (
     select 1 from public.outbox_jobs
     where id='20000000-0000-0000-0000-000000000001'
@@ -167,6 +179,35 @@ BEGIN
       and status='cancelled'
       and last_error='campaign_became_inactive'
   ) THEN RAISE EXCEPTION 'paused campaign retry was not cancelled'; END IF;
+END $$;
+
+-- The production stale-lease sweep must not abort when it encounters a running
+-- campaign send whose campaign became paused. The activation trigger converts
+-- the attempted running -> pending release into terminal cancelled.
+insert into public.campaigns(id,workspace_id,status) values
+ ('00000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','running');
+insert into public.outbox_jobs(
+  id,workspace_id,job_type,status,priority,scheduled_at,started_at,
+  attempt_count,max_attempts,payload
+) values (
+  '50000000-0000-0000-0000-000000000003',
+  '10000000-0000-0000-0000-000000000001',
+  'message.dispatch','running',40,now()-interval '20 minutes',
+  now()-interval '20 minutes',1,10,
+  jsonb_build_object('sendMode','template','campaignId','00000000-0000-0000-0000-000000000003')
+);
+update public.campaigns
+set status='paused'
+where id='00000000-0000-0000-0000-000000000003';
+select * from public.release_stuck_outbox_jobs(interval '10 minutes');
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    select 1 from public.outbox_jobs
+    where id='50000000-0000-0000-0000-000000000003'
+      and status='cancelled'
+      and last_error='campaign_became_inactive'
+  ) THEN RAISE EXCEPTION 'stale paused campaign lease was not cancelled'; END IF;
 END $$;
 
 select 'REALTIME_GUARD_SQL_OK' verification;

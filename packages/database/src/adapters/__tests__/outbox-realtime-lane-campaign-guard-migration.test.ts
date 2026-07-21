@@ -34,6 +34,9 @@ describe("outbox realtime lane and campaign activation guard migration", () => {
 		expect(migration).toContain(
 			"revoke all on function public.claim_next_realtime_outbox_job(uuid) from public",
 		);
+		expect(migration).toContain(
+			"revoke all on function public.claim_next_realtime_outbox_job(uuid) from anon, authenticated",
+		);
 	});
 
 	it("quarantines invalid/inactive current campaign rows before normalizing active campaigns", () => {
