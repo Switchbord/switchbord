@@ -697,6 +697,13 @@ export const InboxWorkspace = ({
 	);
 	const [selectedTemplateId, setSelectedTemplateId] =
 		useState<string>(NO_TEMPLATE_VALUE);
+	// BORD-PERF (BORD-995): SSR ships a slim template menu without `components`.
+	// Cache the lazily-fetched components per template id so the dialog can
+	// render variables without the heavy field in the boot payload, and so
+	// re-opening the same template does not refetch.
+	const [templateComponentsCache, setTemplateComponentsCache] = useState<
+		Readonly<Record<string, readonly Record<string, unknown>[]>>
+	>({});
 	const [slashShortcuts, setSlashShortcuts] = useState<
 		readonly SlashShortcut[]
 	>(DEFAULT_TRAVEL_SLASH_SHORTCUTS);
@@ -910,6 +917,57 @@ export const InboxWorkspace = ({
 		() => groupTemplatesByCategory(inboxTemplates),
 		[inboxTemplates],
 	);
+	// BORD-PERF (BORD-995): the SSR template menu is slim (no `components`).
+	// When the template dialog opens for a selected template, lazily fetch its
+	// components once and cache them. The dialog only renders variables from
+	// components, so we never need the field until this point.
+	useEffect(() => {
+		if (!templateDialogOpen) return;
+		if (selectedTemplateId === NO_TEMPLATE_VALUE) return;
+		if (templateComponentsCache[selectedTemplateId]) return;
+		const selected = inboxTemplates.find((t) => t.id === selectedTemplateId);
+		if (!selected) return;
+		let cancelled = false;
+		void fetch(
+			`/api/inbox/templates/${encodeURIComponent(selectedTemplateId)}/components`,
+		)
+			.then(async (res) => {
+				if (!res.ok) return { components: [] };
+				return (await res.json().catch(() => ({ components: [] }))) as {
+					components?: readonly Record<string, unknown>[];
+				};
+			})
+			.then((body) => {
+				if (cancelled) return;
+				setTemplateComponentsCache((prev) =>
+					prev[selectedTemplateId]
+						? prev
+						: { ...prev, [selectedTemplateId]: body.components ?? [] },
+				);
+			})
+			.catch(() => {
+				// Best-effort: a components fetch failure leaves the dialog with the
+				// menu-cached (empty) components — operator can retry by re-opening.
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [
+		templateDialogOpen,
+		selectedTemplateId,
+		templateComponentsCache,
+		inboxTemplates,
+	]);
+	// The full template handed to the dialog: the slim menu entry merged with
+	// its lazily-fetched components (when present). undefined when the selected
+	// id is not in the visible menu (mirrors the previous `.find()` guard).
+	const selectedTemplateWithComponents = useMemo(() => {
+		if (selectedTemplateId === NO_TEMPLATE_VALUE) return undefined;
+		const base = inboxTemplates.find((t) => t.id === selectedTemplateId);
+		if (!base) return undefined;
+		const components = templateComponentsCache[selectedTemplateId];
+		return components ? { ...base, components } : base;
+	}, [selectedTemplateId, inboxTemplates, templateComponentsCache]);
 	const [attachedFile, setAttachedFile] = useState<File | null>(null);
 	const [isUploading, setIsUploading] = useState(false);
 	// BORD-345: drag-drop overlay visibility
@@ -6027,12 +6085,11 @@ export const InboxWorkspace = ({
 			{/* Template variables dialog */}
 			{!isWebsiteWidgetConversation &&
 				selectedTemplateId !== NO_TEMPLATE_VALUE &&
-				inboxTemplates.find((t) => t.id === selectedTemplateId) && (
+				selectedTemplateWithComponents && (
 					<TemplateVariablesDialog
 						open={templateDialogOpen}
 						onOpenChange={setTemplateDialogOpen}
-						// biome-ignore lint/style/noNonNullAssertion: guarded by find check above
-						template={inboxTemplates.find((t) => t.id === selectedTemplateId)!}
+						template={selectedTemplateWithComponents}
 						onConfirm={({
 							body,
 							templateComponents,

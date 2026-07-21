@@ -79,6 +79,71 @@ export const fetchTemplatesForWorkspace = async (
 	return templateRows.map((template) => mapTemplateRow(template));
 };
 
+// BORD-PERF (BORD-995): the inbox SSR shipped full `components` jsonb for every
+// template (~1.6 KB each, ~158 KB across 100) even though the heavy field is
+// only read when an operator actually opens the template dialog. The composer
+// menu (groupTemplatesByCategory / templateSort / isTemplateVisibleInInbox)
+// only needs the light columns below. This slim projection drops `components`
+// (and the other large jsonb blobs) from the SSR payload; the dialog fetches
+// the full template's components on open via fetchTemplateComponentsForWorkspace.
+const TEMPLATE_MENU_COLUMNS =
+	"id,name,pretty_name,category,locale,status,variables,preview,last_synced_at,workspace_display_order,workspace_hidden";
+
+export const fetchTemplateMenuForWorkspace = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	limit?: number,
+	offset?: number,
+): Promise<Template[]> => {
+	let query = admin
+		.from("templates")
+		.select(TEMPLATE_MENU_COLUMNS)
+		.eq("workspace_id", workspaceId)
+		.order("workspace_display_order", { ascending: true, nullsFirst: false })
+		.order("updated_at", { ascending: false });
+	if (limit !== undefined && offset !== undefined) {
+		query = query.range(offset, offset + limit - 1);
+	}
+	const templateResult = await query;
+	const templateRows = expectData(
+		templateResult.data,
+		templateResult.error,
+		"fetch template menu",
+	);
+	// mapTemplateRow tolerates a missing `components` (defaults to []); the menu
+	// path intentionally leaves it absent so the dialog knows to lazy-fetch.
+	return templateRows.map((template) =>
+		mapTemplateRow(template as TemplateRow),
+	);
+};
+
+/**
+ * Fetch only the `components` jsonb for one template, used to hydrate the
+ * template dialog on open after the SSR slim-menu payload omitted it. Returns
+ * an empty array when the template is not found in the workspace (the dialog
+ * treats that as "no variables to fill").
+ */
+export const fetchTemplateComponentsForWorkspace = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	templateId: string,
+): Promise<readonly Record<string, unknown>[]> => {
+	const result = await admin
+		.from("templates")
+		.select("components")
+		.eq("workspace_id", workspaceId)
+		.eq("id", templateId)
+		.maybeSingle();
+	const row = expectData(
+		result.data,
+		result.error,
+		"fetch template components",
+	);
+	return (
+		(row?.components as unknown as readonly Record<string, unknown>[]) ?? []
+	);
+};
+
 export const listTemplatesFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	limit = 50,
