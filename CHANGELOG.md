@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.127 — 2026-07-21
+
+### Fixed
+- **Inbox Bio pane desktop re-hydration on conversation switch.** When the operator kept the Bio/Contact drawer open and clicked a different conversation in the list, the pane silently kept the previous thread's list-envelope data (`clientContext` and `contactContextRows` stripped as `undefined` by the list path) and rendered only the basic Profile/Orders/LTV/Tags rows — no Travio client card, no workspace contact attribute rows. #1554 (v0.18.99) wired hydration to the toggle click only, so the gap hit every already-open-pane conversation switch on desktop. Mobile had this right via `handleOpenContact`. The fix adds a desktop `useEffect` keyed on `(isContactPaneOpen, selectedConversation?.id)` that ref-guards exactly one `hydrateConversationDetail` call per (pane, id) pair, so selecting a new conversation with the drawer pinned now fetches the full detail payload and the Travio/context cards render as expected. Adds a source-contract regression test.
+
 ## v0.18.126 — 2026-07-19
 
 ### Features
