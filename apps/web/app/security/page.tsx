@@ -74,7 +74,7 @@ const SecurityPage = async () => {
 							{t("hero.badge")}
 						</Badge>
 
-						<h1 className="text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">
+						<h1 className="font-display text-4xl tracking-tight sm:text-5xl lg:text-6xl">
 							{t("hero.title")}
 						</h1>
 
@@ -113,7 +113,7 @@ const SecurityPage = async () => {
 			<section className="border-b border-border">
 				<div className="mx-auto max-w-6xl px-6 py-24">
 					<div className="mb-12 text-center">
-						<h2 className="text-3xl font-semibold tracking-tight">
+						<h2 className="font-display text-3xl tracking-tight">
 							{t("fundamentals.title")}
 						</h2>
 						<p className="mt-3 text-muted-foreground">
@@ -162,7 +162,7 @@ const SecurityPage = async () => {
 								<ScrollTextIcon className="size-3" />
 								{t("audit.badge")}
 							</Badge>
-							<h2 className="text-3xl font-semibold tracking-tight">
+							<h2 className="font-display text-3xl tracking-tight">
 								{t("audit.title")}
 							</h2>
 							<p className="mt-4 text-muted-foreground">{t("audit.body1")}</p>
@@ -210,7 +210,7 @@ const SecurityPage = async () => {
 							<ShieldIcon className="size-3" />
 							{t("disclosure.badge")}
 						</Badge>
-						<h2 className="text-3xl font-semibold tracking-tight">
+						<h2 className="font-display text-3xl tracking-tight">
 							{t("disclosure.title")}
 						</h2>
 						<p className="mt-4 text-muted-foreground">
@@ -239,7 +239,7 @@ const SecurityPage = async () => {
 			<section className="border-b border-border bg-muted/20">
 				<div className="mx-auto max-w-6xl px-6 py-24">
 					<div className="mx-auto max-w-2xl text-center">
-						<h2 className="text-3xl font-semibold tracking-tight">
+						<h2 className="font-display text-3xl tracking-tight">
 							{t("cta.title")}
 						</h2>
 						<p className="mt-4 text-muted-foreground">{t("cta.description")}</p>

@@ -63,7 +63,7 @@ const SolutionsPage = async () => {
 						{t("hero.badge")}
 					</Badge>
 
-					<h1 className="max-w-3xl text-5xl font-bold tracking-tight sm:text-6xl">
+					<h1 className="font-display max-w-3xl text-5xl tracking-tight sm:text-6xl">
 						{t("hero.title")}
 					</h1>
 
@@ -137,7 +137,7 @@ const SolutionsPage = async () => {
 			{/* CTA */}
 			<section className="border-t">
 				<div className="mx-auto max-w-5xl px-6 py-24 text-center">
-					<h2 className="text-3xl font-semibold tracking-tight">
+					<h2 className="font-display text-3xl tracking-tight">
 						{t("cta.title")}
 					</h2>
 					<p className="mt-3 text-muted-foreground">{t("cta.description")}</p>

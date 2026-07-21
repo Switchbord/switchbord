@@ -32,10 +32,8 @@ const CustomersPage = async () => {
 			<main className="mx-auto max-w-6xl px-6 py-20">
 				{/* Header */}
 				<div className="mb-14 max-w-2xl">
-					<span className="inline-flex items-center rounded-full border border-emerald-500/20 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
-						{t("list.badge")}
-					</span>
-					<h1 className="mt-4 text-4xl font-bold tracking-tight">
+					<p className="eyebrow">{t("list.badge")}</p>
+					<h1 className="font-display mt-4 text-4xl tracking-tight">
 						{t("list.title")}
 					</h1>
 					<p className="mt-4 text-lg text-muted-foreground">
@@ -125,7 +123,7 @@ const CustomersPage = async () => {
 				</div>
 
 				<div className="mt-20 rounded-2xl border border-emerald-500/20 bg-emerald-50 px-8 py-10 text-center">
-					<h2 className="text-2xl font-semibold tracking-tight text-emerald-900">
+					<h2 className="font-display text-2xl tracking-tight text-emerald-900">
 						{t("list.bottomCta.title")}
 					</h2>
 					<p className="mx-auto mt-3 max-w-lg text-muted-foreground">

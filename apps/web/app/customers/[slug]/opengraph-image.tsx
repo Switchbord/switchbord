@@ -26,7 +26,7 @@ export default async function og({ params }: Props) {
 
 	const wordmark = await fetchWordmarkDataUrl(getSiteBaseUrl());
 
-	return buildOgImage({
+	return await buildOgImage({
 		title: meta?.company ?? slug,
 		description: meta?.title ?? "Customer story",
 		category: "Customers",

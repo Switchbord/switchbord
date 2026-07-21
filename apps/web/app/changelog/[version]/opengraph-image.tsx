@@ -15,7 +15,7 @@ export default async function og({ params }: Props) {
 
 	const wordmark = await fetchWordmarkDataUrl(getSiteBaseUrl());
 
-	return buildOgImage({
+	return await buildOgImage({
 		title: entry?.title ?? `v${version}`,
 		description: entry?.summary ?? "Release notes for this Switchbord version",
 		category: "Changelog",
