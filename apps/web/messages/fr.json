@@ -224,23 +224,27 @@
 	"home": {
 		"hero": {
 			"badge": "Opérations WhatsApp open source",
-			"title": "The WhatsApp operations platform for growing teams.",
-			"titleHighlight": "Open source.",
-			"description": "Manage broadcasts, templates, and customer conversations at scale. Self-host for full data sovereignty, or use our EU-hosted cloud.",
+			"title": "Chaque conversation WhatsApp,",
+			"titleHighlight": "sous votre toit.",
+			"description": "Diffusions, modèles et une boîte de réception partagée en temps réel — sur notre cloud européen, ou auto-hébergé pour une souveraineté totale des données.",
 			"primaryCta": "Commencer gratuitement",
 			"secondaryCta": "Ajouter une étoile sur GitHub",
 			"bullets": {
 				"license": "AGPLv3 licensed",
 				"selfHost": "Self-host ready",
-				"italianCloud": "Italian-hosted cloud"
-			}
+				"italianCloud": "Italian-hosted cloud",
+				"delivered": "livré ✓✓"
+			},
+			"eyebrow": "Open source · auto-hébergé"
 		},
 		"mockup": {
-			"typeMessage": "Type a message…"
+			"typeMessage": "Type a message…",
+			"delivered": "livré"
 		},
 		"featuresSection": {
 			"title": "Everything you need for WhatsApp ops",
-			"description": "Built for teams that need reliability, control, and transparency."
+			"description": "Built for teams that need reliability, control, and transparency.",
+			"eyebrow": "La plateforme"
 		},
 		"features": {
 			"webhook": {
@@ -299,7 +303,8 @@
 					"keys": "4 keys",
 					"encrypted": "Encrypted at rest"
 				}
-			}
+			},
+			"eyebrow": "Dans le produit"
 		},
 		"docs": {
 			"title": "Start building in minutes",
@@ -318,7 +323,8 @@
 				"title": "Self-hosting",
 				"description": "Deploy on your infrastructure with Docker Compose.",
 				"link": "Deploy guide"
-			}
+			},
+			"eyebrow": "Construire"
 		},
 		"openSource": {
 			"badge": "Open Source",
@@ -347,11 +353,22 @@
 				"selfHosting": "Self-hosting guide",
 				"railway": "Deploy to Railway",
 				"vercel": "Deploy to Vercel"
-			}
+			},
+			"eyebrow": "Open source · AGPLv3",
+			"terminal": "switchbord — session démarrée 2026 · agplv3"
 		},
 		"tech": {
 			"title": "Built with modern tools",
-			"description": "A stack you already know and trust."
+			"description": "A stack you already know and trust.",
+			"eyebrow": "La stack"
+		},
+		"cta": {
+			"title": "Ramenez WhatsApp",
+			"titleHighlight": "à la maison.",
+			"description": "Open source, AGPLv3, déployable partout. Commencez gratuitement sur notre cloud européen ou lancez-le sur votre propre stack en quelques minutes.",
+			"primary": "Commencer gratuitement",
+			"secondary": "Lire le guide rapide",
+			"terminal": "switchbord — auto-hébergé ou cloud UE · agplv3"
 		}
 	},
 	"cta": {
@@ -359,15 +376,6 @@
 			"prompt": "Prêt à lancer vos opérations WhatsApp ?",
 			"button": "Commencer gratuitement →"
 		}
-	},
-	"socialProof": {
-		"badges": {
-			"openSource": "100% open source",
-			"euHosted": "EU-hosted",
-			"gdprReady": "GDPR ready",
-			"whatsappApi": "WhatsApp Business API"
-		},
-		"builtWith": "Conçu avec"
 	},
 	"footer": {
 		"tagline": "The open-source WhatsApp operations platform. Self-host or run on our GDPR-compliant EU cloud.",
@@ -402,7 +410,11 @@
 			}
 		},
 		"license": "MIT / AGPLv3 licensed",
-		"madeIn": "Fait avec soin en Italie 🇮🇹"
+		"madeIn": "Fait avec soin en Italie 🇮🇹",
+		"motd": {
+			"prompt": "switchbord:~$",
+			"response": "livré ✓✓"
+		}
 	},
 	"pricing": {
 		"metadata": {
