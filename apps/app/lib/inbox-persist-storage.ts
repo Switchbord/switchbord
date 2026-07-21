@@ -135,7 +135,16 @@ export const createGuardedInboxStorage = <S>(): PersistStorage<S> => {
 			// throw (quota consumed by OTHER keys/origins, or a
 			// pathological filters payload) is swallowed — the
 			// store keeps working in-memory and the next mutation
-			// retries.
+			// retries. The console.warn is the only observability
+			// surface: the throw must never escape, but a wedged
+			// browser should still be diagnosable from devtools.
+			try {
+				console.warn(
+					"[inbox-persist] localStorage quota exceeded — retrying with slim filters-only blob",
+				);
+			} catch {
+				// Defensive: even console can be patched away.
+			}
 			try {
 				await json.setItem(name, slimValue(value));
 			} catch {
