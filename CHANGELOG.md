@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.128 — 2026-07-21
+
+### Fixed
+- **Inbox crash: `QuotaExceededError` from the `switchbord-inbox` persist blob (BORD-996).** v0.18.116 moved composer drafts to IndexedDB, but production on v0.18.127 still crashed for wedged browsers via `clearDraft` → persist `setItem` → `QuotaExceededError` unwinding React's commit phase. Two residual causes: (a) browsers already at the ~5 MB cap throw on every `setItem` — even a smaller replacement, since the browser needs headroom during the write — so the v0.18.116 blob-shrink never landed for exactly the browsers that needed it; (b) the persist `setItem` was unguarded. The persist storage adapter is now guarded: on quota failure it retries once with a slim filters-only blob (small enough to succeed in a wedged browser, breaking the wedge) and swallows any storage failure instead of throwing into the render tree; `getItem`/`removeItem` are guarded too. The remaining unbounded persisted maps (`draftSeeds` carrying full AI-draft bodies, `softDeletedMessageIds`) are FIFO-capped at 500/1000 entries at both the mutation site and `partialize`, so the blob can never approach the quota again. Regression tests cover the wedged-browser path end-to-end through the real store and the eviction caps.
+
 ## v0.18.127 — 2026-07-21
 
 ### Fixed

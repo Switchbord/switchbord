@@ -3,6 +3,12 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { getInboxDraftsStore } from "@/lib/inbox-drafts-store";
 import { INBOX_STORE_STORAGE_KEY } from "@/lib/inbox-local-state";
+import {
+	capRecord,
+	createGuardedInboxStorage,
+	MAX_PERSISTED_DRAFT_SEEDS,
+	MAX_PERSISTED_SOFT_DELETED_IDS,
+} from "@/lib/inbox-persist-storage";
 
 // Type-narrow helper for parsing the legacy localStorage blob. The
 // pre-migration zustand persist shape is
@@ -204,7 +210,10 @@ export const useInboxStore = create<InboxStore>()(
 			getDraft: (conversationId) => get().drafts[conversationId] ?? "",
 			setDraftSeed: (conversationId, seed) =>
 				set((state) => ({
-					draftSeeds: { ...state.draftSeeds, [conversationId]: seed },
+					draftSeeds: capRecord(
+						{ ...state.draftSeeds, [conversationId]: seed },
+						MAX_PERSISTED_DRAFT_SEEDS,
+					),
 				})),
 			clearDraftSeed: (conversationId) =>
 				set((state) => {
@@ -246,10 +255,13 @@ export const useInboxStore = create<InboxStore>()(
 				}),
 			softDeleteMessage: (messageId, deletedAt) =>
 				set((state) => ({
-					softDeletedMessageIds: {
-						...state.softDeletedMessageIds,
-						[messageId]: deletedAt ?? new Date().toISOString(),
-					},
+					softDeletedMessageIds: capRecord(
+						{
+							...state.softDeletedMessageIds,
+							[messageId]: deletedAt ?? new Date().toISOString(),
+						},
+						MAX_PERSISTED_SOFT_DELETED_IDS,
+					),
 				})),
 			restoreSoftDeletedMessage: (messageId) =>
 				set((state) => {
@@ -274,17 +286,31 @@ export const useInboxStore = create<InboxStore>()(
 		}),
 		{
 			name: INBOX_STORE_STORAGE_KEY,
+			// Guarded storage adapter (BORD-996): swallows
+			// QuotaExceededError from localStorage.setItem instead of
+			// letting it unwind React's commit phase, and retries
+			// once with a slim filters-only blob so browsers already
+			// wedged at the 5 MB cap (by the pre-v0.18.116
+			// drafts-carrying blob) can shrink back under quota.
+			storage: createGuardedInboxStorage(),
 			// Drafts deliberately omitted from the persisted blob.
 			// They live in IndexedDB now (apps/app/lib/inbox-drafts-store).
 			// Including them here is what caused QuotaExceededError
 			// crashes for long-lived operator browsers — the
 			// composer map grows past the 5 MB localStorage cap and
 			// `setItem` throws during React's commit phase.
+			// The remaining unbounded maps are capped here (defence
+			// in depth on top of the mutation-site caps) so the
+			// blob can never approach the quota again regardless of
+			// which code path writes them.
 			partialize: (state) => ({
-				draftSeeds: state.draftSeeds,
+				draftSeeds: capRecord(state.draftSeeds, MAX_PERSISTED_DRAFT_SEEDS),
 				selectedTemplateIds: state.selectedTemplateIds,
 				filters: state.filters,
-				softDeletedMessageIds: state.softDeletedMessageIds,
+				softDeletedMessageIds: capRecord(
+					state.softDeletedMessageIds,
+					MAX_PERSISTED_SOFT_DELETED_IDS,
+				),
 			}),
 			// After zustand hydrates the (small) persist blob, pull
 			// drafts out of IndexedDB. If we find a legacy blob
