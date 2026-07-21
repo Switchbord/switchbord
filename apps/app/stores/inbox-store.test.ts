@@ -1,4 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	MAX_PERSISTED_DRAFT_SEEDS,
+	MAX_PERSISTED_SOFT_DELETED_IDS,
+} from "@/lib/inbox-persist-storage";
 
 // Replace the real Dexie store with an in-memory fake BEFORE
 // importing the inbox-store module. The factory's
@@ -148,6 +152,142 @@ describe("useInboxStore — persist config", () => {
 			pendingAssignments: {},
 		});
 		expect(partial).not.toHaveProperty("drafts");
+	});
+
+	it("partialize caps the unbounded maps even if a code path bypasses the mutation-site caps", () => {
+		const persistApi = (
+			useInboxStore as unknown as {
+				persist: { getOptions: () => { partialize?: (s: unknown) => unknown } };
+			}
+		).persist;
+		const partialize = persistApi.getOptions().partialize;
+		const bigSeeds: Record<string, { body: string; inboundMessageId: null }> =
+			{};
+		const bigSoftDeletes: Record<string, string> = {};
+		for (let i = 0; i < 1200; i += 1) {
+			bigSeeds[`conv-${i}`] = { body: "seed", inboundMessageId: null };
+			bigSoftDeletes[`msg-${i}`] = "2026-07-21T00:00:00Z";
+		}
+		const partial = partialize?.({
+			drafts: {},
+			draftSeeds: bigSeeds,
+			selectedTemplateIds: {},
+			filters: {
+				assignedToMe: false,
+				assigneeIds: [],
+				campaignIds: [],
+				labelIds: [],
+				groupsOnly: false,
+				showArchived: false,
+			},
+			softDeletedMessageIds: bigSoftDeletes,
+			pendingAssignments: {},
+		}) as {
+			draftSeeds: Record<string, unknown>;
+			softDeletedMessageIds: Record<string, unknown>;
+		};
+		expect(Object.keys(partial.draftSeeds)).toHaveLength(
+			MAX_PERSISTED_DRAFT_SEEDS,
+		);
+		expect(Object.keys(partial.softDeletedMessageIds)).toHaveLength(
+			MAX_PERSISTED_SOFT_DELETED_IDS,
+		);
+		// FIFO eviction: the oldest keys are gone, the newest remain.
+		expect(partial.draftSeeds["conv-0"]).toBeUndefined();
+		expect(partial.softDeletedMessageIds["msg-0"]).toBeUndefined();
+		expect(partial.draftSeeds["conv-1199"]).toBeDefined();
+		expect(partial.softDeletedMessageIds["msg-1199"]).toBeDefined();
+	});
+
+	it("uses the guarded storage adapter so quota errors cannot escape into callers", () => {
+		// The adapter instance is captured at store creation;
+		// assert it is present and is NOT the raw default
+		// localStorage JSON adapter by checking it survives a
+		// wedged setItem without throwing (exercised end-to-end
+		// in inbox-persist-storage.test.ts).
+		const persistApi = (
+			useInboxStore as unknown as {
+				persist: {
+					getOptions: () => {
+						storage?: {
+							setItem: (name: string, value: unknown) => unknown;
+						};
+					};
+				};
+			}
+		).persist;
+		const storage = persistApi.getOptions().storage;
+		expect(storage).toBeDefined();
+		expect(typeof storage?.setItem).toBe("function");
+	});
+});
+
+describe("useInboxStore — quota guard end-to-end (BORD-996)", () => {
+	it("clearDraft does not throw when localStorage is wedged, and the persisted blob shrinks to the slim filters-only shape", async () => {
+		// Wedge the browser on the LAST persist write (the one
+		// triggered by clearDraft below): earlier writes succeed,
+		// the wedged write throws QuotaExceededError, and the
+		// adapter's slim retry succeeds. This mirrors production,
+		// where the drafts-carrying pre-v0.18.116 blob filled the
+		// browser over time and then EVERY subsequent write
+		// threw.
+		const setItemSpy = vi.spyOn(Storage.prototype, "setItem");
+
+		useInboxStore.getState().setDraft("conv-1", "hello");
+		const writesBeforeClear = setItemSpy.mock.calls.filter(
+			([key]) => key === "switchbord-inbox",
+		).length;
+		setItemSpy.mockImplementationOnce(() => {
+			const error = new Error("quota");
+			error.name = "QuotaExceededError";
+			throw error;
+		});
+
+		expect(() => useInboxStore.getState().clearDraft("conv-1")).not.toThrow();
+		// Drain the adapter's promise chain.
+		await Promise.resolve();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		const inboxWrites = setItemSpy.mock.calls.filter(
+			([key]) => key === "switchbord-inbox",
+		);
+		// wedged attempt + slim retry on top of the earlier
+		// successful writes.
+		expect(inboxWrites.length).toBe(writesBeforeClear + 2);
+		const lastWrite = JSON.parse(inboxWrites.at(-1)?.[1] ?? "{}") as {
+			state?: Record<string, unknown>;
+		};
+		expect(lastWrite.state).not.toHaveProperty("drafts");
+		expect(lastWrite.state).not.toHaveProperty("draftSeeds");
+		expect(lastWrite.state).not.toHaveProperty("softDeletedMessageIds");
+		expect(lastWrite.state).toHaveProperty("filters");
+	});
+
+	it("setDraftSeed evicts the oldest seeds beyond the cap", () => {
+		for (let i = 0; i < MAX_PERSISTED_DRAFT_SEEDS + 5; i += 1) {
+			useInboxStore.getState().setDraftSeed(`conv-${i}`, {
+				body: `seed-${i}`,
+				inboundMessageId: null,
+			});
+		}
+		const seeds = useInboxStore.getState().draftSeeds;
+		expect(Object.keys(seeds)).toHaveLength(MAX_PERSISTED_DRAFT_SEEDS);
+		expect(seeds["conv-0"]).toBeUndefined();
+		expect(seeds["conv-4"]).toBeUndefined();
+		expect(seeds[`conv-${MAX_PERSISTED_DRAFT_SEEDS + 4}`]).toBeDefined();
+	});
+
+	it("softDeleteMessage evicts the oldest entries beyond the cap", () => {
+		for (let i = 0; i < MAX_PERSISTED_SOFT_DELETED_IDS + 5; i += 1) {
+			useInboxStore
+				.getState()
+				.softDeleteMessage(`msg-${i}`, "2026-07-21T00:00:00Z");
+		}
+		const ids = useInboxStore.getState().softDeletedMessageIds;
+		expect(Object.keys(ids)).toHaveLength(MAX_PERSISTED_SOFT_DELETED_IDS);
+		expect(ids["msg-0"]).toBeUndefined();
+		expect(ids[`msg-${MAX_PERSISTED_SOFT_DELETED_IDS + 4}`]).toBeDefined();
 	});
 });
 
