@@ -79,9 +79,9 @@ const SwitchboardBackdrop = () => {
 				overflow: "hidden",
 			}}
 		>
-			{cells.map((cell, i) => (
+			{cells.map((cell) => (
 				<div
-					key={i}
+					key={`c${cell.x}-${cell.y}`}
 					style={{
 						position: "absolute",
 						left: cell.x,
@@ -95,9 +95,9 @@ const SwitchboardBackdrop = () => {
 					{cell.ch}
 				</div>
 			))}
-			{jacks.map((x, i) => (
+			{jacks.map((x) => (
 				<div
-					key={`j${i}`}
+					key={`j${x}`}
 					style={{
 						position: "absolute",
 						left: x,
