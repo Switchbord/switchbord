@@ -115,6 +115,8 @@ import {
 	executeOutboxJobInSupabase,
 	exportContactDataFromSupabase,
 	failOutboxJobInSupabase,
+	fetchTemplateComponentsForWorkspace,
+	fetchTemplateMenuForWorkspace,
 	getCampaignByIdFromSupabase,
 	getConsentStateInSupabase,
 	getConversationByIdFromSupabase,
@@ -684,6 +686,31 @@ export const listTemplates = async (
 	workspaceId: string,
 ): Promise<Template[]> =>
 	listTemplatesFromSupabase(createAdminClient(), limit, offset, workspaceId);
+
+// BORD-PERF (BORD-995): slim template menu for the inbox SSR — same shape as
+// listTemplates but WITHOUT the heavy `components` jsonb (fetched on demand by
+// the template dialog via getTemplateComponents). Halves the inbox RSC payload.
+export const listTemplateMenu = async (
+	limit = 50,
+	offset = 0,
+	workspaceId: string,
+): Promise<Template[]> =>
+	fetchTemplateMenuForWorkspace(
+		createAdminClient(),
+		workspaceId,
+		limit,
+		offset,
+	);
+
+export const getTemplateComponents = async (
+	templateId: string,
+	workspaceId: string,
+): Promise<readonly Record<string, unknown>[]> =>
+	fetchTemplateComponentsForWorkspace(
+		createAdminClient(),
+		workspaceId,
+		templateId,
+	);
 
 export const getTemplateVersionPerformanceRollups = async (
 	workspaceId: string,

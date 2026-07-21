@@ -9,7 +9,7 @@ const getConversationByIdMock = vi.hoisted(() => vi.fn());
 const getRuntimeStatusMock = vi.hoisted(() => vi.fn());
 const getSettingsOverviewMock = vi.hoisted(() => vi.fn());
 const listConversationsMock = vi.hoisted(() => vi.fn());
-const listTemplatesMock = vi.hoisted(() => vi.fn());
+const listTemplateMenuMock = vi.hoisted(() => vi.fn());
 const inboxWorkspaceMock = vi.hoisted(() => vi.fn());
 const resolveGbAgentInboxAccessMock = vi.hoisted(() => vi.fn());
 
@@ -22,7 +22,7 @@ vi.mock("@repo/database", () => ({
 	getRuntimeStatus: getRuntimeStatusMock,
 	getSettingsOverview: getSettingsOverviewMock,
 	listConversations: listConversationsMock,
-	listTemplates: listTemplatesMock,
+	listTemplateMenu: listTemplateMenuMock,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -84,7 +84,7 @@ describe("InboxPage conversation handoff links", () => {
 		getRuntimeStatusMock.mockReset();
 		getSettingsOverviewMock.mockReset();
 		listConversationsMock.mockReset();
-		listTemplatesMock.mockReset();
+		listTemplateMenuMock.mockReset();
 		inboxWorkspaceMock.mockReset();
 
 		authMock.mockResolvedValue({
@@ -93,7 +93,7 @@ describe("InboxPage conversation handoff links", () => {
 		});
 		resolveAccessMock.mockResolvedValue(activeAccess);
 		listConversationsMock.mockResolvedValue([recentConversation]);
-		listTemplatesMock.mockResolvedValue([]);
+		listTemplateMenuMock.mockResolvedValue([]);
 		getRuntimeStatusMock.mockResolvedValue(runtimeStatus);
 		getSettingsOverviewMock.mockResolvedValue(settingsOverview);
 		getConversationByIdMock.mockResolvedValue(deepLinkedConversation);
@@ -118,16 +118,17 @@ describe("InboxPage conversation handoff links", () => {
 		// SSR page-size guard: the initial payload must fetch exactly
 		// INITIAL_INBOX_PAGE_SIZE conversations (shared constant in
 		// lib/inbox-page-size.ts — keep the server fetch and the client's
-		// exactly-full-page load-more comparison in lockstep) and 100
-		// templates; the client keyset load-more (re-armed by the mount-time
-		// broad refresh, which derives hasMoreConversations from the server
-		// nextCursor) pages in the rest on demand.
+		// exactly-full-page load-more comparison in lockstep) and a slim
+		// 100-template menu (BORD-995: no components jsonb in the payload); the
+		// client keyset load-more (re-armed by the mount-time broad refresh,
+		// which derives hasMoreConversations from the server nextCursor) pages
+		// in the rest on demand.
 		expect(listConversationsMock).toHaveBeenCalledWith(
 			INITIAL_INBOX_PAGE_SIZE,
 			0,
 			"ws-1",
 		);
-		expect(listTemplatesMock).toHaveBeenCalledWith(100, 0, "ws-1");
+		expect(listTemplateMenuMock).toHaveBeenCalledWith(100, 0, "ws-1");
 		expect(getConversationByIdMock).toHaveBeenCalledWith(
 			"2c366a3f-8f13-4fd7-a7a9-44f0af4a8c8e",
 			"ws-1",

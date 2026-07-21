@@ -328,6 +328,8 @@ export type { TemplateSyncSummary } from "./adapters/templates";
 // ─── Templates ───
 export {
 	createTemplateInSupabase,
+	fetchTemplateComponentsForWorkspace,
+	fetchTemplateMenuForWorkspace,
 	listTemplatesFromSupabase,
 	syncTemplatesFromMetaInSupabase,
 	updateTemplateOrganizationInSupabase,

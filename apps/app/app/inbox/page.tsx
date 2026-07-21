@@ -4,7 +4,7 @@ import {
 	getRuntimeStatus,
 	getSettingsOverview,
 	listConversations,
-	listTemplates,
+	listTemplateMenu,
 } from "@repo/database";
 import { WILDIX_CLICK_TO_CALL_INTEGRATION_ID } from "@repo/domain";
 import type { Metadata, Route } from "next";
@@ -97,8 +97,11 @@ const InboxPage = async ({
 			? getConversationById(initialConversationId, access.workspace.id)
 			: Promise.resolve(null),
 		// Templates stay SSR'd (the composer template menu needs them at first
-		// render) but 100 is plenty for the initial payload — halved from 200.
-		listTemplates(100, 0, access.workspace.id),
+		// render) but as a SLIM menu — BORD-PERF (BORD-995) drops the heavy
+		// `components` jsonb from the payload (~158 KB across 100 templates). The
+		// dialog fetches components for the selected template on open via
+		// /api/inbox/templates/[id]/components. 100 is plenty for the menu.
+		listTemplateMenu(100, 0, access.workspace.id),
 		getRuntimeStatus(access.workspace.id),
 		// SECURITY (BORD-152): pass the resolved caller workspace id —
 		// never call getSettingsOverview with no argument. The adapter
