@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.131 — 2026-07-22
+
+### Fixed
+- **Worker realtime capacity under campaign/status storms:** convert the configured `WORKER_FAST_LANE_RESERVED` loops from “anything except slow LLM work” into a true realtime lane. The new atomic `claim_next_realtime_outbox_job` RPC admits inbound/user-preference webhooks, non-campaign transactional sends, and reactions while excluding delivery-status receipts and campaign/batch template traffic regardless of numeric priority. The Realtime wake-up path uses the same picker. This prevents the 2026-07-21 failure mode where 4,000 campaign template jobs activated at priority 5 preempted priority-10 inbound/reply work, then generated a status storm; observed inbound queue waits reached 4–9 minutes, one deterministic acknowledgement waited 9m50s, and GBCA work stayed downstream/unclaimed.
+- **Campaign activation/priority database guard:** transactional migration `20260721000000_outbox_realtime_lane_campaign_guard.sql` enforces the canonical priority-40 floor for campaign-owned template dispatch, fails closed on malformed/cross-workspace/inactive campaign references, cancels eligible sends when a campaign becomes inactive, and suppresses retries of already-leased sends after pause. Standalone migration `20260721000001_outbox_realtime_lane_index.sql` builds the realtime partial index concurrently without wrapping unrelated DDL/DML. Historical terminal evidence and legacy `batchKey`-only QA sends remain valid. **Rollout order is mandatory: apply both migrations before deploying the worker**, because reserved worker loops call the new RPC.
+
 ## v0.18.130 — 2026-07-22
 
 ### Fixed

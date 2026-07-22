@@ -143,6 +143,41 @@ export const claimNextOutboxJobFromSupabase = async (
 	return mapOutboxRow(rows[0] as Parameters<typeof mapOutboxRow>[0]);
 };
 
+/**
+ * Claims only customer-visible realtime work for a reserved worker lane.
+ *
+ * The DB predicate intentionally excludes campaign templates and delivery-status
+ * webhooks even when an operator/script assigns them a numerically higher
+ * priority. This keeps inbound messages and customer-visible outbound work,
+ * including non-campaign transactional templates, moving during receipt storms.
+ */
+export const claimNextRealtimeOutboxJobFromSupabase = async (
+	admin: SupabaseClient<Database>,
+	workspaceId?: string,
+): Promise<OutboxJob | null> => {
+	if (workspaceId) {
+		await resolveWorkspaceContext(admin, { workspaceId });
+	}
+
+	// Generated Supabase types lag the additive RPC migration during the required
+	// migrate-before-worker rollout.
+	// biome-ignore lint/suspicious/noExplicitAny: additive RPC type lag
+	const result = await (admin as any).rpc("claim_next_realtime_outbox_job", {
+		p_workspace_id: workspaceId ?? undefined,
+	});
+
+	if (result.error) {
+		throw new Error(`claim next realtime outbox job: ${result.error.message}`);
+	}
+
+	const rows = result.data as unknown[];
+	if (!rows || rows.length === 0) {
+		return null;
+	}
+
+	return mapOutboxRow(rows[0] as Parameters<typeof mapOutboxRow>[0]);
+};
+
 export const completeOutboxJobInSupabase = async (
 	admin: SupabaseClient<Database>,
 	jobId: string,

@@ -19,5 +19,8 @@ describe("worker production runtime config", () => {
 		expect(
 			readFileSync(path.join(workerRoot, "src/worker.ts"), "utf8"),
 		).not.toContain("import.meta.main");
+		expect(
+			readFileSync(path.join(workerRoot, "src/index.ts"), "utf8"),
+		).toContain("{ onlyRealtimeJobs: true }");
 	});
 });
