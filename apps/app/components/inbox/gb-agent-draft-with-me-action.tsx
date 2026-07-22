@@ -345,18 +345,30 @@ export const GbAgentDraftWithMeAction = ({
 	]);
 
 	useEffect(() => {
-		if (!onDraftReady || !ready || !finalDraftText) return;
+		// BORD-998: never push a ready body after pause/cancel — a late final
+		// frame from a cancelled stream must not flood the composer. `ready`
+		// already requires status===final, so also hard-check store phase.
+		if (!onDraftReady || !ready || !finalDraftText) {
+			return;
+		}
 		const key = sessionId ?? `${conversationId}:${finalDraftText}`;
 		// Store-backed guard (survives this component unmounting when the
 		// operator switches tabs away and back — see readyNotifiedSessionId
 		// doc comment in gb-agent-draft-runs-store.ts for the bug this fixes).
 		const current = useGbAgentDraftRunsStore.getState().runs[conversationId];
 		if (current?.readyNotifiedSessionId === key) return;
+		if (
+			current?.status === "cancelled" ||
+			current?.phase === "cancelled" ||
+			phase === "cancelled"
+		) {
+			return;
+		}
 		useGbAgentDraftRunsStore
 			.getState()
 			.setRun(conversationId, { readyNotifiedSessionId: key });
 		onDraftReady(finalDraftText);
-	}, [conversationId, finalDraftText, onDraftReady, ready, sessionId]);
+	}, [conversationId, finalDraftText, onDraftReady, phase, ready, sessionId]);
 
 	useEffect(() => {
 		if (!onDraftError) return;

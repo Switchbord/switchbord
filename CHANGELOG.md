@@ -2,6 +2,15 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.130 — 2026-07-22
+
+### Fixed
+- **Pause Robot Full STOP (BORD-998).** Primary Pause Robot click now pauses forever (`infinity`) instead of 10 minutes; the dropdown still offers 10m / 60m / forever. Optimistic pause applies immediately, while envelope refresh waits for PATCH confirmation so a raced list/envelope payload cannot clobber sticky pause.
+- **Sticky `robotPausedUntil` merge.** `mergeConversations` preserves a local active pause when an incoming envelope is less-paused (null/expired/omitted), matching the activeFlags undefined-keep pattern so Full STOP survives concurrent refreshes.
+- **Cancel in-flight GBCA draft on pause.** Pausing cancels browser-side draft streams via `cancelGbAgentDraftRun`, clears untouched AI seed/amber (keeps genuine operator-typed text), and fails-closed so late `commitDraftBody` / DWM `onDraftReady` cannot reseed the composer after cancel.
+- **No pending-draft reseed while paused.** `fetchPendingDrafts` skips composer seed + amber while the conversation is robot-paused; pause_robot API best-effort expires pending `message_drafts` (`reason: robot_paused`) so offline drafts cannot flood back on refresh.
+- Worker/webhook pause gates are **unchanged** — this is inbox Full STOP UX + client flood hardening.
+
 ## v0.18.129 — 2026-07-21
 
 ### Performance

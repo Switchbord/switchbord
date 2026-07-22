@@ -231,6 +231,30 @@ describe("GbAgentDraftWithMeAction", () => {
 		);
 	});
 
+	// BORD-998: cancelled/paused runs must never push body into the composer.
+	it("does not call onDraftReady when status/phase is cancelled", async () => {
+		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(accessResponse(true)));
+		hookStateMock.status = "cancelled";
+		hookStateMock.phase = "cancelled";
+		hookStateMock.inboundMessageId = "inbound-1";
+		hookStateMock.sessionId = "session-cancelled";
+		hookStateMock.finalDraftText = "Should not insert";
+		const onDraftReady = vi.fn();
+
+		renderWithIntl(
+			<GbAgentDraftWithMeAction
+				iconOnly
+				conversationId="conv-cancelled"
+				messages={[message({ id: "inbound-1" })]}
+				onDraftReady={onDraftReady}
+			/>,
+		);
+
+		await screen.findByRole("button", { name: ACTION_LABEL });
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(onDraftReady).not.toHaveBeenCalled();
+	});
+
 	// Regression test: switching away from a conversation's tab and back
 	// unmounts and remounts GbAgentDraftWithMeAction. The underlying run
 	// state (status/finalDraftText/sessionId) lives in the persistent

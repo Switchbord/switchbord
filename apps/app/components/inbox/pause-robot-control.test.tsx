@@ -53,11 +53,15 @@ describe("PauseRobotControl", () => {
 		).toBeNull();
 	});
 
-	it("primary click when unpaused pauses for 10 minutes", async () => {
+	it("primary click when unpaused pauses forever (Full STOP)", async () => {
 		const { onChange } = renderControl();
 		fireEvent.click(screen.getByTestId("pause-robot-primary"));
 		await waitFor(() => {
 			expect(onChange).toHaveBeenCalled();
+		});
+		// Optimistic apply uses infinity; confirmed meta may fire after PATCH.
+		expect(onChange).toHaveBeenCalledWith("infinity", {
+			source: "optimistic",
 		});
 		const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
 		await waitFor(() => expect(fetchMock).toHaveBeenCalled());
@@ -67,10 +71,12 @@ describe("PauseRobotControl", () => {
 			robotPauseUntil: string;
 		};
 		expect(body.action).toBe("pause_robot");
-		expect(body.robotPauseUntil).not.toBe("infinity");
-		const untilMs = Date.parse(body.robotPauseUntil);
-		expect(untilMs).toBeGreaterThan(Date.now() + 9 * 60_000);
-		expect(untilMs).toBeLessThan(Date.now() + 11 * 60_000);
+		expect(body.robotPauseUntil).toBe("infinity");
+		await waitFor(() =>
+			expect(onChange).toHaveBeenCalledWith("infinity", {
+				source: "confirmed",
+			}),
+		);
 	});
 
 	it("primary click when paused unpauses", async () => {
@@ -78,7 +84,9 @@ describe("PauseRobotControl", () => {
 			robotPausedUntil: "infinity",
 		});
 		fireEvent.click(screen.getByTestId("pause-robot-primary"));
-		await waitFor(() => expect(onChange).toHaveBeenCalledWith(null));
+		await waitFor(() =>
+			expect(onChange).toHaveBeenCalledWith(null, { source: "optimistic" }),
+		);
 		const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
 		await waitFor(() => expect(fetchMock).toHaveBeenCalled());
 		const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];

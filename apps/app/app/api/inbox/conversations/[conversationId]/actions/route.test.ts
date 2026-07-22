@@ -5,6 +5,7 @@ const resolveAccessMock = vi.hoisted(() => vi.fn());
 const createAdminClientMock = vi.hoisted(() => vi.fn());
 const captureExceptionMock = vi.hoisted(() => vi.fn());
 const cancelPendingProactiveDraftsMock = vi.hoisted(() => vi.fn());
+const expirePendingConversationDraftsMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@repo/auth/server", () => ({ auth: authMock }));
 vi.mock("@/lib/operator-access", () => ({
@@ -13,6 +14,8 @@ vi.mock("@/lib/operator-access", () => ({
 vi.mock("@repo/database", () => ({
 	createAdminClient: createAdminClientMock,
 	cancelPendingProactiveDraftsInSupabase: cancelPendingProactiveDraftsMock,
+	expirePendingConversationDraftsInSupabase:
+		expirePendingConversationDraftsMock,
 }));
 vi.mock("@repo/observability/error", () => ({
 	captureException: captureExceptionMock,
@@ -101,6 +104,7 @@ describe("PATCH /api/inbox/conversations/[conversationId]/actions unflag", () =>
 		createAdminClientMock.mockReset();
 		captureExceptionMock.mockReset();
 		cancelPendingProactiveDraftsMock.mockReset();
+		expirePendingConversationDraftsMock.mockReset();
 		authMock.mockResolvedValue({
 			userId: "user-1",
 			user: { email: "operator@example.com", email_confirmed_at: "now" },
@@ -135,7 +139,9 @@ describe("PATCH /api/inbox/conversations/[conversationId]/actions pause_robot", 
 		createAdminClientMock.mockReset();
 		captureExceptionMock.mockReset();
 		cancelPendingProactiveDraftsMock.mockReset();
+		expirePendingConversationDraftsMock.mockReset();
 		cancelPendingProactiveDraftsMock.mockResolvedValue({ cancelledCount: 1 });
+		expirePendingConversationDraftsMock.mockResolvedValue({ expiredCount: 2 });
 		authMock.mockResolvedValue({
 			userId: "user-1",
 			user: { email: "operator@example.com", email_confirmed_at: "now" },
@@ -179,6 +185,14 @@ describe("PATCH /api/inbox/conversations/[conversationId]/actions pause_robot", 
 				conversationId: "conv-1",
 			}),
 		);
+		expect(expirePendingConversationDraftsMock).toHaveBeenCalledWith(
+			admin,
+			expect.objectContaining({
+				workspaceId: "ws-1",
+				conversationId: "conv-1",
+				reason: "robot_paused",
+			}),
+		);
 	});
 
 	it("pauses forever with infinity", async () => {
@@ -197,6 +211,10 @@ describe("PATCH /api/inbox/conversations/[conversationId]/actions pause_robot", 
 			robot_paused_until: "infinity",
 		});
 		expect(cancelPendingProactiveDraftsMock).toHaveBeenCalled();
+		expect(expirePendingConversationDraftsMock).toHaveBeenCalledWith(
+			admin,
+			expect.objectContaining({ reason: "robot_paused" }),
+		);
 	});
 
 	it("unpauses by clearing robot_paused_until and does not cancel drafts", async () => {
@@ -215,6 +233,7 @@ describe("PATCH /api/inbox/conversations/[conversationId]/actions pause_robot", 
 			robot_paused_until: null,
 		});
 		expect(cancelPendingProactiveDraftsMock).not.toHaveBeenCalled();
+		expect(expirePendingConversationDraftsMock).not.toHaveBeenCalled();
 	});
 
 	it("returns 400 when pause_robot is missing robotPauseUntil", async () => {
@@ -229,6 +248,7 @@ describe("PATCH /api/inbox/conversations/[conversationId]/actions pause_robot", 
 			error: "invalid_payload",
 		});
 		expect(cancelPendingProactiveDraftsMock).not.toHaveBeenCalled();
+		expect(expirePendingConversationDraftsMock).not.toHaveBeenCalled();
 	});
 
 	it("returns 404 for a conversation outside the operator workspace", async () => {
@@ -267,6 +287,27 @@ describe("PATCH /api/inbox/conversations/[conversationId]/actions pause_robot", 
 		createAdminClientMock.mockReturnValue(admin);
 		cancelPendingProactiveDraftsMock.mockRejectedValue(
 			new Error("cancel boom"),
+		);
+		const { PATCH } = await import("./route");
+		const response = await PATCH(
+			patchRequest({ action: "pause_robot", robotPauseUntil: until }),
+			context,
+		);
+		expect(response.status).toBe(200);
+		expect(captureExceptionMock).toHaveBeenCalled();
+		// Message-draft expire still attempted after proactive cancel fails.
+		expect(expirePendingConversationDraftsMock).toHaveBeenCalled();
+	});
+
+	it("still returns ok when expire pending message drafts fails after pause", async () => {
+		const until = "infinity";
+		const admin = adminForConversationPatch({
+			id: "conv-1",
+			robot_paused_until: until,
+		});
+		createAdminClientMock.mockReturnValue(admin);
+		expirePendingConversationDraftsMock.mockRejectedValue(
+			new Error("expire boom"),
 		);
 		const { PATCH } = await import("./route");
 		const response = await PATCH(

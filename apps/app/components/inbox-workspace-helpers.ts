@@ -13,6 +13,7 @@ import type {
 	DeliveryStatus,
 	Message,
 } from "@repo/domain";
+import { isRobotPausedAt } from "@repo/domain";
 import { INITIAL_INBOX_PAGE_SIZE } from "@/lib/inbox-page-size";
 import {
 	buildMsnPopupNotification,
@@ -697,12 +698,29 @@ export const mergeConversations = (
 			next.activeFlags === undefined
 				? conversation.activeFlags
 				: next.activeFlags;
+		// BORD-998: sticky Pause Robot. Undefined means the payload did not know
+		// about the field (keep current). Additionally, when local is actively
+		// paused and the incoming envelope is less-paused (null/expired), prefer
+		// the local pause — optimistic Full STOP must not be clobbered by a
+		// concurrent list/envelope refresh raced right after pause click. A
+		// newer/authoritative timed or infinite pause from the server still wins.
+		let robotPausedUntil =
+			next.robotPausedUntil === undefined
+				? conversation.robotPausedUntil
+				: next.robotPausedUntil;
+		if (
+			isRobotPausedAt(conversation.robotPausedUntil) &&
+			!isRobotPausedAt(robotPausedUntil)
+		) {
+			robotPausedUntil = conversation.robotPausedUntil;
+		}
 		const candidate: Conversation = {
 			...next,
 			messages,
 			clientContext,
 			contactContextRows,
 			activeFlags,
+			robotPausedUntil,
 		};
 		// BORD-522: keep the existing object reference when the merged row is
 		// structurally equal to the prior one. List-row components memoized
