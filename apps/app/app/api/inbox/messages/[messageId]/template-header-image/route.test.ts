@@ -295,75 +295,71 @@ describe("GET template-header-image (durable cache)", () => {
 	it("when Meta token is missing, falls back to the approved template header_handle sample and caches it", async () => {
 		resolveChannelAccessTokenMock.mockResolvedValue(null);
 		const updates: Record<string, unknown>[] = [];
-		const admin = createAdmin({
-			row: {
-				id: MESSAGE_ID,
-				workspace_id: "ws-1",
-				channel_id: "ch-1",
-				direction: "outbound",
-				send_mode: "template",
-				template_name: "gbv_quote_recovery_small_party_resort_couples_v2",
-				payload: {
-					imageMediaId: "meta-123",
-					templateLocale: "it",
-					templateVersionId: "tv-1",
-				},
-				media_url: null,
-				media_s3_key: null,
-				media_mime_type: null,
+		const messageRow = {
+			id: MESSAGE_ID,
+			workspace_id: "ws-1",
+			channel_id: "ch-1",
+			direction: "outbound",
+			send_mode: "template",
+			template_name: "gbv_quote_recovery_small_party_resort_couples_v2",
+			payload: {
+				imageMediaId: "meta-123",
+				templateLocale: "it",
+				templateVersionId: "tv-1",
 			},
-			onUpdate: (v) => updates.push(v),
-		});
-		// When version lookup misses the typemock, templates table can still answer.
-		(admin as { from: ReturnType<typeof vi.fn> }).from = vi.fn(
-			(table: string) => {
-				if (table === "template_versions") {
-					const builder = {
-						select: vi.fn(() => builder),
-						eq: vi.fn(() => builder),
-						maybeSingle: vi.fn(async () => ({
-							data: {
-								status: "approved",
-								components: [
-									{
-										type: "HEADER",
-										format: "IMAGE",
-										example: {
-											header_handle: [
-												"https://scontent.whatsapp.net/v/sample-header.jpg",
-											],
-										},
+			media_url: null,
+			media_s3_key: null,
+			media_mime_type: null,
+		};
+		const fromMock = vi.fn((table: string) => {
+			if (table === "template_versions") {
+				const builder = {
+					select: vi.fn(() => builder),
+					eq: vi.fn(() => builder),
+					maybeSingle: vi.fn(async () => ({
+						data: {
+							status: "approved",
+							components: [
+								{
+									type: "HEADER",
+									format: "IMAGE",
+									example: {
+										header_handle: [
+											"https://scontent.whatsapp.net/v/sample-header.jpg",
+										],
 									},
-								],
-							},
-							error: null,
-						})),
-					};
-					return builder;
-				}
-				const original = createAdmin({
-					row: {
-						id: MESSAGE_ID,
-						workspace_id: "ws-1",
-						channel_id: "ch-1",
-						direction: "outbound",
-						send_mode: "template",
-						template_name: "gbv_quote_recovery_small_party_resort_couples_v2",
-						payload: {
-							imageMediaId: "meta-123",
-							templateLocale: "it",
-							templateVersionId: "tv-1",
+								},
+							],
 						},
-						media_url: null,
-						media_s3_key: null,
-						media_mime_type: null,
-					},
-					onUpdate: (v) => updates.push(v),
-				});
-				return original.from(table);
-			},
-		);
-		createAdminClientMock.mockReturnValue(admin);
+						error: null,
+					})),
+				};
+				return builder;
+			}
+			// messages table
+			const updateBuilder = (values: Record<string, unknown>) => {
+				updates.push(values);
+				const builder = {
+					eq: vi.fn(() => builder),
+					// biome-ignore lint/suspicious/noThenProperty: supabase query builder is thenable
+					then: (resolve: (v: { error: null }) => unknown) =>
+						resolve({ error: null }),
+				};
+				return builder;
+			};
+			const selectBuilder = {
+				select: vi.fn(() => selectBuilder),
+				eq: vi.fn(() => selectBuilder),
+				maybeSingle: vi.fn(async () => ({ data: messageRow, error: null })),
+			};
+			return {
+				...selectBuilder,
+				update: vi.fn((values: Record<string, unknown>) =>
+					updateBuilder(values),
+				),
+			};
+		});
+		createAdminClientMock.mockReturnValue({ from: fromMock });
 
 		const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
 			new Response(Buffer.from("sample-bytes"), {
