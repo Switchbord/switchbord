@@ -30,7 +30,7 @@ import { Sentry } from "./sentry";
 // packages (packages/database, packages/whatsapp, etc.) change code the
 // worker depends on. Railway watches packages/**, but keeping this marker
 // visible in startup logs makes it easy to prove which worker build is live.
-const WORKER_BUILD_MARKER = "realtime-lane-campaign-guard-v018128" as const;
+const WORKER_BUILD_MARKER = "realtime-lane-campaign-guard-v018131" as const;
 
 // Slow, loop-occupying job types: LLM generation that holds a dispatch loop for
 // 30-60s each. A reserved subset of loops (WORKER_FAST_LANE_RESERVED) excludes

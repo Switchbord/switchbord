@@ -2,7 +2,7 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
-## Unreleased
+## v0.18.131 — 2026-07-22
 
 ### Fixed
 - **Worker realtime capacity under campaign/status storms:** convert the configured `WORKER_FAST_LANE_RESERVED` loops from “anything except slow LLM work” into a true realtime lane. The new atomic `claim_next_realtime_outbox_job` RPC admits inbound/user-preference webhooks, non-campaign transactional sends, and reactions while excluding delivery-status receipts and campaign/batch template traffic regardless of numeric priority. The Realtime wake-up path uses the same picker. This prevents the 2026-07-21 failure mode where 4,000 campaign template jobs activated at priority 5 preempted priority-10 inbound/reply work, then generated a status storm; observed inbound queue waits reached 4–9 minutes, one deterministic acknowledgement waited 9m50s, and GBCA work stayed downstream/unclaimed.
