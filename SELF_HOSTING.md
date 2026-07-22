@@ -68,11 +68,17 @@ Required for **apps/api** only:
 | `LINEAR_API_KEY` | app | Linear integration for issue creation |
 | `OPENAI_API_KEY` | api | OpenAI for AI features (must start `sk-`) |
 | `SVIX_TOKEN` | api | Svix outbound webhook delivery |
-| `STORAGE_ENDPOINT` | app | S3-compatible storage endpoint |
+| `STORAGE_DRIVER` | app | Object storage driver: `s3_compatible` (default), `aws_s3`, or `vercel_blob` (reserved) |
+| `STORAGE_ENDPOINT` | app | S3-compatible storage endpoint (MinIO / Supabase S3 / R2) |
 | `STORAGE_ACCESS_KEY` | app | S3 access key ID |
 | `STORAGE_SECRET_KEY` | app | S3 secret access key |
 | `STORAGE_REGION` | app | S3 region (default: eu-central-1) |
 | `STORAGE_PUBLIC_URL` | app | Public base URL for assets |
+| `STORAGE_FORCE_PATH_STYLE` | app | `true` (default for MinIO/Supabase) or `false` (AWS virtual-hosted) |
+| `STORAGE_BUCKET_MEDIA` | app | Logical bucket for message / template-header media (default `message-media`) |
+| `STORAGE_BUCKET_ASSETS` | app | Logical bucket for workspace asset library (default `workspace-assets`) |
+| `STORAGE_BUCKET_ATTACHMENTS` | app | Logical attachments / fallback bucket (default `workspace-attachments`) |
+| `BLOB_READ_WRITE_TOKEN` | app | Vercel Blob token (only when `STORAGE_DRIVER=vercel_blob`) |
 | `NEXT_PUBLIC_FINGERPRINT_API_KEY` | app | FingerprintJS Pro public key |
 | `FINGERPRINT_SECRET_API_KEY` | app | FingerprintJS Pro secret key |
 | `NEXT_PUBLIC_SENTRY_DSN` | app, api, web | Sentry DSN for error reporting |

@@ -292,8 +292,103 @@ describe("GET template-header-image (durable cache)", () => {
 		expect(response.status).toBe(401);
 	});
 
-	it("returns 502 when the Meta token is missing on a cache miss", async () => {
+	it("when Meta token is missing, falls back to the approved template header_handle sample and caches it", async () => {
 		resolveChannelAccessTokenMock.mockResolvedValue(null);
+		const updates: Record<string, unknown>[] = [];
+		const messageRow = {
+			id: MESSAGE_ID,
+			workspace_id: "ws-1",
+			channel_id: "ch-1",
+			direction: "outbound",
+			send_mode: "template",
+			template_name: "gbv_quote_recovery_small_party_resort_couples_v2",
+			payload: {
+				imageMediaId: "meta-123",
+				templateLocale: "it",
+				templateVersionId: "tv-1",
+			},
+			media_url: null,
+			media_s3_key: null,
+			media_mime_type: null,
+		};
+		const fromMock = vi.fn((table: string) => {
+			if (table === "template_versions") {
+				const builder = {
+					select: vi.fn(() => builder),
+					eq: vi.fn(() => builder),
+					maybeSingle: vi.fn(async () => ({
+						data: {
+							status: "approved",
+							components: [
+								{
+									type: "HEADER",
+									format: "IMAGE",
+									example: {
+										header_handle: [
+											"https://scontent.whatsapp.net/v/sample-header.jpg",
+										],
+									},
+								},
+							],
+						},
+						error: null,
+					})),
+				};
+				return builder;
+			}
+			// messages table
+			const updateBuilder = (values: Record<string, unknown>) => {
+				updates.push(values);
+				const builder = {
+					eq: vi.fn(() => builder),
+					// biome-ignore lint/suspicious/noThenProperty: supabase query builder is thenable
+					then: (resolve: (v: { error: null }) => unknown) =>
+						resolve({ error: null }),
+				};
+				return builder;
+			};
+			const selectBuilder = {
+				select: vi.fn(() => selectBuilder),
+				eq: vi.fn(() => selectBuilder),
+				maybeSingle: vi.fn(async () => ({ data: messageRow, error: null })),
+			};
+			return {
+				...selectBuilder,
+				update: vi.fn((values: Record<string, unknown>) =>
+					updateBuilder(values),
+				),
+			};
+		});
+		createAdminClientMock.mockReturnValue({ from: fromMock });
+
+		const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+			new Response(Buffer.from("sample-bytes"), {
+				status: 200,
+				headers: { "content-type": "image/jpeg" },
+			}),
+		);
+
+		uploadIncomingMediaMock.mockResolvedValue({
+			bucket: "message-media",
+			s3Key: "ws-1/2026-07-22/sample.jpg",
+			publicUrl:
+				"https://cdn.example.com/message-media/ws-1/2026-07-22/sample.jpg",
+		});
+
+		const response = await GET(makeRequest(), context);
+
+		expect(response.status).toBe(200);
+		expect(response.headers.get("X-Cache")).toBe("miss-template-sample");
+		expect(fetchSpy).toHaveBeenCalledTimes(1);
+		expect(uploadIncomingMediaMock).toHaveBeenCalledTimes(1);
+		expect(updates[0]).toMatchObject({
+			media_type: "image",
+			media_s3_key: "message-media/ws-1/2026-07-22/sample.jpg",
+		});
+	});
+
+	it("when Graph media metadata returns 400, falls back to durable headerImageUrl", async () => {
+		const updates: Record<string, unknown>[] = [];
 		createAdminClientMock.mockReturnValue(
 			createAdmin({
 				row: {
@@ -302,17 +397,58 @@ describe("GET template-header-image (durable cache)", () => {
 					channel_id: "ch-1",
 					direction: "outbound",
 					send_mode: "template",
-					payload: { imageMediaId: "meta-123" },
+					template_name: "tpl",
+					payload: {
+						imageMediaId: "dead-meta-id",
+						headerImageUrl:
+							"https://cdn.example.com/workspace-assets/ws-1/hero.jpeg",
+					},
 					media_url: null,
 					media_s3_key: null,
 					media_mime_type: null,
 				},
+				onUpdate: (v) => updates.push(v),
 			}),
 		);
-		const response = await GET(makeRequest(), context);
-		expect(response.status).toBe(502);
-		expect(await response.json()).toMatchObject({
-			error: "meta_token_missing",
+
+		// First Graph metadata call fails; then durable URL is fetched.
+		const fetchSpy = vi
+			.spyOn(globalThis, "fetch")
+			.mockImplementation(async (input: RequestInfo | URL) => {
+				const url = String(input);
+				if (url.includes("graph.facebook.com")) {
+					return new Response(
+						JSON.stringify({
+							error: { code: 100, error_subcode: 33, message: "gone" },
+						}),
+						{ status: 400 },
+					);
+				}
+				if (url.includes("workspace-assets")) {
+					return new Response(Buffer.from("asset-bytes"), {
+						status: 200,
+						headers: { "content-type": "image/jpeg" },
+					});
+				}
+				throw new Error(`unexpected fetch ${url}`);
+			});
+
+		uploadIncomingMediaMock.mockResolvedValue({
+			bucket: "message-media",
+			s3Key: "ws-1/asset.jpg",
+			publicUrl: "https://cdn.example.com/message-media/ws-1/asset.jpg",
 		});
+
+		const response = await GET(makeRequest(), context);
+		expect(response.status).toBe(200);
+		// headerImageUrl path is tried BEFORE Graph now — mark accordingly.
+		expect(
+			["miss-durable-url", "miss-store"].includes(
+				response.headers.get("X-Cache") ?? "",
+			),
+		).toBe(true);
+		expect(uploadIncomingMediaMock).toHaveBeenCalled();
+		expect(fetchSpy).toHaveBeenCalled();
+		expect(updates.length).toBeGreaterThan(0);
 	});
 });

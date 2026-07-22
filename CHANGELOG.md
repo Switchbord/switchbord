@@ -2,6 +2,20 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.132 — 2026-07-22
+
+### Fixed
+- **Inbox template header images blank when Meta media ids expire (BORD-999).** `/api/inbox/messages/:id/template-header-image` now selects durable `media_*` columns (cache-on-read was unreachable), prefers payload `headerImageUrl` / `image.link`, and when Graph media GET fails falls back to the approved template IMAGE `header_handle` CDN sample — then writes the bytes into the object store so subsequent reads never hit Facebook again.
+- **Assets route bucket name is env-overridable.** Settings asset uploads resolve `STORAGE_BUCKET_ASSETS` (default `workspace-assets`) instead of a hard-coded string, matching the env-repointable media plane.
+
+### Features
+- **Unified object-storage driver surface for self-host repointing.** `@repo/storage` accepts `STORAGE_DRIVER` (`s3_compatible` default | `aws_s3` | `vercel_blob` reserved), `STORAGE_FORCE_PATH_STYLE`, and logical bucket env vars (`STORAGE_BUCKET_MEDIA` / `_ASSETS` / `_ATTACHMENTS`). Railway+MinIO, AWS S3/R2/Supabase S3 re-point via env with one code path. Documented in `SELF_HOSTING.md` + `apps/app/.env.example`.
+
+### Tests
+- Template-header route: durable URL + template-sample fallbacks, store cache hit unchanged.
+- `mapMessageRow` prefers durable `media_*` columns over the proxy URL after write-back.
+- Storage key/driver helpers + assets route mock for `resolveAssetsBucket`.
+
 ## v0.18.131 — 2026-07-22
 
 ### Fixed
