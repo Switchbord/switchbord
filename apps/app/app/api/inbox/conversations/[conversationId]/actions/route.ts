@@ -14,6 +14,7 @@ import { auth } from "@repo/auth/server";
 import {
 	cancelPendingProactiveDraftsInSupabase,
 	createAdminClient,
+	expirePendingConversationDraftsInSupabase,
 } from "@repo/database";
 import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
@@ -239,6 +240,21 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 					agentCancelError,
 				);
 				captureException(agentCancelError);
+			}
+			// BORD-998: expire pending message_drafts so fetchPendingDrafts /
+			// composer amber cannot reseed after Full STOP. Best-effort only.
+			try {
+				await expirePendingConversationDraftsInSupabase(admin, {
+					workspaceId,
+					conversationId: normalizedId,
+					reason: "robot_paused",
+				});
+			} catch (expireError) {
+				console.warn(
+					"[conversation-action] expire pending message drafts failed",
+					expireError,
+				);
+				captureException(expireError);
 			}
 		}
 

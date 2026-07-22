@@ -1266,6 +1266,58 @@ describe("active flag cache preservation", () => {
 	});
 });
 
+describe("mergeConversations robot pause stickiness (BORD-998)", () => {
+	it("does not wipe local infinity pause with a stale null envelope", () => {
+		const current = makeConversation({
+			id: "paused-thread",
+			lastMessageAt: "2026-07-22T10:00:00Z",
+			robotPausedUntil: "infinity",
+		});
+		const staleEnvelope = makeConversation({
+			id: "paused-thread",
+			lastMessageAt: "2026-07-22T10:01:00Z",
+			robotPausedUntil: null,
+		});
+
+		const [merged] = mergeConversations([current], [staleEnvelope]);
+		expect(merged.robotPausedUntil).toBe("infinity");
+	});
+
+	it("keeps local infinity when incoming omits robotPausedUntil", () => {
+		const current = makeConversation({
+			id: "paused-thread",
+			lastMessageAt: "2026-07-22T10:00:00Z",
+			robotPausedUntil: "infinity",
+		});
+		const omittedBase = makeConversation({
+			id: "paused-thread",
+			lastMessageAt: "2026-07-22T10:01:00Z",
+		});
+		const { robotPausedUntil: _omit, ...rest } = omittedBase as Conversation & {
+			robotPausedUntil?: string | null;
+		};
+		void _omit;
+		const [merged] = mergeConversations([current], [rest as Conversation]);
+		expect(merged.robotPausedUntil).toBe("infinity");
+	});
+
+	it("accepts an authoritative newer timed pause from the server", () => {
+		const until = "2099-07-22T12:00:00.000Z";
+		const current = makeConversation({
+			id: "paused-thread",
+			lastMessageAt: "2026-07-22T10:00:00Z",
+			robotPausedUntil: null,
+		});
+		const incoming = makeConversation({
+			id: "paused-thread",
+			lastMessageAt: "2026-07-22T10:01:00Z",
+			robotPausedUntil: until,
+		});
+		const [merged] = mergeConversations([current], [incoming]);
+		expect(merged.robotPausedUntil).toBe(until);
+	});
+});
+
 describe("selected conversation detail refresh gating", () => {
 	it("requests detail hydration for a single selected conversation only", () => {
 		expect(

@@ -19,12 +19,22 @@ import { BotOffIcon, ChevronDownIcon, PauseIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 
+export type PauseRobotChangeMeta = {
+	readonly source: "optimistic" | "confirmed" | "rollback";
+};
+
 export type PauseRobotControlProps = {
 	readonly conversationId: string;
 	readonly robotPausedUntil: string | null;
 	/** When false the control is not rendered (GB-Agent access gated). */
 	readonly enabled: boolean;
-	readonly onChange: (next: string | null) => void;
+	/**
+	 * Fired on optimistic apply, successful PATCH confirm, and rollback.
+	 * Parents should apply local pause side-effects on every call and only
+	 * envelope-refresh on `source: "confirmed"` so a premature refresh cannot
+	 * clobber sticky pause (BORD-998).
+	 */
+	readonly onChange: (next: string | null, meta?: PauseRobotChangeMeta) => void;
 	readonly className?: string;
 };
 
@@ -81,11 +91,15 @@ export const PauseRobotControl = ({
 			setBusy(true);
 			setErr(null);
 			const previous = robotPausedUntil;
-			onChange(optimistic);
+			// BORD-998: optimistic first so pause immediately cancels generation /
+			// clears untouched AI seed; confirmed after PATCH so parents can refresh
+			// without racing a stale envelope that pretends the pause never stuck.
+			onChange(optimistic, { source: "optimistic" });
 			try {
 				await callPauseAction(conversationId, body);
+				onChange(optimistic, { source: "confirmed" });
 			} catch (e) {
-				onChange(previous);
+				onChange(previous, { source: "rollback" });
 				setErr(e instanceof Error ? e.message : t("error"));
 			} finally {
 				setBusy(false);
@@ -125,7 +139,8 @@ export const PauseRobotControl = ({
 						if (paused) {
 							unpause();
 						} else {
-							pause(10);
+							// BORD-998: primary Pause Robot = Full STOP (forever), not 10m.
+							pause("forever");
 						}
 					}}
 					aria-label={primaryLabel}

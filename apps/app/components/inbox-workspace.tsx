@@ -42,6 +42,7 @@ import type {
 	Message,
 	Template,
 } from "@repo/domain";
+import { isRobotPausedAt } from "@repo/domain";
 import {
 	type InboxRealtimeMessageEnvelope,
 	subscribeToWorkspace as subscribeToWorkspaceBroadcast,
@@ -1927,6 +1928,61 @@ export const InboxWorkspace = ({
 			}
 		},
 		[appendConversationFilterParams],
+	);
+
+	// BORD-998: Full STOP side-effects shared by desktop + mobile Pause Robot.
+	// Optimistic apply immediately cancels in-flight GBCA draft generation and
+	// clears untouched AI seed/amber. Envelope refresh only runs after PATCH
+	// confirmed so a stale list payload cannot wipe sticky pause.
+	const applyRobotPauseChange = useCallback(
+		(
+			conversationId: string,
+			next: string | null,
+			meta?: { readonly source?: "optimistic" | "confirmed" | "rollback" },
+		) => {
+			const source = meta?.source ?? "optimistic";
+			if (isRobotPausedAt(next)) {
+				cancelGbAgentDraftRun(conversationId);
+				const currentDraft = getDraft(conversationId);
+				const seededContent =
+					editSeededDraftContentRef.current[conversationId] ?? null;
+				const seed = getDraftSeed(conversationId);
+				const untouchedAiSeed =
+					shouldClearDisappearedSeededDraft(currentDraft, seededContent) ||
+					Boolean(seed?.body && currentDraft === seed.body);
+				if (untouchedAiSeed) {
+					clearDraft(conversationId);
+					editSeededDraftIdRef.current[conversationId] = null;
+					editSeededDraftContentRef.current[conversationId] = null;
+					clearDraftSeed(conversationId);
+					clearComposerAmber();
+				} else {
+					// Operator-edited text stays; detach server seed + clear amber tint.
+					editSeededDraftIdRef.current[conversationId] = null;
+					editSeededDraftContentRef.current[conversationId] = null;
+					clearDraftSeed(conversationId);
+					clearComposerAmber();
+				}
+			}
+			setLocalConversations((previous) =>
+				previous.map((conversation) =>
+					conversation.id === conversationId
+						? { ...conversation, robotPausedUntil: next }
+						: conversation,
+				),
+			);
+			if (source === "confirmed") {
+				void refreshConversations([conversationId]);
+			}
+		},
+		[
+			clearComposerAmber,
+			clearDraft,
+			clearDraftSeed,
+			getDraft,
+			getDraftSeed,
+			refreshConversations,
+		],
 	);
 
 	const selectConversationTab = useCallback(
@@ -3897,7 +3953,19 @@ export const InboxWorkspace = ({
 				// while the composer itself is browser-local Zustand state. Seed the
 				// composer only when it is empty, never overwriting operator text, and
 				// leave the DB draft pending until an explicit operator send/accept/reject.
-				if (firstPendingDraft && !getDraft(conversationId).trim()) {
+				// BORD-998: while robot is paused, do not reseed the composer from
+				// pending drafts (Full STOP must keep the composer clear of AI flood).
+				const localConversation = localConversations.find(
+					(conversation) => conversation.id === conversationId,
+				);
+				const robotPaused = isRobotPausedAt(
+					localConversation?.robotPausedUntil,
+				);
+				if (
+					firstPendingDraft &&
+					!robotPaused &&
+					!getDraft(conversationId).trim()
+				) {
 					storeDraft(conversationId, firstPendingDraft.content);
 					editSeededDraftIdRef.current[conversationId] = firstPendingDraft.id;
 					editSeededDraftContentRef.current[conversationId] =
@@ -3916,12 +3984,13 @@ export const InboxWorkspace = ({
 			}
 		},
 		[
+			clearComposerAmber,
+			clearDraft,
 			draftsEndpointMissing,
 			getDraft,
-			storeDraft,
-			clearDraft,
+			localConversations,
 			markComposerAmber,
-			clearComposerAmber,
+			storeDraft,
 		],
 	);
 
@@ -4316,15 +4385,8 @@ export const InboxWorkspace = ({
 						onHydrateConversationDetail={hydrateConversationDetail}
 						onConversationAction={applyConversationAction}
 						gbAgentAccessAllowed={gbAgentAccessAllowed}
-						onRobotPauseChange={(conversationId, next) => {
-							setLocalConversations((previous) =>
-								previous.map((conversation) =>
-									conversation.id === conversationId
-										? { ...conversation, robotPausedUntil: next }
-										: conversation,
-								),
-							);
-							void refreshConversations([conversationId]);
+						onRobotPauseChange={(conversationId, next, meta) => {
+							applyRobotPauseChange(conversationId, next, meta);
 						}}
 						onSearchSelectConversation={(conversationId) => {
 							searchSelectedConversationIdRef.current = conversationId;
@@ -4781,20 +4843,12 @@ export const InboxWorkspace = ({
 														selectedConversation.robotPausedUntil ?? null
 													}
 													enabled={gbAgentAccessAllowed}
-													onChange={(next) => {
-														setLocalConversations((previous) =>
-															previous.map((conversation) =>
-																conversation.id === selectedConversation.id
-																	? {
-																			...conversation,
-																			robotPausedUntil: next,
-																		}
-																	: conversation,
-															),
-														);
-														void refreshConversations([
+													onChange={(next, meta) => {
+														applyRobotPauseChange(
 															selectedConversation.id,
-														]);
+															next,
+															meta,
+														);
 													}}
 												/>
 												{/* BORD-346: pin / mute / archive menu */}

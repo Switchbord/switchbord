@@ -222,6 +222,9 @@ const resetRun = (conversationId: string): void =>
 
 // Commit a usable draft body (from a stream `final` or the non-stream
 // fallback) into run state and, when autoInsert is on, the composer.
+// Fail-closed (BORD-998): never write after cancel or if this run is no
+// longer the registered controller (late stream finals after Pause Robot /
+// operator typing must not flood the composer).
 const commitDraftBody = (
 	conversationId: string,
 	run: RunController,
@@ -232,6 +235,9 @@ const commitDraftBody = (
 		clearTimeout(run.deltaFlushTimer);
 		run.deltaFlushTimer = null;
 	}
+	if (run.cancelled || runRegistry.get(conversationId) !== run) {
+		return;
+	}
 	setRun(conversationId, { finalDraftText: body });
 	run.draftText = body;
 	run.committedDraft = true;
@@ -240,6 +246,13 @@ const commitDraftBody = (
 		useInboxStore.getState().setDraft(conversationId, body);
 	}
 };
+
+// Outcome after a destination has already been silenced: never promote a
+// cancelled controller to draft/handoff/empty — settle must keep cancelled.
+const outcomeOrCancelled = (
+	run: RunController,
+	outcome: StreamAttemptOutcome,
+): StreamAttemptOutcome => (run.cancelled ? "cancelled" : outcome);
 
 const handleFrame = (
 	conversationId: string,
@@ -392,6 +405,7 @@ const runStreamAttempt = async (
 			if (frame) handleFrame(conversationId, run, frame);
 		}
 
+		if (run.cancelled) return "cancelled";
 		if (run.committedDraft) return "draft";
 		// A final frame that explicitly requested human review is terminal —
 		// we never fall back over an intentional handoff.
@@ -443,18 +457,20 @@ const runNonStreamFallback = async (
 		if (!isRecord(json)) return "empty";
 		const draft = isRecord(json.draft) ? json.draft : undefined;
 		const body = draft ? asString(draft.body) : undefined;
+		if (run.cancelled) return "cancelled";
 		if (json.status === "draft_created" && body) {
 			commitDraftBody(conversationId, run, body);
-			return "draft";
+			return outcomeOrCancelled(run, "draft");
 		}
 		const reason =
 			asString(json.handoffReason) ??
 			(typeof json.status === "string" ? json.status : null);
 		if (reason && json.status === "human_review") {
+			if (run.cancelled) return "cancelled";
 			setRun(conversationId, { handoffReason: reason });
 			return "handoff";
 		}
-		return "empty";
+		return outcomeOrCancelled(run, "empty");
 	} catch (error) {
 		if (
 			run.cancelled ||
@@ -473,6 +489,13 @@ const settle = (
 	conversationId: string,
 	outcome: StreamAttemptOutcome,
 ): void => {
+	// BORD-998: if pause/operator cancel already won, do not let a late
+	// draft/handoff/empty promote the run out of cancelled.
+	const current = useGbAgentDraftRunsStore.getState().runs[conversationId];
+	if (current?.status === "cancelled" || current?.phase === "cancelled") {
+		setRun(conversationId, { status: "cancelled", phase: "cancelled" });
+		return;
+	}
 	switch (outcome) {
 		case "draft":
 			setRun(conversationId, { status: "final", phase: "ready" });
@@ -548,6 +571,10 @@ export const cancelGbAgentDraftRun = (conversationId: string): boolean => {
 	const controller = runRegistry.get(conversationId);
 	if (controller) {
 		controller.cancelled = true;
+		if (controller.deltaFlushTimer !== null) {
+			clearTimeout(controller.deltaFlushTimer);
+			controller.deltaFlushTimer = null;
+		}
 		controller.abort?.abort();
 	}
 	setRun(conversationId, { status: "cancelled", phase: "cancelled" });

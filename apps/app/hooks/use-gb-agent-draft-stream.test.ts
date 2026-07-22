@@ -607,4 +607,68 @@ describe("cancelGbAgentDraftRun", () => {
 			"streaming",
 		);
 	});
+
+	// BORD-998: after Pause Robot / operator cancel, a late final must never
+	// commit into the composer (fail-closed commitDraftBody). Model the race
+	// where non-stream fallback already has a response body and resolves after
+	// cancel marks the controller cancelled — setDraft must still not run.
+	it("does not setDraft when a late final arrives after cancelGbAgentDraftRun", async () => {
+		let resolveFallbackJson: ((value: unknown) => void) | null = null;
+		const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+			const url = typeof input === "string" ? input : input.toString();
+			if (url.includes("/draft-run")) {
+				return {
+					ok: true,
+					status: 200,
+					json: () =>
+						new Promise((resolve) => {
+							resolveFallbackJson = resolve;
+						}),
+				};
+			}
+			// Empty stream legs (no usable draft) so the orchestrator falls
+			// through to non-stream after the retry backoff.
+			return streamResponse(sseStream([frame({ type: "done" })]));
+		});
+		vi.stubGlobal("fetch", fetchMock);
+
+		const { result } = renderHook(() =>
+			useGbAgentDraftStream({ conversationId: "conv-pause-stop" }),
+		);
+
+		let startPromise: Promise<void> = Promise.resolve();
+		act(() => {
+			startPromise = result.current.start({ inboundMessageId: "msg-1" });
+		});
+
+		await waitFor(() => expect(result.current.phase).toBe("falling_back"), {
+			timeout: 10_000,
+		});
+		setDraftMock.mockClear();
+
+		expect(cancelGbAgentDraftRun("conv-pause-stop")).toBe(true);
+		await waitFor(() =>
+			expect(
+				useGbAgentDraftRunsStore.getState().runs["conv-pause-stop"]?.status,
+			).toBe("cancelled"),
+		);
+
+		// Late body arrives after cancel — commitDraftBody must no-op.
+		await act(async () => {
+			resolveFallbackJson?.({
+				status: "draft_created",
+				draft: { body: "FLOOD" },
+			});
+			await startPromise;
+		});
+
+		expect(setDraftMock).not.toHaveBeenCalled();
+		expect(
+			useGbAgentDraftRunsStore.getState().runs["conv-pause-stop"]?.status,
+		).toBe("cancelled");
+		expect(
+			useGbAgentDraftRunsStore.getState().runs["conv-pause-stop"]
+				?.finalDraftText ?? "",
+		).not.toBe("FLOOD");
+	});
 });

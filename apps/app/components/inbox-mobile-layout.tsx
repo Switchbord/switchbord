@@ -649,7 +649,11 @@ const ConversationDetailPane = ({
 		conversationId: string,
 		next: import("./inbox/conversation-actions-menu").ConversationActionsState,
 	) => void;
-	onRobotPauseChange?: (conversationId: string, next: string | null) => void;
+	onRobotPauseChange?: (
+		conversationId: string,
+		next: string | null,
+		meta?: { readonly source?: "optimistic" | "confirmed" | "rollback" },
+	) => void;
 	gbAgentAccessAllowed?: boolean;
 	flowResponseBubbleEnabled: boolean;
 }) => {
@@ -1017,7 +1021,9 @@ const ConversationDetailPane = ({
 					conversationId={conversation.id}
 					robotPausedUntil={conversation.robotPausedUntil ?? null}
 					enabled={gbAgentAccessAllowed}
-					onChange={(next) => onRobotPauseChange?.(conversation.id, next)}
+					onChange={(next, meta) =>
+						onRobotPauseChange?.(conversation.id, next, meta)
+					}
 				/>
 				{/* BORD-346 / BORD-349: pin/mute/close menu */}
 				<ConversationActionsMenu
@@ -1407,7 +1413,11 @@ export const InboxMobileLayout = ({
 		conversationId: string,
 		next: import("./inbox/conversation-actions-menu").ConversationActionsState,
 	) => void;
-	onRobotPauseChange?: (conversationId: string, next: string | null) => void;
+	onRobotPauseChange?: (
+		conversationId: string,
+		next: string | null,
+		meta?: { readonly source?: "optimistic" | "confirmed" | "rollback" },
+	) => void;
 	gbAgentAccessAllowed?: boolean;
 }) => {
 	const t = useTranslations("inbox.mobile");
