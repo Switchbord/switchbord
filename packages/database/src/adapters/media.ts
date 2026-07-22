@@ -58,25 +58,24 @@ export const buildIncomingMediaKey = (input: {
 	return `${input.workspaceId}/${yyyy}-${mm}-${dd}/${input.messageId}-${discriminator}.${ext}`;
 };
 
-const DEFAULT_BUCKET = "message-media";
-const FALLBACK_BUCKET = "workspace-attachments";
-
 /**
- * Upload an inbound media binary and return the public URL + key.
+ * Upload an inbound / template-header media binary and return the public URL + key.
  *
- * Uses `@repo/storage.uploadFile` under the hood. Falls back to
- * `workspace-attachments` if the primary bucket call rejects with a
- * `NoSuchBucket`-style error (some self-hosted deployments haven't created
- * `message-media` yet).
+ * Uses `@repo/storage.uploadFile` under the hood. Bucket names resolve from
+ * STORAGE_BUCKET_MEDIA / STORAGE_BUCKET_ATTACHMENTS (see BORD-999) so Railway
+ * MinIO, AWS S3, and other S3-compatible installs can re-point via env.
+ * Falls back to the attachments bucket if the primary bucket is missing.
  */
 export const uploadIncomingMedia = async (
 	input: UploadIncomingMediaInput,
 ): Promise<UploadIncomingMediaResult> => {
 	// Lazy import to keep @repo/storage (and its AWS SDK bundle) out of the
 	// critical path when media handling isn't exercised.
-	const { uploadFile } = await import("@repo/storage");
+	const { uploadFile, resolveMediaBucket, resolveAttachmentsBucket } =
+		await import("@repo/storage");
 
-	const primaryBucket = input.bucket ?? DEFAULT_BUCKET;
+	const primaryBucket = input.bucket ?? resolveMediaBucket();
+	const fallbackBucket = resolveAttachmentsBucket();
 	const key = buildIncomingMediaKey({
 		workspaceId: input.workspaceId,
 		messageId: input.messageId,
@@ -102,14 +101,14 @@ export const uploadIncomingMedia = async (
 			(error instanceof Error &&
 				"Code" in error &&
 				(error as unknown as { Code: string }).Code === "NoSuchBucket");
-		if (primaryBucket !== FALLBACK_BUCKET && isBucketMissing) {
+		if (primaryBucket !== fallbackBucket && isBucketMissing) {
 			const publicUrl = await uploadFile(
-				FALLBACK_BUCKET,
+				fallbackBucket,
 				key,
 				input.buffer,
 				input.mimeType,
 			);
-			return { bucket: FALLBACK_BUCKET, s3Key: key, publicUrl };
+			return { bucket: fallbackBucket, s3Key: key, publicUrl };
 		}
 		throw error;
 	}

@@ -24,6 +24,9 @@ vi.mock("@repo/storage", () => ({
 	isImageType: (contentType: string) => contentType.startsWith("image/"),
 	processImage: processImageMock,
 	uploadFile: uploadFileMock,
+	// BORD-999: assets route resolves the logical bucket via env helper.
+	resolveAssetsBucket: () => "workspace-assets",
+	DEFAULT_ASSETS_BUCKET: "workspace-assets",
 }));
 
 vi.mock("node:crypto", async () => {

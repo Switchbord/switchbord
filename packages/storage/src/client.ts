@@ -6,13 +6,25 @@ import {
 	S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl as awsGetSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { keys } from "./keys";
+import { keys, resolveForcePathStyle, type StorageDriver } from "./keys";
 
 let _client: S3Client | null = null;
+let _clientDriver: StorageDriver | null = null;
+
+function assertS3CompatibleDriver(driver: StorageDriver): void {
+	if (driver === "vercel_blob") {
+		throw new Error(
+			"STORAGE_DRIVER=vercel_blob is reserved but not yet wired. Use STORAGE_DRIVER=s3_compatible (MinIO / S3 / R2) for durable media until the Blob adapter ships.",
+		);
+	}
+}
 
 function getClient(): S3Client {
-	if (_client) return _client;
 	const env = keys();
+	const driver = env.STORAGE_DRIVER ?? "s3_compatible";
+	assertS3CompatibleDriver(driver);
+	if (_client && _clientDriver === driver) return _client;
+	_clientDriver = driver;
 	_client = new S3Client({
 		region: env.STORAGE_REGION ?? "eu-central-1",
 		endpoint: env.STORAGE_ENDPOINT,
@@ -23,7 +35,8 @@ function getClient(): S3Client {
 						secretAccessKey: env.STORAGE_SECRET_KEY,
 					}
 				: undefined,
-		forcePathStyle: true, // required for MinIO and Supabase Storage S3 API
+		// MinIO + Supabase S3 need path-style. Real AWS can opt out via env.
+		forcePathStyle: resolveForcePathStyle(env),
 	});
 	return _client;
 }
@@ -76,7 +89,7 @@ export async function downloadFile(
 export function getPublicUrl(bucket: string, key: string): string {
 	const env = keys();
 	const base = env.STORAGE_PUBLIC_URL ?? env.STORAGE_ENDPOINT ?? "";
-	return `${base}/${bucket}/${key}`;
+	return `${base.replace(/\/$/, "")}/${bucket}/${key}`;
 }
 
 export async function getSignedUrl(

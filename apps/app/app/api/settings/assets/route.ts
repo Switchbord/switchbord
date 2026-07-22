@@ -7,6 +7,7 @@ import {
 	isImageType,
 	MAX_FILE_SIZES,
 	processImage,
+	resolveAssetsBucket,
 	uploadFile,
 } from "@repo/storage";
 import { NextResponse } from "next/server";
@@ -66,7 +67,9 @@ export const POST = async (request: Request) => {
 		const buffer = Buffer.from(await file.arrayBuffer());
 		const assetId = randomUUID();
 		const ext = file.name.split(".").pop() ?? "bin";
-		const bucket = "workspace-assets";
+		// BORD-999: bucket name is env-overridable (STORAGE_BUCKET_ASSETS) so
+		// Railway MinIO / S3 / R2 installs can re-point without code edits.
+		const bucket = resolveAssetsBucket();
 		let uploadBuffer = buffer;
 		let contentType = file.type;
 		let thumbUrl: string | null = null;

@@ -449,6 +449,33 @@ describe("mapMessageRow", () => {
 		]);
 	});
 
+	it("prefers durable media_* columns over the template-header proxy when already written back to the object store", () => {
+		const message = mapMessageRow(
+			makeRow({
+				id: "5840a5f1-bc36-43fa-b271-1fe70d0ec6dc",
+				direction: "outbound",
+				send_mode: "template",
+				template_name: "gbv_quote_recovery_options_b_img_v1",
+				body: "Ciao Tonino",
+				payload: {
+					imageMediaId: "1497907428317696",
+				},
+				media_type: "image",
+				media_url:
+					"https://cdn.example.com/message-media/ws-1/2026-07-22/header.jpg",
+				media_s3_key: "message-media/ws-1/2026-07-22/header.jpg",
+				media_mime_type: "image/jpeg",
+			}),
+		);
+
+		expect(message.media).toMatchObject({
+			type: "image",
+			url: "https://cdn.example.com/message-media/ws-1/2026-07-22/header.jpg",
+			s3Key: "message-media/ws-1/2026-07-22/header.jpg",
+			mimeType: "image/jpeg",
+		});
+	});
+
 	it("does not derive renderable media from headerImageUrl on non-template messages", () => {
 		const message = mapMessageRow(
 			makeRow({
