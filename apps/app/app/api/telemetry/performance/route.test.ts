@@ -172,6 +172,37 @@ describe("POST /api/telemetry/performance", () => {
 		expect(events.map((e: { metric: string }) => e.metric)).toEqual(liveMarks);
 	});
 
+	it("(e2) accepts BORD-995 hardening companions", async () => {
+		const hardening = [
+			"conversation_open_delta",
+			"thread_hydrated_delta",
+			"thread_hydrated_cache",
+			"boot_hidden",
+			"boot_longtask_count",
+			"boot_longtask_max",
+		];
+		insertClientPerformanceEventsMock.mockResolvedValue({
+			inserted: hardening.length,
+		});
+
+		const response = await POST(
+			beacon({
+				events: hardening.map((metric) => ({
+					route: "/inbox",
+					metric,
+					value: 1,
+					unit: "ms" as const,
+					appVersion: "0.18.134",
+					pageViewId: "pv-hard",
+				})),
+			}),
+		);
+
+		expect(response.status).toBe(204);
+		const [, events] = insertClientPerformanceEventsMock.mock.calls[0];
+		expect(events.map((e: { metric: string }) => e.metric)).toEqual(hardening);
+	});
+
 	it("returns 400 only for a truly malformed (unparseable) body", async () => {
 		const request = new Request("http://localhost/api/telemetry/performance", {
 			method: "POST",

@@ -12,6 +12,13 @@ import {
 	markInboxBoot,
 	markInboxBootOnce,
 	markInboxBootOncePerId,
+	markInboxConversationOpenOncePerId,
+	markInboxSelectionOncePerId,
+	markInboxShellRenderedOnce,
+	msSinceInboxConversationOpen,
+	noteInboxConversationOpen,
+	resetInboxBootObserversForTests,
+	resetInboxSelectionClockForTests,
 	shouldReportInboxRenderModel,
 } from "./inbox-boot-marks";
 
@@ -20,10 +27,14 @@ describe("inbox-boot-marks", () => {
 		captureMock.mockReset();
 		nowMock.mockReset();
 		nowMock.mockReturnValue(1234.6);
+		resetInboxSelectionClockForTests();
+		resetInboxBootObserversForTests();
 	});
 
 	afterEach(() => {
 		vi.restoreAllMocks();
+		resetInboxSelectionClockForTests();
+		resetInboxBootObserversForTests();
 	});
 
 	it("markInboxBoot sinks total_ms rounded from getInboxPerformanceNow", () => {
@@ -77,5 +88,74 @@ describe("inbox-boot-marks", () => {
 		expect(shouldReportInboxRenderModel(0)).toBe(false);
 		randomSpy.mockReturnValue(0.5);
 		expect(shouldReportInboxRenderModel(7)).toBe(false);
+	});
+
+	it("selection clock tracks ms since conversation_open", () => {
+		nowMock.mockReturnValue(1000);
+		noteInboxConversationOpen("c1");
+		nowMock.mockReturnValue(1750.4);
+		expect(msSinceInboxConversationOpen("c1")).toBeCloseTo(750.4);
+		expect(msSinceInboxConversationOpen("other")).toBeNull();
+	});
+
+	it("markInboxConversationOpenOncePerId emits open + open_delta and starts clock", () => {
+		const last = { current: null as string | null };
+		nowMock.mockReturnValue(2000);
+		expect(markInboxConversationOpenOncePerId(last, "c1")).toBe(true);
+		expect(markInboxConversationOpenOncePerId(last, "c1")).toBe(false);
+		expect(captureMock.mock.calls.map((c) => c[0])).toEqual([
+			"conversation_open",
+			"conversation_open_delta",
+		]);
+		expect(captureMock).toHaveBeenCalledWith("conversation_open_delta", {
+			duration_ms: 0,
+		});
+		nowMock.mockReturnValue(2500);
+		expect(msSinceInboxConversationOpen("c1")).toBe(500);
+	});
+
+	it("markInboxSelectionOncePerId emits nav-start mark + *_delta + path series", () => {
+		const openLast = { current: null as string | null };
+		const hydLast = { current: null as string | null };
+		nowMock.mockReturnValue(3000);
+		markInboxConversationOpenOncePerId(openLast, "c1");
+		captureMock.mockClear();
+		nowMock.mockReturnValue(3800);
+		expect(
+			markInboxSelectionOncePerId(
+				hydLast,
+				"c1",
+				"thread_hydrated",
+				{ phase: "cache" },
+				{ hydratePath: "cache" },
+			),
+		).toBe(true);
+		const names = captureMock.mock.calls.map((c) => c[0]);
+		expect(names).toContain("thread_hydrated");
+		expect(names).toContain("thread_hydrated_delta");
+		expect(names).toContain("thread_hydrated_cache");
+		expect(captureMock).toHaveBeenCalledWith("thread_hydrated_delta", {
+			duration_ms: 800,
+		});
+		expect(captureMock).toHaveBeenCalledWith("thread_hydrated_cache", {
+			duration_ms: 800,
+		});
+	});
+
+	it("markInboxShellRenderedOnce emits shell + visibility/longtask companions once", () => {
+		const fired = { current: false };
+		Object.defineProperty(document, "visibilityState", {
+			configurable: true,
+			get: () => "visible",
+		});
+		expect(markInboxShellRenderedOnce(fired)).toBe(true);
+		expect(markInboxShellRenderedOnce(fired)).toBe(false);
+		const names = captureMock.mock.calls.map((c) => c[0]);
+		expect(names).toContain("shell_rendered");
+		expect(names).toContain("boot_hidden");
+		expect(names).toContain("boot_longtask_count");
+		expect(captureMock).toHaveBeenCalledWith("boot_hidden", {
+			duration_ms: 0,
+		});
 	});
 });

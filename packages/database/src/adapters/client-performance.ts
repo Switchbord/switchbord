@@ -52,6 +52,20 @@ const ALLOWED_METRICS = new Set<string>([
 	"inbox_render_model",
 	"inbox_thread_direct_fetch",
 	"inbox_thread_state_apply",
+	// BORD-995 hardening (v0.18.134+): long-tail forensics companions
+	// Selection-relative deltas (value = ms since conversation_open)
+	"conversation_open_delta",
+	"thread_shell_rendered_delta",
+	"cache_paint_delta",
+	"thread_hydrated_delta",
+	// Hydrate path series (value = selection-relative when known)
+	"thread_hydrated_cache",
+	"thread_hydrated_network",
+	"thread_hydrated_reconcile",
+	// Boot companions (value = count / ms / 0|1) — folder bg-tab vs real blocks
+	"boot_hidden",
+	"boot_longtask_count",
+	"boot_longtask_max",
 ]);
 
 const ALLOWED_UNITS = new Set<ClientPerformanceUnit>(["ms", "score", "count"]);
