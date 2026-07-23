@@ -9,6 +9,7 @@
 
 import type { Message } from "@repo/domain";
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { markInboxBootOncePerId } from "@/lib/inbox-boot-marks";
 import {
 	hashMessagesForDivergence,
 	syncConversationMessages,
@@ -184,6 +185,9 @@ export const useConversationCacheEffect = (
 		id: null,
 		token: 0,
 	});
+	// BORD-995: once-per-selection RUM marks for warm cache paint + hydration.
+	const cachePaintIdRef = useRef<string | null>(null);
+	const threadHydratedIdRef = useRef<string | null>(null);
 
 	// BORD-512/BORD-513 P1: refs for the focus / online listeners so the
 	// listener identity stays stable for add/removeEventListener while
@@ -338,6 +342,31 @@ export const useConversationCacheEffect = (
 					if (!flags.liveQuery) {
 						applyRef.current(scope.conversationId, cachedMessages);
 					}
+					// BORD-995: warm Dexie/cache path painted thread immediately.
+					// Fire when cache applies non-empty messages before/without
+					// waiting on network. liveQuery path also "paints" via Dexie
+					// occupancy even though applyRef is skipped.
+					markInboxBootOncePerId(
+						cachePaintIdRef,
+						scope.conversationId,
+						"cache_paint",
+						{
+							message_count_bucket: bucketInboxPerformanceCount(
+								cachedMessages.length,
+							),
+						},
+					);
+					markInboxBootOncePerId(
+						threadHydratedIdRef,
+						scope.conversationId,
+						"thread_hydrated",
+						{
+							phase: "cache",
+							message_count_bucket: bucketInboxPerformanceCount(
+								cachedMessages.length,
+							),
+						},
+					);
 					captureCacheEvent("inbox_cache_hit", {
 						workspace_id: scope.workspaceId,
 						message_count_bucket: messagesPropertyBucket(cachedMessages.length),
@@ -405,6 +434,18 @@ export const useConversationCacheEffect = (
 					if (isCurrent() && merged.length > 0) {
 						applyRef.current(scope.conversationId, merged);
 						appliedFromCache = true;
+						// BORD-995: cold/miss path — first successful apply after network.
+						markInboxBootOncePerId(
+							threadHydratedIdRef,
+							scope.conversationId,
+							"thread_hydrated",
+							{
+								phase: "network_merged",
+								message_count_bucket: bucketInboxPerformanceCount(
+									merged.length,
+								),
+							},
+						);
 					}
 				} catch {
 					// Defensive: fall through to the network-result fallback below.
@@ -419,6 +460,17 @@ export const useConversationCacheEffect = (
 					// IndexedDB re-read returned nothing — apply the network
 					// fetch result directly so operators always see history.
 					applyRef.current(scope.conversationId, result.newMessages);
+					markInboxBootOncePerId(
+						threadHydratedIdRef,
+						scope.conversationId,
+						"thread_hydrated",
+						{
+							phase: "network_direct",
+							message_count_bucket: bucketInboxPerformanceCount(
+								result.newMessages.length,
+							),
+						},
+					);
 				}
 			}
 			return result;
@@ -497,6 +549,16 @@ export const useConversationCacheEffect = (
 					duration_ms: Math.round(nowMs() - applyStartedAt),
 					message_count_bucket: bucketInboxPerformanceCount(messages.length),
 				});
+				// BORD-995: allowlisted alias — thread ready after network apply.
+				markInboxBootOncePerId(
+					threadHydratedIdRef,
+					scope.conversationId,
+					"thread_hydrated",
+					{
+						phase: "direct_network",
+						message_count_bucket: bucketInboxPerformanceCount(messages.length),
+					},
+				);
 				captureCacheEvent("inbox_thread_direct_network_apply", {
 					workspace_id: scope.workspaceId,
 					reason: "cache_disabled",

@@ -100,6 +100,11 @@ import {
 import { formatDateTime } from "@/lib/format-date";
 import { resolveGbAgentDraftGateMode } from "@/lib/gb-agent-draft-gates";
 import {
+	markInboxBootOnce,
+	markInboxBootOncePerId,
+	shouldReportInboxRenderModel,
+} from "@/lib/inbox-boot-marks";
+import {
 	bridgeRealtimeBroadcastsToCache,
 	captureBridgeDispatch,
 	captureBridgeLruEvict,
@@ -345,6 +350,11 @@ export const InboxWorkspace = ({
 	// so the first client paint always matches the SSR output.
 	const isMobileRaw = useIsMobile();
 	const [mounted, setMounted] = useState(false);
+	// BORD-995: once-per-page-view / once-per-selection RUM boot marks.
+	const shellRenderedRef = useRef(false);
+	const listRenderedRef = useRef(false);
+	const conversationOpenIdRef = useRef<string | null>(null);
+	const threadShellRenderedIdRef = useRef<string | null>(null);
 	useEffect(() => {
 		setMounted(true);
 		// DIAGNOSTIC (BORD-FCP): emit time-from-navigation-start to inbox
@@ -357,6 +367,8 @@ export const InboxWorkspace = ({
 		captureInboxPerformance("inbox_mount", {
 			total_ms: Math.round(getInboxPerformanceNow()),
 		});
+		// First commit of workspace chrome after mount — nav-start waterfall vs FCP.
+		markInboxBootOnce(shellRenderedRef, "shell_rendered");
 	}, []);
 	const isMobile = mounted && isMobileRaw;
 	const [inboxSidebarWidth, setInboxSidebarWidth] = useState(340);
@@ -1256,6 +1268,38 @@ export const InboxWorkspace = ({
 		[groupsOnly, localConversations, visibleConversations, selectedId],
 	);
 
+	// BORD-995: conversation LIST first paint (SSR / local snapshot length known).
+	useEffect(() => {
+		if (!mounted) return;
+		// Fire once after we know the initial list length (empty still counts as
+		// painted — operators can land on a filtered-empty inbox).
+		markInboxBootOnce(listRenderedRef, "list_rendered", {
+			message_count_bucket: bucketInboxPerformanceCount(
+				localConversations.length,
+			),
+		});
+	}, [mounted, localConversations.length]);
+
+	// BORD-995: operator selects a real conversation — total_ms from nav start.
+	useEffect(() => {
+		if (!selectedId) return;
+		markInboxBootOncePerId(
+			conversationOpenIdRef,
+			selectedId,
+			"conversation_open",
+		);
+	}, [selectedId]);
+
+	// BORD-995: selected-thread shell (header/composer frame) first paint per id.
+	useEffect(() => {
+		if (!selectedConversation?.id) return;
+		markInboxBootOncePerId(
+			threadShellRenderedIdRef,
+			selectedConversation.id,
+			"thread_shell_rendered",
+		);
+	}, [selectedConversation?.id]);
+
 	useEffect(() => {
 		if (!selectedConversation) return;
 		const nextTab = buildConversationTab(selectedConversation);
@@ -1333,11 +1377,19 @@ export const InboxWorkspace = ({
 						: null,
 			},
 		);
-		captureInboxPerformance("inbox_render_model", {
-			phase: "selected_thread",
-			duration_ms: Math.round(getInboxPerformanceNow() - startedAt),
-			message_count_bucket: bucketInboxPerformanceCount(threadMessages.length),
-		});
+		// inbox_render_model floods RUM (~0ms median, ~99% of rows). Gate to
+		// duration_ms >= 8 (interesting work) or ~1% sample of the fast path so
+		// we keep a baseline without drowning client_performance_events.
+		const durationMs = Math.round(getInboxPerformanceNow() - startedAt);
+		if (shouldReportInboxRenderModel(durationMs)) {
+			captureInboxPerformance("inbox_render_model", {
+				phase: "selected_thread",
+				duration_ms: durationMs,
+				message_count_bucket: bucketInboxPerformanceCount(
+					threadMessages.length,
+				),
+			});
+		}
 		return model;
 	}, [
 		selectedConversation?.id,

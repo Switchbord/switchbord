@@ -26,9 +26,20 @@ const getInboxCacheFlagsMock = vi.hoisted(() =>
 	})),
 );
 
+const captureInboxPerformanceMock = vi.hoisted(() => vi.fn());
+
 vi.mock("@/lib/inbox-cache/flags", () => ({
 	getInboxCacheFlags: getInboxCacheFlagsMock,
 }));
+
+vi.mock("@/lib/inbox-performance", async (importOriginal) => {
+	const actual =
+		await importOriginal<typeof import("@/lib/inbox-performance")>();
+	return {
+		...actual,
+		captureInboxPerformance: captureInboxPerformanceMock,
+	};
+});
 
 import { useConversationCacheEffect } from "./use-conversation-cache-effect";
 
@@ -124,6 +135,7 @@ describe("useConversationCacheEffect", () => {
 
 	beforeEach(() => {
 		captureMock = vi.fn();
+		captureInboxPerformanceMock.mockReset();
 		(globalThis as unknown as { window: { posthog: unknown } }).window.posthog =
 			{ capture: captureMock };
 		getInboxCacheFlagsMock.mockReset();
@@ -217,6 +229,36 @@ describe("useConversationCacheEffect", () => {
 			reason: "cache_disabled",
 			workspace_id: "ws-1",
 		});
+
+		// BORD-995: keep existing fetch/apply marks + allowlisted thread_hydrated.
+		expect(captureInboxPerformanceMock).toHaveBeenCalledWith(
+			"inbox_thread_direct_fetch",
+			expect.objectContaining({
+				phase: "direct_network",
+				total_ms: expect.any(Number),
+				fetch_ms: expect.any(Number),
+			}),
+		);
+		expect(captureInboxPerformanceMock).toHaveBeenCalledWith(
+			"inbox_thread_state_apply",
+			expect.objectContaining({
+				phase: "direct_network",
+				duration_ms: expect.any(Number),
+			}),
+		);
+		expect(captureInboxPerformanceMock).toHaveBeenCalledWith(
+			"thread_hydrated",
+			expect.objectContaining({
+				phase: "direct_network",
+				total_ms: expect.any(Number),
+			}),
+		);
+		// Cold direct path must NOT claim a warm cache_paint.
+		expect(
+			captureInboxPerformanceMock.mock.calls.some(
+				(call) => call[0] === "cache_paint",
+			),
+		).toBe(false);
 	});
 
 	it("cache disabled: ignores stale network history after conversation switches", async () => {
@@ -304,6 +346,24 @@ describe("useConversationCacheEffect", () => {
 				"inbox_cache_hit",
 				expect.objectContaining({ workspace_id: "ws-1" }),
 			),
+		);
+
+		// BORD-995: warm path emits allowlisted RUM boot marks (nav-start total_ms).
+		await waitFor(() =>
+			expect(captureInboxPerformanceMock).toHaveBeenCalledWith(
+				"cache_paint",
+				expect.objectContaining({
+					total_ms: expect.any(Number),
+					message_count_bucket: expect.any(String),
+				}),
+			),
+		);
+		expect(captureInboxPerformanceMock).toHaveBeenCalledWith(
+			"thread_hydrated",
+			expect.objectContaining({
+				phase: "cache",
+				total_ms: expect.any(Number),
+			}),
 		);
 	});
 
