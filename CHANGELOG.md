@@ -2,7 +2,7 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
-## Unreleased
+## v0.18.133 — 2026-07-23
 
 ### Performance
 - **Inbox RUM boot marks for FCP diagnosis (BORD-995 remaining instrumentation).** Wire client emissions for allowlisted metrics that already pass both RUM layers (route + DB adapter) but had zero call sites: `shell_rendered`, `list_rendered`, `conversation_open`, `thread_shell_rendered`, `thread_hydrated`, `cache_paint`. Each mark carries `total_ms` from navigationStart (same clock as `inbox_mount`) so waterfalls vs FCP / `inbox_mount` are possible. Keep existing `inbox_thread_direct_fetch` / `inbox_thread_state_apply` and also emit `thread_hydrated` when messages apply. Once-per-page-view guards for shell/list; once-per-conversationId for open/shell/hydrated/cache_paint. Gate flooding `inbox_render_model` (~0ms median) to duration ≥ 8ms or ~1% sample.
