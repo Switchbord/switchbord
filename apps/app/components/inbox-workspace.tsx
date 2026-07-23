@@ -143,33 +143,21 @@ import {
 	IDLE_RUN,
 	useGbAgentDraftRunsStore,
 } from "@/stores/gb-agent-draft-runs-store";
-import { ContactAvatarEditor } from "./contact-avatar-editor";
-import { ConversationAssign } from "./conversation-assign";
-import { ConversationNotes } from "./conversation-notes";
 import {
 	extractFilesFromClipboard,
 	gateAttachmentFiles,
 } from "./inbox/attachment-adapter";
 import { scheduleIdleAudioWarmup } from "./inbox/audio-warmup-scheduler";
 import { runBatchSend } from "./inbox/batch-send";
-import { CampaignClientContextCard } from "./inbox/campaign-client-context-card";
-import { ContactContextRowsCard } from "./inbox/contact-context-rows-card";
+import type { ConversationActionsState } from "./inbox/conversation-actions-menu";
 import {
-	ConversationActionsMenu,
-	type ConversationActionsState,
-} from "./inbox/conversation-actions-menu";
-import {
-	ConversationTabs,
 	type InboxConversationTab,
 	readPersistedInboxTabs,
 	removeInboxConversationTab,
 	upsertInboxConversationTab,
 	writePersistedInboxTabs,
 } from "./inbox/conversation-tabs";
-import { CtwaAttributionCard } from "./inbox/ctwa-attribution-card";
-import { CtwaInlineAttributionCard } from "./inbox/ctwa-inline-attribution";
 import { DropZoneOverlay } from "./inbox/drop-zone-overlay";
-import { PauseRobotControl } from "./inbox/pause-robot-control";
 
 // BORD-FCP phase 1: code-split heavy, conditionally-visible leaves out of the
 // eager /inbox bundle. EmojiPicker drags in the full emoji-data table (~1.4k
@@ -195,16 +183,138 @@ const EmojiPicker = dynamic(
 	},
 );
 
-import { GbAgentDraftStatusIndicator } from "./inbox/gb-agent-draft-status-indicator";
-import { GbAgentDraftWithMeAction } from "./inbox/gb-agent-draft-with-me-action";
-import { GbAgentHandoffPreviewCard } from "./inbox/gb-agent-handoff-preview-card";
-
 // Only visible once a user opens media; renders nothing until `open` flips.
 const ImageLightbox = dynamic(
 	() => import("./inbox/image-lightbox").then((m) => m.ImageLightbox),
 	{ ssr: false },
 );
 
+// Only visible after the "new conversation" action; kept out of first paint.
+const NewConversationDialog = dynamic(
+	() =>
+		import("./inbox/new-conversation-dialog").then(
+			(m) => m.NewConversationDialog,
+		),
+	{ ssr: false },
+);
+
+// BORD-995 shell-first: keep list/shell on the critical path; defer selected-
+// thread chrome, bio/contact cards, template dialog, pickers, and GBCA leaves
+// so the first JS parse/commit does not pay for panels that paint after
+// selection (or never, for empty inbox). Types stay static where needed.
+const ContactAvatarEditor = dynamic(
+	() => import("./contact-avatar-editor").then((m) => m.ContactAvatarEditor),
+	{ ssr: false },
+);
+const ConversationAssign = dynamic(
+	() => import("./conversation-assign").then((m) => m.ConversationAssign),
+	{ ssr: false },
+);
+const ConversationNotes = dynamic(
+	() => import("./conversation-notes").then((m) => m.ConversationNotes),
+	{ ssr: false },
+);
+const ConversationActionsMenu = dynamic(
+	() =>
+		import("./inbox/conversation-actions-menu").then(
+			(m) => m.ConversationActionsMenu,
+		),
+	{ ssr: false },
+);
+const ConversationTabs = dynamic(
+	() => import("./inbox/conversation-tabs").then((m) => m.ConversationTabs),
+	{ ssr: false },
+);
+const CampaignClientContextCard = dynamic(
+	() =>
+		import("./inbox/campaign-client-context-card").then(
+			(m) => m.CampaignClientContextCard,
+		),
+	{ ssr: false },
+);
+const ContactContextRowsCard = dynamic(
+	() =>
+		import("./inbox/contact-context-rows-card").then(
+			(m) => m.ContactContextRowsCard,
+		),
+	{ ssr: false },
+);
+const CtwaAttributionCard = dynamic(
+	() =>
+		import("./inbox/ctwa-attribution-card").then((m) => m.CtwaAttributionCard),
+	{ ssr: false },
+);
+const CtwaInlineAttributionCard = dynamic(
+	() =>
+		import("./inbox/ctwa-inline-attribution").then(
+			(m) => m.CtwaInlineAttributionCard,
+		),
+	{ ssr: false },
+);
+const PauseRobotControl = dynamic(
+	() => import("./inbox/pause-robot-control").then((m) => m.PauseRobotControl),
+	{ ssr: false },
+);
+const GbAgentDraftStatusIndicator = dynamic(
+	() =>
+		import("./inbox/gb-agent-draft-status-indicator").then(
+			(m) => m.GbAgentDraftStatusIndicator,
+		),
+	{ ssr: false },
+);
+const GbAgentDraftWithMeAction = dynamic(
+	() =>
+		import("./inbox/gb-agent-draft-with-me-action").then(
+			(m) => m.GbAgentDraftWithMeAction,
+		),
+	{ ssr: false },
+);
+const GbAgentHandoffPreviewCard = dynamic(
+	() =>
+		import("./inbox/gb-agent-handoff-preview-card").then(
+			(m) => m.GbAgentHandoffPreviewCard,
+		),
+	{ ssr: false },
+);
+const MsnPopupNotificationCard = dynamic(
+	() =>
+		import("./inbox/msn-popup-notification").then(
+			(m) => m.MsnPopupNotificationCard,
+		),
+	{ ssr: false },
+);
+const LabelPicker = dynamic(
+	() => import("./label-picker").then((m) => m.LabelPicker),
+	{ ssr: false },
+);
+const ReplyPicker = dynamic(
+	() => import("./reply-picker").then((m) => m.ReplyPicker),
+	{ ssr: false },
+);
+const ShortcutHelp = dynamic(
+	() => import("./shortcut-help").then((m) => m.ShortcutHelp),
+	{ ssr: false },
+);
+const SLAIndicator = dynamic(
+	() => import("./sla-indicator").then((m) => m.SLAIndicator),
+	{ ssr: false },
+);
+const TemplateVariablesDialog = dynamic(
+	() =>
+		import("./template-variables-dialog").then(
+			(m) => m.TemplateVariablesDialog,
+		),
+	{ ssr: false },
+);
+const WildixClickToCallPhoneNumber = dynamic(
+	() =>
+		import("./wildix-click-to-call-phone-number").then(
+			(m) => m.WildixClickToCallPhoneNumber,
+		),
+	{ ssr: false },
+);
+
+import type { GbAgentInboxAccess } from "@/lib/gb-agent-inbox-access";
 import { InboxConnectionBanner } from "./inbox/inbox-connection-banner";
 import {
 	INBOX_COMPOSER_CLASS,
@@ -224,18 +334,6 @@ import {
 	sameRun,
 } from "./inbox/message-bubble";
 import { MediaGrid } from "./inbox/message-media";
-import { MsnPopupNotificationCard } from "./inbox/msn-popup-notification";
-
-// Only visible after the "new conversation" action; kept out of first paint.
-const NewConversationDialog = dynamic(
-	() =>
-		import("./inbox/new-conversation-dialog").then(
-			(m) => m.NewConversationDialog,
-		),
-	{ ssr: false },
-);
-
-import type { GbAgentInboxAccess } from "@/lib/gb-agent-inbox-access";
 import { PresenceIndicator } from "./inbox/presence-indicator";
 import {
 	NEAR_BOTTOM_THRESHOLD_PX,
@@ -291,11 +389,8 @@ import {
 	shouldClearStaleComposerSeed,
 	shouldRefreshSelectedConversation,
 } from "./inbox-workspace-helpers";
-import { LabelPicker } from "./label-picker";
 import type { SearchHitSelection } from "./message-search";
-import { ReplyPicker, type SavedReplyContext } from "./reply-picker";
-import { ShortcutHelp } from "./shortcut-help";
-import { SLAIndicator } from "./sla-indicator";
+import type { SavedReplyContext } from "./reply-picker";
 import {
 	DEFAULT_TRAVEL_SLASH_SHORTCUTS,
 	filterSlashShortcuts,
@@ -305,8 +400,6 @@ import {
 	type SlashShortcut,
 	shouldOpenSlashShortcutMenu,
 } from "./slash-shortcuts";
-import { TemplateVariablesDialog } from "./template-variables-dialog";
-import { WildixClickToCallPhoneNumber } from "./wildix-click-to-call-phone-number";
 
 // ── Pure helpers extracted to inbox-workspace-helpers.ts (phase 1) ────────
 // Backward-compat re-export: tests and sibling components import these
