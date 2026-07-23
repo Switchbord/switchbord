@@ -56,6 +56,17 @@ const ALLOWED_METRICS = new Set<string>([
 	"inbox_render_model",
 	"inbox_thread_direct_fetch",
 	"inbox_thread_state_apply",
+	// BORD-995 hardening (v0.18.134+): long-tail forensics companions
+	"conversation_open_delta",
+	"thread_shell_rendered_delta",
+	"cache_paint_delta",
+	"thread_hydrated_delta",
+	"thread_hydrated_cache",
+	"thread_hydrated_network",
+	"thread_hydrated_reconcile",
+	"boot_hidden",
+	"boot_longtask_count",
+	"boot_longtask_max",
 ]);
 
 const eventSchema = z.object({

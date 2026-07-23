@@ -101,7 +101,9 @@ import { formatDateTime } from "@/lib/format-date";
 import { resolveGbAgentDraftGateMode } from "@/lib/gb-agent-draft-gates";
 import {
 	markInboxBootOnce,
-	markInboxBootOncePerId,
+	markInboxConversationOpenOncePerId,
+	markInboxSelectionOncePerId,
+	markInboxShellRenderedOnce,
 	shouldReportInboxRenderModel,
 } from "@/lib/inbox-boot-marks";
 import {
@@ -367,8 +369,8 @@ export const InboxWorkspace = ({
 		captureInboxPerformance("inbox_mount", {
 			total_ms: Math.round(getInboxPerformanceNow()),
 		});
-		// First commit of workspace chrome after mount — nav-start waterfall vs FCP.
-		markInboxBootOnce(shellRenderedRef, "shell_rendered");
+		// First commit of workplace shell + visibility/longtask companions.
+		markInboxShellRenderedOnce(shellRenderedRef);
 	}, []);
 	const isMobile = mounted && isMobileRaw;
 	const [inboxSidebarWidth, setInboxSidebarWidth] = useState(340);
@@ -1280,20 +1282,17 @@ export const InboxWorkspace = ({
 		});
 	}, [mounted, localConversations.length]);
 
-	// BORD-995: operator selects a real conversation — total_ms from nav start.
+	// BORD-995: operator selects a real conversation — total_ms from nav start
+	// + selection clock for *_delta companions (open→event ms).
 	useEffect(() => {
 		if (!selectedId) return;
-		markInboxBootOncePerId(
-			conversationOpenIdRef,
-			selectedId,
-			"conversation_open",
-		);
+		markInboxConversationOpenOncePerId(conversationOpenIdRef, selectedId);
 	}, [selectedId]);
 
 	// BORD-995: selected-thread shell (header/composer frame) first paint per id.
 	useEffect(() => {
 		if (!selectedConversation?.id) return;
-		markInboxBootOncePerId(
+		markInboxSelectionOncePerId(
 			threadShellRenderedIdRef,
 			selectedConversation.id,
 			"thread_shell_rendered",

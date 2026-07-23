@@ -118,6 +118,35 @@ describe("insertClientPerformanceEvents", () => {
 		expect(inserted[0].map((r) => r.metric)).toEqual([...liveMarks]);
 	});
 
+	it("accepts BORD-995 hardening companions (delta/path/visibility/longtask)", async () => {
+		const { admin, inserted } = createFakeAdmin();
+		const hardening = [
+			"conversation_open_delta",
+			"thread_shell_rendered_delta",
+			"cache_paint_delta",
+			"thread_hydrated_delta",
+			"thread_hydrated_cache",
+			"thread_hydrated_network",
+			"thread_hydrated_reconcile",
+			"boot_hidden",
+			"boot_longtask_count",
+			"boot_longtask_max",
+		] as const;
+		const events: ClientPerformanceEventInput[] = hardening.map((metric) => ({
+			workspaceId: "ws-1",
+			route: "/inbox",
+			metric,
+			value: metric === "boot_hidden" ? 1 : 42,
+			unit: "ms",
+			appVersion: "0.18.134",
+			pageViewId: "pv-hard",
+		}));
+
+		const result = await insertClientPerformanceEvents(admin, events);
+		expect(result).toEqual({ inserted: hardening.length });
+		expect(inserted[0].map((r) => r.metric)).toEqual([...hardening]);
+	});
+
 	it("clamps negative values to 0 and truncates an over-long route", async () => {
 		const { admin, inserted } = createFakeAdmin();
 		const longRoute = `/x/${"a".repeat(400)}`;

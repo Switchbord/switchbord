@@ -230,7 +230,8 @@ describe("useConversationCacheEffect", () => {
 			workspace_id: "ws-1",
 		});
 
-		// BORD-995: keep existing fetch/apply marks + allowlisted thread_hydrated.
+		// BORD-995: keep existing fetch/apply marks + allowlisted thread_hydrated
+		// + path companion thread_hydrated_network.
 		expect(captureInboxPerformanceMock).toHaveBeenCalledWith(
 			"inbox_thread_direct_fetch",
 			expect.objectContaining({
@@ -250,6 +251,12 @@ describe("useConversationCacheEffect", () => {
 			"thread_hydrated",
 			expect.objectContaining({
 				phase: "direct_network",
+				total_ms: expect.any(Number),
+			}),
+		);
+		expect(captureInboxPerformanceMock).toHaveBeenCalledWith(
+			"thread_hydrated_network",
+			expect.objectContaining({
 				total_ms: expect.any(Number),
 			}),
 		);
@@ -362,6 +369,12 @@ describe("useConversationCacheEffect", () => {
 			"thread_hydrated",
 			expect.objectContaining({
 				phase: "cache",
+				total_ms: expect.any(Number),
+			}),
+		);
+		expect(captureInboxPerformanceMock).toHaveBeenCalledWith(
+			"thread_hydrated_cache",
+			expect.objectContaining({
 				total_ms: expect.any(Number),
 			}),
 		);

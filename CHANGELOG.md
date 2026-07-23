@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.134 — 2026-07-23
+
+### Performance
+- **Inbox RUM long-tail forensics (BORD-995).** Harden boot/selection marks so super-long FCPs are classifiable without a schema migration: (1) selection-relative companions `conversation_open_delta` / `thread_shell_rendered_delta` / `cache_paint_delta` / `thread_hydrated_delta` (value = ms since the matching `conversation_open`, not session-age `performance.now()`); (2) hydrate path series `thread_hydrated_cache` / `_network` / `_reconcile`; (3) boot companions `boot_hidden` (0|1 — tab was/is hidden before shell), `boot_longtask_count`, `boot_longtask_max` via PerformanceObserver. Keep legacy nav-start totals for waterfalls. Overall typecheck/tests still sink via existing value column.
+
 ## v0.18.133 — 2026-07-23
 
 ### Performance
