@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.135 — 2026-07-23
+
+### Performance
+- **Inbox shell-first code-split (BORD-995).** Defer selected-thread and secondary panel modules out of the eager `/inbox` JS chunk via `next/dynamic` (`ssr: false`): contact/bio cards, template dialog, pause-robot/GBCA leaves, assign/notes/tabs/actions, pickers, SLA, Wildix, MSN popup. List shell (`InboxSidebar` / connection banner / message bubble path) stays eager so first paint does not parse panels that only matter after selection. Complements the RUM boot waterfalls shipped in v0.18.133–0.18.134.
+
 ## v0.18.134 — 2026-07-23
 
 ### Performance

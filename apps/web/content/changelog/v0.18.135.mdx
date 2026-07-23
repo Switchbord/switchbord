@@ -1,0 +1,10 @@
+---
+title: "v0.18.135 — inbox shell-first code-split"
+date: "2026-07-23"
+version: "v0.18.135"
+summary: "Defer selected-thread and secondary inbox panels out of the eager /inbox chunk so first paint parses list shell first (BORD-995)."
+---
+
+## Performance
+
+- **Inbox shell-first code-split (BORD-995).** Selected-thread chrome, bio/contact cards, template dialog, GBCA leaves, pickers, and related panels load via `next/dynamic` after the list shell. Complements RUM boot marks from v0.18.133–0.18.134.
