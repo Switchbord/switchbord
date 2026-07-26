@@ -616,6 +616,11 @@ export const InboxWorkspace = ({
 	// cannot make a stale draft id affect an unrelated send.
 	const editSeededDraftIdRef = useRef<Record<string, string | null>>({});
 	const editSeededDraftContentRef = useRef<Record<string, string | null>>({});
+	// BORD-1001: per-conversation "the operator typed while a Draft-with-me run
+	// was in flight". Guards the ready-effect from overwriting operator text when
+	// the run had already settled to `final` before the first keystroke (which
+	// makes cancelGbAgentDraftRun a no-op, since it only cancels STREAMING runs).
+	const typedSinceDraftStartRef = useRef<Record<string, boolean>>({});
 	// The green pending-draft review card is now feature-flagged off by default,
 	// so the normal composer Send button must still be able to accept the hidden
 	// server-side draft. sendDraft is declared before acceptPendingDraft; bridge
@@ -677,12 +682,29 @@ export const InboxWorkspace = ({
 		setDraftWithMeInlineError(null);
 	}, [selectedId]);
 	const handleDraftWithMeStart = useCallback(() => {
+		const cid = selectedConversationIdRef.current;
+		if (cid) {
+			// BORD-1001: a fresh explicit Draft-with-me request re-opens the
+			// composer to this run's result. Typing guidance BEFORE clicking is the
+			// normal flow and must not block the result; only typing AFTER the run
+			// started counts as the operator taking over.
+			typedSinceDraftStartRef.current[cid] = false;
+		}
 		setDraftWithMeInlineError(null);
 	}, []);
 	const handleDraftWithMeReady = useCallback(
 		(body: string) => {
 			const cid = selectedConversationIdRef.current;
 			if (!cid || !body.trim()) return;
+			// BORD-1001: the operator started typing while this run was in flight —
+			// they are writing their own reply, so the generated body must NOT
+			// overwrite their text. cancelGbAgentDraftRun already stops a STREAMING
+			// run, but a run that had already settled to `final` before the first
+			// keystroke slips past it and this ready-effect would still fire. Drop
+			// the body instead (it stays available in the run's trace/panel).
+			if (typedSinceDraftStartRef.current[cid]) {
+				return;
+			}
 			editSeededDraftIdRef.current[cid] = null;
 			editSeededDraftContentRef.current[cid] = null;
 			setDraftSeed(cid, {
@@ -5733,6 +5755,12 @@ export const InboxWorkspace = ({
 													// staged/ready draft never triggers this.
 													if (nextValue.trim()) {
 														cancelGbAgentDraftRun(conversationId);
+														// BORD-1001: mark the operator as having taken over, so a
+														// Draft-with-me run that already settled to `final` (which
+														// cancelGbAgentDraftRun cannot cancel) does not push its
+														// body over this text via the ready-effect.
+														typedSinceDraftStartRef.current[conversationId] =
+															true;
 													}
 													// BORD-1001: escalate that local cancel into a real,
 													// persisted Pause Robot (Full STOP) so the server-side

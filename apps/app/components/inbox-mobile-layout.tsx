@@ -37,6 +37,7 @@ import {
 import dynamic from "next/dynamic";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { cancelGbAgentDraftRun } from "@/hooks/use-gb-agent-draft-stream";
 import { formatDateTime } from "@/lib/format-date";
 import { useGbAgentDraftRunsStore } from "@/stores/gb-agent-draft-runs-store";
 import {
@@ -1160,7 +1161,14 @@ const ConversationDetailPane = ({
 					) : null}
 					<EmojiPicker
 						className="size-8"
-						onSelect={(emoji) => onDraftChange(draft + emoji)}
+						onSelect={(emoji) => {
+							// BORD-1001: inserting an emoji is composing a reply just as much
+							// as typing a letter — route it through the same auto-pause path so
+							// an emoji-only reply still silences the robot.
+							const nextValue = draft + emoji;
+							onDraftChange(nextValue);
+							notifyComposerTyping(conversation.id, nextValue);
+						}}
 					/>
 					<Textarea
 						id="inbox-mobile-message-composer"
@@ -1168,7 +1176,14 @@ const ConversationDetailPane = ({
 						onChange={(event) => {
 							const nextValue = event.target.value;
 							onDraftChange(nextValue);
-							// BORD-1001: persist Pause Robot the moment the operator types.
+							// BORD-1001: mobile parity with the desktop composer — stop any
+							// in-flight GBCA draft generation on the operator's keystroke
+							// (this ran only via the pause path before, so it was skipped
+							// whenever the conversation was already paused or latched), then
+							// persist Pause Robot.
+							if (nextValue.trim()) {
+								cancelGbAgentDraftRun(conversation.id);
+							}
 							notifyComposerTyping(conversation.id, nextValue);
 							notifyTyping();
 						}}
