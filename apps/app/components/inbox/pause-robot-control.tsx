@@ -18,10 +18,15 @@ import {
 import { BotOffIcon, ChevronDownIcon, PauseIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
+import {
+	type RobotPauseChangeMeta,
+	runRobotPauseChange,
+} from "./robot-pause-actions";
 
-export type PauseRobotChangeMeta = {
-	readonly source: "optimistic" | "confirmed" | "rollback";
-};
+// BORD-1001: the change-meta shape and the PATCH transport now live in
+// robot-pause-actions.ts so the composer auto-pause path can reuse them
+// verbatim. Re-exported here for existing importers.
+export type PauseRobotChangeMeta = RobotPauseChangeMeta;
 
 export type PauseRobotControlProps = {
 	readonly conversationId: string;
@@ -36,24 +41,6 @@ export type PauseRobotControlProps = {
 	 */
 	readonly onChange: (next: string | null, meta?: PauseRobotChangeMeta) => void;
 	readonly className?: string;
-};
-
-const callPauseAction = async (
-	conversationId: string,
-	body: Record<string, unknown>,
-): Promise<void> => {
-	const res = await fetch(
-		`/api/inbox/conversations/${encodeURIComponent(conversationId)}/actions`,
-		{
-			method: "PATCH",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify(body),
-		},
-	);
-	if (!res.ok) {
-		const err = (await res.json().catch(() => ({}))) as { error?: string };
-		throw new Error(err.error ?? `action_failed_${res.status}`);
-	}
 };
 
 export const PauseRobotControl = ({
@@ -90,20 +77,20 @@ export const PauseRobotControl = ({
 		async (body: Record<string, unknown>, optimistic: string | null) => {
 			setBusy(true);
 			setErr(null);
-			const previous = robotPausedUntil;
 			// BORD-998: optimistic first so pause immediately cancels generation /
 			// clears untouched AI seed; confirmed after PATCH so parents can refresh
 			// without racing a stale envelope that pretends the pause never stuck.
-			onChange(optimistic, { source: "optimistic" });
-			try {
-				await callPauseAction(conversationId, body);
-				onChange(optimistic, { source: "confirmed" });
-			} catch (e) {
-				onChange(previous, { source: "rollback" });
-				setErr(e instanceof Error ? e.message : t("error"));
-			} finally {
-				setBusy(false);
+			const result = await runRobotPauseChange({
+				conversationId,
+				body,
+				next: optimistic,
+				previous: robotPausedUntil,
+				onChange,
+			});
+			if (!result.ok) {
+				setErr(result.error.message || t("error"));
 			}
+			setBusy(false);
 		},
 		[conversationId, onChange, robotPausedUntil, t],
 	);
