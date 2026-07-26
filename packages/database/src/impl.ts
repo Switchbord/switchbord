@@ -46,8 +46,23 @@ import {
 } from "./adapters/meta-phone-numbers";
 import type { TemplateVersionPerformanceRollupOptions } from "./adapters/template-version-performance";
 
+// Provider-agnostic inbound call ingestion (admin-taking; thin createAdminClient wrap below)
+export type {
+	CallDirection,
+	IngestInboundCallInput,
+	IngestInboundCallResult,
+} from "./adapters/call-ingest";
 export type { ConversationCursor } from "./adapters/conversations";
 export type { InboxFlagColor, InboxFlagRule } from "./adapters/inbox-flags";
+
+import {
+	type IngestInboundCallInput,
+	type IngestInboundCallResult,
+	ingestInboundCall as ingestInboundCallRaw,
+	resolveUsableCallerPhone,
+} from "./adapters/call-ingest";
+
+export { resolveUsableCallerPhone };
 
 import {
 	createInboxFlagRule as createInboxFlagRuleRaw,
@@ -2199,6 +2214,17 @@ export interface IngestMetaWebhookResult {
 	readonly processedAccountAlerts: number;
 	readonly receivedAt: string;
 }
+
+/**
+ * Ingest an inbound call event via the admin client. Provider-agnostic:
+ * normalizes the caller phone, resolves/creates a workspace contact, and
+ * writes an idempotent call_events row. See `adapters/call-ingest`.
+ */
+export const ingestInboundCallForWorkspace = async (
+	input: IngestInboundCallInput,
+): Promise<IngestInboundCallResult> => {
+	return ingestInboundCallRaw(createAdminClient(), input);
+};
 
 export const ingestMetaWebhook = async (
 	input: RecordWebhookEventInput,

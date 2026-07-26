@@ -13,6 +13,16 @@ export type {
 	TypeVolume,
 } from "./adapters/billing-insights";
 export { getBillingMatrix } from "./adapters/billing-insights";
+// Provider-agnostic inbound call ingestion + contact resolution
+export type {
+	CallDirection,
+	IngestInboundCallInput,
+	IngestInboundCallResult,
+} from "./adapters/call-ingest";
+export {
+	ingestInboundCall,
+	resolveUsableCallerPhone,
+} from "./adapters/call-ingest";
 export type {
 	CampaignComparisonRow as CampaignComparisonRowV2,
 	CampaignComparisonSortKey,

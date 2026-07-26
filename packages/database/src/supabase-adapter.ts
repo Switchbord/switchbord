@@ -8,6 +8,16 @@ export {
 	bulkExportContactsInSupabase,
 	bulkTagContactsInSupabase,
 } from "./adapters/bulk-contacts";
+// ─── Call ingest (provider-agnostic inbound call → contact resolution) ───
+export type {
+	CallDirection,
+	IngestInboundCallInput,
+	IngestInboundCallResult,
+} from "./adapters/call-ingest";
+export {
+	ingestInboundCall,
+	resolveUsableCallerPhone,
+} from "./adapters/call-ingest";
 export type {
 	CampaignComparisonRow,
 	CampaignDeliveryAnalytics,
