@@ -355,6 +355,7 @@ import {
 } from "./inbox/send-queue";
 import { TypingIndicator } from "./inbox/typing-indicator";
 import { useComposerAmber } from "./inbox/use-composer-amber";
+import { useComposerAutoPause } from "./inbox/use-composer-auto-pause";
 import { useOperatorTyping } from "./inbox/use-operator-typing";
 import { resolveComposerKeyAction, useSendMode } from "./inbox/use-send-mode";
 import { InboxMobileLayout } from "./inbox-mobile-layout";
@@ -385,6 +386,7 @@ import {
 	resolveInboxSelectedConversation,
 	resolveSelectedConversationAfterFilterChange,
 	resolveSelectedThreadMessages,
+	shouldClearComposerOnRobotPause,
 	shouldClearDisappearedSeededDraft,
 	shouldClearStaleComposerSeed,
 	shouldRefreshSelectedConversation,
@@ -2078,35 +2080,40 @@ export const InboxWorkspace = ({
 	// Optimistic apply immediately cancels in-flight GBCA draft generation and
 	// clears untouched AI seed/amber. Envelope refresh only runs after PATCH
 	// confirmed so a stale list payload cannot wipe sticky pause.
+	// BORD-1001: `meta.preserveComposer` is set by the composer auto-pause path.
+	// The operator is mid-keystroke, so the seed-clearing branch must be skipped
+	// entirely — even a byte-identical match against an AI seed is the
+	// operator's text now, and wiping it is the exact bug auto-pause prevents.
 	const applyRobotPauseChange = useCallback(
 		(
 			conversationId: string,
 			next: string | null,
-			meta?: { readonly source?: "optimistic" | "confirmed" | "rollback" },
+			meta?: {
+				readonly source?: "optimistic" | "confirmed" | "rollback";
+				readonly preserveComposer?: boolean;
+			},
 		) => {
 			const source = meta?.source ?? "optimistic";
 			if (isRobotPausedAt(next)) {
 				cancelGbAgentDraftRun(conversationId);
-				const currentDraft = getDraft(conversationId);
-				const seededContent =
-					editSeededDraftContentRef.current[conversationId] ?? null;
-				const seed = getDraftSeed(conversationId);
-				const untouchedAiSeed =
-					shouldClearDisappearedSeededDraft(currentDraft, seededContent) ||
-					Boolean(seed?.body && currentDraft === seed.body);
-				if (untouchedAiSeed) {
+				if (
+					shouldClearComposerOnRobotPause({
+						preserveComposer: meta?.preserveComposer,
+						currentDraft: getDraft(conversationId),
+						seededContent:
+							editSeededDraftContentRef.current[conversationId] ?? null,
+						seedBody: getDraftSeed(conversationId)?.body ?? null,
+					})
+				) {
 					clearDraft(conversationId);
-					editSeededDraftIdRef.current[conversationId] = null;
-					editSeededDraftContentRef.current[conversationId] = null;
-					clearDraftSeed(conversationId);
-					clearComposerAmber();
-				} else {
-					// Operator-edited text stays; detach server seed + clear amber tint.
-					editSeededDraftIdRef.current[conversationId] = null;
-					editSeededDraftContentRef.current[conversationId] = null;
-					clearDraftSeed(conversationId);
-					clearComposerAmber();
 				}
+				// In every pause case: detach the server seed + clear the amber tint so
+				// a late final frame or a pending-draft refetch cannot re-seed over the
+				// operator. Operator-authored text itself is left alone.
+				editSeededDraftIdRef.current[conversationId] = null;
+				editSeededDraftContentRef.current[conversationId] = null;
+				clearDraftSeed(conversationId);
+				clearComposerAmber();
 			}
 			setLocalConversations((previous) =>
 				previous.map((conversation) =>
@@ -2128,6 +2135,35 @@ export const InboxWorkspace = ({
 			refreshConversations,
 		],
 	);
+
+	// BORD-1001: composer typing auto-pauses the robot for that conversation.
+	// Reuses applyRobotPauseChange so a keystroke-driven pause produces the exact
+	// same local side-effects + PATCH as the operator clicking Pause Robot,
+	// except the composer text is preserved (preserveComposer).
+	const { notifyComposerTyping, resetComposerAutoPause } = useComposerAutoPause(
+		{
+			enabled: gbAgentAccessAllowed,
+			onChange: applyRobotPauseChange,
+			isPaused: (conversationId) =>
+				isRobotPausedAt(
+					localConversationsRef.current.find(
+						(conversation) => conversation.id === conversationId,
+					)?.robotPausedUntil,
+				),
+		},
+	);
+
+	// BORD-1001: re-arm auto-pause whenever the selected conversation's composer
+	// goes empty. Keyed on the reactive `draft` selector so it covers EVERY clear
+	// path (send, clearComposer, slash-menu dismiss, stale-seed cleanup) without
+	// having to touch a dozen call sites. Without this, a single typing episode
+	// would latch the conversation forever and a later typing session after an
+	// explicit Unpause would never re-pause.
+	useEffect(() => {
+		if (!selectedId) return;
+		if (draft.trim()) return;
+		resetComposerAutoPause(selectedId);
+	}, [draft, resetComposerAutoPause, selectedId]);
 
 	const selectConversationTab = useCallback(
 		(conversationId: string) => {
@@ -5695,9 +5731,16 @@ export const InboxWorkspace = ({
 													// finishes a draft (or auto-sends) right behind the human.
 													// No-op unless a run is actively streaming; editing a
 													// staged/ready draft never triggers this.
-													if (event.target.value.trim()) {
-														cancelGbAgentDraftRun(selectedConversation.id);
+													if (nextValue.trim()) {
+														cancelGbAgentDraftRun(conversationId);
 													}
+													// BORD-1001: escalate that local cancel into a real,
+													// persisted Pause Robot (Full STOP) so the server-side
+													// robot is silenced too and the header immediately shows
+													// Paused — exactly as if the operator had clicked the
+													// button. Fire-once per typing episode; composer text is
+													// preserved. No-op when already paused.
+													notifyComposerTyping(conversationId, nextValue);
 													// BORD-347: broadcast typing (debounced at 1.5s).
 													notifyTyping();
 												}}

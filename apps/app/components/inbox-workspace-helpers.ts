@@ -73,6 +73,33 @@ export const shouldClearDisappearedSeededDraft = (
 	seededContent: string | null | undefined,
 ): boolean => Boolean(seededContent && currentDraft === seededContent);
 
+/**
+ * BORD-1001: does a Pause Robot transition clear the composer?
+ *
+ * The button path clears an UNTOUCHED AI seed (the composer holds only text the
+ * agent put there, so Full STOP should leave it clean). The composer auto-pause
+ * path passes `preserveComposer` because the operator is mid-keystroke — even a
+ * byte-identical match against a seed is the operator's text now, and wiping it
+ * is precisely the bug auto-pause exists to prevent.
+ */
+export const shouldClearComposerOnRobotPause = ({
+	preserveComposer = false,
+	currentDraft,
+	seededContent,
+	seedBody,
+}: {
+	readonly preserveComposer?: boolean;
+	readonly currentDraft: string;
+	readonly seededContent: string | null | undefined;
+	readonly seedBody: string | null | undefined;
+}): boolean => {
+	if (preserveComposer) return false;
+	return (
+		shouldClearDisappearedSeededDraft(currentDraft, seededContent) ||
+		Boolean(seedBody && currentDraft === seedBody)
+	);
+};
+
 export const shouldClearStaleComposerSeed = ({
 	currentDraft,
 	latestMessage,

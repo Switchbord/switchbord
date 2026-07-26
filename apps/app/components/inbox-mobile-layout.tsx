@@ -61,6 +61,7 @@ import {
 import { CtwaAttributionCard } from "./inbox/ctwa-attribution-card";
 import { CtwaInlineAttributionCard } from "./inbox/ctwa-inline-attribution";
 import { PauseRobotControl } from "./inbox/pause-robot-control";
+import { useComposerAutoPause } from "./inbox/use-composer-auto-pause";
 
 // BORD-FCP phase 1: keep the emoji-data table and lightbox out of the eager
 // /inbox bundle (this file is statically imported by inbox-workspace.tsx, so a
@@ -652,7 +653,10 @@ const ConversationDetailPane = ({
 	onRobotPauseChange?: (
 		conversationId: string,
 		next: string | null,
-		meta?: { readonly source?: "optimistic" | "confirmed" | "rollback" },
+		meta?: {
+			readonly source?: "optimistic" | "confirmed" | "rollback";
+			readonly preserveComposer?: boolean;
+		},
 	) => void;
 	gbAgentAccessAllowed?: boolean;
 	flowResponseBubbleEnabled: boolean;
@@ -678,6 +682,20 @@ const ConversationDetailPane = ({
 		conversationId: conversation.id,
 		self: currentOperator,
 	});
+	// BORD-1001: mobile parity — typing in the composer auto-pauses the robot
+	// (Full STOP) exactly as tapping Pause Robot does, preserving composer text.
+	const { notifyComposerTyping, resetComposerAutoPause } = useComposerAutoPause(
+		{
+			enabled: gbAgentAccessAllowed,
+			onChange: (conversationId, next, meta) =>
+				onRobotPauseChange?.(conversationId, next, meta),
+			isPaused: () => isRobotPausedAt(conversation.robotPausedUntil),
+		},
+	);
+	useEffect(() => {
+		if (draft.trim()) return;
+		resetComposerAutoPause(conversation.id);
+	}, [conversation.id, draft, resetComposerAutoPause]);
 
 	// Clean up object URLs on unmount / attachment change.
 	useEffect(() => {
@@ -1148,7 +1166,10 @@ const ConversationDetailPane = ({
 						id="inbox-mobile-message-composer"
 						name="inbox-mobile-message-composer"
 						onChange={(event) => {
-							onDraftChange(event.target.value);
+							const nextValue = event.target.value;
+							onDraftChange(nextValue);
+							// BORD-1001: persist Pause Robot the moment the operator types.
+							notifyComposerTyping(conversation.id, nextValue);
 							notifyTyping();
 						}}
 						onKeyDown={(e) => {
@@ -1416,7 +1437,10 @@ export const InboxMobileLayout = ({
 	onRobotPauseChange?: (
 		conversationId: string,
 		next: string | null,
-		meta?: { readonly source?: "optimistic" | "confirmed" | "rollback" },
+		meta?: {
+			readonly source?: "optimistic" | "confirmed" | "rollback";
+			readonly preserveComposer?: boolean;
+		},
 	) => void;
 	gbAgentAccessAllowed?: boolean;
 }) => {
