@@ -633,11 +633,25 @@ export const applyBroadRefreshPreservation = (
 			existing?.contactContextRows != null;
 		const preserveActiveFlags =
 			c.activeFlags === undefined && existing?.activeFlags !== undefined;
+		// BORD-1001: sticky Pause Robot on the BROAD refresh path too. This
+		// mirrors the mergeConversations guard (see its comment): when local is
+		// actively paused and the incoming broad-list row is less-paused
+		// (undefined / null / expired), keep the local pause. Composer
+		// auto-pause makes optimistic Full STOP fire on a keystroke rather than
+		// only on a deliberate click, so an in-flight broad refresh started
+		// BEFORE the pause is now overwhelmingly likely to land after it — and
+		// without this guard it flips the header back to un-paused while the DB
+		// row is (or is about to be) paused. A newer authoritative pause from
+		// the server still wins.
+		const preserveRobotPause =
+			isRobotPausedAt(existing?.robotPausedUntil) &&
+			!isRobotPausedAt(c.robotPausedUntil);
 		if (
 			!preserveMessages &&
 			!preserveClientContext &&
 			!preserveContactContextRows &&
-			!preserveActiveFlags
+			!preserveActiveFlags &&
+			!preserveRobotPause
 		) {
 			return c;
 		}
@@ -651,6 +665,9 @@ export const applyBroadRefreshPreservation = (
 				? { contactContextRows: existing?.contactContextRows }
 				: {}),
 			...(preserveActiveFlags ? { activeFlags: existing?.activeFlags } : {}),
+			...(preserveRobotPause
+				? { robotPausedUntil: existing?.robotPausedUntil ?? null }
+				: {}),
 		};
 	});
 	// Re-append paged-in rows that sort strictly below the refreshed page's

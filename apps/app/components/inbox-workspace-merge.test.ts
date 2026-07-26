@@ -1318,6 +1318,100 @@ describe("mergeConversations robot pause stickiness (BORD-998)", () => {
 	});
 });
 
+// BORD-1001: composer auto-pause fires optimistic Full STOP on a KEYSTROKE, not
+// only on a deliberate button click, so a broad list refresh started before the
+// pause now very often lands after it. mergeConversations was already sticky;
+// the broad path was not, and would flip the header back to un-paused while the
+// DB row is (or is about to be) paused.
+describe("applyBroadRefreshPreservation robot pause stickiness (BORD-1001)", () => {
+	it("does not wipe local infinity pause with a stale null broad row", () => {
+		const current = makeConversation({
+			id: "paused-thread",
+			lastMessageAt: "2026-07-22T10:00:00Z",
+			robotPausedUntil: "infinity",
+		});
+		const staleBroadRow = makeConversation({
+			id: "paused-thread",
+			lastMessageAt: "2026-07-22T10:01:00Z",
+			robotPausedUntil: null,
+		});
+
+		const [merged] = applyBroadRefreshPreservation([current], [staleBroadRow]);
+		expect(merged.robotPausedUntil).toBe("infinity");
+	});
+
+	it("keeps local infinity when the broad row omits robotPausedUntil", () => {
+		const current = makeConversation({
+			id: "paused-thread",
+			lastMessageAt: "2026-07-22T10:00:00Z",
+			robotPausedUntil: "infinity",
+		});
+		const omittedBase = makeConversation({
+			id: "paused-thread",
+			lastMessageAt: "2026-07-22T10:01:00Z",
+		});
+		const { robotPausedUntil: _omit, ...rest } = omittedBase as Conversation & {
+			robotPausedUntil?: string | null;
+		};
+		void _omit;
+		const [merged] = applyBroadRefreshPreservation(
+			[current],
+			[rest as Conversation],
+		);
+		expect(merged.robotPausedUntil).toBe("infinity");
+	});
+
+	it("keeps a local timed pause against a stale un-paused broad row", () => {
+		const until = "2099-07-22T12:00:00.000Z";
+		const current = makeConversation({
+			id: "paused-thread",
+			lastMessageAt: "2026-07-22T10:00:00Z",
+			robotPausedUntil: until,
+		});
+		const staleBroadRow = makeConversation({
+			id: "paused-thread",
+			lastMessageAt: "2026-07-22T10:01:00Z",
+			robotPausedUntil: null,
+		});
+		const [merged] = applyBroadRefreshPreservation([current], [staleBroadRow]);
+		expect(merged.robotPausedUntil).toBe(until);
+	});
+
+	it("accepts an authoritative newer pause from the broad refresh", () => {
+		const until = "2099-07-22T12:00:00.000Z";
+		const current = makeConversation({
+			id: "paused-thread",
+			lastMessageAt: "2026-07-22T10:00:00Z",
+			robotPausedUntil: null,
+		});
+		const incoming = makeConversation({
+			id: "paused-thread",
+			lastMessageAt: "2026-07-22T10:01:00Z",
+			robotPausedUntil: until,
+		});
+		const [merged] = applyBroadRefreshPreservation([current], [incoming]);
+		expect(merged.robotPausedUntil).toBe(until);
+	});
+
+	it("allows a genuine server-side UNPAUSE once the local pause has expired", () => {
+		// Local pause already lapsed, so it is not "actively paused" and the
+		// server's null is authoritative — otherwise an expired pause would be
+		// sticky forever and the operator could never see the robot resume.
+		const current = makeConversation({
+			id: "paused-thread",
+			lastMessageAt: "2026-07-22T10:00:00Z",
+			robotPausedUntil: "2020-01-01T00:00:00.000Z",
+		});
+		const incoming = makeConversation({
+			id: "paused-thread",
+			lastMessageAt: "2026-07-22T10:01:00Z",
+			robotPausedUntil: null,
+		});
+		const [merged] = applyBroadRefreshPreservation([current], [incoming]);
+		expect(merged.robotPausedUntil).toBeNull();
+	});
+});
+
 describe("selected conversation detail refresh gating", () => {
 	it("requests detail hydration for a single selected conversation only", () => {
 		expect(
