@@ -95,6 +95,24 @@ export {
 	recordConsentEventInSupabase,
 	recordConsentOverrideInSupabase,
 } from "./adapters/consent";
+// ─── Contact touchpoints (unified multi-channel timeline) ───
+export type {
+	ContactTouchpoint,
+	ContactTouchpointChannel,
+	ContactTouchpointCursor,
+	ContactTouchpointDirection,
+	ListContactTouchpointsInput,
+	ListContactTouchpointsResult,
+	RecordContactTouchpointInput,
+	RecordContactTouchpointResult,
+} from "./adapters/contact-touchpoints";
+export {
+	CONTACT_TOUCHPOINT_BODY_PREVIEW_MAX,
+	CONTACT_TOUCHPOINT_CHANNELS,
+	CONTACT_TOUCHPOINT_DIRECTIONS,
+	listContactTouchpoints,
+	recordContactTouchpoint,
+} from "./adapters/contact-touchpoints";
 export type {
 	ContactDataExport,
 	ContactInput,

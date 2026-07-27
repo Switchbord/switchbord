@@ -124,6 +124,24 @@ export {
 	type ImportErrorEntry,
 	processContactImportJob,
 } from "./adapters/contact-imports";
+// Unified contact touchpoints timeline (append-only, multi-channel).
+export type {
+	ContactTouchpoint,
+	ContactTouchpointChannel,
+	ContactTouchpointCursor,
+	ContactTouchpointDirection,
+	ListContactTouchpointsInput,
+	ListContactTouchpointsResult,
+	RecordContactTouchpointInput,
+	RecordContactTouchpointResult,
+} from "./adapters/contact-touchpoints";
+export {
+	CONTACT_TOUCHPOINT_BODY_PREVIEW_MAX,
+	CONTACT_TOUCHPOINT_CHANNELS,
+	CONTACT_TOUCHPOINT_DIRECTIONS,
+	listContactTouchpoints,
+	recordContactTouchpoint,
+} from "./adapters/contact-touchpoints";
 // BORD-354: importContactUpsert + listContactIds for tag-aware import + select-all
 export {
 	importContactUpsert,

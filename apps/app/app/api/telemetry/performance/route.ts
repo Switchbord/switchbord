@@ -67,6 +67,11 @@ const ALLOWED_METRICS = new Set<string>([
 	"boot_hidden",
 	"boot_longtask_count",
 	"boot_longtask_max",
+	// BORD-999 (v0.18.136+): document/navigation milestones. onTTFB only covers
+	// responseStart, which hid a ~1s server stall between first byte and paint.
+	"nav_response_end",
+	"nav_dom_interactive",
+	"nav_dom_content_loaded",
 ]);
 
 const eventSchema = z.object({
