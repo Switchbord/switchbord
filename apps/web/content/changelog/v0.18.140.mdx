@@ -1,0 +1,10 @@
+---
+title: "v0.18.140 — Twenty CRM backfill runbook"
+date: "2026-07-27"
+version: "v0.18.140"
+summary: "Canary-first operational plan for migrating contacts into Twenty, plus a read-only analyzer."
+---
+
+## Added
+
+- **Twenty CRM backfill runbook and dry-run analyzer.** The operational plan for moving the customer graph into Twenty: start with one small workspace, verify the reconciliation, then widen. Duplicate-phone contacts are flagged for a human rather than merged automatically, since merging customer records cannot be undone. The analyzer that sizes the work is read-only by construction and cannot write to an external CRM.
