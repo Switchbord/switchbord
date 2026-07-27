@@ -2,6 +2,16 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.137 — 2026-07-27
+
+### Added
+- **Unified contact touchpoints timeline (BORD-1003).** New append-only `public.contact_touchpoints` table is the Switchbord-owned source of truth for a per-contact interaction timeline spanning WhatsApp, calls, email, SMS, manual and system events. `occurred_at` (the provider/business timestamp) is authoritative for ordering rather than insertion time, because inbound webhooks demonstrably arrive late under load — ordering by `created_at` would misrepresent the customer's actual sequence. Dedupe is a partial unique index on `(workspace_id, channel, external_id) WHERE external_id IS NOT NULL`, so webhook replay and backfill re-runs are both idempotent while manual/system rows without a provider id coexist. Primary read index `(workspace_id, contact_id, occurred_at DESC, id DESC)` matches the existing keyset-pagination idiom. `body_preview` is a truncated preview, never full message bodies; the table inherits workspace RLS. Schema + adapter only — no UI, no worker wiring, and no rows pushed to an external CRM. **Requires a manual migration apply after merge.**
+
+## v0.18.136 — 2026-07-24
+
+### Performance
+- **RUM navigation-timing milestones (BORD-999).** `onTTFB` reports `responseStart` only, so the window between first byte and first paint was invisible in RUM: production `/inbox` showed `ttfb` p75 ≈ 64 ms while FCP p75 ≈ 2.4 s, which read as client-boot cost. Local profiling of the authenticated route (Chrome, 4g + 4× CPU, medians over n≥5) showed the document itself is the dominant term — `responseStart` ≈ 40 ms but `responseEnd` ≈ 1350 ms, with byte arrival back-loaded (118 KB shell flushes, ~1 s silent stall while the server awaits page data, then 432 KB) and zero pre-FCP long tasks. Emit `nav_response_end`, `nav_dom_interactive`, and `nav_dom_content_loaded` so the pre-paint window is attributable by `app_version` in production instead of inferred. Instrumentation only — no rendering or data-fetch change.
+
 ## v0.18.135 — 2026-07-23
 
 ### Performance

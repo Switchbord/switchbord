@@ -203,6 +203,34 @@ describe("POST /api/telemetry/performance", () => {
 		expect(events.map((e: { metric: string }) => e.metric)).toEqual(hardening);
 	});
 
+	it("(e3) accepts BORD-999 navigation-timing milestones", async () => {
+		const navMarks = [
+			"nav_response_end",
+			"nav_dom_interactive",
+			"nav_dom_content_loaded",
+		];
+		insertClientPerformanceEventsMock.mockResolvedValue({
+			inserted: navMarks.length,
+		});
+
+		const response = await POST(
+			beacon({
+				events: navMarks.map((metric) => ({
+					route: "/inbox",
+					metric,
+					value: 1350,
+					unit: "ms" as const,
+					appVersion: "0.18.136",
+					pageViewId: "pv-nav",
+				})),
+			}),
+		);
+
+		expect(response.status).toBe(204);
+		const [, events] = insertClientPerformanceEventsMock.mock.calls[0];
+		expect(events.map((e: { metric: string }) => e.metric)).toEqual(navMarks);
+	});
+
 	it("returns 400 only for a truly malformed (unparseable) body", async () => {
 		const request = new Request("http://localhost/api/telemetry/performance", {
 			method: "POST",
