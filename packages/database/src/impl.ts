@@ -1663,6 +1663,43 @@ export const upsertMetaAdsCredential = async (
 	return upsertMetaAdsCredentialInSupabase(createAdminClient(), input);
 };
 
+// BORD-1001: Twenty CRM settings + dry-run ledger wrappers (no network).
+export const getTwentyCrmSettings = async (workspaceId: string) => {
+	const { getTwentyCrmSettingsFromSupabase } = await import(
+		"./adapters/twenty-crm-settings"
+	);
+	return getTwentyCrmSettingsFromSupabase(createAdminClient(), {
+		workspaceId,
+	});
+};
+
+export const upsertTwentyCrmSettings = async (
+	input: import("./adapters/twenty-crm-settings").UpsertTwentyCrmSettingsInput,
+) => {
+	const { upsertTwentyCrmSettingsInSupabase } = await import(
+		"./adapters/twenty-crm-settings"
+	);
+	return upsertTwentyCrmSettingsInSupabase(createAdminClient(), input);
+};
+
+export const recordTwentyCrmSyncEvent = async (
+	input: import("./adapters/twenty-crm-sync").RecordTwentyCrmSyncEventInput,
+) => {
+	const { recordTwentyCrmSyncEventInSupabase } = await import(
+		"./adapters/twenty-crm-sync"
+	);
+	return recordTwentyCrmSyncEventInSupabase(createAdminClient(), input);
+};
+
+export const claimNextTwentyCrmSyncEvent = async (
+	input: import("./adapters/twenty-crm-sync").ClaimTwentyCrmSyncEventInput,
+) => {
+	const { claimNextTwentyCrmSyncEventInSupabase } = await import(
+		"./adapters/twenty-crm-sync"
+	);
+	return claimNextTwentyCrmSyncEventInSupabase(createAdminClient(), input);
+};
+
 export const resolveWorkspaceSecret = async (
 	kind:
 		| "meta-access-token"
