@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.138 — 2026-07-27
+
+### Added
+- **Twenty CRM sync foundation (BORD-1002).** Adds `twenty_crm_settings` (per-workspace base URL, owner, and a `disabled`/`dry_run`/`live` mode gate) plus `twenty_crm_sync_events`, an idempotent ledger keyed `unique (workspace_id, event_id)`. Event ids are a deterministic SHA-256 over canonicalised JSON, so a replayed event resolves to the same ledger row across process restarts — necessary because `twenty-client-sdk` has no `Idempotency-Key` header and uniqueness must live on our side. The API key is stored in Supabase Vault under secret kind `twenty-crm-api-key`, matching every other workspace credential; this deliberately diverges from the original plan draft, which proposed bespoke `api_key_ciphertext`/`api_key_nonce` columns. `conversation_id`/`message_id` are nullable and a `source` column records origin (`whatsapp_message`/`call`/`identity_backfill`/`manual`), because the ledger now covers calls and identity-only backfills rather than messages alone. Dry-run only: no HTTP calls and no `twenty-client-sdk` import in this slice — network dispatch is a later PR. **Requires a manual migration apply after merge.**
+
 ## v0.18.137 — 2026-07-27
 
 ### Added
