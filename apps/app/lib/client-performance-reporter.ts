@@ -196,6 +196,42 @@ export const startPerformanceReporter = (): (() => void) => {
 		})
 		.catch(() => {});
 
+	// ── Navigation timing ───────────────────────────────────────────────────
+	// BORD-999: onTTFB reports responseStart only, so the window between the
+	// first byte and first paint was invisible. On /inbox the document streams a
+	// shell, stalls ~1s awaiting page data, then flushes the rest: responseStart
+	// ~40ms but responseEnd ~1350ms. Without responseEnd the server stall reads
+	// as client-boot cost. Emit the document milestones so the pre-paint window
+	// is attributable in RUM.
+	const reportNavTiming = () => {
+		try {
+			const [nav] = performance.getEntriesByType(
+				"navigation",
+			) as PerformanceNavigationTiming[];
+			if (!nav) return;
+			for (const [metric, value] of [
+				["nav_response_end", nav.responseEnd],
+				["nav_dom_interactive", nav.domInteractive],
+				["nav_dom_content_loaded", nav.domContentLoadedEventEnd],
+			] as const) {
+				// 0 means "not reached yet" for these fields — never report it.
+				if (Number.isFinite(value) && value > 0) {
+					push({ metric, value, unit: "ms" });
+				}
+			}
+		} catch {
+			// no-op
+		}
+	};
+	// domContentLoadedEventEnd is only settled once DOMContentLoaded has fired.
+	if (document.readyState === "loading") {
+		document.addEventListener("DOMContentLoaded", reportNavTiming, {
+			once: true,
+		});
+	} else {
+		reportNavTiming();
+	}
+
 	// ── Bridge custom inbox marks ───────────────────────────────────────────
 	const sink: InboxPerformanceReporterSink = (sample) => {
 		if (!Number.isFinite(sample.value)) return;
