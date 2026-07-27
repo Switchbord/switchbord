@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.136 — 2026-07-24
+
+### Performance
+- **RUM navigation-timing milestones (BORD-999).** `onTTFB` reports `responseStart` only, so the window between first byte and first paint was invisible in RUM: production `/inbox` showed `ttfb` p75 ≈ 64 ms while FCP p75 ≈ 2.4 s, which read as client-boot cost. Local profiling of the authenticated route (Chrome, 4g + 4× CPU, medians over n≥5) showed the document itself is the dominant term — `responseStart` ≈ 40 ms but `responseEnd` ≈ 1350 ms, with byte arrival back-loaded (118 KB shell flushes, ~1 s silent stall while the server awaits page data, then 432 KB) and zero pre-FCP long tasks. Emit `nav_response_end`, `nav_dom_interactive`, and `nav_dom_content_loaded` so the pre-paint window is attributable by `app_version` in production instead of inferred. Instrumentation only — no rendering or data-fetch change.
+
 ## v0.18.135 — 2026-07-23
 
 ### Performance
