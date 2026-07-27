@@ -1,0 +1,10 @@
+---
+title: "v0.18.139 — inbound call ingestion"
+date: "2026-07-27"
+version: "v0.18.139"
+summary: "Inbound calls now resolve to a customer record, creating one when the number is new."
+---
+
+## Added
+
+- **Inbound call ingestion.** An inbound call is now attributed to a customer automatically — matched to an existing contact by phone number, or creating one when the caller is new. Provider retries cannot produce duplicate calls or duplicate contacts. Withheld and unreadable caller ids are recorded without creating junk contacts, and matching never crosses workspace boundaries.

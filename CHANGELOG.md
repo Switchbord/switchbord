@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.139 — 2026-07-27
+
+### Added
+- **Inbound call ingestion with contact resolution (BORD-1004).** Calls were outbound-only (Wildix click-to-call) and `call_events` had no ingestion path, so an inbound call could not be attributed to a customer. Adds a provider-agnostic `ingestInboundCall` that normalises the caller number through the existing `normalizePhoneNumber` helper (no second phone normaliser), resolves an existing contact within the workspace or creates one, and writes `call_events` idempotently on `(workspace_id, call_id)` so provider retries cannot double-insert or duplicate a contact. `is_known_contact` reflects whether the contact existed *before* the call. Withheld/anonymous and unparseable caller ids are recorded with a null contact instead of creating junk records, and phone matching never crosses a workspace boundary. No HTTP endpoint in this slice — the provider webhook needs its own auth/HMAC review.
+
 ## v0.18.137 — 2026-07-27
 
 ### Added
