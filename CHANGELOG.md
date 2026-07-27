@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.141 — 2026-07-27
+
+### Performance
+- **`/inbox` route skeleton now actually fires FCP.** The route-level `loading.tsx` was built entirely from `<div>`/`<Skeleton>` boxes whose only visual is a background colour. Per the paint-timing spec a background **colour** is not contentful (text, images, non-white canvas and SVG are), so the skeleton painted a visible frame that `first-contentful-paint` never counted — FCP stalled until the real content arrived after the document finished streaming. The `nav_response_end` marks added in v0.18.136 put that stream at **~3.2s p50** (`responseEnd − ttfb`), with FCP landing only ~129ms after `responseEnd` and `corr(responseEnd, fcp) = +0.868` vs `corr(ttfb, fcp) = −0.214`. This replaces five grey boxes with the *same* lucide glyphs the real chrome renders in the same slots at the same size (`SidebarTrigger`'s `PanelLeftIcon`, plus the rail's first four sections at `size-4` inside `size-8` slots), so FCP fires on the skeleton with **no layout shift** on hydration. Verified on the rendered component output in headless Chromium (5 runs each): old skeleton — no FCP entry 5/5; new skeleton — FCP **24–36ms** 5/5. Guarded by `apps/app/app/inbox/loading.test.tsx`, which was confirmed to discriminate (old markup 0 SVGs, new 5). This does not change *when the inbox becomes usable* — it corrects a metric-blind skeleton and moves the reported FCP off the streaming critical path.
+
 ## v0.18.140 — 2026-07-27
 
 ### Added
@@ -11,6 +16,7 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ### Added
 - **Inbound call ingestion with contact resolution (BORD-1004).** Calls were outbound-only (Wildix click-to-call) and `call_events` had no ingestion path, so an inbound call could not be attributed to a customer. Adds a provider-agnostic `ingestInboundCall` that normalises the caller number through the existing `normalizePhoneNumber` helper (no second phone normaliser), resolves an existing contact within the workspace or creates one, and writes `call_events` idempotently on `(workspace_id, call_id)` so provider retries cannot double-insert or duplicate a contact. `is_known_contact` reflects whether the contact existed *before* the call. Withheld/anonymous and unparseable caller ids are recorded with a null contact instead of creating junk records, and phone matching never crosses a workspace boundary. No HTTP endpoint in this slice — the provider webhook needs its own auth/HMAC review.
+
 ## v0.18.138 — 2026-07-27
 
 ### Added
