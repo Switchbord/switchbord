@@ -8,6 +8,16 @@ export {
 	bulkExportContactsInSupabase,
 	bulkTagContactsInSupabase,
 } from "./adapters/bulk-contacts";
+// ─── Call ingest (provider-agnostic inbound call → contact resolution) ───
+export type {
+	CallDirection,
+	IngestInboundCallInput,
+	IngestInboundCallResult,
+} from "./adapters/call-ingest";
+export {
+	ingestInboundCall,
+	resolveUsableCallerPhone,
+} from "./adapters/call-ingest";
 export type {
 	CampaignComparisonRow,
 	CampaignDeliveryAnalytics,
@@ -85,6 +95,24 @@ export {
 	recordConsentEventInSupabase,
 	recordConsentOverrideInSupabase,
 } from "./adapters/consent";
+// ─── Contact touchpoints (unified multi-channel timeline) ───
+export type {
+	ContactTouchpoint,
+	ContactTouchpointChannel,
+	ContactTouchpointCursor,
+	ContactTouchpointDirection,
+	ListContactTouchpointsInput,
+	ListContactTouchpointsResult,
+	RecordContactTouchpointInput,
+	RecordContactTouchpointResult,
+} from "./adapters/contact-touchpoints";
+export {
+	CONTACT_TOUCHPOINT_BODY_PREVIEW_MAX,
+	CONTACT_TOUCHPOINT_CHANNELS,
+	CONTACT_TOUCHPOINT_DIRECTIONS,
+	listContactTouchpoints,
+	recordContactTouchpoint,
+} from "./adapters/contact-touchpoints";
 export type {
 	ContactDataExport,
 	ContactInput,
@@ -343,6 +371,39 @@ export {
 	type TransactionalTemplateSendResult,
 	type TransactionalTemplateVariablesInput,
 } from "./adapters/transactional-template-sends";
+// Twenty CRM foundation (BORD-1001): dry-run ledger + settings, no network.
+export {
+	buildTwentyCrmEventId,
+	stableJson,
+	type TwentyCrmEventAction,
+	type TwentyCrmEventIdInput,
+	type TwentyCrmEventSource,
+} from "./adapters/twenty-crm-events";
+export {
+	type GetTwentyCrmSettingsInput,
+	getTwentyCrmSettingsFromSupabase,
+	markTwentyCrmSettingsSyncResultInSupabase,
+	readTwentyCrmApiKey,
+	TWENTY_CRM_API_KEY_SECRET_KIND,
+	type TwentyCrmMode,
+	type TwentyCrmWorkspaceSettings,
+	type UpsertTwentyCrmSettingsInput,
+	upsertTwentyCrmSettingsInSupabase,
+} from "./adapters/twenty-crm-settings";
+export {
+	type ClaimTwentyCrmSyncEventInput,
+	claimNextTwentyCrmSyncEventInSupabase,
+	getTwentyCrmSyncEventByEventIdFromSupabase,
+	markTwentyCrmSyncEventCompletedInSupabase,
+	markTwentyCrmSyncEventDryRunInSupabase,
+	markTwentyCrmSyncEventFailedInSupabase,
+	markTwentyCrmSyncEventInFlightInSupabase,
+	markTwentyCrmSyncEventSkippedInSupabase,
+	type RecordTwentyCrmSyncEventInput,
+	recordTwentyCrmSyncEventInSupabase,
+	type TwentyCrmSyncEvent,
+	type TwentyCrmSyncStatus,
+} from "./adapters/twenty-crm-sync";
 export {
 	DEFAULT_USER_INBOX_PREFERENCES,
 	getUserSettingsProfileFromSupabase,

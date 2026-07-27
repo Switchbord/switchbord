@@ -1,0 +1,10 @@
+---
+title: "v0.18.138 — Twenty CRM sync foundation"
+date: "2026-07-27"
+version: "v0.18.138"
+summary: "Per-workspace Twenty CRM settings and an idempotent sync ledger, in dry-run only."
+---
+
+## Added
+
+- **Twenty CRM sync foundation.** Workspaces can hold Twenty CRM connection settings behind a three-way mode gate (`disabled` / `dry_run` / `live`), backed by an idempotent event ledger so a retried sync can never double-write a CRM record. Credentials live in the same vault as every other workspace secret. No data leaves Switchbord yet — this release is groundwork and ships in dry-run only.

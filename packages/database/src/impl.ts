@@ -46,8 +46,23 @@ import {
 } from "./adapters/meta-phone-numbers";
 import type { TemplateVersionPerformanceRollupOptions } from "./adapters/template-version-performance";
 
+// Provider-agnostic inbound call ingestion (admin-taking; thin createAdminClient wrap below)
+export type {
+	CallDirection,
+	IngestInboundCallInput,
+	IngestInboundCallResult,
+} from "./adapters/call-ingest";
 export type { ConversationCursor } from "./adapters/conversations";
 export type { InboxFlagColor, InboxFlagRule } from "./adapters/inbox-flags";
+
+import {
+	type IngestInboundCallInput,
+	type IngestInboundCallResult,
+	ingestInboundCall as ingestInboundCallRaw,
+	resolveUsableCallerPhone,
+} from "./adapters/call-ingest";
+
+export { resolveUsableCallerPhone };
 
 import {
 	createInboxFlagRule as createInboxFlagRuleRaw,
@@ -1648,6 +1663,43 @@ export const upsertMetaAdsCredential = async (
 	return upsertMetaAdsCredentialInSupabase(createAdminClient(), input);
 };
 
+// BORD-1001: Twenty CRM settings + dry-run ledger wrappers (no network).
+export const getTwentyCrmSettings = async (workspaceId: string) => {
+	const { getTwentyCrmSettingsFromSupabase } = await import(
+		"./adapters/twenty-crm-settings"
+	);
+	return getTwentyCrmSettingsFromSupabase(createAdminClient(), {
+		workspaceId,
+	});
+};
+
+export const upsertTwentyCrmSettings = async (
+	input: import("./adapters/twenty-crm-settings").UpsertTwentyCrmSettingsInput,
+) => {
+	const { upsertTwentyCrmSettingsInSupabase } = await import(
+		"./adapters/twenty-crm-settings"
+	);
+	return upsertTwentyCrmSettingsInSupabase(createAdminClient(), input);
+};
+
+export const recordTwentyCrmSyncEvent = async (
+	input: import("./adapters/twenty-crm-sync").RecordTwentyCrmSyncEventInput,
+) => {
+	const { recordTwentyCrmSyncEventInSupabase } = await import(
+		"./adapters/twenty-crm-sync"
+	);
+	return recordTwentyCrmSyncEventInSupabase(createAdminClient(), input);
+};
+
+export const claimNextTwentyCrmSyncEvent = async (
+	input: import("./adapters/twenty-crm-sync").ClaimTwentyCrmSyncEventInput,
+) => {
+	const { claimNextTwentyCrmSyncEventInSupabase } = await import(
+		"./adapters/twenty-crm-sync"
+	);
+	return claimNextTwentyCrmSyncEventInSupabase(createAdminClient(), input);
+};
+
 export const resolveWorkspaceSecret = async (
 	kind:
 		| "meta-access-token"
@@ -2199,6 +2251,17 @@ export interface IngestMetaWebhookResult {
 	readonly processedAccountAlerts: number;
 	readonly receivedAt: string;
 }
+
+/**
+ * Ingest an inbound call event via the admin client. Provider-agnostic:
+ * normalizes the caller phone, resolves/creates a workspace contact, and
+ * writes an idempotent call_events row. See `adapters/call-ingest`.
+ */
+export const ingestInboundCallForWorkspace = async (
+	input: IngestInboundCallInput,
+): Promise<IngestInboundCallResult> => {
+	return ingestInboundCallRaw(createAdminClient(), input);
+};
 
 export const ingestMetaWebhook = async (
 	input: RecordWebhookEventInput,

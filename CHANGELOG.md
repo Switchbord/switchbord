@@ -2,6 +2,25 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.139 — 2026-07-27
+
+### Added
+- **Inbound call ingestion with contact resolution (BORD-1004).** Calls were outbound-only (Wildix click-to-call) and `call_events` had no ingestion path, so an inbound call could not be attributed to a customer. Adds a provider-agnostic `ingestInboundCall` that normalises the caller number through the existing `normalizePhoneNumber` helper (no second phone normaliser), resolves an existing contact within the workspace or creates one, and writes `call_events` idempotently on `(workspace_id, call_id)` so provider retries cannot double-insert or duplicate a contact. `is_known_contact` reflects whether the contact existed *before* the call. Withheld/anonymous and unparseable caller ids are recorded with a null contact instead of creating junk records, and phone matching never crosses a workspace boundary. No HTTP endpoint in this slice — the provider webhook needs its own auth/HMAC review.
+## v0.18.138 — 2026-07-27
+
+### Added
+- **Twenty CRM sync foundation (BORD-1002).** Adds `twenty_crm_settings` (per-workspace base URL, owner, and a `disabled`/`dry_run`/`live` mode gate) plus `twenty_crm_sync_events`, an idempotent ledger keyed `unique (workspace_id, event_id)`. Event ids are a deterministic SHA-256 over canonicalised JSON, so a replayed event resolves to the same ledger row across process restarts — necessary because `twenty-client-sdk` has no `Idempotency-Key` header and uniqueness must live on our side. The API key is stored in Supabase Vault under secret kind `twenty-crm-api-key`, matching every other workspace credential; this deliberately diverges from the original plan draft, which proposed bespoke `api_key_ciphertext`/`api_key_nonce` columns. `conversation_id`/`message_id` are nullable and a `source` column records origin (`whatsapp_message`/`call`/`identity_backfill`/`manual`), because the ledger now covers calls and identity-only backfills rather than messages alone. Dry-run only: no HTTP calls and no `twenty-client-sdk` import in this slice — network dispatch is a later PR. **Requires a manual migration apply after merge.**
+
+## v0.18.137 — 2026-07-27
+
+### Added
+- **Unified contact touchpoints timeline (BORD-1003).** New append-only `public.contact_touchpoints` table is the Switchbord-owned source of truth for a per-contact interaction timeline spanning WhatsApp, calls, email, SMS, manual and system events. `occurred_at` (the provider/business timestamp) is authoritative for ordering rather than insertion time, because inbound webhooks demonstrably arrive late under load — ordering by `created_at` would misrepresent the customer's actual sequence. Dedupe is a partial unique index on `(workspace_id, channel, external_id) WHERE external_id IS NOT NULL`, so webhook replay and backfill re-runs are both idempotent while manual/system rows without a provider id coexist. Primary read index `(workspace_id, contact_id, occurred_at DESC, id DESC)` matches the existing keyset-pagination idiom. `body_preview` is a truncated preview, never full message bodies; the table inherits workspace RLS. Schema + adapter only — no UI, no worker wiring, and no rows pushed to an external CRM. **Requires a manual migration apply after merge.**
+
+## v0.18.136 — 2026-07-24
+
+### Performance
+- **RUM navigation-timing milestones (BORD-999).** `onTTFB` reports `responseStart` only, so the window between first byte and first paint was invisible in RUM: production `/inbox` showed `ttfb` p75 ≈ 64 ms while FCP p75 ≈ 2.4 s, which read as client-boot cost. Local profiling of the authenticated route (Chrome, 4g + 4× CPU, medians over n≥5) showed the document itself is the dominant term — `responseStart` ≈ 40 ms but `responseEnd` ≈ 1350 ms, with byte arrival back-loaded (118 KB shell flushes, ~1 s silent stall while the server awaits page data, then 432 KB) and zero pre-FCP long tasks. Emit `nav_response_end`, `nav_dom_interactive`, and `nav_dom_content_loaded` so the pre-paint window is attributable by `app_version` in production instead of inferred. Instrumentation only — no rendering or data-fetch change.
+
 ## v0.18.135 — 2026-07-23
 
 ### Performance
