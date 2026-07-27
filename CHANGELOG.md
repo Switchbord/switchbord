@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.140 — 2026-07-27
+
+### Added
+- **Twenty CRM backfill runbook + write-incapable dry-run analyzer (BORD-1005).** Operational groundwork for migrating the customer graph into Twenty. The runbook is canary-first by construction: provision the unique `switchbordContactId` custom field before any write, start with the smallest workspace, and widen only after the ledger reconciles. It carries a throughput table for 5/10/25/50 records-per-second while stating plainly that the real rate is unknown until measured against a live workspace, so no duration is promised. Resume is idempotent via the ledger's `(workspace_id, event_id)` key. The ~12 duplicate-phone contact groups are first-write-wins and flagged for human review rather than auto-merged, because merging customer records is not reversible. Rollback limits are documented honestly: once Persons exist in a customer's CRM, removal is its own bulk-risk operation — which is the reason for the canary. The dry-run analyzer is provably incapable of writing to Twenty (no `twenty-client-sdk` import, no `fetch`, no POST/PUT/PATCH) and is safe to re-run; the companion SQL is SELECT-only. Docs and standalone scripts only — no runtime code paths.
+
 ## v0.18.139 — 2026-07-27
 
 ### Added
