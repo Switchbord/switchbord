@@ -27,6 +27,7 @@ type FakeDb = {
 	gb_agent_user_access: Row[];
 	message_drafts: Row[];
 	messages: Row[];
+	responder_runs: Row[];
 };
 
 const createDb = (overrides: Partial<FakeDb> = {}): FakeDb => ({
@@ -36,10 +37,15 @@ const createDb = (overrides: Partial<FakeDb> = {}): FakeDb => ({
 	gb_agent_user_access: [],
 	message_drafts: [],
 	messages: [],
+	responder_runs: [],
 	...overrides,
 });
 
-const createFakeAdmin = (db: FakeDb) => {
+const createFakeAdmin = (
+	db: FakeDb,
+	options: { readonly failTables?: readonly (keyof FakeDb)[] } = {},
+) => {
+	const failTables = new Set(options.failTables ?? []);
 	class Query {
 		private filters: Array<(row: Row) => boolean> = [];
 		private pendingUpsert: {
@@ -185,6 +191,16 @@ const createFakeAdmin = (db: FakeDb) => {
 						message:
 							"Could not embed because more than one relationship was found for 'conversation_label_links' and 'conversation_labels'",
 					},
+					count: 0,
+					// biome-ignore lint/suspicious/noExplicitAny: matches the shape onrejected expects
+				} as any).then(onfulfilled, onrejected);
+			}
+			// Deliberate per-table failure injection (soft-end barrier fail-closed
+			// tests): a PostgREST error surface, not a thrown exception.
+			if (failTables.has(this.table)) {
+				return Promise.resolve({
+					data: null,
+					error: { message: `injected ${String(this.table)} failure` },
 					count: 0,
 					// biome-ignore lint/suspicious/noExplicitAny: matches the shape onrejected expects
 				} as any).then(onfulfilled, onrejected);
@@ -830,6 +846,197 @@ describe("resolveProactiveContinuationTriggerReason", () => {
 				}),
 			).resolves.toBeNull();
 		}
+	});
+
+	// ── Soft-end barrier (PR B) ───────────────────────────────────────────────
+	// A no_reply terminal outcome ends the CURRENT autonomous chain even when the
+	// depth cap would still allow another leg. It must not pause the robot or
+	// block a brand-new chain later.
+
+	const chainStarterDraft = (overrides: Row = {}): Row => ({
+		workspace_id: "ws-1",
+		conversation_id: "conv-1",
+		id: "prior-auto",
+		metadata: { autoSent: true, autoSendReason: "flow_completion" },
+		"metadata->>autoSent": "true",
+		proposed_at: "2026-07-05T10:00:00.000Z",
+		...overrides,
+	});
+
+	const connectorRun = (overrides: Row = {}): Row => ({
+		id: "run-1",
+		workspace_id: "ws-1",
+		conversation_id: "conv-1",
+		run_status: "completed",
+		trigger_source: "connector:gb-customer-agent",
+		route: "draft_reply",
+		metadata: {},
+		started_at: "2026-07-05T10:01:00.000Z",
+		...overrides,
+	});
+
+	it("refuses the continuation upgrade after a no_reply connector outcome", async () => {
+		const db = createDb({
+			message_drafts: [chainStarterDraft()],
+			responder_runs: [connectorRun({ route: "no_reply" })],
+		});
+
+		await expect(
+			resolveProactiveContinuationTriggerReason(createFakeAdmin(db), {
+				workspaceId: "ws-1",
+				conversationId: "conv-1",
+				messageType: "text",
+				replyKind: null,
+				settings: continuationSettings({
+					// Depth would still allow another leg — the soft ending is what stops it.
+					proactiveDraftAutoSendMaxDepth: 5,
+				}),
+			}),
+		).resolves.toBeNull();
+	});
+
+	it("refuses the continuation upgrade on an explicit stopAutonomousContinuation flag", async () => {
+		const db = createDb({
+			message_drafts: [chainStarterDraft()],
+			responder_runs: [
+				connectorRun({
+					// Not a no_reply route: GBCA asked us to stop anyway.
+					route: "draft_reply",
+					metadata: {
+						softEnd: {
+							connectorStatus: "draft_created",
+							stopAutonomousContinuation: true,
+							suppressFollowups: true,
+						},
+					},
+				}),
+			],
+		});
+
+		await expect(
+			resolveProactiveContinuationTriggerReason(createFakeAdmin(db), {
+				workspaceId: "ws-1",
+				conversationId: "conv-1",
+				messageType: "text",
+				replyKind: null,
+				settings: continuationSettings({ proactiveDraftAutoSendMaxDepth: 5 }),
+			}),
+		).resolves.toBeNull();
+	});
+
+	it("still allows the continuation after an ordinary draft_reply outcome", async () => {
+		const db = createDb({
+			message_drafts: [chainStarterDraft()],
+			responder_runs: [connectorRun()],
+		});
+
+		await expect(
+			resolveProactiveContinuationTriggerReason(createFakeAdmin(db), {
+				workspaceId: "ws-1",
+				conversationId: "conv-1",
+				messageType: "text",
+				replyKind: null,
+				settings: continuationSettings(),
+			}),
+		).resolves.toBe("continuation");
+	});
+
+	it("ignores a Draft-with-me operator-assist row when deciding the barrier", async () => {
+		const db = createDb({
+			message_drafts: [chainStarterDraft()],
+			responder_runs: [
+				// Mode B artifact: null route, operator trigger source. Even a legacy
+				// row still stamped route='no_reply' must not end a chain, because the
+				// barrier only looks at connector-owned runs.
+				connectorRun({
+					id: "run-dwm",
+					trigger_source: "draft_with_me",
+					route: "no_reply",
+					started_at: "2026-07-05T10:02:00.000Z",
+				}),
+			],
+		});
+
+		await expect(
+			resolveProactiveContinuationTriggerReason(createFakeAdmin(db), {
+				workspaceId: "ws-1",
+				conversationId: "conv-1",
+				messageType: "text",
+				replyKind: null,
+				settings: continuationSettings(),
+			}),
+		).resolves.toBe("continuation");
+	});
+
+	it("ignores a no_reply outcome that predates the current chain starter", async () => {
+		const db = createDb({
+			message_drafts: [chainStarterDraft()],
+			responder_runs: [
+				// Yesterday's courtesy close: a NEW Flow/keyword-started chain is
+				// eligible again, so this must not suppress today's continuation.
+				connectorRun({
+					id: "run-old",
+					route: "no_reply",
+					started_at: "2026-07-04T09:00:00.000Z",
+				}),
+			],
+		});
+
+		await expect(
+			resolveProactiveContinuationTriggerReason(createFakeAdmin(db), {
+				workspaceId: "ws-1",
+				conversationId: "conv-1",
+				messageType: "text",
+				replyKind: null,
+				settings: continuationSettings(),
+			}),
+		).resolves.toBe("continuation");
+	});
+
+	it("ignores a FAILED connector run (worker failure is not a soft ending)", async () => {
+		const db = createDb({
+			message_drafts: [chainStarterDraft()],
+			responder_runs: [
+				// recordConnectorDraftRunFailureInSupabase writes route='no_reply' with
+				// run_status='failed' so the retry enumerator can still find it. That
+				// must NOT read as "the responder decided to stay silent".
+				connectorRun({
+					id: "run-failed",
+					run_status: "failed",
+					route: "no_reply",
+				}),
+			],
+		});
+
+		await expect(
+			resolveProactiveContinuationTriggerReason(createFakeAdmin(db), {
+				workspaceId: "ws-1",
+				conversationId: "conv-1",
+				messageType: "text",
+				replyKind: null,
+				settings: continuationSettings(),
+			}),
+		).resolves.toBe("continuation");
+	});
+
+	it("fails CLOSED when the barrier lookup errors", async () => {
+		const db = createDb({
+			message_drafts: [chainStarterDraft()],
+			responder_runs: [connectorRun()],
+		});
+
+		await expect(
+			resolveProactiveContinuationTriggerReason(
+				createFakeAdmin(db, { failTables: ["responder_runs"] }),
+				{
+					workspaceId: "ws-1",
+					conversationId: "conv-1",
+					messageType: "text",
+					replyKind: null,
+					settings: continuationSettings(),
+				},
+			),
+		).resolves.toBeNull();
 	});
 });
 

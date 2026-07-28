@@ -130,6 +130,13 @@ export interface InboxRealtimeConversationEnvelope {
 /**
  * BORD-738: GB-Agent connector draft run terminal-state broadcast payload.
  * Carried by CONNECTOR_DRAFT_RUN_COMPLETED / CONNECTOR_DRAFT_RUN_FAILED.
+ *
+ * Soft-end (PR B): `completed` broadcasts additionally carry the bounded
+ * terminal shape (connector status / persisted route / finalizer action and the
+ * closed-enum no-reply reason) so the inbox can distinguish a quiet `no_reply`
+ * from an amber `human_review` without re-querying. Every added field is
+ * OPTIONAL — an older worker (or an older client) must keep working during a
+ * rolling deploy.
  */
 export interface ConnectorDraftRunOutcomeEnvelope {
 	readonly runId: string;
@@ -137,6 +144,10 @@ export interface ConnectorDraftRunOutcomeEnvelope {
 	readonly status: "started" | "completed" | "failed";
 	readonly inboundMessageId?: string;
 	readonly reason?: string;
+	readonly connectorStatus?: "draft_created" | "human_review" | "no_reply";
+	readonly route?: "draft_reply" | "human_review" | "no_reply";
+	readonly action?: "created_draft" | "duplicate_skipped" | "skipped_no_draft";
+	readonly noReplyReason?: string;
 }
 
 export interface RealtimeEvent {

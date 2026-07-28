@@ -336,7 +336,11 @@ describe("useGbAgentDraftStream", () => {
 			],
 			draftRun: {
 				ok: true,
-				json: { status: "no_reply", requiresHumanApproval: true },
+				// Soft-end (PR B): this used to be `status: "no_reply"`, which was a
+				// stand-in for "produced nothing". `no_reply` is now an intentional
+				// SUCCESS, so this case must use a genuinely empty response — a 200
+				// with an unusable/unknown status and no draft body.
+				json: { status: "error", requiresHumanApproval: true },
 			},
 		});
 
@@ -350,6 +354,7 @@ describe("useGbAgentDraftStream", () => {
 
 		await waitFor(() => expect(result.current.status).toBe("error"));
 		expect(result.current.phase).toBe("failed");
+		expect(result.current.terminalDisposition).toBe("failed");
 		expect(result.current.usedFallback).toBe(false);
 		expect(setDraftMock).not.toHaveBeenCalled();
 		// The error frame's message is captured into the run store so the
@@ -358,6 +363,150 @@ describe("useGbAgentDraftStream", () => {
 		expect(run?.lastError?.message).toBe("empty");
 		expect(run?.lastError?.recoverable).toBe(true);
 		expect(typeof run?.lastError?.at).toBe("string");
+	});
+
+	// ── Soft-end (PR B): no_reply is a QUIET terminal success ─────────────────
+
+	it("settles a stream no_reply as a quiet terminal success without retry or fallback", async () => {
+		const fetchMock = stubFallbackFetch({
+			streamResponses: [
+				sseStream([
+					frame({
+						type: "trace",
+						label: "checking thread",
+						detailType: "event",
+					}),
+					frame({
+						type: "final",
+						status: "no_reply",
+						noReply: {
+							reason: "soft_close",
+							confidence: 0.94,
+							source: "deterministic",
+						},
+					}),
+					frame({ type: "done" }),
+				]),
+			],
+			draftRun: { ok: true, json: { status: "draft_created" } },
+		});
+
+		const { result } = renderHook(() =>
+			useGbAgentDraftStream({ conversationId: "conv-1" }),
+		);
+
+		await act(async () => {
+			await result.current.start({ inboundMessageId: "msg-1" });
+		});
+
+		// Terminal SUCCESS, not error/handoff.
+		expect(result.current.status).toBe("final");
+		expect(result.current.phase).toBe("no_reply");
+		expect(result.current.terminalDisposition).toBe("no_reply");
+		expect(result.current.noReplyReason).toBe("soft_close");
+		// Never painted as a human handoff.
+		expect(result.current.handoffReason).toBeNull();
+		// No composer mutation.
+		expect(setDraftMock).not.toHaveBeenCalled();
+		expect(result.current.finalDraftText).toBe("");
+		// Exactly ONE fetch: no stream retry and no non-stream fallback leg.
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(result.current.usedFallback).toBe(false);
+	});
+
+	it("tolerates a bare no_reply final frame with no noReply metadata", async () => {
+		stubFetchOnce(
+			sseStream([
+				frame({ type: "final", status: "no_reply" }),
+				frame({ type: "done" }),
+			]),
+		);
+
+		const { result } = renderHook(() =>
+			useGbAgentDraftStream({ conversationId: "conv-1" }),
+		);
+
+		await act(async () => {
+			await result.current.start({ inboundMessageId: "msg-1" });
+		});
+
+		expect(result.current.status).toBe("final");
+		expect(result.current.phase).toBe("no_reply");
+		expect(result.current.terminalDisposition).toBe("no_reply");
+		expect(result.current.noReplyReason).toBeNull();
+		expect(result.current.handoffReason).toBeNull();
+		expect(setDraftMock).not.toHaveBeenCalled();
+	});
+
+	it("treats a non-stream fallback no_reply as intentional success, not empty", async () => {
+		stubFallbackFetch({
+			streamResponses: [
+				sseStream([
+					frame({ type: "error", message: "upstream 429", recoverable: true }),
+					frame({ type: "done" }),
+				]),
+				sseStream([
+					frame({ type: "error", message: "upstream 429", recoverable: true }),
+					frame({ type: "done" }),
+				]),
+			],
+			draftRun: {
+				ok: true,
+				json: {
+					status: "no_reply",
+					noReply: {
+						reason: "not_interested",
+						confidence: 0.9,
+						source: "deterministic",
+					},
+				},
+			},
+		});
+
+		const { result } = renderHook(() =>
+			useGbAgentDraftStream({ conversationId: "conv-1" }),
+		);
+
+		await act(async () => {
+			await result.current.start({ inboundMessageId: "msg-1" });
+		});
+
+		await waitFor(() => expect(result.current.status).toBe("final"));
+		expect(result.current.phase).toBe("no_reply");
+		expect(result.current.terminalDisposition).toBe("no_reply");
+		expect(result.current.noReplyReason).toBe("not_interested");
+		expect(result.current.handoffReason).toBeNull();
+		expect(setDraftMock).not.toHaveBeenCalled();
+		// usedFallback is only stamped for a draft outcome — a soft ending staged
+		// no draft, so nothing claims the fallback produced one.
+		expect(result.current.usedFallback).toBe(false);
+	});
+
+	it("keeps human_review distinct from no_reply (still an amber handoff)", async () => {
+		stubFetchOnce(
+			sseStream([
+				frame({
+					type: "final",
+					status: "human_review",
+					handoffReason: "needs_human",
+				}),
+				frame({ type: "done" }),
+			]),
+		);
+
+		const { result } = renderHook(() =>
+			useGbAgentDraftStream({ conversationId: "conv-1" }),
+		);
+
+		await act(async () => {
+			await result.current.start({ inboundMessageId: "msg-1" });
+		});
+
+		expect(result.current.status).toBe("final");
+		expect(result.current.phase).toBe("failed");
+		expect(result.current.terminalDisposition).toBe("human_review");
+		expect(result.current.handoffReason).toBe("needs_human");
+		expect(setDraftMock).not.toHaveBeenCalled();
 	});
 
 	it("does not fall back over an explicit human_review handoff (no retry/fallback)", async () => {

@@ -756,11 +756,214 @@ describe("connector draft-run runtime", () => {
 			{
 				runId: "gb-run-1",
 				conversationId: "conversation-1",
+				inboundMessageId: "inbound-1",
 				status: "completed",
+				// Soft-end (PR B): the terminal shape rides along so the inbox can
+				// distinguish routes without a follow-up query.
+				connectorStatus: "draft_created",
+				route: "draft_reply",
+				action: "created_draft",
 			},
 		);
 		// Success path must NOT record a failure outcome row.
 		expect(recordConnectorDraftRunFailureInSupabaseMock).not.toHaveBeenCalled();
+	});
+
+	// ── Soft-end (PR B): terminal shape on completed broadcasts ───────────────
+
+	const softEndConnectorResponse = (
+		overrides: Record<string, unknown> = {},
+	) => ({
+		version: "connector_draft_run_response_v1",
+		connectorId: "gb-customer-agent",
+		runId: "gb-run-1",
+		status: "no_reply",
+		evidence: [{ type: "message", id: "inbound-1" }],
+		...overrides,
+	});
+
+	it("broadcasts route=no_reply with the closed-enum reason and no draft body [soft-end]", async () => {
+		readWorkspaceSecretMock.mockResolvedValue("connector-token");
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue({
+				ok: true,
+				status: 200,
+				json: async () =>
+					softEndConnectorResponse({
+						noReply: {
+							reason: "soft_close",
+							confidence: 0.93,
+							source: "deterministic",
+						},
+						suppressFollowups: true,
+						stopAutonomousContinuation: true,
+					}),
+			}),
+		);
+		recordConnectorDraftRunInSupabaseMock.mockResolvedValue({
+			action: "skipped_no_draft",
+			draftId: null,
+			idempotencyKey: "idem-no-reply",
+			route: "no_reply",
+			connectorStatus: "no_reply",
+			noReplyReason: "soft_close",
+			stopAutonomousContinuation: true,
+			suppressFollowups: true,
+		});
+
+		await runConnectorDraftRunJob({ admin, job, payload });
+
+		const completed = broadcastEventMock.mock.calls.find(
+			(call) => call[1] === "connector_draft_run_completed",
+		);
+		expect(completed?.[2]).toEqual({
+			runId: "gb-run-1",
+			conversationId: "conversation-1",
+			inboundMessageId: "inbound-1",
+			status: "completed",
+			connectorStatus: "no_reply",
+			route: "no_reply",
+			action: "skipped_no_draft",
+			noReplyReason: "soft_close",
+		});
+		// Realtime payloads stay content-free: no draft body, customer text,
+		// evidence, or confidence numbers.
+		const serialized = JSON.stringify(completed?.[2]);
+		expect(serialized).not.toContain("Vorrei");
+		expect(serialized).not.toContain("0.93");
+		expect(serialized).not.toContain("evidence");
+	});
+
+	it("omits noReplyReason when GBCA sends a bare no_reply (rolling deploy)", async () => {
+		readWorkspaceSecretMock.mockResolvedValue("connector-token");
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue({
+				ok: true,
+				status: 200,
+				json: async () => softEndConnectorResponse(),
+			}),
+		);
+		recordConnectorDraftRunInSupabaseMock.mockResolvedValue({
+			action: "skipped_no_draft",
+			draftId: null,
+			idempotencyKey: "idem-bare",
+			route: "no_reply",
+			connectorStatus: "no_reply",
+			stopAutonomousContinuation: true,
+			suppressFollowups: true,
+		});
+
+		await runConnectorDraftRunJob({ admin, job, payload });
+
+		const completed = broadcastEventMock.mock.calls.find(
+			(call) => call[1] === "connector_draft_run_completed",
+		);
+		expect(completed?.[2]).toEqual({
+			runId: "gb-run-1",
+			conversationId: "conversation-1",
+			inboundMessageId: "inbound-1",
+			status: "completed",
+			connectorStatus: "no_reply",
+			route: "no_reply",
+			action: "skipped_no_draft",
+		});
+	});
+
+	it("broadcasts route=human_review for an operator handoff [soft-end]", async () => {
+		readWorkspaceSecretMock.mockResolvedValue("connector-token");
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue({
+				ok: true,
+				status: 200,
+				json: async () => softEndConnectorResponse({ status: "human_review" }),
+			}),
+		);
+		recordConnectorDraftRunInSupabaseMock.mockResolvedValue({
+			action: "created_draft",
+			draftId: "draft-hr",
+			idempotencyKey: "idem-hr",
+			route: "human_review",
+			connectorStatus: "human_review",
+			stopAutonomousContinuation: false,
+			suppressFollowups: false,
+		});
+
+		await runConnectorDraftRunJob({ admin, job, payload });
+
+		const completed = broadcastEventMock.mock.calls.find(
+			(call) => call[1] === "connector_draft_run_completed",
+		);
+		expect(completed?.[2]).toMatchObject({
+			connectorStatus: "human_review",
+			route: "human_review",
+			action: "created_draft",
+		});
+		expect(completed?.[2]).not.toHaveProperty("noReplyReason");
+	});
+
+	it("preserves context.automation verbatim through the parser and outbound request [soft-end]", async () => {
+		readWorkspaceSecretMock.mockResolvedValue("connector-token");
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: true,
+			status: 200,
+			json: async () => softEndConnectorResponse({ status: "no_reply" }),
+		});
+		vi.stubGlobal("fetch", fetchMock);
+		recordConnectorDraftRunInSupabaseMock.mockResolvedValue({
+			action: "skipped_no_draft",
+			draftId: null,
+			idempotencyKey: "idem-automation",
+			route: "no_reply",
+			connectorStatus: "no_reply",
+		});
+
+		const automationPayload = parseConnectorDraftRunJobPayload({
+			...payload,
+			context: {
+				...payload.context,
+				automation: {
+					triggerReason: "continuation",
+					autonomousContinuation: true,
+				},
+			},
+		});
+		// The allowlist parser must keep the block (adding it only upstream in
+		// buildProactivePayload would be silently dropped here).
+		expect(automationPayload.context.automation).toEqual({
+			triggerReason: "continuation",
+			autonomousContinuation: true,
+		});
+
+		await runConnectorDraftRunJob({
+			admin,
+			job,
+			payload: automationPayload,
+		});
+
+		const body = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string);
+		expect(body.context.automation).toEqual({
+			triggerReason: "continuation",
+			autonomousContinuation: true,
+		});
+	});
+
+	it("drops a malformed automation block instead of failing the strict request [soft-end]", () => {
+		for (const automation of [
+			{ triggerReason: "operator_hunch", autonomousContinuation: false },
+			{ triggerReason: "continuation", autonomousContinuation: "true" },
+			{ triggerReason: "continuation" },
+			"continuation",
+			null,
+		]) {
+			const parsed = parseConnectorDraftRunJobPayload({
+				...payload,
+				context: { ...payload.context, automation },
+			});
+			expect(parsed.context.automation).toBeUndefined();
+		}
 	});
 
 	it("records a failure outcome and broadcasts a failed terminal event when the connector errors [BORD-738]", async () => {

@@ -53,12 +53,18 @@ export type GbAgentDraftStreamStatus =
 // BORD-740: a finer-grained lifecycle phase the trigger components can render
 // (thinking / retrying / fell-back / ready / failed). `status` stays the stable
 // terminal signal; `phase` describes which leg of the fallback chain we're on.
+//
+// Soft-end (PR B): `no_reply` is a QUIET TERMINAL SUCCESS phase — GBCA decided
+// the exchange is closed. It is NOT `failed` (nothing went wrong) and NOT
+// `ready` (there is no draft to stage). Consumers that paint amber/red on
+// `failed` must not paint anything for `no_reply`.
 export type GbAgentDraftPhase =
 	| "idle"
 	| "thinking"
 	| "retrying"
 	| "falling_back"
 	| "ready"
+	| "no_reply"
 	| "failed"
 	| "cancelled";
 
@@ -88,6 +94,12 @@ type FinalFrame = {
 	};
 	readonly requiresHumanApproval?: unknown;
 	readonly handoffReason?: unknown;
+	/**
+	 * Soft-end (PR B): optional closed-enum metadata on a `no_reply` final frame.
+	 * A rolling GBCA deploy may send `status: "no_reply"` with NO `noReply`
+	 * object, so every read must tolerate its absence.
+	 */
+	readonly noReply?: { readonly reason?: unknown };
 };
 
 type ErrorFrame = {
@@ -147,10 +159,20 @@ export type StartArgs = {
 
 // The outcome of a single stream attempt, used to drive the fallback chain.
 //   - "draft": a usable draft body was committed (terminal success).
-//   - "handoff": a final frame asked for human review (terminal, no fallback).
+//   - "human_review": a final frame asked for an operator handoff (terminal, no fallback).
+//   - "no_reply": GBCA decided no reply is needed (terminal SUCCESS, no fallback).
 //   - "empty": stream closed / errored without a usable draft (retry/fallback).
 //   - "cancelled": the operator aborted (terminal, no fallback).
-type StreamAttemptOutcome = "draft" | "handoff" | "empty" | "cancelled";
+//
+// Soft-end (PR B): `human_review` and `no_reply` were previously collapsed into
+// one "handoff" outcome, which made an intentional silence paint the amber
+// "needs human" affordance and fire onDraftError. They are now distinct.
+type StreamAttemptOutcome =
+	| "draft"
+	| "human_review"
+	| "no_reply"
+	| "empty"
+	| "cancelled";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Module-level per-conversation run registry.
@@ -169,6 +191,12 @@ type RunController = {
 	dropped: boolean;
 	committedDraft: boolean;
 	handoffRequested: boolean;
+	/**
+	 * Soft-end (PR B): GBCA returned `status: "no_reply"` — a quiet terminal
+	 * SUCCESS. Tracked separately from `handoffRequested` so the orchestrator
+	 * neither retries/falls back over it nor paints the amber human-review state.
+	 */
+	noReply: boolean;
 	draftText: string;
 	autoInsert: boolean;
 	// STABILITY: trailing-edge coalesce handle for draft_delta store writes.
@@ -192,6 +220,7 @@ const freshController = (autoInsert: boolean): RunController => ({
 	dropped: false,
 	committedDraft: false,
 	handoffRequested: false,
+	noReply: false,
 	draftText: "",
 	autoInsert,
 	deltaFlushTimer: null,
@@ -303,13 +332,29 @@ const handleFrame = (
 				// The authoritative final draft body wins over any partial/stale
 				// deltas and never includes trace text.
 				commitDraftBody(conversationId, run, usableBody);
+			} else if (frame.status === "no_reply") {
+				// Soft-end (PR B): GBCA decided the exchange is closed. This is a
+				// QUIET TERMINAL SUCCESS: no composer write, no retry, no fallback,
+				// no handoffReason (which the UI paints amber as "needs human"), and
+				// no onDraftError. Record the disposition explicitly instead.
+				setRun(conversationId, {
+					terminalDisposition: "no_reply",
+					...(asString(frame.noReply?.reason)
+						? { noReplyReason: asString(frame.noReply?.reason) ?? null }
+						: {}),
+					handoffReason: null,
+				});
+				run.noReply = true;
 			} else {
-				// human_review / no_reply / no usable draft → record the handoff
+				// human_review / no usable draft → record the handoff
 				// reason; the orchestrator decides whether to fall back.
 				const reason =
 					asString(frame.handoffReason) ??
 					(typeof frame.status === "string" ? frame.status : null);
-				setRun(conversationId, { handoffReason: reason });
+				setRun(conversationId, {
+					handoffReason: reason,
+					terminalDisposition: "human_review",
+				});
 				run.handoffRequested = true;
 			}
 			return false;
@@ -357,7 +402,12 @@ const runStreamAttempt = async (
 	run.draftText = "";
 	run.committedDraft = false;
 	run.handoffRequested = false;
-	setRun(conversationId, { handoffReason: null });
+	run.noReply = false;
+	setRun(conversationId, {
+		handoffReason: null,
+		terminalDisposition: null,
+		noReplyReason: null,
+	});
 	const controller = new AbortController();
 	run.abort = controller;
 	try {
@@ -409,7 +459,11 @@ const runStreamAttempt = async (
 		if (run.committedDraft) return "draft";
 		// A final frame that explicitly requested human review is terminal —
 		// we never fall back over an intentional handoff.
-		if (run.handoffRequested) return "handoff";
+		if (run.handoffRequested) return "human_review";
+		// Soft-end (PR B): an intentional `no_reply` is terminal SUCCESS. Never
+		// retry or fall back over it — a second leg would manufacture a draft the
+		// responder deliberately declined to write.
+		if (run.noReply) return "no_reply";
 		// A closed stream with only trace/delta/done frames (or an `error`
 		// frame) is an upstream/proxy failure, not a ready draft.
 		return "empty";
@@ -467,8 +521,27 @@ const runNonStreamFallback = async (
 			(typeof json.status === "string" ? json.status : null);
 		if (reason && json.status === "human_review") {
 			if (run.cancelled) return "cancelled";
-			setRun(conversationId, { handoffReason: reason });
-			return "handoff";
+			setRun(conversationId, {
+				handoffReason: reason,
+				terminalDisposition: "human_review",
+			});
+			return "human_review";
+		}
+		// Soft-end (PR B): the non-stream leg can also resolve to an intentional
+		// silence. That is terminal SUCCESS — NOT "empty" (which would settle the
+		// run as status:"error" and fire onDraftError at the operator).
+		if (json.status === "no_reply") {
+			if (run.cancelled) return "cancelled";
+			const noReplyReason = isRecord(json.noReply)
+				? asString(json.noReply.reason)
+				: undefined;
+			setRun(conversationId, {
+				terminalDisposition: "no_reply",
+				...(noReplyReason ? { noReplyReason } : {}),
+				handoffReason: null,
+			});
+			run.noReply = true;
+			return "no_reply";
 		}
 		return outcomeOrCancelled(run, "empty");
 	} catch (error) {
@@ -498,18 +571,51 @@ const settle = (
 	}
 	switch (outcome) {
 		case "draft":
-			setRun(conversationId, { status: "final", phase: "ready" });
+			setRun(conversationId, {
+				status: "final",
+				phase: "ready",
+				terminalDisposition: "draft",
+			});
 			return;
-		case "handoff":
-			setRun(conversationId, { status: "final", phase: "failed" });
+		case "human_review":
+			// Amber operator handoff. `phase: "failed"` is the historical signal the
+			// inbox surfaces amber on; kept for compatibility, but the authoritative
+			// meaning now lives in terminalDisposition.
+			setRun(conversationId, {
+				status: "final",
+				phase: "failed",
+				terminalDisposition: "human_review",
+			});
+			return;
+		case "no_reply":
+			// Soft-end (PR B): quiet terminal SUCCESS. status "final" so nothing
+			// treats the run as broken; phase "no_reply" so no consumer keyed on
+			// "failed" (amber/red) or "ready" (green draft) lights up.
+			setRun(conversationId, {
+				status: "final",
+				phase: "no_reply",
+				terminalDisposition: "no_reply",
+				handoffReason: null,
+			});
 			return;
 		case "cancelled":
 			setRun(conversationId, { status: "cancelled", phase: "cancelled" });
 			return;
 		default:
-			setRun(conversationId, { status: "error", phase: "failed" });
+			setRun(conversationId, {
+				status: "error",
+				phase: "failed",
+				terminalDisposition: "failed",
+			});
 	}
 };
+
+// Terminal outcomes that must never be retried or fallen back over.
+const isTerminalOutcome = (outcome: StreamAttemptOutcome): boolean =>
+	outcome === "draft" ||
+	outcome === "human_review" ||
+	outcome === "no_reply" ||
+	outcome === "cancelled";
 
 // Drive a full run (the 3-leg fallback chain) for a conversation. This is
 // module-level so it keeps running after the React hook unmounts.
@@ -520,7 +626,7 @@ const runOrchestration = async (
 ): Promise<void> => {
 	// Leg 1: first stream attempt.
 	let outcome = await runStreamAttempt(conversationId, run, args);
-	if (outcome === "draft" || outcome === "handoff" || outcome === "cancelled") {
+	if (isTerminalOutcome(outcome)) {
 		settle(conversationId, outcome);
 		return;
 	}
@@ -539,7 +645,7 @@ const runOrchestration = async (
 		return;
 	}
 	outcome = await runStreamAttempt(conversationId, run, args);
-	if (outcome === "draft" || outcome === "handoff" || outcome === "cancelled") {
+	if (isTerminalOutcome(outcome)) {
 		settle(conversationId, outcome);
 		return;
 	}
@@ -666,6 +772,8 @@ export const useGbAgentDraftStream = ({
 		traceEvents: run.traceEvents,
 		finalDraftText: run.finalDraftText,
 		handoffReason: run.handoffReason,
+		terminalDisposition: run.terminalDisposition,
+		noReplyReason: run.noReplyReason,
 		lastError: run.lastError,
 		inboundMessageId: run.inboundMessageId,
 		sessionId: run.sessionId,

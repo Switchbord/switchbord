@@ -43,6 +43,26 @@ export type GbAgentDraftRunState = {
 	readonly traceEvents: GbAgentTraceEvent[];
 	readonly finalDraftText: string;
 	readonly handoffReason: string | null;
+	/**
+	 * Soft-end (PR B): the EXPLICIT terminal disposition of the run, so consumers
+	 * stop inferring "something went wrong" from the mere presence of
+	 * `handoffReason`.
+	 *
+	 *   - "draft"        → a usable draft is staged (green)
+	 *   - "human_review" → operator handoff required (amber, `handoffReason` set)
+	 *   - "no_reply"     → GBCA decided no reply is needed (QUIET success; no
+	 *                      badge, no error callback, no composer write)
+	 *   - "failed"       → generation genuinely failed (red)
+	 *   - null           → idle / in-flight / cancelled
+	 */
+	readonly terminalDisposition:
+		| "draft"
+		| "human_review"
+		| "no_reply"
+		| "failed"
+		| null;
+	/** Closed-enum soft-end reason when GBCA supplied one (else null). */
+	readonly noReplyReason: string | null;
 	readonly inboundMessageId: string | null;
 	readonly sessionId: string | null;
 	/**
@@ -88,6 +108,8 @@ export const IDLE_RUN: GbAgentDraftRunState = {
 	traceEvents: [],
 	finalDraftText: "",
 	handoffReason: null,
+	terminalDisposition: null,
+	noReplyReason: null,
 	inboundMessageId: null,
 	sessionId: null,
 	startedAt: null,

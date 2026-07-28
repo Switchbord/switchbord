@@ -190,6 +190,7 @@ export const resolveMobileConversationRowVisualState = (
 		readonly status: string;
 		readonly phase: string;
 		readonly handoffReason: string | null;
+		readonly terminalDisposition?: string | null;
 	} | null,
 ): {
 	readonly effectiveHasUnread: boolean;
@@ -197,12 +198,19 @@ export const resolveMobileConversationRowVisualState = (
 } => {
 	const hasLatestGbAgentAutoOutbound =
 		isLatestMessageGbAgentAutoOutbound(conversation);
+	// Soft-end (PR B): a `no_reply` run must not paint the amber "needs human"
+	// tone. It is a quiet terminal success, so fall straight through to the
+	// server-side draft status / auto-outbound signals.
+	const softEnded =
+		run?.status === "final" &&
+		(run.terminalDisposition === "no_reply" || run.phase === "no_reply");
 	const hachureTone: ConversationThreadHachureTone | null =
 		run?.status === "streaming"
 			? "violet"
 			: run?.status === "error"
 				? "red"
-				: run?.status === "final" &&
+				: !softEnded &&
+						run?.status === "final" &&
 						(run.handoffReason || run.phase === "failed")
 					? "amber"
 					: conversation.gbAgentDraft?.status === "human_review"

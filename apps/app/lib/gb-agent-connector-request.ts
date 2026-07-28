@@ -7,6 +7,7 @@ import {
 	buildCustomerTravelContext,
 	buildSharedConnectorContext,
 	CONNECTOR_DRAFT_RUN_REQUEST_V1_VERSION,
+	type ConnectorAutomationContext,
 	type ConnectorDraftRunRequestV1,
 	type Conversation,
 	type CustomerTravelContext,
@@ -211,6 +212,17 @@ export type ConnectorDraftRunPayload = {
 				budgetSignals?: string[];
 			};
 		};
+		/**
+		 * Soft-end (PR B): trusted, closed-set automation metadata forwarded to
+		 * GBCA so it can eventually justify a `no_reply` terminal outcome inside
+		 * an autonomous chain. Reuses the domain-inferred shape so there is only
+		 * ONE copy of the trigger-reason enum in the repo.
+		 *
+		 * Operator-initiated Draft-with-me / manual draft-run requests MUST leave
+		 * this undefined — `buildPayload` never synthesises it, and it is never
+		 * inferred from chat text or from the auto-send depth cap.
+		 */
+		automation?: ConnectorAutomationContext;
 	};
 	mode: GbAgentDraftMode;
 };

@@ -2,7 +2,10 @@ import { createHash } from "node:crypto";
 import {
 	CONNECTOR_DRAFT_RUN_RESPONSE_V1_VERSION,
 	type ConnectorDraftRunResponseV1,
+	type ConnectorNoReplyReason,
 	connectorDraftRunResponseV1Schema,
+	connectorResponseStopsAutonomousContinuation,
+	connectorResponseSuppressesFollowups,
 } from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json, TablesInsert } from "../../types";
@@ -40,6 +43,22 @@ export type ConnectorDraftRunRecordResult = {
 	readonly idempotencyKey: string;
 	readonly route: "draft_reply" | "human_review" | "no_reply";
 	readonly blockedBy?: readonly string[];
+	/**
+	 * Soft-end (PR B): the connector's own terminal status, surfaced so callers
+	 * (worker broadcast, telemetry) can distinguish "GBCA decided to stay silent"
+	 * (`no_reply`) from "GBCA produced no usable draft" — both persist as
+	 * `skipped_no_draft` with `route: 'no_reply'`.
+	 */
+	readonly connectorStatus?: ConnectorDraftRunResponseV1["status"];
+	/** Closed-enum reason when GBCA attached typed `noReply` metadata. */
+	readonly noReplyReason?: ConnectorNoReplyReason;
+	/**
+	 * Whether this outcome ends the current autonomous continuation chain.
+	 * Defaults true for `no_reply` (see connectorResponseStopsAutonomousContinuation).
+	 */
+	readonly stopAutonomousContinuation?: boolean;
+	/** Whether incompatible pending follow-up nudges should be suppressed. */
+	readonly suppressFollowups?: boolean;
 };
 
 type ExistingDraftRow = { readonly id: string };
@@ -171,6 +190,37 @@ const intentForConnector = (
 	response: ConnectorDraftRunResponseV1,
 ) => `connector.${input.connectorId}.${response.status}`;
 
+/**
+ * Soft-end (PR B): the typed, closed-set summary of a connector terminal
+ * outcome, surfaced on every `ConnectorDraftRunRecordResult` so callers never
+ * have to re-parse `metadata.connectorResponse`.
+ *
+ * Defaults live in @repo/domain: `no_reply` stops the autonomous chain and
+ * suppresses incompatible follow-ups unless GBCA explicitly says otherwise.
+ * Nothing here pauses the robot or permanently suppresses the conversation.
+ *
+ * FOLLOW-UP SUPPRESSION IS A DOCUMENTED NO-OP TODAY. Switchbord has no delayed
+ * nudge/`schedule_followup` scheduler — the only outbox job types are
+ * `connector.draft_run` and `connector.proactive_draft` (see @repo/domain
+ * gb-agent.ts), and a repo-wide search finds no `nudgeDescriptor` /
+ * `quote_sent_no_reply` producer on this side. So `suppressFollowups` is
+ * RECEIVED, typed, defaulted and persisted here, but there is nothing to cancel
+ * yet. When the nudge platform lands, it MUST consult
+ * `metadata.softEnd.suppressFollowups` (or this result field) before scheduling
+ * for the chain — a `quote_sent_no_reply` chase after a courtesy close is
+ * exactly the wrong message, and that name means "the customer has not answered
+ * the quote yet", NOT "the responder chose silence".
+ */
+const softEndSummary = (response: ConnectorDraftRunResponseV1) => ({
+	connectorStatus: response.status,
+	...(response.noReply?.reason
+		? { noReplyReason: response.noReply.reason as ConnectorNoReplyReason }
+		: {}),
+	stopAutonomousContinuation:
+		connectorResponseStopsAutonomousContinuation(response),
+	suppressFollowups: connectorResponseSuppressesFollowups(response),
+});
+
 const blockedReasonsForResponse = (response: ConnectorDraftRunResponseV1) => {
 	const statusReasons =
 		response.status === "draft_created" ? [] : [`status_${response.status}`];
@@ -205,6 +255,11 @@ const buildMetadata = (input: {
 	evidence: input.response.evidence,
 	proposedActions: input.response.proposedActions ?? [],
 	connectorResponse: input.response,
+	// Soft-end (PR B): promote the connector's silence decision to a first-class,
+	// queryable metadata block instead of leaving it buried in connectorResponse.
+	// `no_reply` here means "the responder decided the exchange is closed" — it is
+	// NOT a human handoff and NOT a compliance opt-out.
+	softEnd: softEndSummary(input.response),
 	policyDecisions: {
 		draftOnly: true,
 		externalSendQueued: false,
@@ -269,6 +324,10 @@ const recordConnectorResponderRun = async (
 			connectorId: input.connectorId,
 			connectorRunId: input.connectorRunId,
 			connectorResponse: args.response,
+			// Soft-end (PR B): same typed summary as the draft metadata so
+			// responder_runs telemetry can filter real silence decisions and their
+			// stop/suppress intent without parsing the full connector envelope.
+			softEnd: softEndSummary(args.response),
 		},
 	});
 };
@@ -293,6 +352,10 @@ export const recordConnectorDraftRunInSupabase = async (
 		input.connectorVersion ?? DEFAULT_CONNECTOR_DRAFT_RUN_VERSION;
 	const idempotencyKey = createIdempotencyKey(input);
 	const route = routeForResponse(response);
+	// Soft-end (PR B): computed once and attached to EVERY return path (including
+	// duplicate_skipped) so a retried/duplicated run still reports the same
+	// stop/suppress intent to the continuation barrier and nudge scheduler.
+	const softEnd = softEndSummary(response);
 
 	const existingRun = await findExistingResponderRunByIdempotencyKey(admin, {
 		workspaceId: input.workspaceId,
@@ -306,6 +369,7 @@ export const recordConnectorDraftRunInSupabase = async (
 			route:
 				(existingRun.route as ConnectorDraftRunRecordResult["route"] | null) ??
 				route,
+			...softEnd,
 			...(existingRun.blocked_reasons?.length
 				? { blockedBy: existingRun.blocked_reasons }
 				: {}),
@@ -330,6 +394,7 @@ export const recordConnectorDraftRunInSupabase = async (
 			draftId: existingDraft.id,
 			idempotencyKey,
 			route,
+			...softEnd,
 		};
 	}
 
@@ -361,6 +426,7 @@ export const recordConnectorDraftRunInSupabase = async (
 			draftId: null,
 			idempotencyKey,
 			route,
+			...softEnd,
 			blockedBy,
 		};
 	}
@@ -465,6 +531,7 @@ export const recordConnectorDraftRunInSupabase = async (
 					draftId: raceExisting.id,
 					idempotencyKey,
 					route,
+					...softEnd,
 				};
 			}
 		}
@@ -488,6 +555,7 @@ export const recordConnectorDraftRunInSupabase = async (
 		draftId,
 		idempotencyKey,
 		route,
+		...softEnd,
 		...(blockedBy.length ? { blockedBy } : {}),
 	};
 };
@@ -546,11 +614,25 @@ const FAILURE_BLOCKED_REASON: Record<ConnectorDraftRunFailureOutcome, string> =
 //   - responder_type   = 'response_ai'
 //   - trigger_source   = 'draft_with_me'
 //   - finalizer_action = 'skipped_no_draft' (Mode B produces no draft row)
-//   - route            = 'no_reply'         (no customer-visible draft created)
+//   - route            = NULL               (see soft-end note below)
 //   - reviewed_by      = the initiating operator's auth user id (operator-private)
 //   - metadata.draftWithMe = { trace, finalDraft, handoffReason, status }
 // Idempotent on a per-session key so a double-submit (e.g. unmount + final)
 // is a soft no-op.
+//
+// SOFT-END (PR B) TELEMETRY FIX: this used to stamp `route: 'no_reply'` on
+// EVERY Mode B session, purely because no customer-visible draft row is created.
+// That made `count(route='no_reply')` meaningless — ordinary operator-assist
+// sessions swamped the genuine "the responder decided to stay silent" signal
+// this PR is built to measure. `responder_runs.route` is nullable (see
+// 20260510030000_responder_runs.sql: `route text check (route is null or route in
+// (...))`), so operator-assist artifacts now persist with route NULL and keep
+// their real identity in `trigger_source='draft_with_me'` +
+// `intent='draft_with_me.<status>'`. No migration, no consumer change: the retry
+// enumerator already scopes to `trigger_source='connector:<id>'` and explicitly
+// allows a NULL route, and the review-metrics rollup buckets NULL as "unknown".
+// Historical rows are intentionally NOT rewritten — treat the deploy of this
+// version as the metric cutover point for route='no_reply'.
 export const DRAFT_WITH_ME_FINALIZER_VERSION =
 	"draft_with_me_panel_v1" as const;
 export const DRAFT_WITH_ME_TRIGGER_SOURCE = "draft_with_me" as const;
@@ -573,6 +655,19 @@ export type DraftWithMeArtifactInput = {
 	readonly trace: readonly DraftWithMeTraceArtifact[];
 	readonly finalDraft?: string | null;
 	readonly handoffReason?: string | null;
+	/**
+	 * Soft-end (PR B): the run's explicit terminal disposition. Recorded in
+	 * `metadata.draftWithMe` for audit; a `no_reply` disposition must NOT set
+	 * handoff_required/handoff_reason (a quiet close is not an operator handoff).
+	 */
+	readonly terminalDisposition?:
+		| "draft"
+		| "human_review"
+		| "no_reply"
+		| "failed"
+		| null;
+	/** Closed-enum soft-end reason when the disposition is `no_reply`. */
+	readonly noReplyReason?: string | null;
 	readonly latencyMs?: number | null;
 };
 
@@ -615,6 +710,18 @@ export const recordDraftWithMeArtifactsInSupabase = async (
 		typeof input.handoffReason === "string" && input.handoffReason.trim()
 			? input.handoffReason
 			: null;
+	// Soft-end (PR B): a quiet close is NOT an operator handoff. Even if a caller
+	// (older bundle, buggy refactor) sends a handoffReason alongside a `no_reply`
+	// disposition, refuse to stamp handoff_required/handoff_reason — those columns
+	// drive the amber "needs human" operator affordance.
+	const isSoftEnd = input.terminalDisposition === "no_reply";
+	const effectiveHandoffReason = isSoftEnd ? null : handoffReason;
+	const noReplyReason =
+		isSoftEnd &&
+		typeof input.noReplyReason === "string" &&
+		input.noReplyReason.trim()
+			? input.noReplyReason
+			: null;
 
 	// Use upsert(ignoreDuplicates) on the (workspace_id, idempotency_key)
 	// unique constraint instead of a plain INSERT. A double-submit (e.g. the
@@ -643,13 +750,15 @@ export const recordDraftWithMeArtifactsInSupabase = async (
 				run_status: input.status === "error" ? "failed" : "completed",
 				// Mode B never manufactures a customer-visible draft row.
 				finalizer_action: "skipped_no_draft",
-				route: "no_reply",
+				// Soft-end (PR B): NULL, not 'no_reply' — this row is an
+				// operator-assist artifact, not a responder decision to stay silent.
+				route: null,
 				intent: `draft_with_me.${input.status}`,
 				// Operator-private: only the initiating operator is recorded as the
 				// reviewer/owner of these reasoning artifacts.
 				reviewed_by: input.operatorUserId,
-				handoff_required: Boolean(handoffReason),
-				handoff_reason: handoffReason,
+				handoff_required: Boolean(effectiveHandoffReason),
+				handoff_reason: effectiveHandoffReason,
 				latency_ms: input.latencyMs ?? null,
 				metadata: {
 					draftWithMe: {
@@ -659,7 +768,13 @@ export const recordDraftWithMeArtifactsInSupabase = async (
 						sessionId: input.sessionId,
 						trace: input.trace,
 						finalDraft: trimmedFinal,
-						handoffReason,
+						handoffReason: effectiveHandoffReason,
+						// Soft-end (PR B): audit-only. The customer-visible route stays
+						// NULL for every Mode B row; this records what GBCA decided.
+						...(input.terminalDisposition
+							? { terminalDisposition: input.terminalDisposition }
+							: {}),
+						...(noReplyReason ? { noReplyReason } : {}),
 					},
 				} as unknown as Json,
 				completed_at: new Date().toISOString(),
@@ -753,6 +868,14 @@ export const recordConnectorDraftRunFailureInSupabase = async (
 			// finalizer_action check constraint allows. The authoritative
 			// outcome lives in run_status/blocked_reasons/metadata.
 			finalizer_action: "skipped_no_draft",
+			// Soft-end (PR B) note: this stays 'no_reply' ON PURPOSE even though a
+			// worker failure/timeout is NOT a responder decision to stay silent.
+			// The GB-Agent retry enumerator selects REDs with PostgREST
+			// `route=neq.human_review&route=neq.opt_out`, and SQL `<>` against NULL
+			// is NULL — so a NULL route here would silently EXCLUDE every failed run
+			// from retry. Failed runs are instead separated from genuine soft
+			// endings by `run_status='failed'`: soft-end metrics and the
+			// continuation barrier both scope to `run_status='completed'`.
 			route: "no_reply",
 			intent: `connector.${input.connectorId}.${input.outcome}`,
 			blocked_reasons: [blockedReason],

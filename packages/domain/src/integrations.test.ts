@@ -4,6 +4,8 @@ import {
 	connectorDraftRunRequestV1Schema,
 	connectorDraftRunResponseV1Schema,
 	connectorManifestV1Schema,
+	connectorResponseStopsAutonomousContinuation,
+	connectorResponseSuppressesFollowups,
 } from "./integrations";
 
 const gbAgentManifest = {
@@ -554,5 +556,191 @@ describe("connector integration contracts", () => {
 				},
 			}),
 		).toThrow();
+	});
+
+	// ── Soft-end (PR B): request-side automation metadata ─────────────────────
+
+	it.each([
+		"all_inbound",
+		"flow_completion",
+		"keyword",
+		"continuation",
+		"website_widget",
+	])("accepts automation triggerReason %s", (triggerReason) => {
+		const parsed = connectorDraftRunRequestV1Schema.parse({
+			...draftRunRequest,
+			context: {
+				...draftRunRequest.context,
+				automation: {
+					triggerReason,
+					autonomousContinuation: triggerReason === "continuation",
+				},
+			},
+		});
+		expect(parsed.context.automation).toEqual({
+			triggerReason,
+			autonomousContinuation: triggerReason === "continuation",
+		});
+	});
+
+	it("keeps a request without automation metadata valid (manual Draft-with-me)", () => {
+		const parsed = connectorDraftRunRequestV1Schema.parse(draftRunRequest);
+		expect(parsed.context.automation).toBeUndefined();
+	});
+
+	it("rejects an unknown automation triggerReason", () => {
+		expect(() =>
+			connectorDraftRunRequestV1Schema.parse({
+				...draftRunRequest,
+				context: {
+					...draftRunRequest.context,
+					automation: {
+						triggerReason: "operator_hunch",
+						autonomousContinuation: false,
+					},
+				},
+			}),
+		).toThrow();
+	});
+
+	it("rejects unknown fields inside automation", () => {
+		expect(() =>
+			connectorDraftRunRequestV1Schema.parse({
+				...draftRunRequest,
+				context: {
+					...draftRunRequest.context,
+					automation: {
+						triggerReason: "continuation",
+						autonomousContinuation: true,
+						// Free-form leakage must never ride along in automation metadata.
+						customerNote: "vuole chiudere",
+					},
+				},
+			}),
+		).toThrow();
+	});
+
+	it("requires a boolean autonomousContinuation when automation is present", () => {
+		for (const autonomousContinuation of ["true", 1, null, undefined]) {
+			expect(() =>
+				connectorDraftRunRequestV1Schema.parse({
+					...draftRunRequest,
+					context: {
+						...draftRunRequest.context,
+						automation: {
+							triggerReason: "continuation",
+							autonomousContinuation,
+						},
+					},
+				}),
+			).toThrow();
+		}
+	});
+
+	// ── Soft-end (PR B): response-side no_reply receiver ──────────────────────
+
+	const noReplyResponse = {
+		version: "connector_draft_run_response_v1",
+		connectorId: "gb-customer-agent",
+		runId: "run-no-reply",
+		status: "no_reply",
+		evidence: [{ type: "message", id: "message-1", quote: "ok grazie" }],
+	} as const;
+
+	it("accepts a bare no_reply response with no draft (rolling deploy shape)", () => {
+		const parsed = connectorDraftRunResponseV1Schema.parse(noReplyResponse);
+		expect(parsed.status).toBe("no_reply");
+		expect(parsed.draft).toBeUndefined();
+		expect(parsed.noReply).toBeUndefined();
+	});
+
+	it("accepts typed noReply metadata with stop/suppress flags", () => {
+		const parsed = connectorDraftRunResponseV1Schema.parse({
+			...noReplyResponse,
+			noReply: {
+				reason: "soft_close",
+				confidence: 0.94,
+				source: "deterministic",
+			},
+			suppressFollowups: true,
+			stopAutonomousContinuation: true,
+		});
+		expect(parsed.noReply).toEqual({
+			reason: "soft_close",
+			confidence: 0.94,
+			source: "deterministic",
+		});
+		expect(parsed.suppressFollowups).toBe(true);
+		expect(parsed.stopAutonomousContinuation).toBe(true);
+	});
+
+	it("rejects an unknown noReply reason, source, or out-of-range confidence", () => {
+		for (const noReply of [
+			{ reason: "bored", confidence: 0.9, source: "deterministic" },
+			{ reason: "soft_close", confidence: 0.9, source: "vibes" },
+			{ reason: "soft_close", confidence: 1.4, source: "deterministic" },
+			{ reason: "soft_close", source: "deterministic" },
+			{
+				reason: "soft_close",
+				confidence: 0.9,
+				source: "deterministic",
+				evidenceQuote: "ok grazie",
+			},
+		]) {
+			expect(() =>
+				connectorDraftRunResponseV1Schema.parse({
+					...noReplyResponse,
+					noReply,
+				}),
+			).toThrow();
+		}
+	});
+
+	it("rejects noReply metadata attached to a non-no_reply status", () => {
+		expect(() =>
+			connectorDraftRunResponseV1Schema.parse({
+				...noReplyResponse,
+				status: "human_review",
+				noReply: {
+					reason: "soft_close",
+					confidence: 0.9,
+					source: "deterministic",
+				},
+			}),
+		).toThrow(/only valid for status no_reply/);
+	});
+
+	it("defaults no_reply to stopping continuation and suppressing follow-ups", () => {
+		const parsed = connectorDraftRunResponseV1Schema.parse(noReplyResponse);
+		expect(connectorResponseStopsAutonomousContinuation(parsed)).toBe(true);
+		expect(connectorResponseSuppressesFollowups(parsed)).toBe(true);
+	});
+
+	it("honours explicit false flags on a no_reply response", () => {
+		const parsed = connectorDraftRunResponseV1Schema.parse({
+			...noReplyResponse,
+			suppressFollowups: false,
+			stopAutonomousContinuation: false,
+		});
+		expect(connectorResponseStopsAutonomousContinuation(parsed)).toBe(false);
+		expect(connectorResponseSuppressesFollowups(parsed)).toBe(false);
+	});
+
+	it("does not stop continuation or suppress follow-ups for ordinary drafts", () => {
+		expect(
+			connectorResponseStopsAutonomousContinuation({
+				status: "draft_created",
+			}),
+		).toBe(false);
+		expect(
+			connectorResponseSuppressesFollowups({ status: "human_review" }),
+		).toBe(false);
+		// …but an explicit flag still wins, even on a draft outcome.
+		expect(
+			connectorResponseStopsAutonomousContinuation({
+				status: "draft_created",
+				stopAutonomousContinuation: true,
+			}),
+		).toBe(true);
 	});
 });

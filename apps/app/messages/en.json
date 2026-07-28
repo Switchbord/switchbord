@@ -1467,6 +1467,7 @@
 				"gbAgentDraftWithMeStreaming": "Drafting with you…",
 				"gbAgentDraftWithMeReady": "Draft ready in composer",
 				"gbAgentDraftWithMeHandoff": "Handed to a human for review",
+				"gbAgentDraftWithMeNoReply": "No reply needed",
 				"gbAgentDraftWithMeFailed": "Draft with me failed — try again",
 				"gbAgentDraftWithMeReasoning": "Show reasoning",
 				"gbAgentDraftWithMePanelTitle": "Draft with me",

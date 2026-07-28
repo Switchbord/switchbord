@@ -449,3 +449,85 @@ describe("ConversationListRow GB-Agent draft indicator", () => {
 		);
 	});
 });
+
+// ── Soft-end (PR B): no_reply hachure tone ───────────────────────────────────
+
+describe("resolveGbAgentConversationRowHachureTone soft-end", () => {
+	it("returns no tone for a no_reply run", () => {
+		expect(
+			resolveGbAgentConversationRowHachureTone({
+				gbAgentDraftStatus: null,
+				hasLatestGbAgentAutoOutbound: false,
+				run: {
+					status: "final",
+					phase: "no_reply",
+					handoffReason: null,
+					terminalDisposition: "no_reply",
+				},
+			}),
+		).toBeNull();
+	});
+
+	it("returns no tone for a no_reply run carrying a stale handoffReason", () => {
+		expect(
+			resolveGbAgentConversationRowHachureTone({
+				gbAgentDraftStatus: null,
+				hasLatestGbAgentAutoOutbound: false,
+				run: {
+					status: "final",
+					phase: "no_reply",
+					handoffReason: "no_reply",
+					terminalDisposition: "no_reply",
+				},
+			}),
+		).toBeNull();
+	});
+
+	it("still honours a server-side human_review draft alongside a no_reply run", () => {
+		// The run says "nothing to reply", but there IS a pending non-sendable
+		// handoff row for this conversation — the operator still needs to see it.
+		expect(
+			resolveGbAgentConversationRowHachureTone({
+				gbAgentDraftStatus: "human_review",
+				hasLatestGbAgentAutoOutbound: false,
+				run: {
+					status: "final",
+					phase: "no_reply",
+					handoffReason: null,
+					terminalDisposition: "no_reply",
+				},
+			}),
+		).toBe("amber");
+	});
+
+	it("keeps amber for a genuine human_review run", () => {
+		expect(
+			resolveGbAgentConversationRowHachureTone({
+				gbAgentDraftStatus: null,
+				hasLatestGbAgentAutoOutbound: false,
+				run: {
+					status: "final",
+					phase: "failed",
+					handoffReason: "needs_human",
+					terminalDisposition: "human_review",
+				},
+			}),
+		).toBe("amber");
+	});
+
+	it("tolerates a run without the new terminalDisposition field", () => {
+		// Rolling deploy / server-seeded run: no disposition present. Behaviour is
+		// unchanged from before this PR.
+		expect(
+			resolveGbAgentConversationRowHachureTone({
+				gbAgentDraftStatus: null,
+				hasLatestGbAgentAutoOutbound: false,
+				run: {
+					status: "final",
+					phase: "failed",
+					handoffReason: "needs_human",
+				},
+			}),
+		).toBe("amber");
+	});
+});

@@ -515,6 +515,35 @@ const connectorCustomerTravelContextSchema = z
 	})
 	.strict();
 
+/**
+ * BORD soft-end (PR B): bounded automation metadata describing WHY this
+ * connector run was queued, so GBCA can eventually decide that staying silent
+ * is the right terminal outcome — but ONLY inside an autonomous continuation
+ * chain. Deliberately closed-set and PII-free: a trigger reason plus a boolean.
+ *
+ * `autonomousContinuation` is the trusted fact "Switchbord will auto-send this
+ * draft as the next leg of a chain it already started", i.e.
+ * `triggerReason === "continuation"`. It is NOT derived from conversation text
+ * or from the auto-send depth cap (depth eligibility and the actual trigger
+ * reason are different facts). Manual Draft-with-me omits the block entirely —
+ * it is operator-initiated, never an autonomous continuation.
+ *
+ * Mirrors GBCA's already-merged receiver (PR #76, main `0cf0ab76`), which
+ * accepts the block strictly and does not read it yet.
+ */
+const connectorAutomationContextSchema = z
+	.object({
+		triggerReason: z.enum([
+			"all_inbound",
+			"flow_completion",
+			"keyword",
+			"continuation",
+			"website_widget",
+		]),
+		autonomousContinuation: z.boolean(),
+	})
+	.strict();
+
 export const connectorDraftRunRequestV1Schema = z
 	.object({
 		version: z.literal(CONNECTOR_DRAFT_RUN_REQUEST_V1_VERSION),
@@ -541,6 +570,10 @@ export const connectorDraftRunRequestV1Schema = z
 				// playground. Genuine safety gates (injection/unsafe-context) still apply.
 				// Set by the Draft-with-me streaming proxy; off for the legacy queued path.
 				fullAgentMode: z.boolean().optional(),
+				// Soft-end (PR B): trusted, closed-set automation metadata. Present on
+				// proactive/worker-queued runs; omitted for operator-initiated
+				// Draft-with-me.
+				automation: connectorAutomationContextSchema.optional(),
 			})
 			.strict(),
 	})
@@ -595,6 +628,33 @@ const connectorProposedActionSchema = z
 	})
 	.strict();
 
+/**
+ * BORD soft-end (PR B) receiver: closed-set metadata GBCA will attach to a
+ * `status: "no_reply"` response once its policy emitter ships (GBCA PR C).
+ * Deploying the receiver FIRST means a sender-side rollout can never be blocked
+ * by Switchbord validation, and lets persistence/UI/continuation logic read
+ * typed fields instead of digging through `passthrough()` leftovers.
+ *
+ * `no_reply` is a QUIET SUCCESSFUL TERMINAL outcome — the responder decided the
+ * exchange is closed. It is NOT a human handoff (`human_review`) and NOT a
+ * legal/compliance stop (opt-out keeps its own suppression path).
+ */
+const connectorNoReplySchema = z
+	.object({
+		reason: z.enum([
+			"soft_close",
+			"not_interested",
+			"not_this_year",
+			"already_booked",
+			"aggravated_stop",
+			"low_signal_continuation",
+			"explicit_silence",
+		]),
+		confidence: z.number().min(0).max(1),
+		source: z.enum(["deterministic", "llm_closed_set"]),
+	})
+	.strict();
+
 export const connectorDraftRunResponseV1Schema = z
 	.object({
 		version: z.literal(CONNECTOR_DRAFT_RUN_RESPONSE_V1_VERSION),
@@ -606,6 +666,12 @@ export const connectorDraftRunResponseV1Schema = z
 		proposedActions: z.array(connectorProposedActionSchema).max(20).optional(),
 		error: z.string().trim().min(1).max(1000).optional(),
 		reviewRecommended: z.boolean().optional(),
+		// ── Soft-end receiver fields (additive, optional; GBCA PR C emits them) ──
+		noReply: connectorNoReplySchema.optional(),
+		/** Cancel/refuse incompatible pending follow-up nudges for this chain. */
+		suppressFollowups: z.boolean().optional(),
+		/** End the current autonomous continuation chain. Defaults to true for no_reply. */
+		stopAutonomousContinuation: z.boolean().optional(),
 	})
 	.passthrough()
 	.superRefine((value, ctx) => {
@@ -624,7 +690,57 @@ export const connectorDraftRunResponseV1Schema = z
 				path: ["error"],
 			});
 		}
+
+		// `noReply` describes a decision to stay silent; it is meaningless (and a
+		// telemetry-poisoning signal) on any other terminal status.
+		if (value.noReply !== undefined && value.status !== "no_reply") {
+			ctx.addIssue({
+				code: "custom",
+				message: "noReply metadata is only valid for status no_reply",
+				path: ["noReply"],
+			});
+		}
 	});
+
+/**
+ * Should this connector outcome END the current autonomous continuation chain?
+ *
+ * `no_reply` defaults to TRUE (the responder decided the exchange is closed, so
+ * inventing another autonomous leg would talk past a customer who just said
+ * they're done) — GBCA can opt out explicitly with
+ * `stopAutonomousContinuation: false`. Any other status honours the explicit
+ * flag only.
+ *
+ * This does NOT pause the robot and does NOT permanently suppress the
+ * conversation: a later Flow/keyword starter may open a brand-new chain.
+ */
+export const connectorResponseStopsAutonomousContinuation = (response: {
+	readonly status?: string | null;
+	readonly stopAutonomousContinuation?: boolean | null;
+}): boolean => {
+	if (typeof response.stopAutonomousContinuation === "boolean") {
+		return response.stopAutonomousContinuation;
+	}
+	return response.status === "no_reply";
+};
+
+/**
+ * Should pending follow-up nudges be cancelled/refused for this chain?
+ *
+ * Same default shape as the continuation barrier: a soft ending suppresses
+ * incompatible nudges (a `quote_sent_no_reply` "customer hasn't answered the
+ * quote yet" chase is exactly the wrong message after a courtesy close), unless
+ * GBCA explicitly sets `suppressFollowups: false`.
+ */
+export const connectorResponseSuppressesFollowups = (response: {
+	readonly status?: string | null;
+	readonly suppressFollowups?: boolean | null;
+}): boolean => {
+	if (typeof response.suppressFollowups === "boolean") {
+		return response.suppressFollowups;
+	}
+	return response.status === "no_reply";
+};
 
 export type ConnectorId = z.infer<typeof connectorIdSchema>;
 export type ConnectorActionId = z.infer<typeof connectorActionIdSchema>;
@@ -635,3 +751,8 @@ export type ConnectorDraftRunRequestV1 = z.infer<
 export type ConnectorDraftRunResponseV1 = z.infer<
 	typeof connectorDraftRunResponseV1Schema
 >;
+export type ConnectorAutomationContext = z.infer<
+	typeof connectorAutomationContextSchema
+>;
+export type ConnectorNoReplyMetadata = z.infer<typeof connectorNoReplySchema>;
+export type ConnectorNoReplyReason = ConnectorNoReplyMetadata["reason"];

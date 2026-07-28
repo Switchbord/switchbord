@@ -299,10 +299,69 @@ export const resolveProactiveContinuationTriggerReason = async (
 		);
 	}
 	const autoSentCount = Array.isArray(autoSent.data) ? autoSent.data.length : 0;
-	return autoSentCount > 0 &&
-		autoSentCount < input.settings.proactiveDraftAutoSendMaxDepth
-		? "continuation"
-		: null;
+	if (
+		autoSentCount === 0 ||
+		autoSentCount >= input.settings.proactiveDraftAutoSendMaxDepth
+	) {
+		return null;
+	}
+
+	// ── Soft-end barrier (PR B) ───────────────────────────────────────────────
+	// Depth alone is not enough: if the LAST connector outcome in this chain was
+	// a `no_reply` (the responder decided the exchange is closed), extending the
+	// chain would talk past a customer who just said they're done. Refuse the
+	// continuation upgrade so this inbound falls back to the mode's default
+	// (draft-only in all_inbound, nothing in flow_completion).
+	//
+	// Deliberately NARROW:
+	//   • scoped to workspace + conversation + THIS chain (started_at >= starter);
+	//   • connector-owned runs only (`trigger_source = 'connector:%'`), so
+	//     Draft-with-me operator-assist rows can never end a chain;
+	//   • does NOT set robot_paused_until and does NOT permanently suppress the
+	//     conversation — a later Flow/keyword starter opens a brand-new chain;
+	//   • bounded: one indexed row, three columns.
+	//
+	// Reads both the persisted `route` (already `no_reply` today) and the typed
+	// `metadata.softEnd.stopAutonomousContinuation` flag written by
+	// connector-draft-runs, so an explicit GBCA
+	// `stopAutonomousContinuation: true` on any status is honoured too.
+	// biome-ignore lint/suspicious/noExplicitAny: responder_runs metadata JSONB not in generated types.
+	const latestConnectorOutcome = await (admin as any)
+		.from("responder_runs")
+		.select("id, route, metadata")
+		.eq("workspace_id", input.workspaceId)
+		.eq("conversation_id", input.conversationId)
+		.eq("run_status", "completed")
+		.like("trigger_source", "connector:%")
+		.gte("started_at", starterProposedAt)
+		.order("started_at", { ascending: false })
+		.limit(1);
+	if (latestConnectorOutcome.error) {
+		// Fail CLOSED for autonomous send: if we cannot confirm the chain is still
+		// open, do not upgrade to a continuation (which is auto-send eligible).
+		// The inbound still gets the mode's default handling.
+		console.warn(
+			`[resolveProactiveContinuationTriggerReason] soft-end barrier lookup failed for conversation ${input.conversationId}; refusing continuation: ${latestConnectorOutcome.error.message}`,
+		);
+		return null;
+	}
+	const latestRow = Array.isArray(latestConnectorOutcome.data)
+		? (latestConnectorOutcome.data[0] as Record<string, unknown> | undefined)
+		: undefined;
+	if (latestRow) {
+		if (latestRow.route === "no_reply") return null;
+		const metadata =
+			typeof latestRow.metadata === "object" && latestRow.metadata !== null
+				? (latestRow.metadata as Record<string, unknown>)
+				: {};
+		const softEnd =
+			typeof metadata.softEnd === "object" && metadata.softEnd !== null
+				? (metadata.softEnd as Record<string, unknown>)
+				: {};
+		if (softEnd.stopAutonomousContinuation === true) return null;
+	}
+
+	return "continuation";
 };
 
 const normalizeProactiveDraftDelaySeconds = (value: unknown): number => {

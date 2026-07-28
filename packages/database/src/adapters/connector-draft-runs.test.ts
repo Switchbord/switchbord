@@ -490,6 +490,110 @@ describe("recordConnectorDraftRunInSupabase", () => {
 		});
 	});
 
+	// ── Soft-end (PR B) receiver: typed no_reply metadata passthrough ─────────
+
+	it("surfaces typed noReply metadata and stop/suppress intent on a no_reply run", async () => {
+		const db: FakeDb = { message_drafts: [], responder_runs: [] };
+		const response = {
+			...validResponse,
+			runId: "gb-run-soft-end",
+			status: "no_reply",
+			draft: undefined,
+			noReply: {
+				reason: "soft_close",
+				confidence: 0.92,
+				source: "deterministic",
+			},
+			suppressFollowups: true,
+			stopAutonomousContinuation: true,
+		} as const;
+
+		const result = await recordConnectorDraftRunInSupabase(
+			createFakeAdmin(db) as never,
+			{
+				workspaceId: "ws-1",
+				conversationId: "conversation-1",
+				inboundMessageId: "message-1",
+				connectorId: "gb-customer-agent",
+				connectorRunId: "gb-run-soft-end",
+				response,
+			},
+		);
+
+		// No customer-visible draft → cannot auto-send, by construction.
+		expect(result.action).toBe("skipped_no_draft");
+		expect(db.message_drafts).toEqual([]);
+		// Typed summary reaches the caller (worker broadcast / continuation logic)
+		// without anyone having to re-parse metadata.connectorResponse.
+		expect(result.connectorStatus).toBe("no_reply");
+		expect(result.noReplyReason).toBe("soft_close");
+		expect(result.stopAutonomousContinuation).toBe(true);
+		expect(result.suppressFollowups).toBe(true);
+
+		const run = db.responder_runs[0] as Record<string, unknown>;
+		const metadata = run.metadata as {
+			softEnd: Record<string, unknown>;
+			connectorResponse: { noReply?: unknown };
+		};
+		expect(metadata.softEnd).toEqual({
+			connectorStatus: "no_reply",
+			noReplyReason: "soft_close",
+			stopAutonomousContinuation: true,
+			suppressFollowups: true,
+		});
+		// The full connector envelope is still stored verbatim for audit.
+		expect(metadata.connectorResponse.noReply).toEqual({
+			reason: "soft_close",
+			confidence: 0.92,
+			source: "deterministic",
+		});
+	});
+
+	it("defaults a bare no_reply (no typed metadata) to stop + suppress", async () => {
+		const db: FakeDb = { message_drafts: [], responder_runs: [] };
+		const result = await recordConnectorDraftRunInSupabase(
+			createFakeAdmin(db) as never,
+			{
+				workspaceId: "ws-1",
+				conversationId: "conversation-1",
+				inboundMessageId: "message-1",
+				connectorId: "gb-customer-agent",
+				connectorRunId: "gb-run-bare-no-reply",
+				response: {
+					...validResponse,
+					runId: "gb-run-bare-no-reply",
+					status: "no_reply",
+					draft: undefined,
+				},
+			},
+		);
+
+		expect(result.connectorStatus).toBe("no_reply");
+		expect(result.noReplyReason).toBeUndefined();
+		expect(result.stopAutonomousContinuation).toBe(true);
+		expect(result.suppressFollowups).toBe(true);
+	});
+
+	it("leaves ordinary drafts free to continue the chain", async () => {
+		const db: FakeDb = { message_drafts: [], responder_runs: [] };
+		const result = await recordConnectorDraftRunInSupabase(
+			createFakeAdmin(db) as never,
+			{
+				workspaceId: "ws-1",
+				conversationId: "conversation-1",
+				inboundMessageId: "message-1",
+				connectorId: "gb-customer-agent",
+				connectorRunId: "gb-run-1",
+				response: validResponse,
+			},
+		);
+
+		expect(result.action).toBe("created_draft");
+		expect(result.connectorStatus).toBe("draft_created");
+		expect(result.stopAutonomousContinuation).toBe(false);
+		expect(result.suppressFollowups).toBe(false);
+	});
+
 	it("does not create a draft when a later replay changes a recorded no-draft run", async () => {
 		const db: FakeDb = { message_drafts: [], responder_runs: [] };
 		const admin = createFakeAdmin(db) as never;

@@ -1459,6 +1459,7 @@
 				"gbAgentDraftWithMeStreaming": "Redactando contigo…",
 				"gbAgentDraftWithMeReady": "Borrador listo en el editor",
 				"gbAgentDraftWithMeHandoff": "Transferido a un humano para revisión",
+				"gbAgentDraftWithMeNoReply": "No se necesita respuesta",
 				"gbAgentDraftWithMeFailed": "Falló redactar conmigo — inténtalo de nuevo",
 				"gbAgentDraftWithMeReasoning": "Mostrar razonamiento",
 				"gbAgentDraftWithMeClose": "Cerrar",
