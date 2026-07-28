@@ -283,6 +283,28 @@ const outcomeOrCancelled = (
 	outcome: StreamAttemptOutcome,
 ): StreamAttemptOutcome => (run.cancelled ? "cancelled" : outcome);
 
+/**
+ * The terminal outcome this attempt ALREADY observed from an applied `final`
+ * frame, or null when the attempt genuinely produced nothing.
+ *
+ * Shared by the clean-close path and the catch path so a late transport failure
+ * cannot erase a terminal frame we already acted on (adversarial-review HIGH:
+ * `no_reply` → read error → "empty" → fallback leg manufactured a draft after
+ * intentional silence).
+ *
+ * Priority order matters: a committed draft is the most concrete result; a
+ * requested handoff outranks a soft ending because escalating to an operator is
+ * always the safe side of an ambiguous/malformed stream.
+ */
+const resolveObservedOutcome = (
+	run: RunController,
+): StreamAttemptOutcome | null => {
+	if (run.committedDraft) return "draft";
+	if (run.handoffRequested) return "human_review";
+	if (run.noReply) return "no_reply";
+	return null;
+};
+
 const handleFrame = (
 	conversationId: string,
 	run: RunController,
@@ -343,6 +365,14 @@ const handleFrame = (
 				// must keep its reason — the outcome resolver below also prefers
 				// human_review. Escalating to an operator is always the safe side.
 				if (run.handoffRequested) {
+					return false;
+				}
+				// Fail-closed on cancel (adversarial review, LOW): a late frame from a
+				// run the operator already stopped must not write terminal state (which
+				// would leave terminalDisposition:"no_reply" under status:"cancelled"
+				// and could blank a legitimate handoffReason). Mirrors the same guard
+				// commitDraftBody applies to the draft path.
+				if (run.cancelled || runRegistry.get(conversationId) !== run) {
 					return false;
 				}
 				setRun(conversationId, {
@@ -464,17 +494,7 @@ const runStreamAttempt = async (
 		}
 
 		if (run.cancelled) return "cancelled";
-		if (run.committedDraft) return "draft";
-		// A final frame that explicitly requested human review is terminal —
-		// we never fall back over an intentional handoff.
-		if (run.handoffRequested) return "human_review";
-		// Soft-end (PR B): an intentional `no_reply` is terminal SUCCESS. Never
-		// retry or fall back over it — a second leg would manufacture a draft the
-		// responder deliberately declined to write.
-		if (run.noReply) return "no_reply";
-		// A closed stream with only trace/delta/done frames (or an `error`
-		// frame) is an upstream/proxy failure, not a ready draft.
-		return "empty";
+		return resolveObservedOutcome(run) ?? "empty";
 	} catch (error) {
 		if (
 			run.cancelled ||
@@ -482,7 +502,14 @@ const runStreamAttempt = async (
 		) {
 			return "cancelled";
 		}
-		return "empty";
+		// Soft-end follow-up (adversarial review, HIGH): a terminal frame we
+		// ALREADY applied must survive a late transport failure. Previously this
+		// returned "empty" unconditionally, so a `no_reply` (or handoff, or
+		// committed draft) followed by a non-abort read/fetch error walked leg 2
+		// and the non-stream fallback — manufacturing a draft after GBCA had
+		// deliberately declined to write one. Honour the observed outcome first;
+		// only a genuinely empty attempt falls through to retry/fallback.
+		return resolveObservedOutcome(run) ?? "empty";
 	} finally {
 		run.abort = null;
 		// Ensure any partial streamed text pending on the coalesce timer is

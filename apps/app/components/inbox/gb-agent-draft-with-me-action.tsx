@@ -235,7 +235,13 @@ export const GbAgentDraftWithMeAction = ({
 	// Soft-end (PR B): a `no_reply` run is terminal SUCCESS and must NOT count as
 	// a handoff (amber "needs human") — that was the pre-PR-B bug where every
 	// non-draft final frame set handoffReason and painted amber.
-	const softEnded = status === "final" && terminalDisposition === "no_reply";
+	// Reads `phase` as well as `terminalDisposition` (adversarial review, LOW):
+	// the other three surfaces already accept either signal, and a run seeded
+	// from a realtime broadcast on an older client bundle can carry
+	// phase:"no_reply" without a disposition.
+	const softEnded =
+		status === "final" &&
+		(terminalDisposition === "no_reply" || phase === "no_reply");
 	const handedOff = status === "final" && !softEnded && Boolean(handoffReason);
 	const ready =
 		status === "final" &&
