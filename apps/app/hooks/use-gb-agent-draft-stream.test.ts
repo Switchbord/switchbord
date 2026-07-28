@@ -509,6 +509,44 @@ describe("useGbAgentDraftStream", () => {
 		expect(setDraftMock).not.toHaveBeenCalled();
 	});
 
+	it("prefers human_review when a malformed stream sends BOTH a handoff and a no_reply final", async () => {
+		// Defensive ordering: escalating to an operator is always the safe side, and
+		// the handoff's reason must survive (a soft-end frame must not blank it).
+		stubFetchOnce(
+			sseStream([
+				frame({
+					type: "final",
+					status: "human_review",
+					handoffReason: "needs_pricing_confirmation",
+				}),
+				frame({
+					type: "final",
+					status: "no_reply",
+					noReply: {
+						reason: "soft_close",
+						confidence: 0.9,
+						source: "deterministic",
+					},
+				}),
+				frame({ type: "done" }),
+			]),
+		);
+
+		const { result } = renderHook(() =>
+			useGbAgentDraftStream({ conversationId: "conv-1" }),
+		);
+
+		await act(async () => {
+			await result.current.start({ inboundMessageId: "msg-1" });
+		});
+
+		expect(result.current.status).toBe("final");
+		expect(result.current.terminalDisposition).toBe("human_review");
+		expect(result.current.handoffReason).toBe("needs_pricing_confirmation");
+		expect(result.current.noReplyReason).toBeNull();
+		expect(setDraftMock).not.toHaveBeenCalled();
+	});
+
 	it("does not fall back over an explicit human_review handoff (no retry/fallback)", async () => {
 		const fetchMock = stubFallbackFetch({
 			streamResponses: [

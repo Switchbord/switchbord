@@ -337,6 +337,14 @@ const handleFrame = (
 				// QUIET TERMINAL SUCCESS: no composer write, no retry, no fallback,
 				// no handoffReason (which the UI paints amber as "needs human"), and
 				// no onDraftError. Record the disposition explicitly instead.
+				//
+				// Defensive: if a malformed stream already requested a human handoff
+				// earlier in THIS attempt (double `final` frame), the handoff wins and
+				// must keep its reason — the outcome resolver below also prefers
+				// human_review. Escalating to an operator is always the safe side.
+				if (run.handoffRequested) {
+					return false;
+				}
 				setRun(conversationId, {
 					terminalDisposition: "no_reply",
 					...(asString(frame.noReply?.reason)

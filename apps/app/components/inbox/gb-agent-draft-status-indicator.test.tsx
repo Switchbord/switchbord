@@ -248,4 +248,39 @@ describe("GbAgentDraftStatusIndicator", () => {
 			.querySelector("svg");
 		expect(svg?.getAttribute("class")).toContain("text-amber-500");
 	});
+
+	it("falls back to a server-side human_review draft even when the run soft-ended", () => {
+		// A quiet `no_reply` run must not HIDE a real pending non-sendable handoff
+		// row for the same conversation: resolveVisual returns null for the run,
+		// which lets the server-backed fallbackStatus paint amber as it should.
+		setRun("conv-1", {
+			status: "final",
+			phase: "no_reply",
+			terminalDisposition: "no_reply",
+		});
+		const badge = renderWithIntl(
+			<GbAgentDraftStatusIndicator
+				conversationId="conv-1"
+				fallbackStatus="human_review"
+			/>,
+		).getByTestId("gb-agent-draft-status-indicator");
+		expect(badge.querySelector("svg")?.getAttribute("class")).toContain(
+			"text-amber-500",
+		);
+	});
+
+	it("renders nothing for a soft-ended run with no server-side draft", () => {
+		setRun("conv-1", {
+			status: "final",
+			phase: "no_reply",
+			terminalDisposition: "no_reply",
+		});
+		const { queryByTestId } = renderWithIntl(
+			<GbAgentDraftStatusIndicator
+				conversationId="conv-1"
+				fallbackStatus={null}
+			/>,
+		);
+		expect(queryByTestId("gb-agent-draft-status-indicator")).toBeNull();
+	});
 });
