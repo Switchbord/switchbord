@@ -3209,8 +3209,14 @@ export const InboxWorkspace = ({
 							startedAt: null,
 							timeoutMs: null,
 						});
-						// No draft was created, so there is nothing to fetch — but keep the
-						// conversation refresh so ordering/preview stay current.
+						// Soft-end follow-up (adversarial review, MEDIUM): still refresh
+						// pending drafts. This run created none, but the conversation may
+						// carry an UNRELATED pending draft (e.g. an older amber
+						// human_review handoff). fetchPendingDrafts is what re-asserts a
+						// real draft's disposition over this quiet `no_reply` state, so
+						// skipping it could hide a draft the operator still needs to see
+						// until they happened to reselect the conversation.
+						void fetchPendingDraftsRef.current(cid);
 						queueConversationRefresh(cid);
 						return;
 					}

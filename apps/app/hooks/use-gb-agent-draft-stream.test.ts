@@ -36,6 +36,24 @@ const sseStream = (chunks: readonly string[]) => {
 
 const frame = (event: unknown) => `data: ${JSON.stringify(event)}\n\n`;
 
+// A stream that emits the given chunks and then FAILS mid-read with a non-abort
+// transport error. Models the real-world "terminal frame delivered, then the
+// connection dies" case that must not erase an already-observed outcome.
+const sseStreamThenError = (chunks: readonly string[]) => {
+	const encoder = new TextEncoder();
+	let index = 0;
+	return new ReadableStream<Uint8Array>({
+		pull(controller) {
+			if (index < chunks.length) {
+				controller.enqueue(encoder.encode(chunks[index]));
+				index += 1;
+				return;
+			}
+			controller.error(new Error("network reset mid-stream"));
+		},
+	});
+};
+
 const draftCreatedFinal = (body: string) =>
 	frame({
 		type: "final",
@@ -545,6 +563,156 @@ describe("useGbAgentDraftStream", () => {
 		expect(result.current.handoffReason).toBe("needs_pricing_confirmation");
 		expect(result.current.noReplyReason).toBeNull();
 		expect(setDraftMock).not.toHaveBeenCalled();
+	});
+
+	// ── Adversarial-review HIGH: a terminal frame must survive a late transport
+	// failure. Before the fix, the catch block returned "empty" unconditionally,
+	// so these three cases walked the retry + non-stream fallback legs.
+
+	it("keeps a no_reply terminal when the stream dies AFTER the final frame", async () => {
+		const fetchMock = stubFallbackFetch({
+			streamResponses: [
+				sseStreamThenError([
+					frame({
+						type: "final",
+						status: "no_reply",
+						noReply: {
+							reason: "soft_close",
+							confidence: 0.95,
+							source: "deterministic",
+						},
+					}),
+				]),
+			],
+			// If the chain wrongly continued, the fallback would stage THIS draft —
+			// manufacturing a reply after GBCA deliberately declined to write one.
+			draftRun: {
+				ok: true,
+				json: {
+					status: "draft_created",
+					draft: { body: "Grazie a te, buona giornata!" },
+				},
+			},
+		});
+
+		const { result } = renderHook(() =>
+			useGbAgentDraftStream({ conversationId: "conv-1" }),
+		);
+
+		await act(async () => {
+			await result.current.start({ inboundMessageId: "msg-1" });
+		});
+
+		expect(result.current.status).toBe("final");
+		expect(result.current.phase).toBe("no_reply");
+		expect(result.current.terminalDisposition).toBe("no_reply");
+		expect(result.current.noReplyReason).toBe("soft_close");
+		// Exactly one fetch: no retry leg, no fallback leg.
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(setDraftMock).not.toHaveBeenCalled();
+		expect(result.current.usedFallback).toBe(false);
+	});
+
+	it("keeps a human_review terminal when the stream dies AFTER the final frame", async () => {
+		const fetchMock = stubFallbackFetch({
+			streamResponses: [
+				sseStreamThenError([
+					frame({
+						type: "final",
+						status: "human_review",
+						handoffReason: "needs_pricing_confirmation",
+					}),
+				]),
+			],
+			draftRun: {
+				ok: true,
+				json: { status: "draft_created", draft: { body: "auto draft" } },
+			},
+		});
+
+		const { result } = renderHook(() =>
+			useGbAgentDraftStream({ conversationId: "conv-1" }),
+		);
+
+		await act(async () => {
+			await result.current.start({ inboundMessageId: "msg-1" });
+		});
+
+		expect(result.current.terminalDisposition).toBe("human_review");
+		expect(result.current.handoffReason).toBe("needs_pricing_confirmation");
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(setDraftMock).not.toHaveBeenCalled();
+	});
+
+	it("keeps a committed draft when the stream dies AFTER the final frame", async () => {
+		const fetchMock = stubFallbackFetch({
+			streamResponses: [
+				sseStreamThenError([
+					draftCreatedFinal("Ciao Maria, ecco il preventivo"),
+				]),
+			],
+			draftRun: {
+				ok: true,
+				json: { status: "draft_created", draft: { body: "DIFFERENT body" } },
+			},
+		});
+
+		const { result } = renderHook(() =>
+			useGbAgentDraftStream({ conversationId: "conv-1" }),
+		);
+
+		await act(async () => {
+			await result.current.start({ inboundMessageId: "msg-1" });
+		});
+
+		expect(result.current.terminalDisposition).toBe("draft");
+		expect(result.current.phase).toBe("ready");
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		// The stream's body won; the fallback never ran to overwrite it.
+		expect(setDraftMock).toHaveBeenCalledWith(
+			"conv-1",
+			"Ciao Maria, ecco il preventivo",
+		);
+	});
+
+	it("still retries/falls back when the stream dies with NO terminal frame", async () => {
+		// The fix must not suppress the legitimate fallback chain: an attempt that
+		// observed nothing terminal is still "empty".
+		const fetchMock = stubFallbackFetch({
+			streamResponses: [
+				sseStreamThenError([
+					frame({ type: "trace", label: "thinking", detailType: "event" }),
+				]),
+				sseStreamThenError([
+					frame({ type: "trace", label: "thinking", detailType: "event" }),
+				]),
+			],
+			draftRun: {
+				ok: true,
+				json: {
+					status: "draft_created",
+					draft: { body: "fallback rescued this" },
+				},
+			},
+		});
+
+		const { result } = renderHook(() =>
+			useGbAgentDraftStream({ conversationId: "conv-1" }),
+		);
+
+		await act(async () => {
+			await result.current.start({ inboundMessageId: "msg-1" });
+		});
+
+		await waitFor(() => expect(result.current.status).toBe("final"));
+		expect(result.current.terminalDisposition).toBe("draft");
+		expect(result.current.usedFallback).toBe(true);
+		// 2 stream attempts + 1 non-stream fallback.
+		expect(fetchMock).toHaveBeenCalledTimes(3);
+		expect(setDraftMock).toHaveBeenCalledWith(
+			"conv-1",
+			"fallback rescued this",
+		);
 	});
 
 	it("does not fall back over an explicit human_review handoff (no retry/fallback)", async () => {
