@@ -167,10 +167,21 @@ export const resolveGbAgentConversationRowHachureTone = ({
 		readonly status: string;
 		readonly phase: string;
 		readonly handoffReason: string | null;
+		readonly terminalDisposition?: string | null;
 	} | null;
 }): ConversationThreadHachureTone | null => {
 	if (run?.status === "streaming") return "violet";
 	if (run?.status === "error") return "red";
+	// Soft-end (PR B): a `no_reply` run is a quiet terminal success — no hachure
+	// tone at all. Checked BEFORE the amber branch so an intentional silence can
+	// never paint the "needs human" tone (the pre-PR-B behaviour, since every
+	// non-draft final frame used to set handoffReason).
+	if (
+		run?.status === "final" &&
+		(run.terminalDisposition === "no_reply" || run.phase === "no_reply")
+	) {
+		return gbAgentDraftStatus === "human_review" ? "amber" : null;
+	}
 	if (
 		run?.status === "final" &&
 		(run.handoffReason || run.phase === "failed")

@@ -203,4 +203,84 @@ describe("GbAgentDraftStatusIndicator", () => {
 				?.getAttribute("class"),
 		).toContain("text-emerald-500");
 	});
+
+	// ── Soft-end (PR B): no_reply renders NOTHING ─────────────────────────────
+
+	it("renders no badge for a no_reply terminal disposition", () => {
+		setRun("conv-1", {
+			status: "final",
+			phase: "no_reply",
+			terminalDisposition: "no_reply",
+			noReplyReason: "soft_close",
+		});
+		const { queryByTestId } = renderWithIntl(
+			<GbAgentDraftStatusIndicator conversationId="conv-1" />,
+		);
+		expect(queryByTestId("gb-agent-draft-status-indicator")).toBeNull();
+	});
+
+	it("never paints amber for a no_reply run even with a stale handoffReason", () => {
+		// Regression guard for the pre-PR-B coercion: every non-draft final frame
+		// set handoffReason, and any handoffReason painted amber "needs human".
+		setRun("conv-1", {
+			status: "final",
+			phase: "no_reply",
+			terminalDisposition: "no_reply",
+			handoffReason: "no_reply",
+		});
+		const { queryByTestId } = renderWithIntl(
+			<GbAgentDraftStatusIndicator conversationId="conv-1" />,
+		);
+		expect(queryByTestId("gb-agent-draft-status-indicator")).toBeNull();
+	});
+
+	it("still paints amber for a genuine human_review handoff", () => {
+		setRun("conv-1", {
+			status: "final",
+			phase: "failed",
+			terminalDisposition: "human_review",
+			handoffReason: "needs_human",
+		});
+		const svg = renderWithIntl(
+			<GbAgentDraftStatusIndicator conversationId="conv-1" />,
+		)
+			.getByTestId("gb-agent-draft-status-indicator")
+			.querySelector("svg");
+		expect(svg?.getAttribute("class")).toContain("text-amber-500");
+	});
+
+	it("falls back to a server-side human_review draft even when the run soft-ended", () => {
+		// A quiet `no_reply` run must not HIDE a real pending non-sendable handoff
+		// row for the same conversation: resolveVisual returns null for the run,
+		// which lets the server-backed fallbackStatus paint amber as it should.
+		setRun("conv-1", {
+			status: "final",
+			phase: "no_reply",
+			terminalDisposition: "no_reply",
+		});
+		const badge = renderWithIntl(
+			<GbAgentDraftStatusIndicator
+				conversationId="conv-1"
+				fallbackStatus="human_review"
+			/>,
+		).getByTestId("gb-agent-draft-status-indicator");
+		expect(badge.querySelector("svg")?.getAttribute("class")).toContain(
+			"text-amber-500",
+		);
+	});
+
+	it("renders nothing for a soft-ended run with no server-side draft", () => {
+		setRun("conv-1", {
+			status: "final",
+			phase: "no_reply",
+			terminalDisposition: "no_reply",
+		});
+		const { queryByTestId } = renderWithIntl(
+			<GbAgentDraftStatusIndicator
+				conversationId="conv-1"
+				fallbackStatus={null}
+			/>,
+		);
+		expect(queryByTestId("gb-agent-draft-status-indicator")).toBeNull();
+	});
 });

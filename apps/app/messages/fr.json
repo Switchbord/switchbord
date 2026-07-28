@@ -1459,6 +1459,7 @@
 				"gbAgentDraftWithMeStreaming": "Rédaction avec vous…",
 				"gbAgentDraftWithMeReady": "Brouillon prêt dans l'éditeur",
 				"gbAgentDraftWithMeHandoff": "Transmis à un humain pour révision",
+				"gbAgentDraftWithMeNoReply": "Aucune réponse nécessaire",
 				"gbAgentDraftWithMeFailed": "Échec de la rédaction — réessayez",
 				"gbAgentDraftWithMeReasoning": "Afficher le raisonnement",
 				"gbAgentDraftWithMeClose": "Fermer",

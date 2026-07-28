@@ -3184,6 +3184,36 @@ export const InboxWorkspace = ({
 					// BORD-922: terminal `completed` broadcast also retires the
 					// per-conversation self-timeout — the realtime channel won.
 					cancelSelfTimeout(cid);
+					// Soft-end (PR B): a completed broadcast now carries the terminal
+					// shape. When the connector chose SILENCE, settle the run as a quiet
+					// terminal success so the cell shows no badge instead of inheriting
+					// a stale violet/green state or (worse) an amber "needs human".
+					// Older workers omit these fields entirely — in that case fall back
+					// to the previous behaviour (clear the timers and refresh drafts).
+					const connectorStatus =
+						typeof payload.connectorStatus === "string"
+							? payload.connectorStatus
+							: null;
+					const broadcastRoute =
+						typeof payload.route === "string" ? payload.route : null;
+					if (connectorStatus === "no_reply" || broadcastRoute === "no_reply") {
+						runStore.setRun(cid, {
+							status: "final",
+							phase: "no_reply",
+							terminalDisposition: "no_reply",
+							handoffReason: null,
+							noReplyReason:
+								typeof payload.noReplyReason === "string"
+									? payload.noReplyReason
+									: null,
+							startedAt: null,
+							timeoutMs: null,
+						});
+						// No draft was created, so there is nothing to fetch — but keep the
+						// conversation refresh so ordering/preview stay current.
+						queueConversationRefresh(cid);
+						return;
+					}
 					runStore.setRun(cid, {
 						startedAt: null,
 						timeoutMs: null,
@@ -4115,6 +4145,13 @@ export const InboxWorkspace = ({
 					useGbAgentDraftRunsStore.getState().setRun(conversationId, {
 						status: "final",
 						phase: mode === "human_review_preview" ? "failed" : "ready",
+						// Soft-end (PR B): an actual pending draft exists, so this run is
+						// definitively NOT a soft ending. Overwrite the disposition
+						// explicitly — a stale `no_reply` left by an earlier broadcast
+						// would otherwise suppress the green/amber badge for a real draft.
+						terminalDisposition:
+							mode === "human_review_preview" ? "human_review" : "draft",
+						noReplyReason: null,
 						// Server-side proactive drafts are seeded into the composer by the
 						// guarded block below only when the composer is empty. Do NOT mirror
 						// the body into finalDraftText here: GbAgentDraftWithMeAction treats a

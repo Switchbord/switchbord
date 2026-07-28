@@ -182,6 +182,8 @@ export const GbAgentDraftWithMeAction = ({
 		traceEvents,
 		finalDraftText,
 		handoffReason,
+		terminalDisposition,
+		noReplyReason,
 		lastError,
 		inboundMessageId,
 		sessionId,
@@ -230,8 +232,16 @@ export const GbAgentDraftWithMeAction = ({
 
 	const streaming = status === "streaming";
 	const active = streaming || status === "final" || status === "error";
-	const handedOff = status === "final" && Boolean(handoffReason);
-	const ready = status === "final" && !handoffReason && Boolean(finalDraftText);
+	// Soft-end (PR B): a `no_reply` run is terminal SUCCESS and must NOT count as
+	// a handoff (amber "needs human") — that was the pre-PR-B bug where every
+	// non-draft final frame set handoffReason and painted amber.
+	const softEnded = status === "final" && terminalDisposition === "no_reply";
+	const handedOff = status === "final" && !softEnded && Boolean(handoffReason);
+	const ready =
+		status === "final" &&
+		!softEnded &&
+		!handoffReason &&
+		Boolean(finalDraftText);
 	const failed = status === "error";
 	const disabled = streaming || !latestInboundMessageId;
 	// BORD-740 belt-and-suspenders: surface which leg of the fallback chain we're
@@ -300,7 +310,18 @@ export const GbAgentDraftWithMeAction = ({
 					status: status === "error" ? "error" : "final",
 					trace: traceEvents,
 					...(finalDraftText ? { finalDraft: finalDraftText } : {}),
-					...(handoffReason ? { handoffReason } : {}),
+					// Soft-end (PR B): never send a handoffReason for a `no_reply` run —
+					// the artifact row's handoff_required/handoff_reason columns mean
+					// "an operator must take this over", which is exactly what a quiet
+					// close is not. The disposition/reason go through as their own
+					// bounded fields instead.
+					...(handoffReason && terminalDisposition !== "no_reply"
+						? { handoffReason }
+						: {}),
+					...(terminalDisposition ? { terminalDisposition } : {}),
+					...(terminalDisposition === "no_reply" && noReplyReason
+						? { noReplyReason }
+						: {}),
 				}),
 			},
 		).catch(() => {
@@ -311,8 +332,10 @@ export const GbAgentDraftWithMeAction = ({
 		finalDraftText,
 		handoffReason,
 		inboundMessageId,
+		noReplyReason,
 		sessionId,
 		status,
+		terminalDisposition,
 		traceEvents,
 	]);
 
@@ -372,6 +395,11 @@ export const GbAgentDraftWithMeAction = ({
 
 	useEffect(() => {
 		if (!onDraftError) return;
+		// Soft-end (PR B): a `no_reply` run is a successful outcome, so it must
+		// never surface as an operator-facing error/handoff toast. `handedOff`
+		// already excludes it; this early return documents the invariant and
+		// guards against a future refactor reintroducing the coercion.
+		if (softEnded) return;
 		const failureMessage = failed
 			? (lastError?.message ?? t("gbAgentDraftWithMeFailed"))
 			: handedOff
@@ -395,6 +423,7 @@ export const GbAgentDraftWithMeAction = ({
 		lastError?.message,
 		onDraftError,
 		sessionId,
+		softEnded,
 		t,
 	]);
 
@@ -448,20 +477,26 @@ export const GbAgentDraftWithMeAction = ({
 	const showPanel = active && !panelDismissed;
 
 	// Status dot + label for the minimized bar. Green = draft ready.
+	// Soft-end (PR B): a `no_reply` run gets a NEUTRAL slate dot and a quiet
+	// "no reply needed" label — never amber (handoff) and never red (failure).
 	const dotClass = ready
 		? "bg-emerald-500"
 		: failed
 			? "bg-destructive"
-			: handedOff
-				? "bg-amber-500"
-				: "bg-violet-500 animate-pulse";
+			: softEnded
+				? "bg-slate-400 dark:bg-slate-500"
+				: handedOff
+					? "bg-amber-500"
+					: "bg-violet-500 animate-pulse";
 	const barLabel = ready
 		? t("gbAgentDraftWithMeReady")
 		: failed
 			? t("gbAgentDraftWithMeFailed")
-			: handedOff
-				? t("gbAgentDraftWithMeHandoff")
-				: t("gbAgentDraftWithMeStreaming");
+			: softEnded
+				? t("gbAgentDraftWithMeNoReply")
+				: handedOff
+					? t("gbAgentDraftWithMeHandoff")
+					: t("gbAgentDraftWithMeStreaming");
 
 	return (
 		<div className="flex flex-col gap-1.5">

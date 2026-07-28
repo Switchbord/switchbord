@@ -21,6 +21,7 @@ const hookStateMock = vi.hoisted(() => ({
 		| "retrying"
 		| "falling_back"
 		| "ready"
+		| "no_reply"
 		| "failed"
 		| "cancelled",
 	usedFallback: false,
@@ -31,6 +32,13 @@ const hookStateMock = vi.hoisted(() => ({
 	}>,
 	finalDraftText: "",
 	handoffReason: null as string | null,
+	terminalDisposition: null as
+		| "draft"
+		| "human_review"
+		| "no_reply"
+		| "failed"
+		| null,
+	noReplyReason: null as string | null,
 	lastError: null as { message: string; recoverable?: boolean } | null,
 	inboundMessageId: null as string | null,
 	sessionId: null as string | null,
@@ -103,6 +111,8 @@ describe("GbAgentDraftWithMeAction", () => {
 		hookStateMock.traceEvents = [];
 		hookStateMock.finalDraftText = "";
 		hookStateMock.handoffReason = null;
+		hookStateMock.terminalDisposition = null;
+		hookStateMock.noReplyReason = null;
 		hookStateMock.lastError = null;
 		hookStateMock.inboundMessageId = null;
 		hookStateMock.sessionId = null;
@@ -586,6 +596,84 @@ describe("GbAgentDraftWithMeAction", () => {
 		expect(
 			screen.getByText(/handed to a human|human review|handoff/i),
 		).toBeTruthy();
+	});
+
+	// ── Soft-end (PR B): a no_reply run is quiet, not amber/red ───────────────
+
+	it("shows a quiet 'No reply needed' bar for a no_reply run", async () => {
+		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(accessResponse(true)));
+		hookStateMock.status = "final";
+		hookStateMock.phase = "no_reply";
+		hookStateMock.terminalDisposition = "no_reply";
+		hookStateMock.noReplyReason = "soft_close";
+		hookStateMock.inboundMessageId = "inbound-1";
+
+		renderWithIntl(
+			<GbAgentDraftWithMeAction
+				conversationId="conv-1"
+				messages={[message({ id: "inbound-1" })]}
+			/>,
+		);
+
+		await screen.findByTestId("gb-agent-draft-with-me-panel");
+		expect(screen.getByText("No reply needed")).toBeTruthy();
+		// Never the handoff copy, never the failure copy.
+		expect(screen.queryByText(/handed to a human/i)).toBeNull();
+		// Neutral dot: not amber (handoff) and not destructive (failure).
+		const dot = screen.getByTestId("gb-agent-draft-with-me-status-dot");
+		expect(dot.getAttribute("class")).toContain("bg-slate-400");
+		expect(dot.getAttribute("class")).not.toContain("bg-amber");
+		expect(dot.getAttribute("class")).not.toContain("bg-destructive");
+	});
+
+	it("never calls onDraftError for a no_reply run", async () => {
+		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(accessResponse(true)));
+		const onDraftError = vi.fn();
+		const onDraftReady = vi.fn();
+		hookStateMock.status = "final";
+		hookStateMock.phase = "no_reply";
+		hookStateMock.terminalDisposition = "no_reply";
+		hookStateMock.inboundMessageId = "inbound-1";
+		hookStateMock.sessionId = "session-no-reply";
+
+		renderWithIntl(
+			<GbAgentDraftWithMeAction
+				conversationId="conv-1"
+				messages={[message({ id: "inbound-1" })]}
+				onDraftError={onDraftError}
+				onDraftReady={onDraftReady}
+			/>,
+		);
+
+		await screen.findByTestId("gb-agent-draft-with-me-panel");
+		expect(onDraftError).not.toHaveBeenCalled();
+		expect(onDraftReady).not.toHaveBeenCalled();
+	});
+
+	it("does not call onDraftError for a no_reply run carrying a stale handoffReason", async () => {
+		// Pre-PR-B, the stream hook stamped handoffReason on EVERY non-draft final
+		// frame — including no_reply — which fired the operator-facing handoff
+		// error. The disposition must win over the legacy field.
+		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(accessResponse(true)));
+		const onDraftError = vi.fn();
+		hookStateMock.status = "final";
+		hookStateMock.phase = "no_reply";
+		hookStateMock.terminalDisposition = "no_reply";
+		hookStateMock.handoffReason = "no_reply";
+		hookStateMock.inboundMessageId = "inbound-1";
+		hookStateMock.sessionId = "session-stale-handoff";
+
+		renderWithIntl(
+			<GbAgentDraftWithMeAction
+				conversationId="conv-1"
+				messages={[message({ id: "inbound-1" })]}
+				onDraftError={onDraftError}
+			/>,
+		);
+
+		await screen.findByTestId("gb-agent-draft-with-me-panel");
+		expect(onDraftError).not.toHaveBeenCalled();
+		expect(screen.getByText("No reply needed")).toBeTruthy();
 	});
 
 	// BORD-740 #1: the panel renders the live streaming answer text.

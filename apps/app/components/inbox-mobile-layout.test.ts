@@ -133,6 +133,40 @@ describe("resolveMobileConversationRowVisualState", () => {
 			}).hachureTone,
 		).toBe("red");
 	});
+
+	// ── Soft-end (PR B): a no_reply run is quiet, never amber ─────────────────
+
+	it("keeps a no_reply run tone-free on mobile rows", () => {
+		expect(
+			resolveMobileConversationRowVisualState(baseConversation, {
+				status: "final",
+				phase: "no_reply",
+				handoffReason: null,
+				terminalDisposition: "no_reply",
+			}).hachureTone,
+		).toBeNull();
+		// Even with a stale handoffReason from an earlier leg (the pre-PR-B
+		// coercion), a soft ending must not paint the "needs human" amber tone.
+		expect(
+			resolveMobileConversationRowVisualState(baseConversation, {
+				status: "final",
+				phase: "no_reply",
+				handoffReason: "no_reply",
+				terminalDisposition: "no_reply",
+			}).hachureTone,
+		).toBeNull();
+	});
+
+	it("still shows amber for a genuine human_review run on mobile rows", () => {
+		expect(
+			resolveMobileConversationRowVisualState(baseConversation, {
+				status: "final",
+				phase: "failed",
+				handoffReason: "needs_human",
+				terminalDisposition: "human_review",
+			}).hachureTone,
+		).toBe("amber");
+	});
 });
 
 describe("InboxMobileLayout contact detail hydration", () => {

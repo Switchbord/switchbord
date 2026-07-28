@@ -298,6 +298,16 @@ export const buildProactivePayload = (input: {
 	readonly clientContext?: RawClientContext;
 	readonly includeCustomerTravelContext?: boolean;
 	readonly redactionMode?: "redacted" | "passthrough";
+	/**
+	 * Soft-end (PR B): why this proactive job was queued. Forwarded to GBCA as
+	 * bounded `context.automation` so its (future) soft-ending policy can only
+	 * choose silence inside an autonomous continuation chain.
+	 *
+	 * Comes from the trusted outbox job payload (`parseProactiveDraftJobPayload`),
+	 * never from chat text. Optional so legacy/synthetic callers keep working;
+	 * when omitted no automation block is sent at all (a manual-shaped request).
+	 */
+	readonly triggerReason?: ProactiveDraftTriggerReason;
 }): ConnectorDraftRunJobPayload | null => {
 	// endpointUrl comes from the workspaces.metadata JSON blob — it was
 	// validated at settings-save time but nothing guarantees the stored value
@@ -390,6 +400,19 @@ export const buildProactivePayload = (input: {
 			activeInquiry: shared.activeInquiry,
 			allowedActions: ["draft_reply"],
 			...(customerTravelContext ? { customerTravelContext } : {}),
+			// Soft-end (PR B): bounded automation metadata. `autonomousContinuation`
+			// is the TRIGGER REASON fact ("this send is the next leg of a chain
+			// Switchbord already started"), NOT the depth cap and NOT anything
+			// inferred from the conversation. website_widget sends false until the
+			// product defines widget continuation semantics.
+			...(input.triggerReason
+				? {
+						automation: {
+							triggerReason: input.triggerReason,
+							autonomousContinuation: input.triggerReason === "continuation",
+						},
+					}
+				: {}),
 		},
 	} as unknown as ConnectorDraftRunJobPayload;
 };
@@ -937,6 +960,9 @@ export const runProactiveDraftJob = async (input: {
 		channelId: conv.channel_id ?? null,
 		channelProvider,
 		includeCustomerTravelContext: settings.includeCustomerTravelContext,
+		// Soft-end (PR B): propagate the trusted outbox trigger reason so GBCA
+		// receives context.automation on every proactive run.
+		triggerReason: jobPayload.triggerReason,
 		clientContext:
 			settings.includeCustomerTravelContext && travelSnapshot?.context
 				? {

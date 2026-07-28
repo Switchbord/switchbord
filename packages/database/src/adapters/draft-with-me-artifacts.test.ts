@@ -156,8 +156,12 @@ describe("recordDraftWithMeArtifactsInSupabase", () => {
 		expect(row.reviewed_by).toBe("user-1");
 		// Mode B never creates a customer-visible draft row.
 		expect(row.finalizer_action).toBe("skipped_no_draft");
-		expect(row.route).toBe("no_reply");
+		// Soft-end (PR B): operator-assist artifacts must NOT be stamped
+		// route='no_reply' — that metric now means "the responder decided to stay
+		// silent". A Mode B row keeps its identity via trigger_source/intent.
+		expect(row.route).toBeNull();
 		expect(row.trigger_source).toBe("draft_with_me");
+		expect(row.intent).toBe("draft_with_me.final");
 		// Reasoning + final draft live in metadata.draftWithMe.
 		const metadata = row.metadata as {
 			draftWithMe: {

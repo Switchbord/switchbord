@@ -53,6 +53,10 @@ type DraftWithMeSnapshot = {
 	readonly usedFallback: boolean;
 	readonly finalDraftText: string;
 	readonly handoffReason: string | null;
+	// Soft-end (PR B): included in the debug export so an operator reporting
+	// "the agent said nothing" can paste the exact terminal disposition + reason.
+	readonly terminalDisposition?: string | null;
+	readonly noReplyReason?: string | null;
 	readonly inboundMessageId: string | null;
 	readonly sessionId: string | null;
 	readonly traceEvents?: readonly DraftWithMeTraceEvent[];
@@ -241,6 +245,8 @@ export const buildInboxChatClipboardJson = ({
 						usedFallback: draftWithMe.usedFallback,
 						finalDraftText: draftWithMe.finalDraftText || undefined,
 						handoffReason: draftWithMe.handoffReason,
+						terminalDisposition: draftWithMe.terminalDisposition,
+						noReplyReason: draftWithMe.noReplyReason,
 						inboundMessageId: draftWithMe.inboundMessageId,
 						sessionId: draftWithMe.sessionId,
 						traceEvents:

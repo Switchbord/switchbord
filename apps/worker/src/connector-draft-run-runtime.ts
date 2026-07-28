@@ -14,7 +14,9 @@ import {
 import {
 	buildCustomerTravelContext,
 	CONNECTOR_DRAFT_RUN_REQUEST_V1_VERSION,
+	type ConnectorAutomationContext,
 	type ConnectorDraftRunRequestV1,
+	type ConnectorNoReplyReason,
 	type CustomerTravelContext,
 	connectorDraftRunRequestV1Schema,
 	connectorDraftRunResponseV1Schema,
@@ -123,6 +125,13 @@ export type ConnectorDraftRunJobPayload = {
 		readonly customerTravelContext?: ReturnType<
 			typeof buildCustomerTravelContext
 		>;
+		/**
+		 * Soft-end (PR B): bounded automation metadata (trigger reason +
+		 * autonomous-continuation boolean) forwarded verbatim to GBCA. Must survive
+		 * this allowlist parser — adding it only in `buildProactivePayload` would
+		 * be silently dropped here before the outbound request is built.
+		 */
+		readonly automation?: ConnectorAutomationContext;
 	};
 };
 
@@ -463,6 +472,38 @@ const parseActiveInquiry = (
 	return activeInquiry;
 };
 
+const AUTOMATION_TRIGGER_REASONS = new Set([
+	"all_inbound",
+	"flow_completion",
+	"keyword",
+	"continuation",
+	"website_widget",
+]);
+
+/**
+ * Soft-end (PR B): preserve the bounded automation block through the worker's
+ * allowlist context parser. Fails CLOSED — a malformed/unknown trigger reason or
+ * a non-boolean flag drops the whole block rather than forwarding a shape GBCA's
+ * strict schema would reject (which would fail the entire draft run).
+ */
+const parseAutomation = (
+	value: unknown,
+): ConnectorAutomationContext | undefined => {
+	if (!isRecord(value)) return undefined;
+	const triggerReason = value.triggerReason;
+	if (
+		typeof triggerReason !== "string" ||
+		!AUTOMATION_TRIGGER_REASONS.has(triggerReason)
+	) {
+		return undefined;
+	}
+	if (typeof value.autonomousContinuation !== "boolean") return undefined;
+	return {
+		triggerReason: triggerReason as ConnectorAutomationContext["triggerReason"],
+		autonomousContinuation: value.autonomousContinuation,
+	};
+};
+
 const parseContext = (
 	value: unknown,
 ): ConnectorDraftRunJobPayload["context"] => {
@@ -470,6 +511,7 @@ const parseContext = (
 	const allowedActions = Array.isArray(record.allowedActions)
 		? record.allowedActions.filter(allowedAction)
 		: [];
+	const automation = parseAutomation(record.automation);
 	return {
 		...(optionalString(record.campaignId)
 			? { campaignId: optionalString(record.campaignId) }
@@ -497,6 +539,7 @@ const parseContext = (
 					),
 				}
 			: {}),
+		...(automation ? { automation } : {}),
 	};
 };
 
@@ -863,6 +906,14 @@ const buildRequest = (
  * these on the workspace :conversations channel and retires its in-flight
  * "thinking" affordance the instant a run resolves — completion OR failure —
  * instead of leaning on the 60s client timeout or the pending-draft banner.
+ *
+ * Soft-end (PR B): a `completed` broadcast now also carries the TERMINAL SHAPE
+ * (connector status / persisted route / finalizer action, plus the closed-enum
+ * no-reply reason when present) so the inbox can tell a quiet `no_reply` apart
+ * from an amber `human_review` WITHOUT re-querying drafts. Strictly bounded
+ * identifiers/enums — never draft bodies, customer text, contact data, tool
+ * output, or raw evidence. All new fields are OPTIONAL so consumers on an older
+ * bundle keep working during a rolling deploy.
  */
 export type ConnectorDraftRunOutcomeBroadcast = {
 	readonly runId: string;
@@ -870,6 +921,10 @@ export type ConnectorDraftRunOutcomeBroadcast = {
 	readonly status: "started" | "completed" | "failed";
 	readonly inboundMessageId?: string;
 	readonly reason?: string;
+	readonly connectorStatus?: "draft_created" | "human_review" | "no_reply";
+	readonly route?: "draft_reply" | "human_review" | "no_reply";
+	readonly action?: "created_draft" | "duplicate_skipped" | "skipped_no_draft";
+	readonly noReplyReason?: ConnectorNoReplyReason;
 };
 
 /**
@@ -898,6 +953,12 @@ const broadcastConnectorDraftRunOutcome = async (
 		...(outcome.reason
 			? { reason: redactConnectorText(outcome.reason).slice(0, 300) }
 			: {}),
+		...(outcome.connectorStatus
+			? { connectorStatus: outcome.connectorStatus }
+			: {}),
+		...(outcome.route ? { route: outcome.route } : {}),
+		...(outcome.action ? { action: outcome.action } : {}),
+		...(outcome.noReplyReason ? { noReplyReason: outcome.noReplyReason } : {}),
 	};
 	await broadcastEvent(workspaceId, event, payload);
 };
@@ -1078,10 +1139,25 @@ const executeConnectorDraftRunJob = async (input: {
 
 	// BORD-738: the run reached a successful terminal state — tell the inbox so
 	// it can retire the in-flight affordance immediately. Best-effort.
+	// Soft-end (PR B): carry the bounded terminal shape so the inbox can paint a
+	// quiet `no_reply` differently from an amber `human_review` without a
+	// follow-up query. Derived from the persistence result + the parsed connector
+	// response only — no draft body or customer text.
 	await broadcastConnectorDraftRunOutcome(job.workspaceId, {
 		runId: payload.connectorRunId,
 		conversationId: payload.conversationId,
+		inboundMessageId: payload.inboundMessageId,
 		status: "completed",
+		...(connectorResponse.status === "draft_created" ||
+		connectorResponse.status === "human_review" ||
+		connectorResponse.status === "no_reply"
+			? { connectorStatus: connectorResponse.status }
+			: {}),
+		route: result.route,
+		action: result.action,
+		...(connectorResponse.noReply?.reason
+			? { noReplyReason: connectorResponse.noReply.reason }
+			: {}),
 	});
 
 	return {

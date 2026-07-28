@@ -46,6 +46,23 @@ const artifactsBodySchema = z
 			.default([]),
 		finalDraft: z.string().max(MAX_FINAL_DRAFT_LENGTH).optional(),
 		handoffReason: z.string().trim().max(MAX_TRACE_LABEL_LENGTH).optional(),
+		// Soft-end (PR B): the run's explicit terminal disposition + closed-enum
+		// soft-end reason. Optional so an older client bundle (which sends neither)
+		// keeps working through a rolling deploy. Closed sets only — no free text.
+		terminalDisposition: z
+			.enum(["draft", "human_review", "no_reply", "failed"])
+			.optional(),
+		noReplyReason: z
+			.enum([
+				"soft_close",
+				"not_interested",
+				"not_this_year",
+				"already_booked",
+				"aggravated_stop",
+				"low_signal_continuation",
+				"explicit_silence",
+			])
+			.optional(),
 		latencyMs: z.number().int().nonnegative().optional(),
 	})
 	.strict();
@@ -117,6 +134,15 @@ export const POST = async (request: Request, context: RouteContext) => {
 			...(body.data.finalDraft ? { finalDraft: body.data.finalDraft } : {}),
 			...(body.data.handoffReason
 				? { handoffReason: body.data.handoffReason }
+				: {}),
+			// Soft-end (PR B): pass the disposition/reason through as bounded
+			// artifact metadata. NOT as handoff_reason — a quiet close is not an
+			// operator handoff.
+			...(body.data.terminalDisposition
+				? { terminalDisposition: body.data.terminalDisposition }
+				: {}),
+			...(body.data.noReplyReason
+				? { noReplyReason: body.data.noReplyReason }
 				: {}),
 			...(typeof body.data.latencyMs === "number"
 				? { latencyMs: body.data.latencyMs }

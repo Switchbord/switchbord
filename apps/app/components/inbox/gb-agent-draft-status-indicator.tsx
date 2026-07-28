@@ -39,6 +39,7 @@ const resolveVisual = (
 	phase: string,
 	handoffReason: string | null,
 	finalDraftText: string,
+	terminalDisposition: string | null,
 ): IndicatorVisual | null => {
 	if (status === "streaming") {
 		return {
@@ -48,6 +49,13 @@ const resolveVisual = (
 		};
 	}
 	if (status === "final") {
+		// Soft-end (PR B): GBCA decided the exchange is closed. That is a QUIET
+		// terminal success — render NOTHING. Checked before the handoff branch
+		// because a stale handoffReason from an earlier leg must not resurrect the
+		// amber "needs human" badge over an intentional silence.
+		if (terminalDisposition === "no_reply" || phase === "no_reply") {
+			return null;
+		}
 		// A handoff (human_review) is amber; a usable staged draft is green.
 		// Server-side proactive drafts keep the body in message_drafts/composer
 		// instead of mirroring it into finalDraftText (which would retrigger the
@@ -97,6 +105,7 @@ export const GbAgentDraftStatusIndicator = ({
 				run.phase,
 				run.handoffReason,
 				run.finalDraftText,
+				run.terminalDisposition,
 			)
 		: null;
 	const fallbackVisual =

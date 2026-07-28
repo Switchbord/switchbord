@@ -237,6 +237,54 @@ describe("buildProactivePayload", () => {
 		expect(payload).not.toBeNull();
 		expect(payload?.channelProvider).toBeUndefined();
 	});
+
+	// ── Soft-end (PR B): context.automation propagation ──────────────────────
+
+	it.each([
+		["continuation", true],
+		["flow_completion", false],
+		["keyword", false],
+		["all_inbound", false],
+		["website_widget", false],
+	] as const)("emits automation metadata for triggerReason %s with autonomousContinuation=%s", (triggerReason, autonomousContinuation) => {
+		const payload = buildProactivePayload({
+			...baseInput,
+			triggerReason,
+			messages: [msg("inbound-1", "inbound", "ciao", "2026-06-12T08:00:00Z")],
+		});
+		expect(payload).not.toBeNull();
+		expect(
+			(payload?.context as { automation?: unknown } | undefined)?.automation,
+		).toEqual({ triggerReason, autonomousContinuation });
+	});
+
+	it("omits automation entirely when no triggerReason is supplied", () => {
+		const payload = buildProactivePayload({
+			...baseInput,
+			messages: [msg("inbound-1", "inbound", "ciao", "2026-06-12T08:00:00Z")],
+		});
+		expect(payload).not.toBeNull();
+		expect(
+			(payload?.context as { automation?: unknown } | undefined)?.automation,
+		).toBeUndefined();
+	});
+
+	it("does not derive autonomousContinuation from the auto-send depth cap", () => {
+		// Depth eligibility and trigger reason are different facts: a deep chain
+		// started by a Flow completion is still NOT a continuation leg.
+		const payload = buildProactivePayload({
+			...baseInput,
+			triggerReason: "flow_completion",
+			messages: [msg("inbound-1", "inbound", "ciao", "2026-06-12T08:00:00Z")],
+		});
+		expect(
+			(
+				payload?.context as
+					| { automation?: { autonomousContinuation?: boolean } }
+					| undefined
+			)?.automation?.autonomousContinuation,
+		).toBe(false);
+	});
 });
 
 // ── runProactiveDraftJob (BORD-855) ───────────────────────────────────────────
@@ -602,6 +650,74 @@ describe("runProactiveDraftJob", () => {
 		expect(result.summary).toBe(
 			"connector.proactive_draft → created_draft connector=gb-customer-agent",
 		);
+	});
+
+	// ── Soft-end (PR B): automation metadata reaches the connector runtime ────
+
+	it.each([
+		["continuation", true],
+		["flow_completion", false],
+		["keyword", false],
+		["all_inbound", false],
+		["website_widget", false],
+	] as const)("forwards automation { %s, %s } into the synthetic connector.draft_run payload", async (triggerReason, autonomousContinuation) => {
+		getSettingsMock.mockResolvedValue(enabledSettings());
+		runConnectorDraftRunJobMock.mockResolvedValue({
+			jobType: "connector.draft_run",
+			summary: "created_draft connector=gb-customer-agent",
+		});
+		await runProactiveDraftJob({
+			job: proactiveJob({
+				payload: {
+					conversationId: "conversation-1",
+					inboundMessageId: "inbound-1",
+					triggerReason,
+				},
+			}),
+			admin: fakeAdmin({
+				workspaces: workspaceWithEndpoint(
+					"https://gb-agent.example.com/api/agent/draft-run",
+				),
+				conversations: conversationRow(),
+			}),
+		});
+
+		const call = runConnectorDraftRunJobMock.mock.calls[0]?.[0];
+		// The payload handed to the connector runtime is the parsed one — i.e.
+		// this also proves parseConnectorDraftRunJobPayload/parseContext did not
+		// drop the block on the way through the allowlist parser.
+		expect(call.payload.context.automation).toEqual({
+			triggerReason,
+			autonomousContinuation,
+		});
+	});
+
+	it("defaults a legacy job with no triggerReason to all_inbound automation", async () => {
+		getSettingsMock.mockResolvedValue(enabledSettings());
+		runConnectorDraftRunJobMock.mockResolvedValue({
+			jobType: "connector.draft_run",
+			summary: "created_draft connector=gb-customer-agent",
+		});
+		await runProactiveDraftJob({
+			job: proactiveJob({
+				payload: {
+					conversationId: "conversation-1",
+					inboundMessageId: "inbound-1",
+				},
+			}),
+			admin: fakeAdmin({
+				workspaces: workspaceWithEndpoint(
+					"https://gb-agent.example.com/api/agent/draft-run",
+				),
+				conversations: conversationRow(),
+			}),
+		});
+
+		const call = runConnectorDraftRunJobMock.mock.calls[0]?.[0];
+		expect(call.payload.context.automation).toEqual({
+			triggerReason: "all_inbound",
+			autonomousContinuation: false,
+		});
 	});
 });
 
@@ -1295,6 +1411,71 @@ describe("auto-send-first via runProactiveDraftJob", () => {
 				conversations: conversationRow(),
 				websiteWidgetChannels: widgetSettingsRow("auto_send"),
 				messageDraftResults: [emptyRows, emptyRows, pendingSendableDraft],
+				messageResults: [emptyRows],
+			}),
+		});
+		expect(acceptAutoSendMock).not.toHaveBeenCalled();
+		expect(result.summary).not.toContain("auto-sent");
+	});
+
+	// ── Soft-end (PR B): a no_reply run cannot auto-send ──────────────────────
+
+	it("never auto-sends when a successful run produced no draft (no_reply)", async () => {
+		// A `no_reply` connector outcome persists as skipped_no_draft with NO
+		// message_drafts row, so gate (e) finds no pending sendable draft. This is
+		// the structural guarantee that a courtesy close can never be auto-sent —
+		// locked here so a future "manufacture a placeholder draft for no_reply"
+		// change fails loudly instead of silently sending polite goodbyes.
+		getSettingsMock.mockResolvedValue(autoSendSettings());
+		runConnectorDraftRunJobMock.mockResolvedValue({
+			jobType: "connector.draft_run",
+			summary:
+				"connector.draft_run skipped_no_draft connector=gb-customer-agent inbound=inbound-1 draft=none",
+		});
+		const result = await runProactiveDraftJob({
+			job: flowJob(),
+			admin: gateAdmin({
+				workspaces: workspaceWithEndpoint(
+					"https://gb-agent.example.com/api/agent/draft-run",
+				),
+				conversations: conversationRow(),
+				// prior autoSent → prior accepted → sendable draft lookup (all empty:
+				// a no_reply run created nothing).
+				messageDraftResults: [emptyRows, emptyRows, emptyRows],
+				messageResults: [emptyRows],
+			}),
+		});
+		expect(acceptAutoSendMock).not.toHaveBeenCalled();
+		expect(result.summary).toContain("skipped_no_draft");
+		expect(result.summary).not.toContain("auto-sent");
+	});
+
+	it("never auto-sends a human_review handoff row even if it is the pending draft", async () => {
+		getSettingsMock.mockResolvedValue(autoSendSettings());
+		happyDraftRun();
+		const result = await runProactiveDraftJob({
+			job: flowJob(),
+			admin: gateAdmin({
+				workspaces: workspaceWithEndpoint(
+					"https://gb-agent.example.com/api/agent/draft-run",
+				),
+				conversations: conversationRow(),
+				messageDraftResults: [
+					emptyRows,
+					emptyRows,
+					{
+						data: [
+							{
+								id: "draft-hr",
+								route: "human_review",
+								status: "pending",
+								content: "[gb-agent:human_review] non-sendable handoff packet",
+								proposed_at: "2026-07-04T12:53:23.609Z",
+							},
+						],
+						error: null,
+					},
+				],
 				messageResults: [emptyRows],
 			}),
 		});
