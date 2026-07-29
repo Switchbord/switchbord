@@ -235,6 +235,29 @@ describe("MessageBubble", () => {
 		expect(placeholder?.className).toContain("text-muted-foreground");
 	});
 
+	it("names the provider-reported unsupported subtype", () => {
+		const { container } = renderWithIntl(
+			<MessageBubble
+				message={baseMessage({
+					body: "[unsupported] Message type is currently not supported.",
+					meta: {
+						mediaType: "unsupported",
+						unsupported: {
+							type: "video_note",
+							code: 131051,
+							details: "Message type is currently not supported.",
+						},
+					},
+				})}
+				isRunStart
+				isRunEnd
+			/>,
+		);
+
+		const placeholder = container.querySelector("[data-message-unsupported]");
+		expect(placeholder?.textContent).toBe("Unsupported message: video note");
+	});
+
 	it("falls back to the generic unsupported placeholder when details are absent (BORD-414)", () => {
 		const { container } = renderWithIntl(
 			<MessageBubble

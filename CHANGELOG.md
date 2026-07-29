@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.142 — 2026-07-29
+
+### Fixed
+- **Identify unsupported WhatsApp message subtypes.** Meta Cloud API v25 reports unsupported inbound content as `type: "unsupported"`, with error `131051` and the original subtype under `unsupported.type`. Switchbord previously overwrote that provider object with only the generic code/details, so a `video_note` appeared as “Message type is currently not supported.” Preserve the subtype through webhook parsing, message persistence, server hydration, realtime broadcasts, IndexedDB metadata, the message bubble, and chat export. Operators now see “Unsupported message: video note,” while unknown/malformed payloads retain the existing generic fallback. The recording itself remains unavailable because Meta supplies no media object or media id for this webhook shape.
+
 ## v0.18.140 — 2026-07-27
 
 ### Added

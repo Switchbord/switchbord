@@ -1,8 +1,8 @@
 // BORD-414: tests for unsupported-message (Cloud API error 131051) parsing
 // and persistence. WhatsApp delivers `type: "unsupported"` messages with an
-// empty body and an `errors` array; we extract the first error's code +
-// details into `payload.unsupported` so the inbox can render a descriptive
-// placeholder instead of a blank bubble.
+// empty body, an `errors` array, and the original subtype under
+// `unsupported.type`; preserve all of it in `payload.unsupported` so the inbox
+// can identify what the customer sent instead of rendering a blank bubble.
 
 import { describe, expect, it } from "vitest";
 import { upsertInboundMessage } from "../messages";
@@ -62,16 +62,21 @@ const buildFake = (seed: Partial<Store> = {}) => {
 			},
 			update: (patch: unknown) => {
 				state.pendingUpdate = patch as Row;
-				return {
+				const filter = {
 					eq: (col: unknown, val: unknown) => {
 						state.filters.push([col as string, val]);
+						return filter;
+					},
+					// biome-ignore lint/suspicious/noThenProperty: Supabase query builders are intentionally awaitable test doubles.
+					then: (resolve: (value: { error: null }) => unknown) => {
 						const target = rows.find(match);
 						if (target && state.pendingUpdate) {
 							Object.assign(target, state.pendingUpdate);
 						}
-						return Promise.resolve({ error: null });
+						return Promise.resolve(resolve({ error: null }));
 					},
 				};
+				return filter;
 			},
 		};
 		return api;
@@ -89,6 +94,7 @@ describe("extractUnsupportedMessageInfo — BORD-414", () => {
 	it("extracts code + details from a Cloud API unsupported payload", () => {
 		const info = extractUnsupportedMessageInfo("unsupported", {
 			type: "unsupported",
+			unsupported: { type: "video_note" },
 			errors: [
 				{
 					code: 131051,
@@ -99,6 +105,7 @@ describe("extractUnsupportedMessageInfo — BORD-414", () => {
 		});
 
 		expect(info).toEqual({
+			type: "video_note",
 			code: 131051,
 			details: "Message type is currently not supported.",
 		});
@@ -109,12 +116,25 @@ describe("extractUnsupportedMessageInfo — BORD-414", () => {
 			extractUnsupportedMessageInfo("unsupported", {
 				errors: [{ code: 131051, details: "Unsupported message type" }],
 			}),
-		).toEqual({ code: 131051, details: "Unsupported message type" });
+		).toEqual({
+			type: undefined,
+			code: 131051,
+			details: "Unsupported message type",
+		});
 		expect(extractUnsupportedMessageInfo("unsupported", {})).toEqual({
+			type: undefined,
 			code: undefined,
 			details: undefined,
 		});
 		expect(extractUnsupportedMessageInfo("text", {})).toBeUndefined();
+	});
+
+	it("drops malformed provider subtypes before operator-facing persistence", () => {
+		expect(
+			extractUnsupportedMessageInfo("unsupported", {
+				unsupported: { type: " VIDEO NOTE\n<script>" },
+			}),
+		).toEqual({ type: undefined, code: undefined, details: undefined });
 	});
 });
 
@@ -133,6 +153,7 @@ describe("upsertInboundMessage — BORD-414 unsupported messages", () => {
 			timestamp: new Date().toISOString(),
 			raw: {
 				type: "unsupported",
+				unsupported: { type: "video_note" },
 				errors: [
 					{
 						code: 131051,
@@ -145,6 +166,7 @@ describe("upsertInboundMessage — BORD-414 unsupported messages", () => {
 			},
 			type: "unsupported",
 			unsupported: {
+				type: "video_note",
 				code: 131051,
 				details: "Message type is currently not supported.",
 			},
@@ -154,6 +176,51 @@ describe("upsertInboundMessage — BORD-414 unsupported messages", () => {
 		expect(store.messages[0]?.payload).toMatchObject({
 			messageType: "unsupported",
 			unsupported: {
+				type: "video_note",
+				code: 131051,
+				details: "Message type is currently not supported.",
+			},
+		});
+	});
+
+	it("backfills the subtype when a retry finds a legacy message row", async () => {
+		const { admin, store } = buildFake({
+			messages: [
+				{
+					id: "legacy-message",
+					workspace_id: "ws-1",
+					provider_message_id: "wamid.UNSUPPORTED",
+					payload: {
+						messageType: "unsupported",
+						unsupported: {
+							code: 131051,
+							details: "Message type is currently not supported.",
+						},
+					},
+				},
+			],
+		});
+
+		await upsertInboundMessage(admin, {
+			workspaceId: "ws-1",
+			conversationId: "conv-1",
+			channelId: "ch-1",
+			contactId: "contact-1",
+			providerMessageId: "wamid.UNSUPPORTED",
+			body: "[unsupported] Message type is currently not supported.",
+			timestamp: "2026-07-28T15:00:53.000Z",
+			raw: { type: "unsupported", unsupported: { type: "video_note" } },
+			type: "unsupported",
+			unsupported: {
+				type: "video_note",
+				code: 131051,
+				details: "Message type is currently not supported.",
+			},
+		});
+
+		expect(store.messages[0]?.payload).toMatchObject({
+			unsupported: {
+				type: "video_note",
 				code: 131051,
 				details: "Message type is currently not supported.",
 			},

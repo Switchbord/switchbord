@@ -757,6 +757,7 @@ describe("scoped realtime broadcast payloads", () => {
 				providerMessageId: "wamid.unsupported.1",
 				messageType: "unsupported",
 				unsupported: {
+					type: "video_note",
 					code: 131051,
 					details: "Message type is currently not supported.",
 				},
@@ -766,6 +767,7 @@ describe("scoped realtime broadcast payloads", () => {
 
 		expect(message?.meta?.mediaType).toBe("unsupported");
 		expect(message?.meta?.unsupported).toEqual({
+			type: "video_note",
 			code: 131051,
 			details: "Message type is currently not supported.",
 		});

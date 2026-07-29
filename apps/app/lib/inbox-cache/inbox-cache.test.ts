@@ -288,6 +288,7 @@ describe("inbox local cache primitives", () => {
 					meta: {
 						mediaType: "unsupported",
 						unsupported: {
+							type: "video_note",
 							code: 131051,
 							details: "Message type is currently not supported.",
 						},
@@ -301,6 +302,7 @@ describe("inbox local cache primitives", () => {
 		expect(cached?.raw.meta).toEqual({
 			mediaType: "unsupported",
 			unsupported: {
+				type: "video_note",
 				code: 131051,
 				details: "Message type is currently not supported.",
 			},

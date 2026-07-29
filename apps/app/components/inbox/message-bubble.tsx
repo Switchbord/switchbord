@@ -642,6 +642,7 @@ const MessageBubbleComponent = ({
 		messageType === "unsupported" || unsupportedInfo !== undefined;
 	const isSystem = messageType === "system";
 	const isDeleted = typeof message.meta?.deletedAt === "string";
+	const unsupportedTypeLabel = unsupportedInfo?.type?.replaceAll("_", " ");
 	const interactiveReply = getInteractiveReply(message);
 	const [actionsOpen, setActionsOpen] = useState(false);
 	const showActions = Boolean(
@@ -740,11 +741,15 @@ const MessageBubbleComponent = ({
 						data-message-unsupported
 						className="text-sm italic text-muted-foreground/80"
 					>
-						{unsupportedInfo?.details
-							? t("unsupportedMessage.withDetails", {
-									details: unsupportedInfo.details,
+						{unsupportedTypeLabel
+							? t("unsupportedMessage.withType", {
+									type: unsupportedTypeLabel,
 								})
-							: message.body || t("unsupportedMessage.generic")}
+							: unsupportedInfo?.details
+								? t("unsupportedMessage.withDetails", {
+										details: unsupportedInfo.details,
+									})
+								: message.body || t("unsupportedMessage.generic")}
 					</span>
 					{isRunEnd ? (
 						<div className="mt-1 flex items-center gap-1 text-[10px] text-muted-foreground/70">
