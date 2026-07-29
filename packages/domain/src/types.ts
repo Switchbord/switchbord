@@ -144,6 +144,8 @@ export interface Message {
 		// BORD-414: error info for WhatsApp `unsupported` message types
 		// (Cloud API code 131051) — rendered as a descriptive placeholder.
 		readonly unsupported?: {
+			/** Provider-reported original subtype, e.g. `video_note`. */
+			readonly type?: string;
 			readonly code?: number;
 			readonly details?: string;
 		};

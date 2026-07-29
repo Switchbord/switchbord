@@ -1576,6 +1576,7 @@ export const upsertInboundMessage = async (
 		// BORD-414: error info for `unsupported` message types (Cloud API
 		// code 131051) so the inbox can render a descriptive placeholder.
 		readonly unsupported?: {
+			readonly type?: string;
 			readonly code?: number;
 			readonly details?: string;
 		};
@@ -1624,6 +1625,19 @@ export const upsertInboundMessage = async (
 				},
 			}
 		: {};
+	const unsupportedPayload = input.unsupported
+		? {
+				unsupported: {
+					...(input.unsupported.type ? { type: input.unsupported.type } : {}),
+					...(input.unsupported.code !== undefined
+						? { code: input.unsupported.code }
+						: {}),
+					...(input.unsupported.details
+						? { details: input.unsupported.details }
+						: {}),
+				},
+			}
+		: {};
 
 	const existingResult = await admin
 		.from("messages")
@@ -1644,6 +1658,7 @@ export const upsertInboundMessage = async (
 		// This handles the race where the message was persisted before the
 		// BORD-342 worker deploy, or where the outbox job ran twice.
 		const existing = existingResult.data;
+		let resolvedExisting = existing;
 		const hasMedia =
 			"media_type" in existing &&
 			(existing as Record<string, unknown>).media_type != null;
@@ -1675,25 +1690,59 @@ export const upsertInboundMessage = async (
 				(Boolean(input.referral.ctwaClid) &&
 					typeof existingCtwaReferral.ctwaClid !== "string");
 			if (shouldBackfillReferral) {
+				const updatedPayload = {
+					...existingPayload,
+					ctwaReferral: {
+						...(existingCtwaReferral ?? {}),
+						...(referralPayload as { ctwaReferral: Record<string, unknown> })
+							.ctwaReferral,
+					},
+				};
 				// biome-ignore lint/suspicious/noExplicitAny: payload JSONB update on generated type.
 				await (admin as any)
 					.from("messages")
-					.update({
-						payload: {
-							...existingPayload,
-							ctwaReferral: {
-								...(existingCtwaReferral ?? {}),
-								...(
-									referralPayload as { ctwaReferral: Record<string, unknown> }
-								).ctwaReferral,
-							},
-						},
-					})
+					.update({ payload: updatedPayload })
 					.eq("id", existing.id)
 					.eq("workspace_id", input.workspaceId);
+				resolvedExisting = {
+					...resolvedExisting,
+					payload: updatedPayload as unknown as Json,
+				};
 			}
 		}
-		return existing;
+		if (input.unsupported?.type) {
+			const existingPayload =
+				extractPayloadRecord(resolvedExisting.payload) ?? {};
+			const existingUnsupported = extractPayloadRecord(
+				existingPayload.unsupported as Json,
+			);
+			if (typeof existingUnsupported?.type !== "string") {
+				const updatedPayload = {
+					...existingPayload,
+					unsupported: {
+						...(existingUnsupported ?? {}),
+						...(
+							unsupportedPayload as {
+								unsupported: Record<string, unknown>;
+							}
+						).unsupported,
+					},
+				};
+				// A provider retry after this fix should repair rows written by older
+				// workers that retained only code/details and lost `unsupported.type`.
+				// biome-ignore lint/suspicious/noExplicitAny: payload JSONB update on generated type.
+				await (admin as any)
+					.from("messages")
+					.update({ payload: updatedPayload })
+					.eq("id", existing.id)
+					.eq("workspace_id", input.workspaceId);
+				resolvedExisting = {
+					...resolvedExisting,
+					payload: updatedPayload as unknown as Json,
+				};
+			}
+		}
+		return resolvedExisting;
 	}
 
 	// BORD-342: media_* columns are not yet in the generated Database types;
@@ -1750,18 +1799,7 @@ export const upsertInboundMessage = async (
 					? { flowResponse: undefined }
 					: {}),
 				...replyPayload,
-				...(input.unsupported
-					? {
-							unsupported: {
-								...(input.unsupported.code !== undefined
-									? { code: input.unsupported.code }
-									: {}),
-								...(input.unsupported.details
-									? { details: input.unsupported.details }
-									: {}),
-							},
-						}
-					: {}),
+				...unsupportedPayload,
 				messageType: input.type,
 				webhookTimestamp: input.timestamp,
 			},

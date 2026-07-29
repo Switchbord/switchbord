@@ -122,6 +122,18 @@ describe("buildInboxChatClipboardJson", () => {
 					},
 				},
 			}),
+			baseMessage({
+				id: "msg-unsupported",
+				body: "[unsupported] Message type is currently not supported.",
+				meta: {
+					mediaType: "unsupported",
+					unsupported: {
+						type: "video_note",
+						code: 131051,
+						details: "Message type is currently not supported.",
+					},
+				},
+			}),
 		];
 
 		const json = buildInboxChatClipboardJson({
@@ -169,7 +181,7 @@ describe("buildInboxChatClipboardJson", () => {
 		expect(parsed.client.name).toBe("Ari Rossi");
 		expect(parsed.client.phoneNumber).toBe("+390000000000");
 		expect(parsed.adContext.conversation.headline).toBe("Vacanze agosto");
-		expect(parsed.messages).toHaveLength(2);
+		expect(parsed.messages).toHaveLength(3);
 		expect(parsed.messages[0].flowResponse.entries).toEqual([
 			{
 				key: "destination",
@@ -183,6 +195,11 @@ describe("buildInboxChatClipboardJson", () => {
 			},
 		]);
 		expect(parsed.messages[1].adContext.headline).toBe("Rientro da ad");
+		expect(parsed.messages[2].error.unsupported).toEqual({
+			type: "video_note",
+			code: 131051,
+			details: "Message type is currently not supported.",
+		});
 		expect(parsed.composer.text).toBe("Bozza corrente nel composer");
 		expect(parsed.composer.attachedFile.name).toBe("quote.pdf");
 		expect(parsed.composer.stagedReply.messageId).toBe("msg-flow");

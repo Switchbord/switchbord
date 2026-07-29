@@ -161,6 +161,7 @@ type ScopedInboundMessageBroadcastPayload = {
 	readonly status: string;
 	readonly messageType?: string | null;
 	readonly unsupported?: {
+		readonly type?: string;
 		readonly code?: number;
 		readonly details?: string;
 	} | null;
@@ -214,6 +215,7 @@ const buildScopedInboundMessagePayload = (
 			typeof payload.unsupported === "object" &&
 			!Array.isArray(payload.unsupported)
 				? (payload.unsupported as {
+						readonly type?: string;
 						readonly code?: number;
 						readonly details?: string;
 					})
@@ -832,16 +834,38 @@ const resolveInboundMedia = async (
 /**
  * BORD-414: WhatsApp "unsupported" messages (Cloud API error 131051) arrive
  * with an empty body and an `errors` array describing why the content cannot
- * be delivered. Extract the first error's code + details so the inbox can
- * render a descriptive placeholder instead of a blank bubble.
+ * be delivered. Meta also supplies the original provider subtype under
+ * `unsupported.type` (for example `video_note`). Preserve all three fields so
+ * the inbox can identify what the customer sent instead of showing only a
+ * generic error.
  *
  * @internal Exported for unit tests.
  */
 export const extractUnsupportedMessageInfo = (
 	messageType: string,
 	raw: Record<string, unknown>,
-): { readonly code?: number; readonly details?: string } | undefined => {
+):
+	| {
+			readonly type?: string;
+			readonly code?: number;
+			readonly details?: string;
+	  }
+	| undefined => {
 	if (messageType !== "unsupported") return undefined;
+	const unsupported =
+		raw.unsupported &&
+		typeof raw.unsupported === "object" &&
+		!Array.isArray(raw.unsupported)
+			? (raw.unsupported as Record<string, unknown>)
+			: null;
+	const typeCandidate =
+		typeof unsupported?.type === "string" ? unsupported.type.trim() : "";
+	// Provider subtypes are documented as lowercase snake_case. Fail closed on
+	// malformed or unexpectedly large strings before they reach operator UI,
+	// realtime payloads, caches, and exports.
+	const type = /^[a-z0-9_]{1,64}$/.test(typeCandidate)
+		? typeCandidate
+		: undefined;
 	const errors = Array.isArray(raw.errors) ? raw.errors : [];
 	const first = errors[0];
 	const record =
@@ -863,7 +887,7 @@ export const extractUnsupportedMessageInfo = (
 			: typeof record?.details === "string"
 				? record.details
 				: undefined;
-	return { code, details };
+	return { type, code, details };
 };
 
 // ─── WEBHOOK domain ───

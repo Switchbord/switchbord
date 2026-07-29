@@ -1690,6 +1690,7 @@
 			"reactedToMessage": "Reacted to a message",
 			"unsupportedMessage": {
 				"generic": "Type de message non pris en charge",
+				"withType": "Message non pris en charge : {type}",
 				"withDetails": "Message non pris en charge : {details}"
 			},
 			"replyingToAMessage": "Replying to a message",

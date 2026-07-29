@@ -953,6 +953,10 @@ export const buildMessageFromRealtimeRecord = (
 	const unsupportedInfo =
 		unsupportedRecord || messageType === "unsupported"
 			? {
+					type:
+						typeof unsupportedRecord?.type === "string"
+							? unsupportedRecord.type
+							: undefined,
 					code:
 						typeof unsupportedRecord?.code === "number"
 							? unsupportedRecord.code

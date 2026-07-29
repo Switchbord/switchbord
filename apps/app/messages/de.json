@@ -1690,6 +1690,7 @@
 			"reactedToMessage": "Reacted to a message",
 			"unsupportedMessage": {
 				"generic": "Nicht unterstützter Nachrichtentyp",
+				"withType": "Nicht unterstützte Nachricht: {type}",
 				"withDetails": "Nicht unterstützte Nachricht: {details}"
 			},
 			"replyingToAMessage": "Replying to a message",

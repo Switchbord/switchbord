@@ -1036,7 +1036,7 @@ export const mapMessageRow = (
 			: undefined;
 
 	// BORD-414: unsupported-message error info persisted by the webhook
-	// adapter (`payload.unsupported = { code, details }`). Surfaced on
+	// adapter (`payload.unsupported = { type, code, details }`). Surfaced on
 	// `meta.unsupported` so the inbox renders a descriptive placeholder.
 	const unsupportedRecord =
 		payload?.unsupported && typeof payload.unsupported === "object"
@@ -1045,6 +1045,10 @@ export const mapMessageRow = (
 	const unsupportedInfo =
 		unsupportedRecord || payload?.messageType === "unsupported"
 			? {
+					type:
+						typeof unsupportedRecord?.type === "string"
+							? unsupportedRecord.type
+							: undefined,
 					code:
 						typeof unsupportedRecord?.code === "number"
 							? unsupportedRecord.code

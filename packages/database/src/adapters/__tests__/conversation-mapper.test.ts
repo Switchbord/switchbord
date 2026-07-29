@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	mapConversationStatus,
+	mapMessageRow,
 	readConversationActionColumns,
 } from "../conversations";
 import { mapContactRow } from "../shared";
@@ -108,6 +109,46 @@ describe("readConversationActionColumns", () => {
 		expect(result.pinnedAt).toBeNull();
 		expect(result.mutedUntil).toBeNull();
 		expect(result.robotPausedUntil).toBeNull();
+	});
+});
+
+describe("mapMessageRow unsupported subtype", () => {
+	it("hydrates the provider-reported subtype into message metadata", () => {
+		const message = mapMessageRow({
+			id: "message-1",
+			workspace_id: "ws-1",
+			conversation_id: "conv-1",
+			channel_id: "channel-1",
+			contact_id: "contact-1",
+			provider_message_id: "wamid.unsupported.1",
+			direction: "inbound",
+			status: "delivered",
+			send_mode: "freeform",
+			author_label: "Customer",
+			body: "[unsupported] Message type is currently not supported.",
+			template_name: null,
+			payload: {
+				messageType: "unsupported",
+				unsupported: {
+					type: "video_note",
+					code: 131051,
+					details: "Message type is currently not supported.",
+				},
+			},
+			created_at: "2026-07-28T15:00:53.000Z",
+			updated_at: "2026-07-28T15:00:54.000Z",
+			client_message_id: null,
+			created_by: null,
+			error_code: null,
+			error_message: null,
+			// biome-ignore lint/suspicious/noExplicitAny: intentionally minimal mapper fixture
+		} as any);
+
+		expect(message.meta?.unsupported).toEqual({
+			type: "video_note",
+			code: 131051,
+			details: "Message type is currently not supported.",
+		});
 	});
 });
 

@@ -753,6 +753,7 @@ describe("extractMetaWebhookSignals", () => {
 		const signals = extractMetaWebhookSignals(
 			envelopeWithMessage({
 				type: "unsupported",
+				unsupported: { type: "video_note" },
 				errors: [
 					{
 						code: 131051,
@@ -768,6 +769,9 @@ describe("extractMetaWebhookSignals", () => {
 		expect(signals.messages[0]).toMatchObject({
 			type: "unsupported",
 			body: "[unsupported] Message type is currently not supported.",
+			raw: {
+				unsupported: { type: "video_note" },
+			},
 		});
 	});
 
