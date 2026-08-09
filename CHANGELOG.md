@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.143 — 2026-08-09
+
+### Added
+- **Per-conversation inbound kill switch (BORD-1008).** Operators can now choose **Block inbound** from the shared desktop/mobile conversation menu. Blocked conversations still acknowledge Meta webhooks, but the worker records only bounded provider-id/type/time audit evidence and skips customer-content persistence, media download/object-store upload, unread inflation, auto-unarchive, classification, campaign/journey/consent routing, realtime content broadcasts, audio transcription, and response-agent/proactive-draft fan-out. Outbound operator replies remain available and contact consent is unchanged. Blocking also cancels pending conversation robot work best-effort; **Unblock inbound** restores normal processing. A blocked badge remains durable through the inbox cache. **Requires manual application of `20260809000000_conversation_inbound_blocked_at.sql` after merge.**
+
 ## v0.18.142 — 2026-07-29
 
 ### Fixed

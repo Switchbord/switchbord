@@ -27,6 +27,12 @@ export const robotPauseUntilFromMinutes = (
 	return new Date(nowMs + minutes * 60 * 1000).toISOString();
 };
 
+/** True when the conversation has inbound blocked (operator kill switch). */
+export const isInboundBlockedAt = (
+	inboundBlockedAt: string | null | undefined,
+): boolean =>
+	typeof inboundBlockedAt === "string" && inboundBlockedAt.trim().length > 0;
+
 /**
  * Remaining whole minutes for a timed pause (ceil). Returns null when not timed-paused
  * (off, infinity, past, or unparseable).

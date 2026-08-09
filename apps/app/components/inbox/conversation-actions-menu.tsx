@@ -31,6 +31,7 @@ import {
 	MailIcon,
 	MoreHorizontalIcon,
 	PinIcon,
+	ShieldBanIcon,
 	ShieldCheckIcon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -42,6 +43,8 @@ export interface ConversationActionsState {
 	readonly archived: boolean;
 	readonly mutedUntil: string | null;
 	readonly flagged?: boolean;
+	/** BORD-1008: operator inbound kill switch. */
+	readonly inboundBlocked?: boolean;
 }
 
 interface ConversationActionsMenuProps {
@@ -99,6 +102,7 @@ export const ConversationActionsMenu = ({
 	const [overrideReason, setOverrideReason] = useState("");
 	const [overrideBusy, setOverrideBusy] = useState(false);
 	const [overrideErr, setOverrideErr] = useState<string | null>(null);
+	const [blockOpen, setBlockOpen] = useState(false);
 	const reasonFieldId = useId();
 
 	const run = useCallback(
@@ -181,6 +185,19 @@ export const ConversationActionsMenu = ({
 			setCopyStatus("failed");
 		}
 	}, [conversationId]);
+
+	const confirmBlockInbound = useCallback(() => {
+		void run(
+			{ action: "block_inbound" },
+			{ ...state, inboundBlocked: true },
+		).finally(() => setBlockOpen(false));
+	}, [run, state]);
+
+	const unblockInbound = useCallback(
+		() =>
+			run({ action: "unblock_inbound" }, { ...state, inboundBlocked: false }),
+		[run, state],
+	);
 
 	const submitOverride = useCallback(async () => {
 		setOverrideBusy(true);
@@ -283,6 +300,22 @@ export const ConversationActionsMenu = ({
 							</DropdownMenuSubContent>
 						</DropdownMenuSub>
 					)}
+					{state.inboundBlocked ? (
+						<DropdownMenuItem onSelect={unblockInbound}>
+							<ShieldBanIcon className="size-4" />
+							{t("unblockInbound")}
+						</DropdownMenuItem>
+					) : (
+						<DropdownMenuItem
+							onSelect={(event) => {
+								event.preventDefault();
+								setBlockOpen(true);
+							}}
+						>
+							<ShieldBanIcon className="size-4" />
+							{t("blockInbound")}
+						</DropdownMenuItem>
+					)}
 					<DropdownMenuSeparator />
 					<DropdownMenuItem onSelect={markUnread}>
 						<MailIcon className="size-4" />
@@ -342,6 +375,36 @@ export const ConversationActionsMenu = ({
 							{overrideBusy
 								? t("overrideDialog.submitting")
 								: t("overrideDialog.confirm")}
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
+
+			<Dialog open={blockOpen} onOpenChange={setBlockOpen}>
+				<DialogContent className="sm:max-w-md">
+					<DialogHeader>
+						<DialogTitle>{t("blockInboundDialog.title")}</DialogTitle>
+						<DialogDescription>
+							{t("blockInboundDialog.description")}
+						</DialogDescription>
+					</DialogHeader>
+					<p className="text-xs text-muted-foreground">
+						{t("blockInboundDialog.details")}
+					</p>
+					<DialogFooter>
+						<Button
+							variant="outline"
+							onClick={() => setBlockOpen(false)}
+							disabled={busy}
+						>
+							{t("blockInboundDialog.cancel")}
+						</Button>
+						<Button
+							variant="destructive"
+							onClick={() => confirmBlockInbound()}
+							disabled={busy}
+						>
+							{t("blockInboundDialog.confirm")}
 						</Button>
 					</DialogFooter>
 				</DialogContent>

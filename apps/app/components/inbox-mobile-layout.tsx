@@ -1059,6 +1059,7 @@ const ConversationDetailPane = ({
 						pinned: Boolean(conversation.pinnedAt),
 						archived: Boolean(conversation.archivedAt),
 						mutedUntil: conversation.mutedUntil ?? null,
+						inboundBlocked: Boolean(conversation.inboundBlockedAt),
 						flagged: Boolean(conversation.activeFlags?.length),
 					}}
 					contactConsentState={

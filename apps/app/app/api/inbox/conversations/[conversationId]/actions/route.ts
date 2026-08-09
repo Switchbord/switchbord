@@ -1,9 +1,11 @@
 // BORD-346: pin / mute / close conversation actions API.
 // Pause Robot: pause_robot / unpause_robot (per-conversation GBCA silence).
+// BORD-1008: block_inbound / unblock_inbound (per-conversation inbound kill switch).
 //
 // PATCH /api/inbox/conversations/[conversationId]/actions
 //   body: { action: "pin" | "unpin" | "mute" | "unmute" | "close" | "reopen" |
-//                   "pause_robot" | "unpause_robot" | ...,
+//                   "pause_robot" | "unpause_robot" |
+//                   "block_inbound" | "unblock_inbound" | ...,
 //           muteUntil?: ISO-8601 | "infinity",
 //           robotPauseUntil?: ISO-8601 | "infinity" }
 //
@@ -36,6 +38,8 @@ const actionSchema = z
 			"unflag",
 			"pause_robot",
 			"unpause_robot",
+			"block_inbound",
+			"unblock_inbound",
 		]),
 		muteUntil: z.string().optional(),
 		robotPauseUntil: z.string().optional(),
@@ -75,6 +79,104 @@ interface RouteContext {
 	readonly params: Promise<{ readonly conversationId: string }>;
 }
 
+const cancelPendingRobotWorkBestEffort = async (input: {
+	readonly admin: ReturnType<typeof createAdminClient>;
+	readonly workspaceId: string;
+	readonly conversationId: string;
+	readonly now: string;
+	readonly agentCancelReason: string;
+	readonly draftExpireReason: string;
+}) => {
+	const {
+		admin,
+		workspaceId,
+		conversationId,
+		now,
+		agentCancelReason,
+		draftExpireReason,
+	} = input;
+	try {
+		await cancelPendingProactiveDraftsInSupabase(admin, {
+			workspaceId,
+			conversationId,
+		});
+	} catch (cancelError) {
+		console.warn(
+			"[conversation-action] cancel pending proactive drafts failed",
+			cancelError,
+		);
+		captureException(cancelError);
+	}
+	try {
+		// biome-ignore lint/suspicious/noExplicitAny: outbox payload filter
+		await (admin as any)
+			.from("outbox_jobs")
+			.update({
+				status: "cancelled",
+				last_error: agentCancelReason,
+				finished_at: now,
+			})
+			.eq("workspace_id", workspaceId)
+			.eq("job_type", "agent.run")
+			.in("status", ["pending", "rate_limited"])
+			.like("dedupe_key", `agent.run:${conversationId}:%`);
+	} catch (agentCancelError) {
+		console.warn(
+			"[conversation-action] cancel pending agent.run jobs failed",
+			agentCancelError,
+		);
+		captureException(agentCancelError);
+	}
+	try {
+		await expirePendingConversationDraftsInSupabase(admin, {
+			workspaceId,
+			conversationId,
+			reason: draftExpireReason,
+		});
+	} catch (expireError) {
+		console.warn(
+			"[conversation-action] expire pending message drafts failed",
+			expireError,
+		);
+		captureException(expireError);
+	}
+};
+
+const writeConversationActionAuditBestEffort = async (input: {
+	readonly admin: ReturnType<typeof createAdminClient>;
+	readonly workspaceId: string;
+	readonly actorUserId: string;
+	readonly conversationId: string;
+	readonly action: "block_inbound" | "unblock_inbound";
+	readonly inboundBlockedAt: string | null;
+}) => {
+	try {
+		// biome-ignore lint/suspicious/noExplicitAny: audit_logs insert shape
+		await (input.admin as any).from("audit_logs").insert({
+			workspace_id: input.workspaceId,
+			actor_user_id: input.actorUserId,
+			actor_type: "operator",
+			action: input.action,
+			entity_type: "conversation",
+			entity_id: input.conversationId,
+			resource_type: "conversation",
+			resource_id: input.conversationId,
+			details: {
+				conversationId: input.conversationId,
+				inbound_blocked_at: input.inboundBlockedAt,
+			},
+			metadata: {
+				summary: `${input.action} conversation ${input.conversationId}`,
+				conversationId: input.conversationId,
+				inbound_blocked_at: input.inboundBlockedAt,
+			},
+		});
+	} catch (auditError) {
+		console.warn("[conversation-action] audit log insert failed", auditError);
+		captureException(auditError);
+	}
+};
+
 export const PATCH = async (request: Request, context: RouteContext) => {
 	try {
 		const authState = await auth();
@@ -109,7 +211,6 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 
 		const admin = createAdminClient();
 
-		// Ensure workspace ownership.
 		const conv = await admin
 			.from("conversations")
 			.select("id, workspace_id")
@@ -127,8 +228,6 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 
 		const now = new Date().toISOString();
 		if (parsed.data.action === "unflag") {
-			// Retain history and deactivate only current instances. A later matching
-			// inbound chat can activate the conversation again through the DB trigger.
 			// biome-ignore lint/suspicious/noExplicitAny: additive migration lags generated types.
 			const unflagged = await (admin as any)
 				.from("conversation_flag_instances")
@@ -166,12 +265,12 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 				patch.muted_until = null;
 				break;
 			case "archive":
-			case "close": // legacy alias
+			case "close":
 				patch.closed_at = now;
 				patch.archived_at = now;
 				break;
 			case "unarchive":
-			case "reopen": // legacy alias
+			case "reopen":
 				patch.closed_at = null;
 				patch.archived_at = null;
 				break;
@@ -184,6 +283,12 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 			case "unpause_robot":
 				patch.robot_paused_until = null;
 				break;
+			case "block_inbound":
+				patch.inbound_blocked_at = now;
+				break;
+			case "unblock_inbound":
+				patch.inbound_blocked_at = null;
+				break;
 		}
 
 		// biome-ignore lint/suspicious/noExplicitAny: columns are new; types will catch up
@@ -193,7 +298,7 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 			.eq("id", normalizedId)
 			.eq("workspace_id", workspaceId)
 			.select(
-				"id, pinned_at, muted_until, robot_paused_until, closed_at, archived_at",
+				"id, pinned_at, muted_until, robot_paused_until, inbound_blocked_at, closed_at, archived_at",
 			)
 			.single();
 
@@ -203,59 +308,48 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 			return NextResponse.json({ error: "update_failed" }, { status: 500 });
 		}
 
-		// On pause: cancel in-flight pending robot jobs best-effort so the robot does
-		// not fire after the operator silenced the conversation.
 		if (parsed.data.action === "pause_robot") {
-			try {
-				await cancelPendingProactiveDraftsInSupabase(admin, {
-					workspaceId,
-					conversationId: normalizedId,
-				});
-			} catch (cancelError) {
-				console.warn(
-					"[conversation-action] cancel pending proactive drafts failed",
-					cancelError,
-				);
-				captureException(cancelError);
-			}
-			// Also cancel pending channel auto-reply agent.run jobs for this
-			// conversation (dedupe_key = agent.run:<conversationId>:<messageId>).
-			// Claimed/running jobs are skipped by runResponseAiAgentJob pause gate.
-			try {
-				// biome-ignore lint/suspicious/noExplicitAny: outbox payload filter
-				await (admin as any)
-					.from("outbox_jobs")
-					.update({
-						status: "cancelled",
-						last_error: "cancelled_robot_paused",
-						finished_at: now,
-					})
-					.eq("workspace_id", workspaceId)
-					.eq("job_type", "agent.run")
-					.in("status", ["pending", "rate_limited"])
-					.like("dedupe_key", `agent.run:${normalizedId}:%`);
-			} catch (agentCancelError) {
-				console.warn(
-					"[conversation-action] cancel pending agent.run jobs failed",
-					agentCancelError,
-				);
-				captureException(agentCancelError);
-			}
-			// BORD-998: expire pending message_drafts so fetchPendingDrafts /
-			// composer amber cannot reseed after Full STOP. Best-effort only.
-			try {
-				await expirePendingConversationDraftsInSupabase(admin, {
-					workspaceId,
-					conversationId: normalizedId,
-					reason: "robot_paused",
-				});
-			} catch (expireError) {
-				console.warn(
-					"[conversation-action] expire pending message drafts failed",
-					expireError,
-				);
-				captureException(expireError);
-			}
+			await cancelPendingRobotWorkBestEffort({
+				admin,
+				workspaceId,
+				conversationId: normalizedId,
+				now,
+				agentCancelReason: "cancelled_robot_paused",
+				draftExpireReason: "robot_paused",
+			});
+		}
+
+		if (parsed.data.action === "block_inbound") {
+			await cancelPendingRobotWorkBestEffort({
+				admin,
+				workspaceId,
+				conversationId: normalizedId,
+				now,
+				agentCancelReason: "cancelled_inbound_blocked",
+				draftExpireReason: "inbound_blocked",
+			});
+			await writeConversationActionAuditBestEffort({
+				admin,
+				workspaceId,
+				actorUserId: authState.userId,
+				conversationId: normalizedId,
+				action: "block_inbound",
+				inboundBlockedAt:
+					typeof updated.data?.inbound_blocked_at === "string"
+						? updated.data.inbound_blocked_at
+						: now,
+			});
+		}
+
+		if (parsed.data.action === "unblock_inbound") {
+			await writeConversationActionAuditBestEffort({
+				admin,
+				workspaceId,
+				actorUserId: authState.userId,
+				conversationId: normalizedId,
+				action: "unblock_inbound",
+				inboundBlockedAt: null,
+			});
 		}
 
 		return NextResponse.json({ ok: true, conversation: updated.data });

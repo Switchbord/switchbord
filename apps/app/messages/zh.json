@@ -1251,6 +1251,7 @@
 			"mutedIndefinitely": "Muted indefinitely",
 			"robotPaused": "机器人已暂停",
 			"robotPausedIndefinitely": "机器人无限期暂停",
+			"inboundBlocked": "入站已屏蔽",
 			"metaAdLabel": "From Meta ad",
 			"gbAgentDraftNeedsHuman": "GB-Agent tried — human review needed",
 			"gbAgentDraftReady": "GB-Agent draft ready",
@@ -1622,6 +1623,15 @@
 				"cancel": "Cancel",
 				"confirm": "Override opt-out",
 				"submitting": "Applying…"
+			},
+			"blockInbound": "屏蔽入站",
+			"unblockInbound": "取消屏蔽入站",
+			"blockInboundDialog": {
+				"title": "屏蔽入站消息？",
+				"description": "新的入站内容和媒体将不会被下载或处理。出站回复仍可发送，且同意状态不变。",
+				"details": "现有消息仍保留在会话中。你可随时从此菜单取消屏蔽入站。",
+				"cancel": "取消",
+				"confirm": "屏蔽入站"
 			}
 		},
 		"robotPause": {

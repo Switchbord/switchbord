@@ -1267,6 +1267,7 @@
 			"mutedIndefinitely": "Muted indefinitely",
 			"robotPaused": "Robot paused",
 			"robotPausedIndefinitely": "Robot paused indefinitely",
+			"inboundBlocked": "Inbound blocked",
 			"metaAdLabel": "From Meta ad",
 			"gbAgentDraftNeedsHuman": "GB-Agent tried — human review needed",
 			"gbAgentDraftReady": "GB-Agent draft ready",
@@ -1622,6 +1623,15 @@
 				"cancel": "Cancel",
 				"confirm": "Override opt-out",
 				"submitting": "Applying…"
+			},
+			"blockInbound": "Block inbound",
+			"unblockInbound": "Unblock inbound",
+			"blockInboundDialog": {
+				"title": "Block inbound messages?",
+				"description": "New inbound content and media will not be downloaded or processed. Outbound replies remain possible, and consent is unchanged.",
+				"details": "Existing messages stay in the thread. You can unblock inbound at any time from this menu.",
+				"cancel": "Cancel",
+				"confirm": "Block inbound"
 			}
 		},
 		"robotPause": {

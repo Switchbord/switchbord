@@ -2211,6 +2211,13 @@ export const InboxWorkspace = ({
 									? (conversation.archivedAt ?? new Date().toISOString())
 									: null,
 								mutedUntil: next.mutedUntil,
+								inboundBlockedAt:
+									next.inboundBlocked === undefined
+										? conversation.inboundBlockedAt
+										: next.inboundBlocked
+											? (conversation.inboundBlockedAt ??
+												new Date().toISOString())
+											: null,
 								activeFlags:
 									next.flagged === false ? [] : conversation.activeFlags,
 							}
@@ -5103,6 +5110,9 @@ export const InboxWorkspace = ({
 														pinned: Boolean(selectedConversation.pinnedAt),
 														archived: Boolean(selectedConversation.archivedAt),
 														mutedUntil: selectedConversation.mutedUntil ?? null,
+														inboundBlocked: Boolean(
+															selectedConversation.inboundBlockedAt,
+														),
 														flagged: Boolean(
 															selectedConversation.activeFlags?.length,
 														),

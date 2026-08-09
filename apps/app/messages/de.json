@@ -1251,6 +1251,7 @@
 			"mutedIndefinitely": "Muted indefinitely",
 			"robotPaused": "Robot pausiert",
 			"robotPausedIndefinitely": "Robot unbegrenzt pausiert",
+			"inboundBlocked": "Eingehend blockiert",
 			"metaAdLabel": "From Meta ad",
 			"gbAgentDraftNeedsHuman": "GB-Agent tried — human review needed",
 			"gbAgentDraftReady": "GB-Agent draft ready",
@@ -1622,6 +1623,15 @@
 				"cancel": "Cancel",
 				"confirm": "Override opt-out",
 				"submitting": "Applying…"
+			},
+			"blockInbound": "Eingehend blockieren",
+			"unblockInbound": "Eingehend freigeben",
+			"blockInboundDialog": {
+				"title": "Eingehende Nachrichten blockieren?",
+				"description": "Neue eingehende Inhalte und Medien werden nicht heruntergeladen oder verarbeitet. Ausgehende Antworten bleiben möglich und die Einwilligung bleibt unverändert.",
+				"details": "Vorhandene Nachrichten bleiben im Thread. Sie können eingehende Nachrichten jederzeit über dieses Menü freigeben.",
+				"cancel": "Abbrechen",
+				"confirm": "Eingehend blockieren"
 			}
 		},
 		"robotPause": {

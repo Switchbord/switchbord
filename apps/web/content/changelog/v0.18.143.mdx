@@ -1,0 +1,22 @@
+---
+title: "v0.18.143 — Block inbound conversation cascades"
+date: "2026-08-09"
+version: "v0.18.143"
+summary: "Let operators stop inbound media and automation cascades on one conversation without changing consent or outbound messaging."
+---
+
+## Added
+
+- **Block inbound / Unblock inbound.** The shared desktop and mobile conversation menu now has a confirmed kill switch for one hot conversation. The inbox shows a durable blocked badge until an operator unblocks it.
+- **Protective worker gate.** Blocked inbound messages still settle their Meta webhook successfully, but Switchbord does not persist customer content, download or upload media, increase unread counts, reopen archived threads, broadcast content, or trigger classification, campaign/journey/consent handling, transcription, response-agent, or proactive-draft work.
+- **Operational audit and cleanup.** Switchbord keeps bounded provider-id/type/time evidence, audits operator block/unblock actions, and cancels pending conversation robot work best-effort. Outbound operator replies remain available and the contact's consent state is unchanged.
+
+## Verification
+
+- Migration, webhook, mapper, actions-route, shared menu, conversation-list, and inbox-cache regression tests
+- Domain, database, and app typechecks
+- Full uncached monorepo test suite, lint, i18n audit, and release hygiene
+
+## Operations
+
+Apply `20260809000000_conversation_inbound_blocked_at.sql` manually after merge before exposing the control in production.
