@@ -457,6 +457,8 @@ export interface Conversation {
 	readonly mutedUntil?: string | null;
 	/** Pause Robot — GBCA/agent silence. null/off; ISO timed; "infinity" full stop. */
 	readonly robotPausedUntil?: string | null;
+	/** Block inbound — null/off; ISO timestamp when operator blocked new inbound content/media. */
+	readonly inboundBlockedAt?: string | null;
 	readonly closedAt?: string | null;
 	readonly archivedAt?: string | null;
 }

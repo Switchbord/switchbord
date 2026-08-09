@@ -1251,6 +1251,7 @@
 			"mutedIndefinitely": "Muted indefinitely",
 			"robotPaused": "Robot en pause",
 			"robotPausedIndefinitely": "Robot en pause indéfiniment",
+			"inboundBlocked": "Entrants bloqués",
 			"metaAdLabel": "From Meta ad",
 			"gbAgentDraftNeedsHuman": "GB-Agent tried — human review needed",
 			"gbAgentDraftReady": "GB-Agent draft ready",
@@ -1622,6 +1623,15 @@
 				"cancel": "Cancel",
 				"confirm": "Override opt-out",
 				"submitting": "Applying…"
+			},
+			"blockInbound": "Bloquer les entrants",
+			"unblockInbound": "Débloquer les entrants",
+			"blockInboundDialog": {
+				"title": "Bloquer les messages entrants ?",
+				"description": "Le nouveau contenu et les médias entrants ne seront ni téléchargés ni traités. Les réponses sortantes restent possibles et le consentement est inchangé.",
+				"details": "Les messages existants restent dans le fil. Vous pouvez débloquer les entrants à tout moment depuis ce menu.",
+				"cancel": "Annuler",
+				"confirm": "Bloquer les entrants"
 			}
 		},
 		"robotPause": {

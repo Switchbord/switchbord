@@ -1,4 +1,5 @@
 import {
+	isInboundBlockedAt,
 	isRobotPausedAt,
 	type OutboxJob,
 	PROACTIVE_DRAFT_JOB_TYPE,
@@ -31,7 +32,10 @@ import {
 	addLabelToConversation,
 	getOrCreateConversationLabel,
 } from "./conversation-labels";
-import { readConversationActionColumns } from "./conversations";
+import {
+	findExistingConversationByChannelContact,
+	readConversationActionColumns,
+} from "./conversations";
 import { redactFlowResponseForStorage } from "./flow-response-redaction";
 import {
 	getGbAgentWorkspaceSettingsFromSupabase,
@@ -1323,6 +1327,7 @@ export const processStoredWebhookEventInSupabase = async (
 	});
 	const normalized = extractMetaWebhookSignals(parsedPayload.data);
 	let processedMessages = 0;
+	let blockedMessages = 0;
 	let duplicateMessages = 0;
 	let processedStatuses = 0;
 	let unmatchedStatuses = 0;
@@ -1346,6 +1351,67 @@ export const processStoredWebhookEventInSupabase = async (
 				timestamp: message.timestamp,
 			},
 		);
+
+		// BORD-1008: locate an existing conversation WITHOUT findOrCreateConversation
+		// (that helper unarchives + increments unread). If inbound is blocked,
+		// retain only bounded provider evidence and skip all content side effects.
+		const existingConversation = await findExistingConversationByChannelContact(
+			admin,
+			{
+				workspaceId: context.workspaceId,
+				channelId,
+				contactId: contact.id,
+			},
+		);
+		const existingInboundBlockedAt =
+			readConversationActionColumns((existingConversation ?? {}) as never)
+				.inboundBlockedAt ??
+			(
+				existingConversation as unknown as {
+					inbound_blocked_at?: string | null;
+				} | null
+			)?.inbound_blocked_at ??
+			null;
+		if (existingConversation && isInboundBlockedAt(existingInboundBlockedAt)) {
+			// Idempotency / forensics only — no body, media URLs, or raw customer content.
+			const providerEventId = `${webhookEventId}:inbound_blocked:${message.providerMessageId}`;
+			try {
+				// Bounded forensics only — provider id/type/timestamp, no body/media URLs.
+				// biome-ignore lint/suspicious/noExplicitAny: audit_logs insert
+				await (admin as any).from("audit_logs").insert({
+					workspace_id: context.workspaceId,
+					actor_type: "system",
+					action: "inbound.blocked",
+					entity_type: "conversation",
+					entity_id: existingConversation.id,
+					resource_type: "conversation",
+					resource_id: existingConversation.id,
+					details: {
+						providerMessageId: message.providerMessageId,
+						messageType: message.type,
+						timestamp: message.timestamp,
+						webhookEventId,
+						providerEventId,
+						conversationId: existingConversation.id,
+					},
+					metadata: {
+						summary: `Inbound blocked for conversation ${existingConversation.id}: type=${message.type} providerMessageId=${message.providerMessageId} at=${message.timestamp}`,
+						providerMessageId: message.providerMessageId,
+						messageType: message.type,
+						timestamp: message.timestamp,
+					},
+				});
+			} catch (blockedAuditError) {
+				console.warn(
+					`[processStoredWebhookEvent] inbound.blocked audit failed for ${message.providerMessageId}: ${blockedAuditError instanceof Error ? blockedAuditError.message : String(blockedAuditError)}`,
+				);
+			}
+			// Track a distinct settled outcome without treating suppressed content as
+			// a persisted/broadcast message.
+			blockedMessages += 1;
+			continue;
+		}
+
 		const conversation = await findOrCreateConversation(admin, {
 			workspaceId: context.workspaceId,
 			channelId,
@@ -2338,7 +2404,7 @@ export const processStoredWebhookEventInSupabase = async (
 		action: "webhook.processed",
 		entityType: "webhook_event",
 		entityId: webhookEventId,
-		summary: `Processed webhook ${webhookEventId}: ${processedMessages} new messages, ${duplicateMessages} duplicates, ${processedStatuses} status updates, ${unmatchedStatuses} unmatched statuses, ${processedAccountAlerts} account alerts, ${processedDomainEvents} domain events (${criticalDomainEvents} critical), ${templateResult.processed} template updates${templateResult.fields.length > 0 ? ` (${templateResult.fields.join(",")})` : ""}.`,
+		summary: `Processed webhook ${webhookEventId}: ${processedMessages} new messages, ${blockedMessages} blocked messages, ${duplicateMessages} duplicates, ${processedStatuses} status updates, ${unmatchedStatuses} unmatched statuses, ${processedAccountAlerts} account alerts, ${processedDomainEvents} domain events (${criticalDomainEvents} critical), ${templateResult.processed} template updates${templateResult.fields.length > 0 ? ` (${templateResult.fields.join(",")})` : ""}.`,
 	});
 
 	// BORD-203/BORD-561: Fire broadcast events so subscribed clients refresh in
@@ -2364,6 +2430,7 @@ export const processStoredWebhookEventInSupabase = async (
 	return {
 		webhookEventId,
 		processedMessages,
+		blockedMessages,
 		duplicateMessages,
 		processedStatuses,
 		unmatchedStatuses,

@@ -76,6 +76,7 @@ const baseProps = {
 	mutedIndefinitelyLabel: "Muted indefinitely",
 	robotPausedLabel: "Robot paused",
 	robotPausedIndefinitelyLabel: "Robot paused indefinitely",
+	inboundBlockedLabel: "Inbound blocked",
 	metaAdLabel: "From Meta ad",
 	gbAgentDraftNeedsHumanLabel: "GB-Agent tried — human review needed",
 	gbAgentDraftReadyLabel: "GB-Agent draft ready",

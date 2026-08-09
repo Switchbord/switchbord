@@ -9,7 +9,7 @@ import {
 import { cn } from "@repo/design-system/lib/utils";
 import type { Conversation } from "@repo/domain";
 import { isRobotPausedAt } from "@repo/domain";
-import { BellOff, Pause, UsersRoundIcon } from "lucide-react";
+import { BellOff, Pause, ShieldBan, UsersRoundIcon } from "lucide-react";
 import Image from "next/image";
 import { memo, useEffect, useMemo, useState } from "react";
 import { formatInboxActivityTimestamp } from "@/lib/inbox-activity-time";
@@ -42,6 +42,7 @@ export interface ConversationListRowProps {
 	readonly mutedIndefinitelyLabel: string;
 	readonly robotPausedLabel: string;
 	readonly robotPausedIndefinitelyLabel: string;
+	readonly inboundBlockedLabel: string;
 	readonly metaAdLabel: string;
 	readonly gbAgentDraftNeedsHumanLabel: string;
 	readonly gbAgentDraftReadyLabel: string;
@@ -233,6 +234,7 @@ const ConversationListRowComponent = ({
 	mutedIndefinitelyLabel,
 	robotPausedLabel,
 	robotPausedIndefinitelyLabel,
+	inboundBlockedLabel,
 	metaAdLabel,
 	gbAgentDraftNeedsHumanLabel,
 	gbAgentDraftReadyLabel,
@@ -279,6 +281,7 @@ const ConversationListRowComponent = ({
 			? robotPausedIndefinitelyLabel
 			: robotPausedLabel
 		: undefined;
+	const inboundBlocked = Boolean(conversation.inboundBlockedAt);
 	const hasMetaAttribution = isMetaAttributionSource(
 		conversation.attribution?.sourceType,
 	);
@@ -380,6 +383,17 @@ const ConversationListRowComponent = ({
 							data-testid="conversation-row-robot-paused"
 						>
 							<Pause className="size-3" />
+						</span>
+					) : null}
+					{inboundBlocked ? (
+						<span
+							className="shrink-0 text-rose-700/80 dark:text-rose-300/80"
+							title={inboundBlockedLabel}
+							aria-label={inboundBlockedLabel}
+							role="img"
+							data-testid="conversation-row-inbound-blocked"
+						>
+							<ShieldBan className="size-3" />
 						</span>
 					) : null}
 					{/* GB-Agent "Draft with me" generation status for THIS chat —
@@ -533,6 +547,7 @@ const propsEqual = (
 	prev.mutedIndefinitelyLabel === next.mutedIndefinitelyLabel &&
 	prev.robotPausedLabel === next.robotPausedLabel &&
 	prev.robotPausedIndefinitelyLabel === next.robotPausedIndefinitelyLabel &&
+	prev.inboundBlockedLabel === next.inboundBlockedLabel &&
 	prev.metaAdLabel === next.metaAdLabel &&
 	prev.assignedToLabel === next.assignedToLabel &&
 	prev.unreadCountLabel === next.unreadCountLabel &&

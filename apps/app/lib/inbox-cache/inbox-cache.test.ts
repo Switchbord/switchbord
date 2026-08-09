@@ -411,6 +411,7 @@ describe("inbox local cache primitives", () => {
 			cacheOwnerId: "owner-a",
 			conversations: [
 				conversation({
+					inboundBlockedAt: "2026-08-09T16:10:54.000Z",
 					contact: {
 						id: "contact-1",
 						name: "Customer",
@@ -450,6 +451,7 @@ describe("inbox local cache primitives", () => {
 			name: "Customer",
 			phoneNumber: "+155****4567",
 		});
+		expect(raw?.inboundBlockedAt).toBe("2026-08-09T16:10:54.000Z");
 		expect(raw).not.toHaveProperty("notes");
 		expect(raw).not.toHaveProperty("draftError");
 		expect(raw).not.toHaveProperty("subject");

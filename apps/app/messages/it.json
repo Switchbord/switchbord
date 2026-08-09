@@ -1251,6 +1251,7 @@
 			"mutedIndefinitely": "Silenz. a tempo indeterminato",
 			"robotPaused": "Robot in pausa",
 			"robotPausedIndefinitely": "Robot in pausa a tempo indeterminato",
+			"inboundBlocked": "Inbound bloccato",
 			"metaAdLabel": "From Meta ad",
 			"gbAgentDraftNeedsHuman": "GB-Agent tried — human review needed",
 			"gbAgentDraftReady": "GB-Agent draft ready",
@@ -1622,6 +1623,15 @@
 				"cancel": "Cancel",
 				"confirm": "Override opt-out",
 				"submitting": "Applying…"
+			},
+			"blockInbound": "Blocca inbound",
+			"unblockInbound": "Sblocca inbound",
+			"blockInboundDialog": {
+				"title": "Bloccare i messaggi in arrivo?",
+				"description": "I nuovi contenuti e media in arrivo non verranno scaricati né elaborati. Le risposte in uscita restano possibili e il consenso non cambia.",
+				"details": "I messaggi esistenti restano nella conversazione. Puoi sbloccare l’inbound in qualsiasi momento da questo menu.",
+				"cancel": "Annulla",
+				"confirm": "Blocca inbound"
 			}
 		},
 		"robotPause": {

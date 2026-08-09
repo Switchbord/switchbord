@@ -590,6 +590,7 @@ export const readConversationActionColumns = (
 	readonly pinnedAt: string | null;
 	readonly mutedUntil: string | null;
 	readonly robotPausedUntil: string | null;
+	readonly inboundBlockedAt: string | null;
 	readonly closedAt: string | null;
 	readonly archivedAt: string | null;
 	readonly campaignId: string | null;
@@ -598,6 +599,7 @@ export const readConversationActionColumns = (
 		pinned_at?: string | null;
 		muted_until?: string | null;
 		robot_paused_until?: string | null;
+		inbound_blocked_at?: string | null;
 		closed_at?: string | null;
 		archived_at?: string | null;
 		campaign_id?: string | null;
@@ -606,10 +608,43 @@ export const readConversationActionColumns = (
 		pinnedAt: loose.pinned_at ?? null,
 		mutedUntil: loose.muted_until ?? null,
 		robotPausedUntil: loose.robot_paused_until ?? null,
+		inboundBlockedAt: loose.inbound_blocked_at ?? null,
 		closedAt: loose.closed_at ?? null,
 		archivedAt: loose.archived_at ?? null,
 		campaignId: loose.campaign_id ?? null,
 	};
+};
+
+/**
+ * BORD-1008: read-only lookup of an existing conversation by workspace +
+ * channel + contact. Unlike findOrCreateConversation this never creates a
+ * row, never increments unread, and never clears archive.
+ */
+export const findExistingConversationByChannelContact = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly channelId: string;
+		readonly contactId: string;
+	},
+): Promise<Row<"conversations"> | null> => {
+	const existingResult = await admin
+		.from("conversations")
+		.select("*")
+		.eq("workspace_id", input.workspaceId)
+		.eq("channel_id", input.channelId)
+		.eq("contact_id", input.contactId)
+		.order("last_message_at", { ascending: false })
+		.limit(1)
+		.maybeSingle();
+
+	if (existingResult.error) {
+		throw new Error(
+			`load existing conversation for contact ${input.contactId}: ${existingResult.error.message}`,
+		);
+	}
+
+	return existingResult.data ?? null;
 };
 
 const isOperatorRole = (role: unknown): role is Operator["role"] =>
@@ -1857,6 +1892,7 @@ const hydrateConversationRows = async (
 			pinnedAt: actionColumns.pinnedAt,
 			mutedUntil: actionColumns.mutedUntil,
 			robotPausedUntil: actionColumns.robotPausedUntil,
+			inboundBlockedAt: actionColumns.inboundBlockedAt,
 			closedAt: actionColumns.closedAt,
 			archivedAt: actionColumns.archivedAt,
 		};
@@ -2544,6 +2580,7 @@ const hydrateConversationRow = async (
 		pinnedAt: actionColumns.pinnedAt,
 		mutedUntil: actionColumns.mutedUntil,
 		robotPausedUntil: actionColumns.robotPausedUntil,
+		inboundBlockedAt: actionColumns.inboundBlockedAt,
 		closedAt: actionColumns.closedAt,
 		archivedAt: actionColumns.archivedAt,
 		attribution: mergeEnrichedAttribution(

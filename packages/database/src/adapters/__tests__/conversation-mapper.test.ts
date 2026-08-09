@@ -65,6 +65,7 @@ describe("readConversationActionColumns", () => {
 			pinnedAt: null,
 			mutedUntil: null,
 			robotPausedUntil: null,
+			inboundBlockedAt: null,
 			closedAt: null,
 			archivedAt: null,
 			campaignId: null,
@@ -77,6 +78,7 @@ describe("readConversationActionColumns", () => {
 				pinned_at: "2026-04-22T17:00:00Z",
 				muted_until: "infinity",
 				robot_paused_until: "2026-07-19T12:10:00Z",
+				inbound_blocked_at: "2026-08-09T12:00:00Z",
 				closed_at: "2026-04-22T10:00:00Z",
 			}),
 		);
@@ -84,6 +86,7 @@ describe("readConversationActionColumns", () => {
 			pinnedAt: "2026-04-22T17:00:00Z",
 			mutedUntil: "infinity",
 			robotPausedUntil: "2026-07-19T12:10:00Z",
+			inboundBlockedAt: "2026-08-09T12:00:00Z",
 			closedAt: "2026-04-22T10:00:00Z",
 			archivedAt: null,
 			campaignId: null,
@@ -102,6 +105,18 @@ describe("readConversationActionColumns", () => {
 		).toBeNull();
 	});
 
+	it("maps inbound_blocked_at timestamp and null", () => {
+		expect(
+			readConversationActionColumns(
+				buildRow({ inbound_blocked_at: "2026-08-09T12:00:00Z" }),
+			).inboundBlockedAt,
+		).toBe("2026-08-09T12:00:00Z");
+		expect(
+			readConversationActionColumns(buildRow({ inbound_blocked_at: null }))
+				.inboundBlockedAt,
+		).toBeNull();
+	});
+
 	it("coalesces undefined and null to null", () => {
 		const result = readConversationActionColumns(
 			buildRow({ pinned_at: undefined, muted_until: null }),
@@ -109,6 +124,7 @@ describe("readConversationActionColumns", () => {
 		expect(result.pinnedAt).toBeNull();
 		expect(result.mutedUntil).toBeNull();
 		expect(result.robotPausedUntil).toBeNull();
+		expect(result.inboundBlockedAt).toBeNull();
 	});
 });
 

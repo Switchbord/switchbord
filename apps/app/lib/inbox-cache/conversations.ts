@@ -65,6 +65,7 @@ const CONVERSATION_RAW_FIELDS = [
 	"pinnedAt",
 	"mutedUntil",
 	"robotPausedUntil",
+	"inboundBlockedAt",
 	"closedAt",
 	"archivedAt",
 	"updatedAt",
