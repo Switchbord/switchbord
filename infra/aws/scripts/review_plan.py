@@ -1,0 +1,224 @@
+#!/usr/bin/env python3
+"""Fail-closed review of a saved sb12 foundation plan.
+
+Reads `terraform show -json PLAN` output and refuses (exit 1) unless:
+  * the plan was made against account 311011099108 in eu-south-1, default workspace;
+  * every managed change is a pure create (or a no-op when --allow-noop), with no
+    update, delete or replace (unless --allow-update for reviewed in-place changes);
+  * every resource that carries a name/bucket/identifier/Name tag uses the sb12 prefix;
+  * no forbidden resource types (NAT, EIP, secret versions, IAM users/keys, budgets,
+    Organizations, public RDS) and no secret-bearing attributes appear;
+  * every IAM/bucket policy that is known at plan time has no wildcard actions and
+    uses Resource "*" only for ecr:GetAuthorizationToken. Policies whose JSON is only
+    known after apply are listed for the post-apply read-back.
+
+Usage: python3 review_plan.py PLAN.json [--summary-out FILE] [--allow-noop] [--allow-update]
+                              [--allow-restore-host-delete]
+"""
+
+import argparse
+import json
+import sys
+from collections import Counter
+
+EXPECTED_ACCOUNT = "311011099108"
+EXPECTED_REGION = "eu-south-1"
+NAME_KEYS = ("name", "bucket", "cluster_identifier", "identifier", "repository", "role", "final_snapshot_identifier")
+FORBIDDEN_TYPES = {
+    "aws_nat_gateway",
+    "aws_eip",
+    "aws_secretsmanager_secret_version",
+    "aws_iam_user",
+    "aws_iam_access_key",
+    "aws_iam_user_policy",
+    "aws_iam_group",
+    "aws_budgets_budget",
+    "aws_budgets_budget_action",
+    "aws_db_instance",
+    "aws_dynamodb_table",
+    "aws_s3_bucket_acl",
+}
+FORBIDDEN_TYPE_PREFIXES = ("aws_organizations_", "aws_account_", "aws_iam_account_")
+UNNAMED_CHILD_TYPES = {"aws_route", "aws_route_table_association", "terraform_data"}
+POLICY_KEYS = ("policy", "assume_role_policy")
+SECRET_KEYS = ("master_password", "master_password_wo", "secret_string", "secret_binary", "password")
+WILDCARD_RESOURCE_ACTIONS = {"ecr:GetAuthorizationToken"}
+RESTORE_HOST_ADDRESSES = {
+    "aws_instance.restore[0]",
+    "aws_iam_instance_profile.restore[0]",
+    "aws_iam_role.restore[0]",
+    "aws_iam_role_policy.restore[0]",
+    "aws_iam_role_policy_attachment.restore_ssm[0]",
+}
+
+
+def is_sb12(value: str) -> bool:
+    return value == "sb12" or value.startswith(("sb12-", "sb12/", "/sb12/"))
+
+
+def as_list(value):
+    if value is None:
+        return []
+    return value if isinstance(value, list) else [value]
+
+
+def review_policy(address, key, document, problems):
+    try:
+        policy = json.loads(document)
+    except (TypeError, json.JSONDecodeError):
+        problems.append(f"{address}: {key} is not valid JSON")
+        return
+    for statement in as_list(policy.get("Statement")):
+        sid = statement.get("Sid", "?")
+        if "NotAction" in statement or "NotResource" in statement:
+            problems.append(f"{address}: {key} statement {sid} uses NotAction/NotResource")
+        actions = as_list(statement.get("Action"))
+        effect = statement.get("Effect")
+        if effect == "Allow":
+            for action in actions:
+                if action == "*" or action.endswith(":*"):
+                    problems.append(f"{address}: {key} statement {sid} allows wildcard action {action}")
+            resources = as_list(statement.get("Resource"))
+            if "*" in resources and not set(actions) <= WILDCARD_RESOURCE_ACTIONS:
+                problems.append(f"{address}: {key} statement {sid} allows Resource '*' for {actions}")
+            principal = statement.get("Principal")
+            if principal == "*" or (isinstance(principal, dict) and "*" in as_list(principal.get("AWS"))):
+                problems.append(f"{address}: {key} statement {sid} allows a public principal")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("plan_json")
+    parser.add_argument("--summary-out")
+    parser.add_argument("--allow-noop", action="store_true")
+    parser.add_argument("--allow-update", action="store_true")
+    parser.add_argument(
+        "--allow-restore-host-delete",
+        action="store_true",
+        help="Permit deleting ONLY the restore host and its IAM role/profile (restore_host_enabled=false).",
+    )
+    args = parser.parse_args()
+
+    with open(args.plan_json) as handle:
+        plan = json.load(handle)
+
+    problems: list[str] = []
+    deferred_policies: list[str] = []
+    checked_policies: list[str] = []
+    counts: Counter = Counter()
+    names: dict[str, list[str]] = {}
+
+    if plan.get("errored"):
+        problems.append("plan errored")
+
+    # Boundary evidence from data sources read during planning.
+    prior = plan.get("prior_state", {}).get("values", {}).get("root_module", {}).get("resources", [])
+    data = {r["address"]: r.get("values", {}) for r in prior if r.get("mode") == "data"}
+    account = data.get("data.aws_caller_identity.current", {}).get("account_id")
+    region = data.get("data.aws_region.current", {}).get("region")
+    if account != EXPECTED_ACCOUNT:
+        problems.append(f"caller account is {account!r}, expected {EXPECTED_ACCOUNT}")
+    if region != EXPECTED_REGION:
+        problems.append(f"provider region is {region!r}, expected {EXPECTED_REGION}")
+
+    allowed = {("create",)}
+    if args.allow_noop:
+        allowed.add(("no-op",))
+    if args.allow_update:
+        allowed.add(("update",))
+
+    for change in plan.get("resource_changes", []):
+        if change.get("mode") != "managed":
+            continue
+        address = change["address"]
+        rtype = change["type"]
+        actions = tuple(change["change"]["actions"])
+        after = change["change"].get("after") or {}
+        after_unknown = change["change"].get("after_unknown") or {}
+        counts[actions[0] if len(actions) == 1 else "+".join(actions)] += 1
+
+        if actions not in allowed and not (
+            args.allow_restore_host_delete and actions == ("delete",) and address in RESTORE_HOST_ADDRESSES
+        ):
+            problems.append(f"{address}: action {list(actions)} is not allowed")
+        if actions == ("delete",):
+            continue
+        if change.get("action_reason", "").startswith("replace"):
+            problems.append(f"{address}: replacement ({change['action_reason']})")
+        if rtype in FORBIDDEN_TYPES or rtype.startswith(FORBIDDEN_TYPE_PREFIXES):
+            problems.append(f"{address}: forbidden resource type {rtype}")
+
+        resource_region = after.get("region")
+        if resource_region is not None and resource_region != EXPECTED_REGION:
+            problems.append(f"{address}: region {resource_region!r}")
+
+        found = []
+        for key in NAME_KEYS:
+            value = after.get(key)
+            if isinstance(value, str) and value:
+                found.append(value)
+        tag_name = (after.get("tags") or {}).get("Name")
+        if isinstance(tag_name, str):
+            found.append(tag_name)
+        names[address] = found
+        for value in found:
+            if not is_sb12(value):
+                problems.append(f"{address}: name {value!r} lacks the sb12 prefix")
+        if not found and rtype not in UNNAMED_CHILD_TYPES:
+            problems.append(f"{address}: no sb12 name, bucket, identifier or Name tag known at plan time")
+
+        for key in SECRET_KEYS:
+            if after.get(key) not in (None, "", False) or after_unknown.get(key) is True:
+                problems.append(f"{address}: secret-bearing attribute {key} is set")
+
+        if rtype == "aws_rds_cluster_instance" and after.get("publicly_accessible") is not False:
+            problems.append(f"{address}: publicly_accessible must be false")
+        if rtype == "aws_rds_cluster":
+            if after.get("manage_master_user_password") is not True:
+                problems.append(f"{address}: manage_master_user_password must be true")
+            if after.get("storage_encrypted") is not True or after.get("deletion_protection") is not True:
+                problems.append(f"{address}: storage_encrypted and deletion_protection must be true")
+        if rtype == "aws_instance":
+            metadata = (after.get("metadata_options") or [{}])[0]
+            if metadata.get("http_tokens") != "required":
+                problems.append(f"{address}: IMDSv2 (http_tokens=required) is not enforced")
+            root = (after.get("root_block_device") or [{}])[0]
+            if root.get("encrypted") is not True:
+                problems.append(f"{address}: root volume must be encrypted")
+
+        for key in POLICY_KEYS:
+            if key not in after and key not in after_unknown:
+                continue
+            if after_unknown.get(key) is True or not isinstance(after.get(key), str):
+                deferred_policies.append(f"{address}.{key}")
+                continue
+            checked_policies.append(f"{address}.{key}")
+            review_policy(address, key, after[key], problems)
+
+    summary = {
+        "account": account,
+        "region": region,
+        "terraform_version": plan.get("terraform_version"),
+        "actions": dict(counts),
+        "resource_types": dict(
+            Counter(c["type"] for c in plan.get("resource_changes", []) if c.get("mode") == "managed")
+        ),
+        "names": names,
+        "policies_checked_at_plan": checked_policies,
+        "policies_deferred_to_readback": deferred_policies,
+        "problems": problems,
+        "verdict": "PASS" if not problems else "FAIL",
+    }
+    if args.summary_out:
+        with open(args.summary_out, "w") as handle:
+            json.dump(summary, handle, indent=2, sort_keys=True)
+    print(json.dumps({k: summary[k] for k in ("account", "region", "actions", "verdict")}, sort_keys=True))
+    print(f"resource types: {json.dumps(summary['resource_types'], sort_keys=True)}")
+    print(f"policies checked at plan: {len(checked_policies)}; deferred to read-back: {deferred_policies}")
+    for problem in problems:
+        print(f"PROBLEM: {problem}", file=sys.stderr)
+    return 0 if not problems else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
