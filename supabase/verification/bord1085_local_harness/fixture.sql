@@ -21,3 +21,10 @@ select '0000000b-0000-4000-8000-00000000000b', s.kind, vault.create_secret(s.val
 
 insert into public.audit_logs (workspace_id, action, entity_type, resource_type)
 values ('0000000b-0000-4000-8000-00000000000b', 'harness.seed', 'harness', 'harness');
+
+-- One pending and one stale running outbox job in workspace B, for the claim/release RPC probes.
+insert into public.outbox_jobs (workspace_id, job_type, status, payload)
+values ('0000000b-0000-4000-8000-00000000000b', 'message.dispatch', 'pending', '{"synthetic": true}');
+insert into public.outbox_jobs (workspace_id, job_type, status, started_at, payload)
+values ('0000000b-0000-4000-8000-00000000000b', 'message.dispatch', 'running', now() - interval '1 hour',
+        '{"synthetic": true}');

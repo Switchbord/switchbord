@@ -34,14 +34,46 @@ fn_spec (nsp, fn, args, is_wrapper, inner_fn) as (
     ('app_private', 'resolve_workspace_by_verify_token',    'text',       false, null)
 ),
 fns as (
-  select s.*, format('%s.%s(%s)', s.nsp, s.fn, s.args) as obj,
+  -- every overload of each name (review N3); s.args is only shown when the name is missing
+  select s.*, format('%s.%s(%s)', s.nsp, s.fn, coalesce(oidvectortypes(p.proargtypes), s.args)) as obj,
          p.oid, p.proowner, p.prosecdef, p.proconfig, p.proacl
     from fn_spec s
     left join pg_namespace n on n.nspname = s.nsp
     left join pg_proc p
       on p.pronamespace = n.oid
      and p.proname = s.fn
-     and oidvectortypes(p.proargtypes) = s.args
+),
+writer_names (fn) as (
+  -- public SECURITY DEFINER functions whose bodies write an ops table (migration section 1b)
+  values ('claim_next_outbox_job'), ('claim_next_realtime_outbox_job'), ('release_stuck_outbox_jobs'),
+         ('increment_usage_stat'), ('accept_message_draft_for_dispatch'), ('apply_consent_override'),
+         ('cancel_inactive_campaign_dispatches'), ('sync_responder_run_outbox_from_job'),
+         ('sync_responder_run_review_from_draft')
+),
+writers as (
+  select w.fn, p.oid, p.proowner, p.proacl,
+         format('public.%s(%s)', w.fn, coalesce(oidvectortypes(p.proargtypes), '...')) as obj
+    from writer_names w
+    left join pg_proc p on p.pronamespace = 'public'::regnamespace and p.proname = w.fn
+),
+ops_tables (t) as (
+  values ('outbox_jobs'), ('webhook_events'), ('messages'), ('responder_runs'),
+         ('audit_logs'), ('consent_events'), ('usage_stats')
+),
+writer_scan as (
+  -- dynamic safety net: ANY callable SECURITY DEFINER function in public whose body writes an
+  -- ops table and is still executable by PUBLIC, anon or authenticated
+  select distinct p.oid, p.oid::regprocedure::text as obj
+    from pg_proc p
+    join ops_tables o
+      on p.prosrc ~* ('(insert\s+into|update|delete\s+from|merge\s+into|truncate(\s+table)?)\s+(only\s+)?(public\.)?"?'
+                      || o.t || '"?\M')
+   where p.pronamespace = 'public'::regnamespace
+     and p.prosecdef
+     and p.prorettype <> 'trigger'::regtype
+     and (exists (select 1 from client_roles c where has_function_privilege(c.role_oid, p.oid, 'EXECUTE'))
+          or exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+                      where a.grantee = 0 and a.privilege_type = 'EXECUTE'))
 ),
 tbl_spec (tbl, authenticated_select) as (
   values
@@ -228,6 +260,31 @@ checks (ord, check_name, object, role_name, expected, actual) as (
                    'select count(*) as c from supabase_migrations.schema_migrations where version = ''20261116213000''',
                    false, true, '')))[1]::text
          end
+
+  -- 7. SECURITY DEFINER functions that write ops tables (DB-06 through /rpc)
+  union all
+  select 70, 'function exists (SECURITY DEFINER, writes ops tables)', w.obj, null, '(report)',
+         (w.oid is not null)::text
+    from writers w
+  union all
+  select 71, 'PUBLIC has EXECUTE', w.obj, 'public', 'false',
+         exists (
+           select 1 from aclexplode(coalesce(w.proacl, acldefault('f', w.proowner))) a
+            where a.grantee = 0 and a.privilege_type = 'EXECUTE'
+         )::text
+    from writers w where w.oid is not null
+  union all
+  select 72, 'EXECUTE', w.obj, c.role_name, 'false',
+         has_function_privilege(c.role_oid, w.oid, 'EXECUTE')::text
+    from writers w cross join client_roles c where w.oid is not null
+  union all
+  select 73, 'EXECUTE', w.obj, 'service_role', 'true',
+         has_function_privilege(r.role_oid, w.oid, 'EXECUTE')::text
+    from writers w join roles r on r.role_name = 'service_role' where w.oid is not null
+  union all
+  select 74, 'client-executable SECURITY DEFINER writers of ops tables (dynamic scan of public)',
+         coalesce((select string_agg(s.obj, ', ' order by s.obj) from writer_scan s), '(none)'),
+         null, '0', (select count(*) from writer_scan)::text
 ),
 evaluated as (
   select ord, check_name, object, role_name, expected, actual,

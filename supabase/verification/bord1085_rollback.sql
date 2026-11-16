@@ -27,7 +27,18 @@ grant all on table
   public.audit_logs, public.consent_events, public.usage_stats
   to anon, authenticated;
 
+-- 3b. SECURITY DEFINER writers that were client-executable before BORD-1085 (previous ACL =
+--     default PUBLIC EXECUTE + Supabase anon/authenticated). The other six writers were already
+--     service_role-only through their own migrations; leave them. The explicit service_role
+--     grant is harmless and stays.
+grant execute on function public.claim_next_outbox_job(uuid, text[], text[]) to public, anon, authenticated;
+grant execute on function public.release_stuck_outbox_jobs(interval) to public, anon, authenticated;
+grant execute on function public.increment_usage_stat(uuid, date, text, bigint) to public, anon, authenticated;
+
 -- 4. The four "Service role can ..." policies are NOT reverted: production already had them
 --    on service_role (2026-11-15) before BORD-1085, and TO PUBLIC means cross-tenant reads.
 
 commit;
+
+-- Afterwards mark the ledger: supabase migration repair 20261116213000 --status reverted
+-- Not drift-safe: every statement fails if its object is absent (fine on production).
