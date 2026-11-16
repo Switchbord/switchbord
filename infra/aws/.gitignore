@@ -22,3 +22,4 @@ terraform.rc
 
 # Local tool installs (scripts/install_terraform.py --dest infra/aws/.tools).
 .tools/
+__pycache__/
