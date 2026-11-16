@@ -7,15 +7,17 @@
  *
  *   MESSAGE_STATUS_CAS        guarded compare-and-set status write (MSG-13)
  *   META_SEND_GUARD           `submitting` claim + ambiguous → unknown, no blind
- *                             re-POST (MSG-17)
+ *                             re-POST (MSG-17); also enables the Meta send
+ *                             deadline (META_SEND_TIMEOUT_MS, default 15 s) —
+ *                             without the guard the POST keeps no deadline
  *   WEBHOOK_EARLY_BROADCAST   publish the inbox broadcast right after the
  *                             inbound message commit (MSG-08 / FE-18)
  *   WEBHOOK_EFFECT_LEDGER     per-message side-effect ledger so a retry re-runs
  *                             only the effects that did not complete (MSG-06)
  *
  * Always on (pure fixes, covered by tests): the provider_message_id double-send
- * guard, the Meta send deadline (META_SEND_TIMEOUT_MS), the error-class table
- * and the per-stage webhook timing log (WEBHOOK_STAGE_TIMING_LOG=off|all).
+ * guard, the error-class table and the per-stage webhook timing log
+ * (WEBHOOK_STAGE_TIMING_LOG=off|all).
  */
 
 const TRUE_VALUES = new Set(["1", "true", "on", "yes"]);

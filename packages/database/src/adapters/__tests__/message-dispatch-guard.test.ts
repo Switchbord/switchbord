@@ -188,6 +188,36 @@ describe("dispatchMessageViaMetaInSupabase — send hardening", () => {
 		expect(meta.state.accepted).toBe(2); // the customer got it twice
 	});
 
+	it("flag off: the Graph POST keeps the previous no-deadline behaviour", async () => {
+		// A deadline without the guard would turn this slow-but-accepted send
+		// into a generic retry, i.e. a second POST.
+		process.env.META_SEND_TIMEOUT_MS = "1000";
+		const seenSignals: Array<AbortSignal | undefined> = [];
+		const fetchImpl = vi.fn(
+			async (_url: string, init: { signal?: AbortSignal }) => {
+				seenSignals.push(init.signal);
+				await new Promise((resolve) => setTimeout(resolve, 1_150));
+				return new Response(
+					JSON.stringify({
+						messaging_product: "whatsapp",
+						contacts: [{ input: "15550001111", wa_id: "15550001111" }],
+						messages: [{ id: "wamid.slow-1" }],
+					}),
+					{ status: 200 },
+				);
+			},
+		);
+		vi.stubGlobal("fetch", fetchImpl);
+		const fake = createFakeSupabase(seedTables());
+		expect(await attempt(fake, 1)).toBe("ok");
+		expect(seenSignals).toEqual([undefined]);
+		expect(fetchImpl).toHaveBeenCalledTimes(1);
+		expect(message(fake)).toMatchObject({
+			status: "accepted",
+			provider_message_id: "wamid.slow-1",
+		});
+	});
+
 	describe("META_SEND_GUARD=true", () => {
 		beforeEach(() => {
 			process.env.META_SEND_GUARD = "true";

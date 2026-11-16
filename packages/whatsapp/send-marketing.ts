@@ -17,7 +17,6 @@
 // ---------------------------------------------------------------------------
 
 import { resolveProviderApiVersion } from "./index";
-import { DEFAULT_META_SEND_TIMEOUT_MS } from "./send-errors";
 
 export interface SendMarketingMessageInput {
 	readonly phoneNumberId: string;
@@ -52,10 +51,11 @@ export interface SendMarketingMessageInput {
 	/** Optional injectable fetch for testing. */
 	readonly fetchImpl?: typeof fetch;
 	/**
-	 * BORD-1093 (MSG-16): request deadline in ms. Defaults to
-	 * DEFAULT_META_SEND_TIMEOUT_MS. On expiry the fetch rejects with a
-	 * `TimeoutError`; the caller must treat that as an ambiguous outcome
-	 * (Meta may already have accepted the message).
+	 * BORD-1093 (MSG-16): optional request deadline in ms. When omitted the
+	 * POST has no deadline (previous behaviour). On expiry the fetch rejects
+	 * with a `TimeoutError`; the caller must treat that as an ambiguous outcome
+	 * (Meta may already have accepted the message), so only pass a deadline
+	 * when the caller guards against re-POSTing (META_SEND_GUARD).
 	 */
 	readonly timeoutMs?: number;
 }
@@ -137,9 +137,9 @@ export const sendMarketingMessage = async (
 			"Content-Type": "application/json",
 		},
 		body: JSON.stringify(payload),
-		signal: AbortSignal.timeout(
-			input.timeoutMs ?? DEFAULT_META_SEND_TIMEOUT_MS,
-		),
+		...(input.timeoutMs !== undefined
+			? { signal: AbortSignal.timeout(input.timeoutMs) }
+			: {}),
 	});
 
 	if (!response.ok) {

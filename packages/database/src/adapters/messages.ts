@@ -2824,6 +2824,10 @@ export const dispatchMessageViaMetaInSupabase = async (
 	const sendTimeoutMs = resolveMetaSendTimeoutMs(
 		process.env.META_SEND_TIMEOUT_MS,
 	);
+	// The deadline only applies together with the double-send guard: without
+	// the guard, a deadline would turn a slow but accepted send into a generic
+	// retry (re-POST). Guard off = previous behaviour, no deadline.
+	const sendDeadlineMs = sendGuardEnabled ? sendTimeoutMs : undefined;
 	if (sendGuardEnabled) {
 		const prior = readDispatchState(message.payload);
 		if (prior?.state === "unknown") {
@@ -3110,7 +3114,7 @@ export const dispatchMessageViaMetaInSupabase = async (
 					typeof messagePayload.mmSendTtl === "number"
 						? messagePayload.mmSendTtl
 						: undefined,
-				timeoutMs: sendTimeoutMs,
+				timeoutMs: sendDeadlineMs,
 			});
 			mmOutcome =
 				mmResult.providerMessageId || !sendGuardEnabled
@@ -3254,8 +3258,11 @@ export const dispatchMessageViaMetaInSupabase = async (
 				"Content-Type": "application/json",
 			},
 			body: JSON.stringify(payload),
-			// BORD-1093 (MSG-16): explicit deadline; expiry is an ambiguous outcome.
-			signal: AbortSignal.timeout(sendTimeoutMs),
+			// BORD-1093 (MSG-16): explicit deadline (META_SEND_GUARD only); expiry
+			// is an ambiguous outcome.
+			...(sendDeadlineMs !== undefined
+				? { signal: AbortSignal.timeout(sendDeadlineMs) }
+				: {}),
 		});
 
 		const rawResponse = (await response.json().catch(() => null)) as unknown;
