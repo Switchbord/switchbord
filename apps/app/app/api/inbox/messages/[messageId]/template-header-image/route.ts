@@ -4,6 +4,12 @@ import {
 	resolveChannelAccessToken,
 	uploadIncomingMedia,
 } from "@repo/database";
+import {
+	isPrivateMediaEnabled,
+	parseStorageReference,
+	type StorageObjectRef,
+	workspaceIdForStorageKey,
+} from "@repo/storage/media-url";
 import { resolveProviderApiVersion } from "@repo/whatsapp";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -134,6 +140,46 @@ const parseMediaS3Key = (
 // route we must NOT treat it as a durable cache hit.
 const isProxySelfUrl = (url: string, messageId: string): boolean =>
 	url.includes(`/api/inbox/messages/${messageId}/template-header-image`);
+
+// BORD-1109 (STORAGE_PRIVATE_MEDIA=true): stored objects are served by a
+// short-lived presigned redirect instead of buffering the bytes here (PLT-15)
+// or 307ing to a public URL the private bucket no longer serves.
+const redirectToPresignedObject = async (
+	ref: StorageObjectRef,
+): Promise<NextResponse> => {
+	const {
+		buildMediaCachePolicy,
+		createPresignedGetUrl,
+		keys,
+		resolveMediaUrlTtlSeconds,
+	} = await import("@repo/storage");
+	const policy = buildMediaCachePolicy(resolveMediaUrlTtlSeconds(keys()));
+	const location = await createPresignedGetUrl(ref.bucket, ref.key, {
+		expiresInSeconds: policy.ttlSeconds,
+		responseCacheControl: policy.objectCacheControl,
+		signingWindowSeconds: policy.signingWindowSeconds,
+	});
+	return new NextResponse(null, {
+		status: 302,
+		headers: {
+			Location: location,
+			"Cache-Control": policy.redirectCacheControl,
+			"X-Cache": "hit-store-redirect",
+		},
+	});
+};
+
+/** Storage object behind a stored URL, only if it belongs to the workspace. */
+const workspaceStorageRef = (
+	url: string,
+	workspaceId: string,
+): StorageObjectRef | null => {
+	const ref = parseStorageReference(url);
+	if (!ref) return null;
+	return workspaceIdForStorageKey(ref.key) === workspaceId.toLowerCase()
+		? ref
+		: null;
+};
 
 const respondWithBytes = (
 	buffer: Buffer,
@@ -350,10 +396,24 @@ export const GET = async (_request: Request, context: RouteContext) => {
 		const cachedUrl = stringValue(messageRow.media_url);
 		const cachedS3Key = stringValue(messageRow.media_s3_key);
 		const cachedMime = stringValue(messageRow.media_mime_type) ?? "image/jpeg";
+		const privateMedia = isPrivateMediaEnabled();
 
 		if (cachedS3Key) {
 			const parsed = parseMediaS3Key(cachedS3Key);
-			if (parsed) {
+			if (parsed && privateMedia) {
+				try {
+					return await redirectToPresignedObject(parsed);
+				} catch (storeError) {
+					console.warn(
+						`[template-header-image] presign failed for ${parsedMessageId.data}: ${
+							storeError instanceof Error
+								? storeError.message
+								: String(storeError)
+						}`,
+					);
+					// Fall through to durable URL / Meta / sample.
+				}
+			} else if (parsed) {
 				try {
 					const { downloadFile } = await import("@repo/storage");
 					const buffer = await downloadFile(parsed.bucket, parsed.key);
@@ -371,6 +431,10 @@ export const GET = async (_request: Request, context: RouteContext) => {
 			}
 		}
 		if (cachedUrl && !isProxySelfUrl(cachedUrl, parsedMessageId.data)) {
+			const cachedRef = privateMedia
+				? workspaceStorageRef(cachedUrl, workspaceId)
+				: null;
+			if (cachedRef) return redirectToPresignedObject(cachedRef);
 			return NextResponse.redirect(cachedUrl, 307);
 		}
 
@@ -381,6 +445,14 @@ export const GET = async (_request: Request, context: RouteContext) => {
 		// workspace asset. Stream + cache so subsequent reads hit the store.
 		// ------------------------------------------------------------------
 		const durableUrl = extractDurableHeaderImageUrl(payload);
+		const durableRef =
+			durableUrl && privateMedia
+				? workspaceStorageRef(durableUrl, workspaceId)
+				: null;
+		if (durableRef) {
+			// Private bucket: the asset is already durable in our store.
+			return redirectToPresignedObject(durableRef);
+		}
 		if (durableUrl) {
 			try {
 				const fetched = await fetchBytes(durableUrl, {

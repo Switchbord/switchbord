@@ -10,6 +10,7 @@ import {
 	resolveAssetsBucket,
 	uploadFile,
 } from "@repo/storage";
+import { resolveMediaDisplayUrl } from "@repo/storage/media-url";
 import { NextResponse } from "next/server";
 import { requireWorkspaceSettingsAccess } from "@/lib/settings-auth";
 
@@ -37,7 +38,25 @@ export const GET = async (request: Request) => {
 
 		const { data, error } = await query;
 		if (error) throw error;
-		return NextResponse.json({ assets: data ?? [] });
+		// BORD-1109: with STORAGE_PRIVATE_MEDIA=true the library shows (and the
+		// header picker hands back) absolute /api/media URLs; flag off returns
+		// the stored URLs unchanged. Absolute because template payloads
+		// validate header links with z.string().url().
+		const assets = (
+			(data ?? []) as Array<{
+				public_url?: string | null;
+				thumb_url?: string | null;
+			}>
+		).map((asset) => ({
+			...asset,
+			public_url: resolveMediaDisplayUrl(asset.public_url, {
+				origin: url.origin,
+			}),
+			thumb_url: resolveMediaDisplayUrl(asset.thumb_url, {
+				origin: url.origin,
+			}),
+		}));
+		return NextResponse.json({ assets });
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
