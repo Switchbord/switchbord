@@ -720,14 +720,17 @@ export const startWorker = (
 					backoffMs: errorBackoffFor(consecutiveErrors),
 				});
 			}
-			options.onTick?.();
 			if (stopping) break;
 
 			if (outcome === "error") {
+				// No health tick: a worker that cannot claim (DB unreachable, lease
+				// RPCs missing because the migration was not applied) must turn
+				// /healthz stale instead of looking alive while doing nothing.
 				if (state.pollerLoopId === loopId) state.pollerLoopId = null;
 				await sleep(jitter(errorBackoffFor(consecutiveErrors)));
 				continue;
 			}
+			options.onTick?.();
 			if (!config.drainEnabled) {
 				await sleep(env.WORKER_POLL_INTERVAL_MS);
 				continue;

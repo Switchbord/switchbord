@@ -147,6 +147,40 @@ describe("drain loop", () => {
 		await done;
 	});
 
+	test("health ticks on claim round-trips only, not on claim errors", async () => {
+		vi.useFakeTimers();
+		const onTick = vi.fn();
+		store.current = {
+			...createFakeLeaseStore(),
+			claim: () => {
+				throw new Error(
+					"Could not find the function public.claim_next_outbox_job_leased",
+				);
+			},
+		};
+		const { startWorker } = await import("./worker");
+		const broken = startWorker(baseEnv({ WORKER_DISPATCH_CONCURRENCY: "2" }), {
+			logger: silentLogger(),
+			onTick,
+		});
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(onTick).not.toHaveBeenCalled();
+		let done = broken.shutdown(1_000);
+		await vi.advanceTimersByTimeAsync(1_000);
+		await done;
+
+		store.current = createFakeLeaseStore();
+		const healthy = startWorker(baseEnv({ WORKER_DISPATCH_CONCURRENCY: "2" }), {
+			logger: silentLogger(),
+			onTick,
+		});
+		await vi.advanceTimersByTimeAsync(5_000);
+		expect(onTick).toHaveBeenCalled();
+		done = healthy.shutdown(1_000);
+		await vi.advanceTimersByTimeAsync(1_000);
+		await done;
+	});
+
 	test("WORKER_DRAIN_ENABLED=false restores the legacy sleep after every cycle", async () => {
 		vi.useFakeTimers();
 		for (let i = 0; i < 10; i++) fake().enqueue();

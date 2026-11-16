@@ -1,11 +1,12 @@
 /**
  * BORD-1089 container health (WRK-12): GET /healthz on WORKER_HEALTH_PORT.
  *
- * Liveness, not readiness: healthy while some dispatch loop finished a cycle
- * (claim, idle poll or error backoff) or a running job's lease heartbeat
- * succeeded within WORKER_HEALTH_STALE_MS. A wedged process stops ticking and
- * reports 503 so ECS replaces the task. While draining after SIGTERM it
- * reports 200 "draining". The check command is ../healthcheck.mjs.
+ * Liveness of the outbox loop: healthy while some dispatch loop completed a
+ * claim round-trip (job or empty claim) or a running job's lease heartbeat
+ * succeeded within WORKER_HEALTH_STALE_MS. A wedged process, or one that cannot
+ * claim at all (database unreachable, lease migration not applied), stops
+ * ticking and reports 503 so ECS replaces the task. While draining after
+ * SIGTERM it reports 200 "draining". The check command is ../healthcheck.mjs.
  */
 import { createServer, type Server } from "node:http";
 import type { Logger } from "@repo/observability";
