@@ -1,0 +1,143 @@
+# sb12-worker on ECS Fargate (BORD-1108 A3): one task definition and one service in the
+# foundation cluster. X86_64 (images are built on linux/amd64), public subnets with a
+# public IP because there is no NAT, security group sb12-worker (no ingress).
+# worker_desired_count defaults to 0: applying registers both and starts no task.
+
+locals {
+  worker_container_name = "worker"
+
+  # valueFrom "<secret-arn>:<json-key>::" = that key of the current (AWSCURRENT) version.
+  # Only the ARN enters the task definition; values stay in Secrets Manager.
+  worker_secrets = [
+    for key in sort(var.worker_secret_keys) : {
+      name      = key
+      valueFrom = "${aws_secretsmanager_secret.worker_env.arn}:${key}::"
+    }
+  ]
+
+  worker_environment = [for name in sort(keys(var.worker_env)) : { name = name, value = var.worker_env[name] }]
+
+  worker_health_check = var.worker_health_check == null ? null : {
+    command     = var.worker_health_check.command
+    interval    = var.worker_health_check.interval
+    timeout     = var.worker_health_check.timeout
+    retries     = var.worker_health_check.retries
+    startPeriod = var.worker_health_check.start_period
+  }
+
+  worker_container = merge(
+    {
+      name                   = local.worker_container_name
+      image                  = var.worker_image
+      essential              = true
+      readonlyRootFilesystem = var.worker_readonly_root_filesystem
+      stopTimeout            = 120 # Fargate maximum; the worker drains in-flight jobs on SIGTERM
+      environment            = local.worker_environment
+      secrets                = local.worker_secrets
+      portMappings           = []
+      mountPoints = var.worker_readonly_root_filesystem ? [
+        { sourceVolume = "tmp", containerPath = "/tmp", readOnly = false }
+      ] : []
+      linuxParameters = { initProcessEnabled = true }
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          "awslogs-group"         = aws_cloudwatch_log_group.worker.name
+          "awslogs-region"        = local.region
+          "awslogs-stream-prefix" = local.worker_container_name
+          "mode"                  = "non-blocking"
+          "max-buffer-size"       = "25m"
+        }
+      }
+    },
+    { for key, value in { healthCheck = local.worker_health_check } : key => value if value != null },
+  )
+}
+
+resource "aws_ecs_task_definition" "worker" {
+  family                   = "sb12-worker"
+  requires_compatibilities = ["FARGATE"]
+  network_mode             = "awsvpc"
+  cpu                      = "512"
+  memory                   = "1024"
+  execution_role_arn       = aws_iam_role.worker_exec.arn
+  task_role_arn            = aws_iam_role.worker_task.arn
+  container_definitions    = jsonencode([local.worker_container])
+
+  # A new image registers a new revision; keep the previous ones ACTIVE so a rollback is
+  # `aws ecs update-service --task-definition sb12-worker:<n>` or a re-plan with the old image.
+  skip_destroy = true
+
+  runtime_platform {
+    operating_system_family = "LINUX"
+    cpu_architecture        = "X86_64"
+  }
+
+  dynamic "volume" {
+    for_each = var.worker_readonly_root_filesystem ? ["tmp"] : []
+    content {
+      name = volume.value
+    }
+  }
+
+  tags = { Name = "sb12-worker", Issue = "BORD-1108" }
+
+  lifecycle {
+    precondition {
+      condition     = length(setintersection(keys(var.worker_env), var.worker_secret_keys)) == 0
+      error_message = "A name is in both worker_env and worker_secret_keys."
+    }
+    precondition {
+      condition     = alltrue([for name, value in var.worker_env : value == local.buckets.media if startswith(name, "STORAGE_BUCKET_")])
+      error_message = "Every STORAGE_BUCKET_* must be the sb12 media bucket: the task role reaches no other bucket."
+    }
+    precondition {
+      condition     = lookup(var.worker_env, "STORAGE_REGION", local.region) == local.region
+      error_message = "STORAGE_REGION must be eu-south-1."
+    }
+    precondition {
+      condition     = length(setintersection(var.worker_secret_keys, ["STORAGE_ACCESS_KEY", "STORAGE_SECRET_KEY"])) == 0
+      error_message = "The worker reaches S3 through its task role; static STORAGE_ACCESS_KEY/STORAGE_SECRET_KEY are not allowed."
+    }
+  }
+
+  depends_on = [terraform_data.boundary_guard]
+}
+
+resource "aws_ecs_service" "worker" {
+  name             = "sb12-worker"
+  cluster          = aws_ecs_cluster.main.arn
+  task_definition  = aws_ecs_task_definition.worker.arn
+  desired_count    = var.worker_desired_count
+  launch_type      = "FARGATE"
+  platform_version = "LATEST"
+
+  # Stop the old task before starting the new one: two workers never overlap.
+  deployment_minimum_healthy_percent = 0
+  deployment_maximum_percent         = 100
+  availability_zone_rebalancing      = "DISABLED"
+
+  deployment_circuit_breaker {
+    enable   = true
+    rollback = true
+  }
+
+  deployment_controller {
+    type = "ECS"
+  }
+
+  network_configuration {
+    subnets          = [for key in sort(keys(aws_subnet.public)) : aws_subnet.public[key].id]
+    security_groups  = [aws_security_group.worker.id]
+    assign_public_ip = true
+  }
+
+  enable_execute_command  = false
+  enable_ecs_managed_tags = true
+  propagate_tags          = "SERVICE"
+  wait_for_steady_state   = false
+
+  tags = { Name = "sb12-worker", Issue = "BORD-1108" }
+
+  depends_on = [aws_iam_role_policy.worker_exec, aws_iam_role_policy.worker_task]
+}

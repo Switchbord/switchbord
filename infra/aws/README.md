@@ -22,6 +22,9 @@ infra/aws/
   scripts/test_review_plan.py    fixture tests for review_plan.py
   scripts/readback.py            post-apply AWS CLI read-back against the spec
   scripts/price_inventory.py     monthly cost estimate from AWS public offer files
+  scripts/build-and-push-worker.sh   build Dockerfile.worker at one commit and push it to ECR (A3)
+  scripts/review_worker_plan.py  fail-closed review of plans that touch the worker service (A3)
+  scripts/readback_worker.py     post-apply read-back of the worker service (A3)
   foundation/                    the foundation root module (S3 backend)
 ```
 
@@ -152,9 +155,62 @@ Unit prices:
 
 Re-run `scripts/price_inventory.py` for the source hashes and SKUs. The ACU maximum caps Aurora compute only; it is not a spend cap.
 
+## 6. Worker service (A3, BORD-1108)
+
+`foundation/worker_service.tf` and `foundation/worker_monitoring.tf` add the v1 worker to the
+same root and state. With the defaults, nothing runs.
+
+| Resource | Settings |
+|---|---|
+| Task definition `sb12-worker` | Fargate, `X86_64` (images are built on linux/amd64), 0.5 vCPU / 1 GB, roles `sb12-worker-exec` / `sb12-worker-task`, awslogs to `/sb12/worker` (prefix `worker`, non-blocking), `stopTimeout` 120, init process on, no ports. `skip_destroy`: earlier revisions stay registered for rollback. |
+| Secrets | Each name in `worker_secret_keys` is injected as `valueFrom = <sb12/worker/env ARN>:<KEY>::`. Only the ARN is in Terraform. A key missing from the secret stops the task from starting. |
+| Environment | `worker_env`: non-secret values only (names and values are validated). Every `STORAGE_BUCKET_*` must be the media bucket. S3 is reached through the task role, never static keys. |
+| Service `sb12-worker` | Cluster `sb12`, `desired_count = worker_desired_count` (default 0, max 1), public subnets with a public IP (no NAT), SG `sb12-worker`, min 0 % / max 100 % (the old task stops before the new one starts), circuit breaker with rollback, AZ rebalancing off, no ECS exec, managed tags propagated from the service. |
+| Alarms | `sb12-worker-running-tasks`: fewer tasks than desired. RunningTaskCount needs Container Insights (off on `sb12`), so it uses the SampleCount of the service's `AWS/ECS CPUUtilization`; desired 1 and no samples for 5 min raise it. `sb12-worker-error-logs`: metric filter `sb12-worker-error-lines` counts lines with `level":"error` into `sb12/worker ErrorLogLines`; it fires at `worker_error_log_threshold` lines per 5 min. No SNS topic: set `worker_alarm_actions` to notify. |
+
+Image and filesystem notes:
+- **No image for main yet.** `Dockerfile.worker` at af4517b does not build: `node:25-bookworm-slim` ships no corepack, so `RUN corepack enable` exits 127. The default `worker_image` (`sb12-worker:af4517b…`) is therefore absent from ECR, and a start that keeps the default fails at image pull. PR #1608 (BORD-1089) moves to `node:22` and builds.
+- **`readonlyRootFilesystem` is off by default.** Fargate creates a `/tmp` task-storage mount as root:root 0755 unless the image declares `VOLUME ["/tmp"]`. The PR #1608 image runs as `USER node`, so tsx then fails with `EACCES mkdir /tmp/tsx-1000`. This was reproduced locally with `docker run --read-only` and a root-owned 0755 `/tmp`. Set `worker_readonly_root_filesystem = true` once the image declares that volume.
+
+### Build and push an image
+
+```sh
+AWS_PROFILE=switchbord-lab infra/aws/scripts/build-and-push-worker.sh <git-sha>   # last stdout line = image URI
+```
+
+- The script builds from a fresh detached `git worktree` of the commit and refuses a dirty one. It never uses your working tree.
+- It builds for `linux/amd64`, tags with the full 40-character SHA and pushes with `aws ecr get-login-password` into a throwaway `DOCKER_CONFIG`.
+- The commit must be on a remote branch (`--allow-unpushed` overrides). `--no-push` builds only.
+- ECR tags are immutable, so an existing tag is reported and not rebuilt.
+
+### Start, deploy, stop
+
+Fill `sb12/worker/env` first (section 4) with every key in `worker_secret_keys`. Then, from `infra/aws/foundation`:
+
+```sh
+export AWS_PROFILE=switchbord-lab AWS_REGION=eu-south-1 E=/root/sb12-infra-evidence
+IMAGE=<uri printed by build-and-push-worker.sh>
+terraform plan -input=false -var "worker_image=$IMAGE" -var worker_desired_count=1 \
+  -var 'worker_health_check={command=["CMD","node","/app/apps/worker/healthcheck.mjs"]}' \
+  -out=$E/worker-start.tfplan                         # drop the health check for images without /healthz
+terraform show -json $E/worker-start.tfplan > $E/worker-start-plan.json
+python3 ../scripts/review_worker_plan.py $E/worker-start-plan.json --mode update --expect-desired 1 \
+  --summary-out $E/worker-start-review.json
+terraform apply -input=false $E/worker-start.tfplan
+terraform output -json > $E/worker-start-outputs.json
+python3 ../scripts/readback_worker.py $E/worker-start-outputs.json $E/worker-start-readback.json \
+  --expect-desired 1 --wait-seconds 300
+```
+
+- **Every later plan of this root** (including the restore-host removal) must pass the same `worker_*` values. Otherwise it reverts the worker to the defaults: image af4517b and 0 tasks. Copy `foundation/worker.auto.tfvars.example` to `worker.auto.tfvars` (gitignored) to pin them.
+- **Deploy a new image:** the same flow with the new `IMAGE`. The plan registers a new revision and updates the service. ECS stops the old task, then starts the new one. The circuit breaker rolls back a revision whose tasks fail to start.
+- **Stop (rollback):** the same flow with `-var worker_desired_count=0`. Review with `--expect-desired 0`, then read back with `--expect-desired 0`.
+- **Emergency stop, outside Terraform:** `aws ecs update-service --cluster sb12 --service sb12-worker --desired-count 0`. Then re-plan with `worker_desired_count=0` so the state matches.
+- **Previous image:** re-plan with the previous `worker_image`, or run `aws ecs update-service --cluster sb12 --service sb12-worker --task-definition sb12-worker:<n>` and then re-plan.
+
 ## Not in this root (follow-ups)
 
 - **Production account, budget alerts, CloudTrail/GuardDuty, quota raises, IAM Identity Center.** These are BORD-1106 scope, but they are owner-gated and outside this lab boundary: budgets and account settings must not be modified here.
 - **CI plan from GitHub Actions.** Needs an OIDC role, which this slice may not create.
 - **KMS customer-managed keys.** The buckets use SSE-S3 on purpose. A4's SSE-KMS and CloudFront OAC come later.
-- **Later slices.** ALB, CloudFront and ECS services (A3); Aurora roles and schema (A2).
+- **Later slices.** ALB, CloudFront and the app/api services (A3); Aurora roles and schema (A2).

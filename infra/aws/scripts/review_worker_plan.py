@@ -1,0 +1,289 @@
+#!/usr/bin/env python3
+"""Fail-closed review of a saved foundation plan that touches the sb12-worker service (BORD-1108 A3).
+
+Reads `terraform show -json PLAN` and exits 1 unless:
+  * the base gate (review_plan.py --allow-noop) passes: account/region, sb12 names, policies,
+    forbidden types, secret-bearing attributes;
+  * the plan reports no drift and every change is inside the worker allowlist:
+      --mode create  the first apply: exactly the five worker resources are created, the
+                     worker_service output is added, everything else is a no-op;
+      --mode update  later starts, stops and image deploys: in-place updates of the service,
+                     the alarms and the metric filter, and a new task-definition revision
+                     (skip_destroy keeps the old one registered); everything else is a no-op;
+  * the planned task definition and service match the spec: Fargate X86_64 0.5 vCPU / 1 GB,
+    foundation roles, awslogs to /sb12/worker, stopTimeout 120, secrets only as
+    "<sb12/worker/env ARN>:<KEY>::", non-secret env with the media bucket, public subnets
+    with a public IP and SG sb12-worker, min 0 % / max 100 %, circuit breaker with rollback,
+    no ECS exec, and the expected desired count (0 in create mode).
+
+Usage: python3 review_worker_plan.py PLAN.json [--mode create|update] [--expect-desired N]
+                                     [--summary-out FILE]
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+
+ACCOUNT = "311011099108"
+REGION = "eu-south-1"
+MEDIA_BUCKET = f"sb12-media-{ACCOUNT}-{REGION}"
+IMAGE_RE = re.compile(rf"^{ACCOUNT}\.dkr\.ecr\.{REGION}\.amazonaws\.com/sb12-worker:[0-9a-f]{{40}}$")
+SECRET_ARN_RE = re.compile(rf"^arn:aws:secretsmanager:{REGION}:{ACCOUNT}:secret:sb12/worker/env-[A-Za-z0-9]{{6}}$")
+SECRET_NAME_RE = re.compile(r"(SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE|CREDENTIAL|ACCESS_KEY|API_KEY|_KEY$|_DSN$|DB_URL$|DATABASE_URL$)")
+SECRET_VALUE_RE = re.compile(r"^(eyJ|sk-|sk_|AKIA|ASIA|EAA|ghp_|github_pat_|postgres(ql)?://)")
+REQUIRED_ENV = {
+    "NODE_ENV": "production",
+    "STORAGE_DRIVER": "s3_compatible",
+    "STORAGE_REGION": REGION,
+    "STORAGE_FORCE_PATH_STYLE": "false",
+    "STORAGE_BUCKET_MEDIA": MEDIA_BUCKET,
+    "STORAGE_BUCKET_ASSETS": MEDIA_BUCKET,
+    "STORAGE_BUCKET_ATTACHMENTS": MEDIA_BUCKET,
+    "GB_AGENT_PROACTIVE_AUTO_SEND_ENABLED": "false",
+}
+TASK_DEF = "aws_ecs_task_definition.worker"
+SERVICE = "aws_ecs_service.worker"
+IN_PLACE = {
+    "aws_ecs_service.worker",
+    "aws_cloudwatch_metric_alarm.worker_running_tasks",
+    "aws_cloudwatch_log_metric_filter.worker_errors",
+    "aws_cloudwatch_metric_alarm.worker_error_logs",
+}
+WORKER_ADDRESSES = {TASK_DEF} | IN_PLACE
+NEW_OUTPUTS = {"worker_service"}
+ERROR_PATTERN = '"level\\":\\"error"'
+BENIGN_DRIFT = {
+    "aws_iam_role": {"inline_policy", "managed_policy_arns"},
+    "aws_rds_cluster": {"cluster_members", "enabled_cloudwatch_logs_exports"},
+    "aws_route_table": {"route"},
+    "aws_s3_bucket": {"cors_rule", "lifecycle_rule", "policy", "server_side_encryption_configuration", "versioning"},
+    "aws_s3_bucket_server_side_encryption_configuration": {"rule"},
+    "aws_security_group": {"egress", "ingress"},
+}
+
+
+def same_modulo_empty(left, right) -> bool:
+    """Equal, treating None, [], {} and "" as the same empty value at any depth."""
+    empty = (None, [], {}, "")
+    if left in empty and right in empty:
+        return True
+    if isinstance(left, dict) and isinstance(right, dict):
+        return all(same_modulo_empty(left.get(k), right.get(k)) for k in set(left) | set(right))
+    if isinstance(left, list) and isinstance(right, list) and len(left) == len(right):
+        return all(same_modulo_empty(a, b) for a, b in zip(left, right))
+    return left == right
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("plan_json")
+    parser.add_argument("--mode", choices=("create", "update"), default="create")
+    parser.add_argument("--expect-desired", type=int, choices=(0, 1))
+    parser.add_argument("--summary-out")
+    args = parser.parse_args()
+    expect_desired = 0 if args.expect_desired is None and args.mode == "create" else args.expect_desired
+
+    with open(args.plan_json) as handle:
+        plan = json.load(handle)
+    problems: list[str] = []
+    actions: dict[str, list[str]] = {}
+
+    # 1. Base gate (same account/region/name/policy rules as the foundation).
+    base_cmd = [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "review_plan.py"), args.plan_json, "--allow-noop"]
+    if args.mode == "update":
+        base_cmd.append("--allow-update")
+    base = subprocess.run(base_cmd, capture_output=True, text=True)
+    managed = [c for c in plan.get("resource_changes", []) if c.get("mode") == "managed"]
+    noop = {c["address"] for c in managed if c["change"]["actions"] == ["no-op"]}
+    base_problems = [line[len("PROBLEM: "):] for line in base.stderr.splitlines() if line.startswith("PROBLEM: ")]
+    # The base gate was written for creates; on unchanged resources its name/policy checks
+    # misfire (the VPC default SG is "default", an unset secret policy is ""). Keep only
+    # findings about resources this plan changes, plus plan-wide findings.
+    base_problems = [p for p in base_problems if p.split(": ", 1)[0] not in noop]
+    if args.mode == "update":  # the task-definition revision replacement is reviewed below
+        base_problems = [p for p in base_problems if not p.startswith(f"{TASK_DEF}: ")]
+    problems += [f"base gate: {p}" for p in base_problems]
+    if base.returncode not in (0, 1) or (base.returncode == 1 and not base.stderr.strip()):
+        problems.append(f"base gate did not run cleanly (exit {base.returncode})")
+
+    # 2. Plan-level facts.
+    if plan.get("errored") or plan.get("applyable") is False:
+        problems.append("plan errored or is not applyable")
+    if plan.get("terraform_version") != "1.11.4":
+        problems.append(f"terraform_version {plan.get('terraform_version')!r}, expected 1.11.4")
+    # Refresh fills computed mirrors of separately managed children (role inline policies,
+    # SG rules, bucket sub-resources, route-table routes, cluster members). That drift is
+    # benign only on unchanged resources, only in these attributes, and only if Terraform
+    # does not mark the attribute as relevant to the plan.
+    relevant = {(r["resource"], r["attribute"][0]) for r in plan.get("relevant_attributes", []) if r.get("attribute")}
+    drift_summary = {}
+    for drift in plan.get("resource_drift", []):
+        address, change = drift["address"], drift["change"]
+        before, after_state = change.get("before") or {}, change.get("after") or {}
+        # null <-> [] / {} / "" is provider normalization on refresh, not a change.
+        changed = sorted(k for k in set(before) | set(after_state) if not same_modulo_empty(before.get(k), after_state.get(k)))
+        if not changed:
+            continue
+        drift_summary[address] = changed
+        benign = BENIGN_DRIFT.get(drift["type"], set())
+        if address not in noop:
+            problems.append(f"drift on {address}, which this plan also changes")
+        for attribute in changed:
+            if attribute not in benign or (address, attribute) in relevant:
+                problems.append(f"drift outside Terraform: {address}.{attribute}")
+
+    prior = {r["address"]: r.get("values", {}) for r in plan.get("prior_state", {}).get("values", {}).get("root_module", {}).get("resources", [])}
+    secret_arn = prior.get("aws_secretsmanager_secret.worker_env", {}).get("arn", "")
+    worker_sg = prior.get("aws_security_group.worker", {}).get("id")
+    public_subnets = sorted(v.get("id") for a, v in prior.items() if a.startswith("aws_subnet.public["))
+    if not SECRET_ARN_RE.match(secret_arn):
+        problems.append(f"sb12/worker/env secret ARN not found in prior state ({secret_arn!r})")
+    if not worker_sg or len(public_subnets) != 2:
+        problems.append("worker SG or the two public subnets are missing from prior state")
+
+    # 3. Allowlist of actions.
+    after: dict[str, dict] = {}
+    for change in plan.get("resource_changes", []):
+        if change.get("mode") != "managed":
+            continue
+        address = change["address"]
+        act = change["change"]["actions"]
+        actions[address] = act
+        after[address] = change["change"].get("after") or {}
+        if address not in WORKER_ADDRESSES:
+            if act != ["no-op"]:
+                problems.append(f"{address}: {act} on a resource outside the worker allowlist")
+            continue
+        if args.mode == "create":
+            allowed = [["create"]]
+        elif address == TASK_DEF:
+            allowed = [["no-op"], ["create", "delete"], ["delete", "create"]]
+        else:
+            allowed = [["no-op"], ["update"]]
+        if act not in allowed:
+            problems.append(f"{address}: {act} not allowed in {args.mode} mode (allowed {allowed})")
+    missing = WORKER_ADDRESSES - set(actions)
+    if missing:
+        problems.append(f"worker resources absent from the plan: {sorted(missing)}")
+
+    for name, change in plan.get("output_changes", {}).items():
+        act = change.get("actions")
+        if name in NEW_OUTPUTS:
+            allowed = [["create"]] if args.mode == "create" else [["no-op"], ["update"]]
+        else:
+            allowed = [["no-op"]]
+        if act not in allowed:
+            problems.append(f"output {name}: {act} not allowed in {args.mode} mode")
+    if args.mode == "create" and not NEW_OUTPUTS <= set(plan.get("output_changes", {})):
+        problems.append("worker_service output is not added")
+
+    # 4. Spec of the planned task definition.
+    td = after.get(TASK_DEF, {})
+    facts: dict = {"secret_arn": secret_arn}
+    expect = lambda ok, message: ok or problems.append(message)  # noqa: E731
+    expect(td.get("family") == "sb12-worker", f"task family {td.get('family')!r}")
+    expect(td.get("requires_compatibilities") == ["FARGATE"] and td.get("network_mode") == "awsvpc", "task is not FARGATE/awsvpc")
+    expect((td.get("cpu"), td.get("memory")) == ("512", "1024"), f"task size {td.get('cpu')}/{td.get('memory')}, expected 512/1024")
+    expect(td.get("runtime_platform") == [{"cpu_architecture": "X86_64", "operating_system_family": "LINUX"}], f"runtime_platform {td.get('runtime_platform')}")
+    expect(td.get("execution_role_arn") == f"arn:aws:iam::{ACCOUNT}:role/sb12-worker-exec", "execution role is not sb12-worker-exec")
+    expect(td.get("task_role_arn") == f"arn:aws:iam::{ACCOUNT}:role/sb12-worker-task", "task role is not sb12-worker-task")
+    expect(td.get("skip_destroy") is True, "skip_destroy must be true (keep old revisions for rollback)")
+    try:
+        containers = json.loads(td.get("container_definitions") or "null")
+    except json.JSONDecodeError:
+        containers = None
+    if not isinstance(containers, list) or len(containers) != 1:
+        problems.append("container_definitions is not known at plan time or is not exactly one container")
+        containers = [{}]
+    c = containers[0]
+    env = {e["name"]: e["value"] for e in c.get("environment", [])}
+    secrets = {s["name"]: s["valueFrom"] for s in c.get("secrets", [])}
+    log = c.get("logConfiguration") or {}
+    opts = log.get("options") or {}
+    expect(c.get("name") == "worker" and c.get("essential") is True, "container is not the essential 'worker'")
+    expect(bool(IMAGE_RE.match(c.get("image", ""))), f"image {c.get('image')!r} is not sb12-worker:<40-hex sha>")
+    expect(c.get("stopTimeout") == 120, f"stopTimeout {c.get('stopTimeout')}")
+    expect(isinstance(c.get("readonlyRootFilesystem"), bool), "readonlyRootFilesystem is not set explicitly")
+    expect(not c.get("portMappings"), "container must not expose ports")
+    expect(log.get("logDriver") == "awslogs" and opts.get("awslogs-group") == "/sb12/worker" and opts.get("awslogs-region") == REGION, "logs are not awslogs to /sb12/worker in eu-south-1")
+    expect(bool(secrets), "no secrets are injected")
+    for name, value_from in secrets.items():
+        expect(value_from == f"{secret_arn}:{name}::", f"secret {name} valueFrom is not <sb12/worker/env ARN>:{name}::")
+    expect(not set(env) & set(secrets), f"names in both environment and secrets: {sorted(set(env) & set(secrets))}")
+    for name, value in env.items():
+        expect(not SECRET_NAME_RE.search(name), f"environment {name} looks secret; use sb12/worker/env")
+        expect(not SECRET_VALUE_RE.match(value), f"environment {name} has a secret-looking value")
+        if name.startswith("STORAGE_BUCKET_"):
+            expect(value == MEDIA_BUCKET, f"{name} is not the media bucket")
+    for name, value in REQUIRED_ENV.items():
+        expect(env.get(name) == value, f"environment {name} should be {value!r}, got {env.get(name)!r}")
+    volumes = {v.get("name") for v in td.get("volume") or []}
+    for mount in c.get("mountPoints", []):
+        expect(mount.get("sourceVolume") in volumes, f"mount {mount} has no task volume")
+    facts["container"] = {
+        "image": c.get("image"),
+        "readonlyRootFilesystem": c.get("readonlyRootFilesystem"),
+        "healthCheck": c.get("healthCheck"),
+        "environment_names": sorted(env),
+        "secret_names": sorted(secrets),
+        "secret_value_from_prefix_ok": all(v == f"{secret_arn}:{k}::" for k, v in secrets.items()),
+    }
+
+    # 5. Spec of the planned service.
+    svc = after.get(SERVICE, {})
+    net = (svc.get("network_configuration") or [{}])[0]
+    breaker = (svc.get("deployment_circuit_breaker") or [{}])[0]
+    expect(svc.get("name") == "sb12-worker", f"service name {svc.get('name')!r}")
+    expect(svc.get("cluster") == f"arn:aws:ecs:{REGION}:{ACCOUNT}:cluster/sb12", "service is not in cluster sb12")
+    expect(svc.get("launch_type") == "FARGATE", "service launch_type is not FARGATE")
+    expect(svc.get("deployment_minimum_healthy_percent") == 0 and svc.get("deployment_maximum_percent") == 100, "deployment percents are not 0/100")
+    expect(breaker.get("enable") is True and breaker.get("rollback") is True, "circuit breaker with rollback is not enabled")
+    expect(svc.get("enable_execute_command") is False, "ECS exec must be disabled")
+    expect(svc.get("propagate_tags") == "SERVICE", "propagate_tags is not SERVICE")
+    expect(svc.get("availability_zone_rebalancing") == "DISABLED", "AZ rebalancing must be DISABLED")
+    expect(not svc.get("load_balancer"), "service must not have a load balancer")
+    expect(net.get("assign_public_ip") is True, "assign_public_ip must be true (no NAT)")
+    expect(sorted(net.get("subnets") or []) == public_subnets, "service subnets are not the two public subnets")
+    expect(net.get("security_groups") == [worker_sg], "service SG is not sb12-worker only")
+    desired = svc.get("desired_count")
+    expect(desired in (0, 1), f"desired_count {desired} is not 0 or 1")
+    if expect_desired is not None:
+        expect(desired == expect_desired, f"desired_count {desired}, expected {expect_desired}")
+    facts["service"] = {"desired_count": desired, "subnets": net.get("subnets"), "security_groups": net.get("security_groups")}
+
+    # 6. Alarms and metric filter.
+    running = after.get("aws_cloudwatch_metric_alarm.worker_running_tasks", {})
+    expect(running.get("threshold") == desired, "running-task alarm threshold differs from desired_count")
+    expect(running.get("statistic") == "SampleCount" and running.get("namespace") == "AWS/ECS", "running-task alarm is not SampleCount of AWS/ECS")
+    expect(running.get("treat_missing_data") == ("breaching" if desired else "notBreaching"), "running-task alarm missing-data handling is wrong")
+    flt = after.get("aws_cloudwatch_log_metric_filter.worker_errors", {})
+    expect(flt.get("pattern") == ERROR_PATTERN and flt.get("log_group_name") == "/sb12/worker", "error metric filter pattern or log group is wrong")
+
+    summary = {
+        "mode": args.mode,
+        "terraform_version": plan.get("terraform_version"),
+        "variables": {k: v.get("value") for k, v in plan.get("variables", {}).items() if k.startswith("worker_") or k == "restore_host_enabled"},
+        "worker_actions": {a: actions.get(a) for a in sorted(WORKER_ADDRESSES)},
+        "other_actions": sorted({"+".join(v) for a, v in actions.items() if a not in WORKER_ADDRESSES}),
+        "output_actions": {k: v.get("actions") for k, v in sorted(plan.get("output_changes", {}).items())},
+        "drift": drift_summary,
+        "base_gate_exit": base.returncode,
+        "base_gate_stdout": base.stdout.strip().splitlines(),
+        "facts": facts,
+        "problems": problems,
+        "verdict": "PASS" if not problems else "FAIL",
+    }
+    if args.summary_out:
+        with open(args.summary_out, "w") as handle:
+            json.dump(summary, handle, indent=2, sort_keys=True)
+    print(json.dumps({k: summary[k] for k in ("mode", "worker_actions", "other_actions", "drift", "verdict")}, sort_keys=True))
+    for problem in problems:
+        print(f"PROBLEM: {problem}", file=sys.stderr)
+    return 0 if not problems else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
