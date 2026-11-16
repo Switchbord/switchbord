@@ -197,4 +197,31 @@ describe("sendMarketingMessage", () => {
 		expect(err).toBeInstanceOf(MetaMarketingMessageError);
 		expect((err as MetaMarketingMessageError).raw).toMatchObject(rawError);
 	});
+
+	// BORD-1093 (MSG-16): the MM API POST must carry an explicit deadline.
+	it("aborts the POST at the configured deadline", async () => {
+		const fetchImpl = vi.fn(
+			(_url: string, init: { signal?: AbortSignal }) =>
+				new Promise<Response>((_resolve, reject) => {
+					init.signal?.addEventListener("abort", () =>
+						reject(init.signal?.reason),
+					);
+				}),
+		);
+		const startedAt = Date.now();
+		const err = await sendMarketingMessage({
+			phoneNumberId: "1",
+			to: "+1",
+			templateName: "t",
+			languageCode: "en",
+			token: "T",
+			timeoutMs: 40,
+			fetchImpl: fetchImpl as unknown as typeof fetch,
+		}).catch((e) => e);
+		const elapsedMs = Date.now() - startedAt;
+		expect((err as Error).name).toBe("TimeoutError");
+		expect(elapsedMs).toBeGreaterThanOrEqual(30);
+		expect(elapsedMs).toBeLessThan(2_000);
+		expect(fetchImpl).toHaveBeenCalledTimes(1);
+	});
 });

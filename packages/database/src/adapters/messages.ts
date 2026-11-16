@@ -6,8 +6,13 @@ import type {
 } from "@repo/whatsapp";
 import {
 	buildMetaSendPayload,
+	classifyMetaSendError,
+	extractMetaGraphError,
+	isPreSendNetworkError,
 	MetaMarketingMessageError,
+	type MetaSendErrorClassification,
 	providerConstraints,
+	resolveMetaSendTimeoutMs,
 	sendMarketingMessage,
 	validateSendEligibility,
 	validateTemplateSend,
@@ -19,6 +24,10 @@ import type { Database, Json, Row } from "../../types";
 import { broadcastEvent } from "../broadcast";
 import { MESSAGE_STATUS_UPDATED } from "../broadcast-events";
 import { OUTBOX_PRIORITY } from "../outbox-priorities";
+import {
+	isMessageStatusCasEnabled,
+	isMetaSendGuardEnabled,
+} from "../pipeline-flags";
 import {
 	type MessageStatus,
 	shouldProgressStatus,
@@ -1866,6 +1875,100 @@ export type AppliedProviderStatusUpdate = {
 	readonly updatedAt: string;
 };
 
+/** BORD-1093 (MSG-13): bounded optimistic-concurrency retries per status. */
+const STATUS_CAS_MAX_ATTEMPTS = 5;
+
+const loadMessageForProviderStatus = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	providerMessageId: string,
+) => {
+	const messageResult = await admin
+		.from("messages")
+		.select("*")
+		.eq("workspace_id", workspaceId)
+		.eq("provider_message_id", providerMessageId)
+		.maybeSingle();
+
+	if (messageResult.error) {
+		throw new Error(
+			`load message for status ${providerMessageId}: ${messageResult.error.message}`,
+		);
+	}
+	return messageResult.data;
+};
+
+/**
+ * BORD-1093 (MSG-13, flag MESSAGE_STATUS_CAS): compare-and-set status write.
+ *
+ * The UPDATE only matches while the row still has the status and `updated_at`
+ * we read (`trg_messages_updated_at` bumps `updated_at` on every write), so two
+ * concurrent statuses cannot regress each other or drop each other's payload
+ * merge: the loser re-reads and re-decides. A status that does not progress
+ * (stale, duplicate, out of order) never touches the row.
+ */
+const applyProviderStatusWithCompareAndSet = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	input: {
+		readonly providerMessageId: string;
+		readonly status: string;
+		readonly timestamp?: string;
+		readonly errorCode?: string;
+	},
+	nextStatus: Row<"messages">["status"],
+	providerStatusAt: string,
+): Promise<Row<"messages"> | null> => {
+	for (let attempt = 1; ; attempt += 1) {
+		const message = await loadMessageForProviderStatus(
+			admin,
+			workspaceId,
+			input.providerMessageId,
+		);
+		if (!message) {
+			return null;
+		}
+		if (
+			!shouldProgressStatus(
+				message.status as MessageStatus,
+				nextStatus as MessageStatus,
+			)
+		) {
+			return message;
+		}
+		const casResult = await admin
+			.from("messages")
+			.update({
+				status: nextStatus,
+				error_code: input.errorCode ?? message.error_code,
+				updated_at: providerStatusAt,
+				payload: {
+					...(extractPayloadRecord(message.payload) ?? {}),
+					lastProviderStatus: input.status,
+					lastProviderTimestamp: input.timestamp,
+				},
+			})
+			.eq("id", message.id)
+			.eq("workspace_id", workspaceId)
+			.eq("status", message.status)
+			.eq("updated_at", message.updated_at)
+			.select("*")
+			.maybeSingle();
+		if (casResult.error) {
+			throw new Error(`update message status: ${casResult.error.message}`);
+		}
+		if (casResult.data) {
+			return casResult.data;
+		}
+		if (attempt >= STATUS_CAS_MAX_ATTEMPTS) {
+			// Idempotent: the job retry re-reads and re-applies.
+			throw new Error(
+				`update message status ${input.providerMessageId}: compare-and-set lost ${attempt} times`,
+			);
+		}
+	}
+};
+
 export const applyProviderStatusUpdate = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
@@ -1878,56 +1981,65 @@ export const applyProviderStatusUpdate = async (
 		readonly raw: Record<string, unknown>;
 	},
 ): Promise<false | AppliedProviderStatusUpdate> => {
-	const messageResult = await admin
-		.from("messages")
-		.select("*")
-		.eq("workspace_id", workspaceId)
-		.eq("provider_message_id", input.providerMessageId)
-		.maybeSingle();
+	const nextStatus = mapProviderMessageStatus(input.status);
+	const providerStatusAt = input.timestamp ?? nowIso();
+	let updatedMessage: Row<"messages">;
+	let statusUpdatedAt = providerStatusAt;
 
-	if (messageResult.error) {
-		throw new Error(
-			`load message for status ${input.providerMessageId}: ${messageResult.error.message}`,
+	if (isMessageStatusCasEnabled()) {
+		const casMessage = await applyProviderStatusWithCompareAndSet(
+			admin,
+			workspaceId,
+			input,
+			nextStatus,
+			providerStatusAt,
+		);
+		if (!casMessage) {
+			return false;
+		}
+		updatedMessage = casMessage;
+		statusUpdatedAt = casMessage.updated_at ?? providerStatusAt;
+	} else {
+		const message = await loadMessageForProviderStatus(
+			admin,
+			workspaceId,
+			input.providerMessageId,
+		);
+		if (!message) {
+			return false;
+		}
+
+		const shouldUpdateStatus = shouldProgressStatus(
+			message.status as MessageStatus,
+			nextStatus as MessageStatus,
+		);
+		const persistedStatus = shouldUpdateStatus ? nextStatus : message.status;
+		statusUpdatedAt = shouldUpdateStatus
+			? providerStatusAt
+			: (message.updated_at ?? providerStatusAt);
+		const updateResult = await admin
+			.from("messages")
+			.update({
+				status: persistedStatus,
+				error_code: input.errorCode ?? message.error_code,
+				updated_at: statusUpdatedAt,
+				payload: {
+					...(extractPayloadRecord(message.payload) ?? {}),
+					lastProviderStatus: input.status,
+					lastProviderTimestamp: input.timestamp,
+				},
+			})
+			.eq("id", message.id)
+			.eq("workspace_id", workspaceId)
+			.select("*")
+			.single();
+
+		updatedMessage = expectData(
+			updateResult.data,
+			updateResult.error,
+			"update message status",
 		);
 	}
-
-	const message = messageResult.data;
-	if (!message) {
-		return false;
-	}
-
-	const nextStatus = mapProviderMessageStatus(input.status);
-	const shouldUpdateStatus = shouldProgressStatus(
-		message.status as MessageStatus,
-		nextStatus as MessageStatus,
-	);
-	const persistedStatus = shouldUpdateStatus ? nextStatus : message.status;
-	const providerStatusAt = input.timestamp ?? nowIso();
-	const statusUpdatedAt = shouldUpdateStatus
-		? providerStatusAt
-		: (message.updated_at ?? providerStatusAt);
-	const updateResult = await admin
-		.from("messages")
-		.update({
-			status: persistedStatus,
-			error_code: input.errorCode ?? message.error_code,
-			updated_at: statusUpdatedAt,
-			payload: {
-				...(extractPayloadRecord(message.payload) ?? {}),
-				lastProviderStatus: input.status,
-				lastProviderTimestamp: input.timestamp,
-			},
-		})
-		.eq("id", message.id)
-		.eq("workspace_id", workspaceId)
-		.select("*")
-		.single();
-
-	const updatedMessage = expectData(
-		updateResult.data,
-		updateResult.error,
-		"update message status",
-	);
 
 	await reconcileCampaignRecipientStatusInSupabase(admin, workspaceId, {
 		message: updatedMessage,
@@ -2244,6 +2356,426 @@ export const loadMessageDispatchContext = async (
 	};
 };
 
+// ─── BORD-1093 (MSG-16/17/18): outbound send guard + error classes ───
+
+type DispatchStateName = "submitting" | "accepted" | "rejected" | "unknown";
+
+type DispatchState = {
+	readonly state: DispatchStateName;
+	readonly jobId?: string;
+	readonly startedAt?: string;
+};
+
+const readDispatchState = (payload: Json): DispatchState | null => {
+	const dispatch = extractPayloadRecord(payload)?.dispatch;
+	if (
+		typeof dispatch !== "object" ||
+		dispatch === null ||
+		Array.isArray(dispatch)
+	) {
+		return null;
+	}
+	const record = dispatch as Record<string, unknown>;
+	const state = record.state;
+	if (
+		state !== "submitting" &&
+		state !== "accepted" &&
+		state !== "rejected" &&
+		state !== "unknown"
+	) {
+		return null;
+	}
+	return {
+		state,
+		jobId: typeof record.jobId === "string" ? record.jobId : undefined,
+		startedAt:
+			typeof record.startedAt === "string" ? record.startedAt : undefined,
+	};
+};
+
+const logDispatchDecision = (fields: Record<string, unknown>) => {
+	console.log(JSON.stringify({ level: "info", ...fields }));
+};
+
+export type MetaSendOutcome =
+	| {
+			readonly kind: "accepted";
+			readonly providerMessageId: string;
+			readonly providerStatus: string;
+			readonly raw: unknown;
+	  }
+	| {
+			readonly kind: "rejected";
+			readonly httpStatus: number | null;
+			readonly classification: MetaSendErrorClassification;
+			readonly errorMessage: string;
+			readonly raw: unknown;
+	  }
+	| {
+			/** Meta may have accepted: never re-POST without reconciliation. */
+			readonly kind: "ambiguous";
+			readonly reason: "timeout" | "network" | "unparseable_success";
+			readonly error?: unknown;
+			readonly raw?: unknown;
+	  }
+	| {
+			/** The request provably never reached Meta: safe to retry. */
+			readonly kind: "pre_send_failure";
+			readonly error: unknown;
+	  };
+
+/** Map a thrown fetch error to an outcome (timeout/reset are ambiguous). */
+export const classifyMetaSendException = (error: unknown): MetaSendOutcome => {
+	if (isPreSendNetworkError(error)) {
+		return { kind: "pre_send_failure", error };
+	}
+	const name = error instanceof Error ? error.name : "";
+	return {
+		kind: "ambiguous",
+		reason:
+			name === "TimeoutError" || name === "AbortError" ? "timeout" : "network",
+		error,
+	};
+};
+
+/** The error the worker requeues with a delay (`metaRateLimitCode`). */
+const buildRateLimitError = (
+	message: string,
+	classification: MetaSendErrorClassification,
+) =>
+	Object.assign(new Error(message), {
+		// Read by apps/worker (BORD-291). HTTP 429 without a Meta code maps to 429.
+		metaRateLimitCode: classification.code ?? 429,
+		metaErrorClass: classification.errorClass,
+		retryAfterMs: classification.retryAfterMs,
+	});
+
+type DispatchClaim =
+	| { readonly kind: "claimed"; readonly payload: Json }
+	| { readonly kind: "already_accepted"; readonly message: Row<"messages"> }
+	| { readonly kind: "in_flight"; readonly state: DispatchStateName };
+
+/**
+ * Compare-and-set `payload.dispatch.state = submitting` before the POST. Only
+ * one attempt can win; the loser re-reads and backs off. Requires
+ * `provider_message_id IS NULL` and the `updated_at` we read.
+ */
+const claimMessageDispatch = async (
+	admin: SupabaseClient<Database>,
+	job: Row<"outbox_jobs">,
+	message: Row<"messages">,
+): Promise<DispatchClaim> => {
+	let current = message;
+	for (let attempt = 1; attempt <= 3; attempt += 1) {
+		if (current.provider_message_id) {
+			return { kind: "already_accepted", message: current };
+		}
+		const state = readDispatchState(current.payload)?.state;
+		if (state === "submitting" || state === "unknown") {
+			return { kind: "in_flight", state };
+		}
+		const payload = mergeMessagePayload(current.payload, {
+			dispatch: toJson({
+				state: "submitting",
+				jobId: job.id,
+				attempt: job.attempt_count,
+				startedAt: nowIso(),
+			}),
+		});
+		const claimResult = await admin
+			.from("messages")
+			.update({ payload })
+			.eq("id", current.id)
+			.eq("workspace_id", job.workspace_id)
+			.is("provider_message_id", null)
+			.eq("updated_at", current.updated_at)
+			.select("*")
+			.maybeSingle();
+		if (claimResult.error) {
+			throw new Error(
+				`claim message dispatch ${current.id}: ${claimResult.error.message}`,
+			);
+		}
+		if (claimResult.data) {
+			return { kind: "claimed", payload: claimResult.data.payload };
+		}
+		const reread = await admin
+			.from("messages")
+			.select("*")
+			.eq("id", current.id)
+			.eq("workspace_id", job.workspace_id)
+			.maybeSingle();
+		current = expectData(
+			reread.data,
+			reread.error,
+			`reload message after lost dispatch claim ${current.id}`,
+		);
+	}
+	return { kind: "in_flight", state: "submitting" };
+};
+
+const recordDispatchState = async (
+	admin: SupabaseClient<Database>,
+	job: Row<"outbox_jobs">,
+	messageId: string,
+	basePayload: Json,
+	dispatch: Record<string, Json | undefined>,
+) => {
+	const result = await admin
+		.from("messages")
+		.update({
+			payload: mergeMessagePayload(basePayload, {
+				dispatch: toJson({ ...dispatch, jobId: job.id, at: nowIso() }),
+			}),
+		})
+		.eq("id", messageId)
+		.eq("workspace_id", job.workspace_id);
+	if (result.error) {
+		throw new Error(
+			`record dispatch state for ${messageId}: ${result.error.message}`,
+		);
+	}
+};
+
+/**
+ * Persist Meta's acceptance. Retried inline (bounded) because losing this
+ * write after Meta accepted is what used to turn a DB blip into a re-POST.
+ */
+const persistAcceptedDispatch = async (
+	admin: SupabaseClient<Database>,
+	job: Row<"outbox_jobs">,
+	messageId: string,
+	providerMessageId: string,
+	update: Record<string, unknown>,
+	label: string,
+): Promise<Row<"messages">> => {
+	const delaysMs = [0, 250, 1_000];
+	let lastError: string | null = null;
+	for (const delayMs of delaysMs) {
+		if (delayMs > 0) {
+			await new Promise((resolve) => setTimeout(resolve, delayMs));
+		}
+		const result = await admin
+			.from("messages")
+			// biome-ignore lint/suspicious/noExplicitAny: mm_ad_id is not in generated types.
+			.update(update as any)
+			.eq("id", messageId)
+			.eq("workspace_id", job.workspace_id)
+			.select("*")
+			.single();
+		if (!result.error && result.data) {
+			return result.data;
+		}
+		lastError = result.error?.message ?? "missing data";
+	}
+	// Keep the provider id in the job error so the send can be reconciled.
+	throw new Error(
+		`${label} ${messageId} (provider id ${providerMessageId}): ${lastError}`,
+	);
+};
+
+/** Returns the existing dispatch result without contacting Meta again. */
+const returnAlreadyDispatchedMessage = async (
+	admin: SupabaseClient<Database>,
+	job: Row<"outbox_jobs">,
+	message: Row<"messages">,
+) => {
+	const providerMessageId = message.provider_message_id ?? "";
+	logDispatchDecision({
+		event: "message.dispatch.skipped",
+		reason: "provider_message_id_present",
+		job_id: job.id,
+		message_id: message.id,
+		status: message.status,
+	});
+	// Idempotent (upsert on provider_event_id): heals a missing accept event
+	// when the previous attempt failed between the message update and here.
+	await insertMessageEvent(admin, {
+		workspaceId: job.workspace_id,
+		messageId: message.id,
+		eventType: "provider.dispatch_accepted",
+		providerEventId: providerMessageId,
+		payload: (extractPayloadRecord(message.payload)?.dispatchResponse ??
+			{}) as Json,
+	});
+	return {
+		message,
+		providerMessageId,
+		providerStatus: message.status,
+	};
+};
+
+/** error_code for a send whose outcome is unknown (BORD-1093, MSG-17). */
+export const DISPATCH_OUTCOME_UNKNOWN = "dispatch_outcome_unknown";
+
+/**
+ * Ambiguous send (timeout / reset after the request left, 2xx without a
+ * provider id, or an attempt that died mid-flight): mark the message failed
+ * with `dispatch_outcome_unknown` and never auto-retry. A status webhook or an
+ * operator resolves it; a blind retry could deliver the message twice.
+ */
+const markDispatchOutcomeUnknown = async (
+	admin: SupabaseClient<Database>,
+	job: Row<"outbox_jobs">,
+	message: Row<"messages">,
+	basePayload: Json,
+	input: { readonly reason: string },
+) => {
+	await recordDispatchState(admin, job, message.id, basePayload, {
+		state: "unknown",
+		reason: input.reason,
+	});
+	await failMessageDispatchInSupabase(admin, job, DISPATCH_OUTCOME_UNKNOWN);
+	console.warn(
+		JSON.stringify({
+			level: "warn",
+			event: "message.dispatch.outcome_unknown",
+			reason: input.reason,
+			job_id: job.id,
+			message_id: message.id,
+		}),
+	);
+};
+
+const resolveDispatchFailureReason = (
+	api: "cloud" | "mm",
+	code: number | null,
+): string => {
+	if (api === "cloud") {
+		return code !== null ? `meta_${code}` : "meta_dispatch_failed";
+	}
+	if (code === 131050) return "user_opted_out";
+	// BORD-362 label kept for reporting continuity.
+	if (code === 131047) return "ttl_expired";
+	return `meta_mm_${code ?? "unknown"}`;
+};
+
+/**
+ * Apply the retry class of a failed send (BORD-1093, MSG-18):
+ *   rate_limited        → requeue with delay (worker `metaRateLimitCode`)
+ *   backoff / transient → mark failed + throw (bounded worker backoff)
+ *   permanent           → mark failed, return (job completes, no retry)
+ *   pre_send_failure    → throw (provably not sent, safe to retry)
+ *   ambiguous           → META_SEND_GUARD on: unknown, no retry;
+ *                         off: legacy behaviour (throw → retry)
+ */
+const handleFailedMetaSend = async (
+	admin: SupabaseClient<Database>,
+	job: Row<"outbox_jobs">,
+	input: {
+		readonly message: Row<"messages">;
+		readonly basePayload: Json;
+		readonly outcome: Exclude<MetaSendOutcome, { kind: "accepted" }>;
+		readonly sendGuardEnabled: boolean;
+		readonly api: "cloud" | "mm";
+		readonly recipient: string | null;
+	},
+): Promise<undefined> => {
+	const { outcome, message } = input;
+	if (outcome.kind === "pre_send_failure") {
+		if (input.sendGuardEnabled) {
+			await recordDispatchState(admin, job, message.id, input.basePayload, {
+				state: "rejected",
+				reason: "pre_send_network_error",
+				retryable: true,
+			});
+		}
+		throw outcome.error;
+	}
+
+	if (outcome.kind === "ambiguous") {
+		if (input.sendGuardEnabled) {
+			await markDispatchOutcomeUnknown(admin, job, message, input.basePayload, {
+				reason: outcome.reason,
+			});
+			return undefined;
+		}
+		if (outcome.reason === "unparseable_success") {
+			await failMessageDispatchInSupabase(
+				admin,
+				job,
+				resolveDispatchFailureReason(input.api, null),
+			);
+			throw new Error("Meta dispatch failed: unparseable success response");
+		}
+		// Legacy (flag off): the worker retries and may re-POST.
+		throw outcome.error;
+	}
+
+	const { classification } = outcome;
+	if (input.sendGuardEnabled) {
+		await recordDispatchState(admin, job, message.id, input.basePayload, {
+			state: "rejected",
+			errorClass: classification.errorClass,
+			code: classification.code,
+			retryable: classification.retryable,
+		});
+	}
+	logDispatchDecision({
+		event: "message.dispatch.rejected",
+		api: input.api,
+		job_id: job.id,
+		message_id: message.id,
+		http_status: outcome.httpStatus,
+		code: classification.code,
+		error_class: classification.errorClass,
+		label: classification.label,
+	});
+
+	if (classification.errorClass === "rate_limited") {
+		throw buildRateLimitError(
+			`Meta rate limit (${classification.code ?? outcome.httpStatus ?? "unknown"}): ${outcome.errorMessage}`,
+			classification,
+		);
+	}
+
+	await failMessageDispatchInSupabase(
+		admin,
+		job,
+		resolveDispatchFailureReason(input.api, classification.code),
+	);
+
+	if (input.api === "mm" && classification.code === 131050) {
+		// User has stopped marketing messages: mark the contact unsubscribed so
+		// future sends skip them (best effort).
+		try {
+			await admin
+				.from("contacts")
+				.update({
+					subscriber_status: "unsubscribed",
+					updated_at: new Date().toISOString(),
+				})
+				.eq("workspace_id", job.workspace_id)
+				.eq("wa_id", input.recipient ?? "");
+			console.log(
+				`[mm-api] contact marked unsubscribed after 131050 (workspace ${job.workspace_id})`,
+			);
+		} catch (subErr) {
+			console.warn(
+				"[mm-api] failed to mark contact unsubscribed after 131050",
+				(subErr as Error).message,
+			);
+		}
+	}
+
+	if (classification.errorClass === "permanent") {
+		// Fail without retry: the job completes with the message marked failed.
+		return undefined;
+	}
+
+	throw Object.assign(
+		new Error(
+			input.api === "mm"
+				? `MM API dispatch failed: ${outcome.errorMessage}`
+				: `Meta dispatch failed: ${outcome.errorMessage}`,
+		),
+		{
+			metaErrorClass: classification.errorClass,
+			retryAfterMs: classification.retryAfterMs,
+		},
+	);
+};
+
 export const dispatchMessageViaMetaInSupabase = async (
 	admin: SupabaseClient<Database>,
 	job: Row<"outbox_jobs">,
@@ -2280,6 +2812,49 @@ export const dispatchMessageViaMetaInSupabase = async (
 		throw new Error(
 			"message.dispatch is only supported for Meta WhatsApp channels",
 		);
+	}
+
+	// BORD-1093 (MSG-17): a provider id means Meta already accepted this
+	// message. Never POST it again — a retry after a post-accept failure, a
+	// duplicate job or a stale-lease re-claim would deliver it twice.
+	if (message.provider_message_id) {
+		return returnAlreadyDispatchedMessage(admin, job, message);
+	}
+	const sendGuardEnabled = isMetaSendGuardEnabled();
+	const sendTimeoutMs = resolveMetaSendTimeoutMs(
+		process.env.META_SEND_TIMEOUT_MS,
+	);
+	if (sendGuardEnabled) {
+		const prior = readDispatchState(message.payload);
+		if (prior?.state === "unknown") {
+			logDispatchDecision({
+				event: "message.dispatch.skipped",
+				reason: "outcome_unknown_awaiting_reconciliation",
+				job_id: job.id,
+				message_id: message.id,
+			});
+			return;
+		}
+		if (prior?.state === "submitting") {
+			const startedAtMs = prior.startedAt
+				? Date.parse(prior.startedAt)
+				: Number.NaN;
+			if (
+				Number.isFinite(startedAtMs) &&
+				Date.now() - startedAtMs < sendTimeoutMs + 30_000
+			) {
+				// Another attempt may still be waiting on Meta: back off, no POST.
+				throw new Error(
+					`message ${message.id} dispatch is in flight (job ${prior.jobId ?? "unknown"}); retry later`,
+				);
+			}
+			// A previous attempt died between its claim and its outcome. Meta may
+			// have accepted: hold for reconciliation instead of re-POSTing.
+			await markDispatchOutcomeUnknown(admin, job, message, message.payload, {
+				reason: "previous_attempt_unfinished",
+			});
+			return;
+		}
 	}
 
 	const env = keys();
@@ -2494,6 +3069,20 @@ export const dispatchMessageViaMetaInSupabase = async (
 				? (messagePayload.templateComponents as Array<Record<string, unknown>>)
 				: undefined;
 
+		let mmBasePayload: Json = message.payload;
+		if (sendGuardEnabled) {
+			const claim = await claimMessageDispatch(admin, job, message);
+			if (claim.kind === "already_accepted") {
+				return returnAlreadyDispatchedMessage(admin, job, claim.message);
+			}
+			if (claim.kind === "in_flight") {
+				throw new Error(
+					`message ${message.id} dispatch is ${claim.state}; retry later`,
+				);
+			}
+			mmBasePayload = claim.payload;
+		}
+
 		await insertMessageEvent(admin, {
 			workspaceId: job.workspace_id,
 			messageId: message.id,
@@ -2502,6 +3091,7 @@ export const dispatchMessageViaMetaInSupabase = async (
 			payload: toJson(payload),
 		});
 
+		let mmOutcome: MetaSendOutcome;
 		try {
 			const mmResult = await sendMarketingMessage({
 				phoneNumberId: channel.phone_number_id,
@@ -2520,147 +3110,132 @@ export const dispatchMessageViaMetaInSupabase = async (
 					typeof messagePayload.mmSendTtl === "number"
 						? messagePayload.mmSendTtl
 						: undefined,
+				timeoutMs: sendTimeoutMs,
 			});
-
-			const mmAcceptedStatus = mapProviderMessageStatus("accepted");
-
-			// BORD-356: Extract ad_id from the MM API response if present.
-			// The raw response shape is { messages: [{ id: string }], ... } but Meta
-			// may also surface an `ad_id` top-level field for campaign-linked sends.
-			// biome-ignore lint/suspicious/noExplicitAny: raw MM response shape varies.
-			const mmRaw = mmResult.raw as any;
-			const mmAdId: string | null =
-				(typeof mmRaw?.ad_id === "string" ? mmRaw.ad_id : null) ??
-				(typeof mmRaw?.messages?.[0]?.ad_id === "string"
-					? mmRaw.messages[0].ad_id
-					: null);
-
-			const mmUpdateResult = await admin
-				.from("messages")
-				.update({
-					provider_message_id: mmResult.providerMessageId,
-					status: mmAcceptedStatus,
-					error_code: null,
-					// biome-ignore lint/suspicious/noExplicitAny: mm_ad_id is a new column not yet in generated types.
-					...(mmAdId !== null ? ({ mm_ad_id: mmAdId } as any) : {}),
-					payload: mergeMessagePayload(message.payload, {
-						dispatchRequest: toJson(payload),
-						dispatchResponse: toJson(mmResult.raw),
-						lastProviderStatus: "accepted",
-					}),
-				})
-				.eq("id", message.id)
-				.eq("workspace_id", job.workspace_id)
-				.select("*")
-				.single();
-
-			const mmUpdatedMessage = expectData(
-				mmUpdateResult.data,
-				mmUpdateResult.error,
-				`update message after MM API dispatch ${message.id}`,
-			);
-
-			await insertMessageEvent(admin, {
-				workspaceId: job.workspace_id,
-				messageId: message.id,
-				eventType: "provider.dispatch_accepted",
-				providerEventId: mmResult.providerMessageId,
-				payload: toJson(mmResult.raw),
-			});
-			await insertAuditLog(admin, {
-				workspaceId: job.workspace_id,
-				actorType: "system",
-				action: "message.dispatched",
-				entityType: "message",
-				entityId: message.id,
-				summary: `Dispatched outbound ${message.send_mode} message ${message.id} to Meta via MM API.`,
-			});
-
-			return {
-				message: mmUpdatedMessage,
-				providerMessageId: mmResult.providerMessageId,
-				providerStatus: mmAcceptedStatus,
-			};
+			mmOutcome =
+				mmResult.providerMessageId || !sendGuardEnabled
+					? {
+							kind: "accepted",
+							providerMessageId: mmResult.providerMessageId,
+							providerStatus: "accepted",
+							raw: mmResult.raw,
+						}
+					: // 2xx without a provider id: Meta may have accepted.
+						{
+							kind: "ambiguous",
+							reason: "unparseable_success",
+							raw: mmResult.raw,
+						};
 		} catch (err) {
 			if (err instanceof MetaMarketingMessageError) {
-				const mmErr = err as MetaMarketingMessageError;
-				const rawErr =
-					typeof mmErr.raw === "object" &&
-					mmErr.raw !== null &&
-					!Array.isArray(mmErr.raw)
-						? (mmErr.raw as Record<string, unknown>)
-						: null;
-				const errorObj =
-					rawErr &&
-					typeof rawErr.error === "object" &&
-					rawErr.error !== null &&
-					!Array.isArray(rawErr.error)
-						? (rawErr.error as Record<string, unknown>)
-						: rawErr;
-				const mmErrorCode =
-					typeof errorObj?.code === "number" ? errorObj.code : null;
-
-				if (mmErrorCode === 131050) {
-					// User has stopped marketing messages
-					await failMessageDispatchInSupabase(admin, job, "user_opted_out");
-					// Best-effort: mark the contact as unsubscribed so future sends skip them.
-					try {
-						await admin
-							.from("contacts")
-							.update({
-								subscriber_status: "unsubscribed",
-								updated_at: new Date().toISOString(),
-							})
-							.eq("workspace_id", job.workspace_id)
-							.eq("wa_id", recipient ?? "");
-						console.log(
-							`[mm-api] contact ${recipient} marked unsubscribed after 131050 (workspace ${job.workspace_id})`,
-						);
-					} catch (subErr) {
-						console.warn(
-							"[mm-api] failed to mark contact unsubscribed after 131050",
-							(subErr as Error).message,
-						);
-					}
-					throw new Error(
-						`MM API: user opted out of marketing messages (${mmErrorCode})`,
-					);
-				}
-				if (mmErrorCode === 131049) {
-					// Per-user marketing message limit reached — back off like a rate limit
-					const rateLimitErr = new Error(
-						`MM API: per-user marketing message limit reached (${mmErrorCode})`,
-					) as Error & { metaRateLimitCode: number };
-					rateLimitErr.metaRateLimitCode = mmErrorCode;
-					throw rateLimitErr;
-				}
-				// BORD-362: Message TTL expired — arrived as a send-time error (131047)
-				// or as a status=failed webhook with code 130429. At send time we
-				// fail the dispatch immediately with 'ttl_expired'.
-				if (mmErrorCode === 131047 || mmErrorCode === 130429) {
-					await failMessageDispatchInSupabase(admin, job, "ttl_expired");
-					throw new Error(
-						`MM API: message TTL expired — not delivered within TTL window (${mmErrorCode})`,
-					);
-				}
-				// Generic MM API failure
-				const errorMsg =
-					typeof errorObj?.message === "string"
-						? errorObj.message
-						: mmErr.message;
-				await failMessageDispatchInSupabase(
-					admin,
-					job,
-					`meta_mm_${mmErrorCode ?? "unknown"}`,
-				);
-				throw new Error(`MM API dispatch failed: ${errorMsg}`);
+				const details = extractMetaGraphError(err.raw);
+				mmOutcome = {
+					kind: "rejected",
+					httpStatus: err.status ?? null,
+					classification: classifyMetaSendError({
+						code: details.code,
+						httpStatus: err.status ?? null,
+					}),
+					errorMessage: details.message ?? err.message,
+					raw: err.raw,
+				};
+			} else {
+				mmOutcome = classifyMetaSendException(err);
 			}
-			throw err;
 		}
+
+		if (mmOutcome.kind !== "accepted") {
+			return handleFailedMetaSend(admin, job, {
+				message,
+				basePayload: mmBasePayload,
+				outcome: mmOutcome,
+				sendGuardEnabled,
+				api: "mm",
+				recipient,
+			});
+		}
+
+		const mmAcceptedStatus = mapProviderMessageStatus("accepted");
+
+		// BORD-356: Extract ad_id from the MM API response if present.
+		// The raw response shape is { messages: [{ id: string }], ... } but Meta
+		// may also surface an `ad_id` top-level field for campaign-linked sends.
+		// biome-ignore lint/suspicious/noExplicitAny: raw MM response shape varies.
+		const mmRaw = mmOutcome.raw as any;
+		const mmAdId: string | null =
+			(typeof mmRaw?.ad_id === "string" ? mmRaw.ad_id : null) ??
+			(typeof mmRaw?.messages?.[0]?.ad_id === "string"
+				? mmRaw.messages[0].ad_id
+				: null);
+
+		const mmUpdatedMessage = await persistAcceptedDispatch(
+			admin,
+			job,
+			message.id,
+			mmOutcome.providerMessageId,
+			{
+				provider_message_id: mmOutcome.providerMessageId,
+				status: mmAcceptedStatus,
+				error_code: null,
+				...(mmAdId !== null ? { mm_ad_id: mmAdId } : {}),
+				payload: mergeMessagePayload(mmBasePayload, {
+					dispatchRequest: toJson(payload),
+					dispatchResponse: toJson(mmOutcome.raw),
+					lastProviderStatus: "accepted",
+					...(sendGuardEnabled
+						? {
+								dispatch: toJson({
+									state: "accepted",
+									jobId: job.id,
+									providerMessageId: mmOutcome.providerMessageId,
+									at: nowIso(),
+								}),
+							}
+						: {}),
+				}),
+			},
+			"update message after MM API dispatch",
+		);
+
+		await insertMessageEvent(admin, {
+			workspaceId: job.workspace_id,
+			messageId: message.id,
+			eventType: "provider.dispatch_accepted",
+			providerEventId: mmOutcome.providerMessageId,
+			payload: toJson(mmOutcome.raw),
+		});
+		await insertAuditLog(admin, {
+			workspaceId: job.workspace_id,
+			actorType: "system",
+			action: "message.dispatched",
+			entityType: "message",
+			entityId: message.id,
+			summary: `Dispatched outbound ${message.send_mode} message ${message.id} to Meta via MM API.`,
+		});
+
+		return {
+			message: mmUpdatedMessage,
+			providerMessageId: mmOutcome.providerMessageId,
+			providerStatus: mmAcceptedStatus,
+		};
 	}
 
 	// Standard /messages path (Cloud API)
 	const endpoint = `https://graph.facebook.com/${apiVersion}/${channel.phone_number_id}/messages`;
+
+	let basePayload: Json = message.payload;
+	if (sendGuardEnabled) {
+		const claim = await claimMessageDispatch(admin, job, message);
+		if (claim.kind === "already_accepted") {
+			return returnAlreadyDispatchedMessage(admin, job, claim.message);
+		}
+		if (claim.kind === "in_flight") {
+			throw new Error(
+				`message ${message.id} dispatch is ${claim.state}; retry later`,
+			);
+		}
+		basePayload = claim.payload;
+	}
 
 	await insertMessageEvent(admin, {
 		workspaceId: job.workspace_id,
@@ -2670,87 +3245,101 @@ export const dispatchMessageViaMetaInSupabase = async (
 		payload: toJson(payload),
 	});
 
-	const response = await fetch(endpoint, {
-		method: "POST",
-		headers: {
-			Authorization: `Bearer ${accessToken}`,
-			"Content-Type": "application/json",
-		},
-		body: JSON.stringify(payload),
-	});
+	let outcome: MetaSendOutcome;
+	try {
+		const response = await fetch(endpoint, {
+			method: "POST",
+			headers: {
+				Authorization: `Bearer ${accessToken}`,
+				"Content-Type": "application/json",
+			},
+			body: JSON.stringify(payload),
+			// BORD-1093 (MSG-16): explicit deadline; expiry is an ambiguous outcome.
+			signal: AbortSignal.timeout(sendTimeoutMs),
+		});
 
-	const rawResponse = (await response.json().catch(() => null)) as unknown;
-	const parsedResponse = parseMetaSendResponse(rawResponse);
+		const rawResponse = (await response.json().catch(() => null)) as unknown;
+		const parsedResponse = parseMetaSendResponse(rawResponse);
 
-	if (!response.ok || !parsedResponse) {
-		const responseRecord =
-			typeof rawResponse === "object" &&
-			rawResponse !== null &&
-			!Array.isArray(rawResponse)
-				? (rawResponse as Record<string, unknown>)
-				: null;
-		const errorRecord =
-			responseRecord &&
-			typeof responseRecord.error === "object" &&
-			responseRecord.error !== null &&
-			!Array.isArray(responseRecord.error)
-				? (responseRecord.error as Record<string, unknown>)
-				: null;
-		const metaErrorCode =
-			typeof errorRecord?.code === "number" ? errorRecord.code : null;
-		const providerReason = metaErrorCode
-			? `meta_${metaErrorCode}`
-			: "meta_dispatch_failed";
-
-		// BORD-291: Tag rate-limit errors so the worker can apply backoff
-		// instead of permanently failing the job.
-		if (metaErrorCode === 131056 || metaErrorCode === 131042) {
-			const err = new Error(
-				`Meta rate limit (${metaErrorCode}): ${typeof errorRecord?.message === "string" ? errorRecord.message : response.statusText}`,
-			) as Error & { metaRateLimitCode: number };
-			err.metaRateLimitCode = metaErrorCode;
-			throw err;
+		if (response.ok && parsedResponse) {
+			const providerMessage = parsedResponse.messages[0];
+			outcome = {
+				kind: "accepted",
+				providerMessageId: providerMessage.id,
+				providerStatus: providerMessage.message_status ?? "accepted",
+				raw: rawResponse,
+			};
+		} else if (response.ok) {
+			// 2xx without a provider id: Meta may have accepted the message.
+			outcome = {
+				kind: "ambiguous",
+				reason: "unparseable_success",
+				raw: rawResponse,
+			};
+		} else {
+			const details = extractMetaGraphError(rawResponse);
+			outcome = {
+				kind: "rejected",
+				httpStatus: response.status,
+				classification: classifyMetaSendError({
+					code: details.code,
+					httpStatus: response.status,
+				}),
+				errorMessage: details.message ?? response.statusText,
+				raw: rawResponse,
+			};
 		}
-
-		await failMessageDispatchInSupabase(admin, job, providerReason);
-		throw new Error(
-			`Meta dispatch failed: ${typeof errorRecord?.message === "string" ? errorRecord.message : response.statusText}`,
-		);
+	} catch (error) {
+		outcome = classifyMetaSendException(error);
 	}
 
-	const providerMessage = parsedResponse.messages[0];
-	const acceptedStatus = mapProviderMessageStatus(
-		providerMessage.message_status ?? "accepted",
-	);
-	const updateResult = await admin
-		.from("messages")
-		.update({
-			provider_message_id: providerMessage.id,
+	if (outcome.kind !== "accepted") {
+		return handleFailedMetaSend(admin, job, {
+			message,
+			basePayload,
+			outcome,
+			sendGuardEnabled,
+			api: "cloud",
+			recipient,
+		});
+	}
+
+	const acceptedStatus = mapProviderMessageStatus(outcome.providerStatus);
+	const updatedMessage = await persistAcceptedDispatch(
+		admin,
+		job,
+		message.id,
+		outcome.providerMessageId,
+		{
+			provider_message_id: outcome.providerMessageId,
 			status: acceptedStatus,
 			error_code: null,
-			payload: mergeMessagePayload(message.payload, {
+			payload: mergeMessagePayload(basePayload, {
 				dispatchRequest: toJson(payload),
-				dispatchResponse: toJson(rawResponse),
-				lastProviderStatus: providerMessage.message_status ?? "accepted",
+				dispatchResponse: toJson(outcome.raw),
+				lastProviderStatus: outcome.providerStatus,
+				...(sendGuardEnabled
+					? {
+							dispatch: toJson({
+								state: "accepted",
+								jobId: job.id,
+								providerMessageId: outcome.providerMessageId,
+								at: nowIso(),
+							}),
+						}
+					: {}),
 			}),
-		})
-		.eq("id", message.id)
-		.eq("workspace_id", job.workspace_id)
-		.select("*")
-		.single();
-
-	const updatedMessage = expectData(
-		updateResult.data,
-		updateResult.error,
-		`update message after dispatch ${message.id}`,
+		},
+		"update message after dispatch",
 	);
+	const providerMessage = { id: outcome.providerMessageId };
 
 	await insertMessageEvent(admin, {
 		workspaceId: job.workspace_id,
 		messageId: message.id,
 		eventType: "provider.dispatch_accepted",
 		providerEventId: providerMessage.id,
-		payload: toJson(rawResponse),
+		payload: toJson(outcome.raw),
 	});
 	await insertAuditLog(admin, {
 		workspaceId: job.workspace_id,

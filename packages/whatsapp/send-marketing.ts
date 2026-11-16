@@ -17,6 +17,7 @@
 // ---------------------------------------------------------------------------
 
 import { resolveProviderApiVersion } from "./index";
+import { DEFAULT_META_SEND_TIMEOUT_MS } from "./send-errors";
 
 export interface SendMarketingMessageInput {
 	readonly phoneNumberId: string;
@@ -50,6 +51,13 @@ export interface SendMarketingMessageInput {
 	};
 	/** Optional injectable fetch for testing. */
 	readonly fetchImpl?: typeof fetch;
+	/**
+	 * BORD-1093 (MSG-16): request deadline in ms. Defaults to
+	 * DEFAULT_META_SEND_TIMEOUT_MS. On expiry the fetch rejects with a
+	 * `TimeoutError`; the caller must treat that as an ambiguous outcome
+	 * (Meta may already have accepted the message).
+	 */
+	readonly timeoutMs?: number;
 }
 
 /**
@@ -95,10 +103,13 @@ export const buildSendMarketingPayload = (
 
 export class MetaMarketingMessageError extends Error {
 	readonly raw: unknown;
-	constructor(message: string, raw: unknown) {
+	/** HTTP status of the failed response (BORD-1093 error classification). */
+	readonly status?: number;
+	constructor(message: string, raw: unknown, status?: number) {
 		super(message);
 		this.name = "MetaMarketingMessageError";
 		this.raw = raw;
+		this.status = status;
 	}
 }
 
@@ -126,6 +137,9 @@ export const sendMarketingMessage = async (
 			"Content-Type": "application/json",
 		},
 		body: JSON.stringify(payload),
+		signal: AbortSignal.timeout(
+			input.timeoutMs ?? DEFAULT_META_SEND_TIMEOUT_MS,
+		),
 	});
 
 	if (!response.ok) {
@@ -133,6 +147,7 @@ export const sendMarketingMessage = async (
 		throw new MetaMarketingMessageError(
 			`MM API send failed: ${response.status}`,
 			err,
+			response.status,
 		);
 	}
 
