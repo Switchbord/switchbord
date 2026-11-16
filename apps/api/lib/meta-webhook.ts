@@ -14,6 +14,7 @@ import {
 	resolveWorkspaceSecret,
 } from "@repo/database";
 import { keys } from "@repo/database/keys";
+import { secureWebhook } from "@repo/security";
 import {
 	summarizeWebhookEnvelope,
 	webhookEnvelopeSchema,
@@ -22,6 +23,65 @@ import { NextResponse } from "next/server";
 import { toJson } from "@/lib/json";
 
 const isSelfHosted = () => keys().SELF_HOSTED === "true";
+
+/**
+ * BORD-1093 (MSG-15): when `META_WEBHOOK_ARCJET_EXEMPT_SIGNED=true`, Meta
+ * deliveries whose HMAC (`x-hub-signature-256`) verifies skip Arcjet (incl. the
+ * 100 req/60 s per-IP fixed window). Unsigned or badly signed requests still
+ * go through Arcjet before anything is stored. Default off = Arcjet first for
+ * every request (current behaviour).
+ */
+const isArcjetSignedExemptionEnabled = () =>
+	["1", "true", "on", "yes"].includes(
+		(process.env.META_WEBHOOK_ARCJET_EXEMPT_SIGNED ?? "").trim().toLowerCase(),
+	);
+
+const readSignatureHeader = (request: Request) =>
+	request.headers.get("x-hub-signature-256") ??
+	request.headers.get("x-meta-signature");
+
+/** Arcjet decision as the routes have always surfaced it (429 on deny). */
+const runArcjetWebhookGuard = async (
+	request: Request,
+	rawBody: string,
+): Promise<Response | null> => {
+	try {
+		await secureWebhook(request, { body: rawBody });
+		return null;
+	} catch (error) {
+		const message =
+			error instanceof Error ? error.message : "Webhook access denied";
+		return NextResponse.json({ error: message }, { status: 429 });
+	}
+};
+
+/**
+ * Shared POST handler for /webhooks/meta and /webhooks/whatsapp.
+ *
+ * BORD-587: the body is read once and handed to both Arcjet's sensitiveInfo
+ * rule and signature verification to avoid "Body already read".
+ */
+export const handleMetaWebhookPost = async (
+	request: Request,
+	source: "meta" | "whatsapp",
+) => {
+	const rawBody = await request.text();
+	const workspaceId = new URL(request.url).searchParams.get("w") ?? undefined;
+
+	if (isArcjetSignedExemptionEnabled() && readSignatureHeader(request)) {
+		// The HMAC is the gate: Arcjet only runs if the signature fails.
+		return ingestMetaWebhook(request, source, workspaceId, {
+			rawBody,
+			unverifiedSignatureGuard: () => runArcjetWebhookGuard(request, rawBody),
+		});
+	}
+
+	const denied = await runArcjetWebhookGuard(request, rawBody);
+	if (denied) {
+		return denied;
+	}
+	return ingestMetaWebhook(request, source, workspaceId, { rawBody });
+};
 
 const toBuffer = (value: string) => Buffer.from(value, "utf8");
 
@@ -292,7 +352,14 @@ export const ingestMetaWebhook = async (
 	request: Request,
 	source = "meta",
 	workspaceId?: string,
-	options?: { rawBody?: string },
+	options?: {
+		rawBody?: string;
+		/**
+		 * BORD-1093: called only when the HMAC does not verify, before anything
+		 * is stored. A non-null Response (e.g. Arcjet 429) is returned as-is.
+		 */
+		unverifiedSignatureGuard?: () => Promise<Response | null>;
+	},
 ) => {
 	const requestId = randomUUID();
 	const traceId = randomUUID(); // BORD-207: correlation ID for the entire pipeline
@@ -321,6 +388,7 @@ export const ingestMetaWebhook = async (
 			deliveryId,
 			requestId,
 			traceId,
+			unverifiedSignatureGuard: options?.unverifiedSignatureGuard,
 			markStage: (stage, ws) => {
 				lastStage = stage;
 				if (ws) resolvedWorkspaceId = ws;
@@ -368,6 +436,7 @@ interface IngestInnerArgs {
 	readonly deliveryId: string | undefined;
 	readonly requestId: string;
 	readonly traceId: string;
+	readonly unverifiedSignatureGuard?: () => Promise<Response | null>;
 	readonly markStage: (stage: string, workspaceId?: string) => void;
 }
 
@@ -382,6 +451,7 @@ const ingestMetaWebhookInner = async (args: IngestInnerArgs) => {
 		requestId,
 		traceId,
 		markStage,
+		unverifiedSignatureGuard,
 	} = args;
 	const signatureHeader =
 		request.headers.get("x-hub-signature-256") ??
@@ -431,6 +501,14 @@ const ingestMetaWebhookInner = async (args: IngestInnerArgs) => {
 		signatureHeader,
 		signatureSecret,
 	);
+	if (!signatureValid && unverifiedSignatureGuard) {
+		// BORD-1093: a signature that does not verify gets no Arcjet exemption.
+		markStage("arcjet_unverified_signature", resolvedWorkspaceId);
+		const denied = await unverifiedSignatureGuard();
+		if (denied) {
+			return denied;
+		}
+	}
 	const normalizedHeaders = normalizeHeaders(request.headers);
 
 	let parsedBody: unknown = null;
