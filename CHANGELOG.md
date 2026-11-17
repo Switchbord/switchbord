@@ -2,6 +2,13 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.163 — 2026-11-17
+
+### Changed
+- **Sign-in and sign-up pages: removed the logo above the card and the green "account created" restyle.** Both came in with #1025 (v0.15.19). The card is otherwise unchanged.
+  - Removed `AuthWordmark`. The wordmark images are still used by the sidebar and the auth emails.
+  - Kept: the form lock and redirect after sign-up, the invite name fields (#1192) and localization (#814).
+
 ## v0.18.162 — 2026-11-17
 
 ### Fixed

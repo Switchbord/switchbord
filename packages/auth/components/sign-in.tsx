@@ -26,7 +26,6 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 import { createBrowserSupabaseClient } from "../client";
-import { AuthWordmark } from "./auth-wordmark";
 import { appendNextParam, sanitizeNextPath } from "./redirect-paths";
 
 export { sanitizeNextPath } from "./redirect-paths";
@@ -108,7 +107,6 @@ export const SignIn = ({
 	return (
 		<Card className="border-border/70 bg-card/95 shadow-xl shadow-black/5 backdrop-blur">
 			<CardHeader className="gap-3">
-				<AuthWordmark />
 				<p className="text-xs uppercase tracking-[0.3em] text-muted-foreground">
 					{labels.eyebrow}
 				</p>
