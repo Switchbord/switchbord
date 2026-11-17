@@ -37,7 +37,11 @@
 			]
 		},
 		"test": {
-			"dependsOn": ["^test"]
+			"dependsOn": ["^test"],
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/scripts/test-hermetic-env.mjs"
+			]
 		},
 		"analyze": {
 			"dependsOn": ["^analyze"]
