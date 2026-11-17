@@ -8,6 +8,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl as awsGetSignedUrl } from "@aws-sdk/s3-request-presigner";
 import {
+	assertPresignTtlCoveredBySession,
 	currentStorageRuntime,
 	describeVercelOidcSettings,
 	getVercelOidcCredentialProvider,
@@ -17,6 +18,8 @@ import {
 	type StorageRuntime,
 } from "./credentials";
 import {
+	DEFAULT_SIGNED_URL_TTL_SECONDS,
+	DEFAULT_UPLOAD_URL_TTL_SECONDS,
 	keys,
 	resolveForcePathStyle,
 	resolveObjectLocation,
@@ -268,13 +271,17 @@ const quantise = (now: Date, windowSeconds: number | undefined): Date => {
 	return new Date(Math.floor(now.getTime() / windowMs) * windowMs);
 };
 
-/** Presigned GET for a logical `(bucket, key)` (BORD-1109). */
+/**
+ * Presigned GET for a logical `(bucket, key)` (BORD-1109). On the Vercel OIDC
+ * path a TTL longer than the role session covers throws (review N2).
+ */
 export async function createPresignedGetUrl(
 	bucket: string,
 	key: string,
 	options: PresignGetOptions,
 ): Promise<string> {
 	const env = keys();
+	assertPresignTtlCoveredBySession(env, options.expiresInSeconds);
 	const command = new GetObjectCommand({
 		...resolveObjectLocation(env, bucket, key),
 		...(options.responseCacheControl
@@ -296,7 +303,7 @@ export async function createPresignedGetUrl(
 export async function getSignedUrl(
 	bucket: string,
 	key: string,
-	expiresInSeconds = 3600,
+	expiresInSeconds = DEFAULT_SIGNED_URL_TTL_SECONDS,
 ): Promise<string> {
 	return createPresignedGetUrl(bucket, key, { expiresInSeconds });
 }
@@ -423,7 +430,8 @@ export async function createPresignedUpload(input: {
 		throw new PresignedUploadError("file_too_large");
 	}
 	const env = keys();
-	const expiresIn = input.expiresInSeconds ?? 300;
+	const expiresIn = input.expiresInSeconds ?? DEFAULT_UPLOAD_URL_TTL_SECONDS;
+	assertPresignTtlCoveredBySession(env, expiresIn);
 	const now = input.now ?? new Date();
 	const command = new PutObjectCommand({
 		...resolveObjectLocation(env, input.bucket, input.key),

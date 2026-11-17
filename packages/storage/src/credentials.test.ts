@@ -4,6 +4,8 @@ import {
 	buildS3ClientConfig,
 	createPresignedGetUrl,
 	createPresignedUpload,
+	getProviderFetchUrl,
+	getSignedUrl,
 	resetStorageClientForTests,
 } from "./client";
 import {
@@ -153,10 +155,10 @@ describe("OIDC settings", () => {
 	it("headroom follows the longest presign TTL", () => {
 		expect(
 			resolveSigningHeadroomSeconds({
-				STORAGE_PROVIDER_URL_TTL_SECONDS: "900",
+				STORAGE_PROVIDER_URL_TTL_SECONDS: "5400",
 				STORAGE_MEDIA_URL_TTL_SECONDS: "1200",
 			}),
-		).toBe(1500);
+		).toBe(5700);
 	});
 
 	it("rejects a malformed role ARN, a bad session length and a session shorter than TTL + 900 s", () => {
@@ -280,6 +282,37 @@ describe("presigning with the Vercel OIDC session", () => {
 		expect(assumeRole).toHaveBeenCalledTimes(1);
 	});
 
+	it("an STS failure fails closed, is logged without credentials and does not stick (review N5)", async () => {
+		stubVercelAwsS3();
+		vi.stubEnv("STORAGE_ACCESS_KEY", KEYS.STORAGE_ACCESS_KEY);
+		vi.stubEnv("STORAGE_SECRET_KEY", KEYS.STORAGE_SECRET_KEY);
+		const log = vi.spyOn(console, "error").mockImplementation(() => {});
+		const denied = Object.assign(
+			new Error("Not authorized to perform sts:AssumeRoleWithWebIdentity"),
+			{ name: "AccessDenied" },
+		);
+		assumeRole.mockRejectedValueOnce(denied);
+		const key = `${WS}/2026-11-17/a.jpg`;
+		await expect(
+			createPresignedGetUrl("message-media", key, { expiresInSeconds: 600 }),
+		).rejects.toThrow(/Not authorized/);
+		expect(log).toHaveBeenCalledTimes(1);
+		expect(log).toHaveBeenCalledWith(
+			"[storage] vercel-oidc: role session request failed:",
+			"AccessDenied: Not authorized to perform sts:AssumeRoleWithWebIdentity",
+		);
+		log.mockRestore();
+		// The next call gets a fresh session; the static keys are never used.
+		const url = new URL(
+			await createPresignedGetUrl("message-media", key, {
+				expiresInSeconds: 600,
+			}),
+		);
+		expect(url.searchParams.get("X-Amz-Credential")).toMatch(
+			/^test-oidc-access-key\//,
+		);
+	});
+
 	it("a bad session setting fails the storage call loudly", async () => {
 		stubVercelAwsS3();
 		vi.stubEnv("STORAGE_AWS_ROLE_SESSION_SECONDS", "3600");
@@ -291,5 +324,103 @@ describe("presigning with the Vercel OIDC session", () => {
 			/STORAGE_AWS_ROLE_SESSION_SECONDS \(3600\) must be at least 4500/,
 		);
 		expect(assumeRole).not.toHaveBeenCalled();
+	});
+});
+
+// Review N2: the headroom must cover every TTL the code signs with, not only
+// the env TTLs. getSignedUrl defaults to 3600 s and callers can pass longer.
+describe("presign TTL vs the role session (review N2)", () => {
+	const KEY = `${WS}/2026-11-17/a.jpg`;
+
+	it("covers getSignedUrl's 3600 s default when the env TTLs are lower", () => {
+		for (const ttl of ["900", "1800"]) {
+			expect(
+				resolveSigningHeadroomSeconds({
+					STORAGE_PROVIDER_URL_TTL_SECONDS: ttl,
+					STORAGE_MEDIA_URL_TTL_SECONDS: "600",
+				}),
+			).toBe(3900);
+		}
+	});
+
+	it("every getSignedUrl() URL lives its full TTL with a lowered provider TTL (fake clock, real SDK)", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		try {
+			vi.setSystemTime(new Date("2026-11-17T00:00:00Z"));
+			stubVercelAwsS3();
+			vi.stubEnv("STORAGE_PROVIDER_URL_TTL_SECONDS", "1800");
+			const sessionExpiry = new Map<string, number>();
+			assumeRole.mockImplementation(async () => {
+				const credentials = {
+					...sessionCredentials(),
+					accessKeyId: `test-oidc-session-${sessionExpiry.size + 1}`,
+				};
+				sessionExpiry.set(
+					credentials.accessKeyId,
+					credentials.expiration.getTime(),
+				);
+				return credentials;
+			});
+			let minMarginSeconds = Number.POSITIVE_INFINITY;
+			for (let step = 0; step < 360; step++) {
+				// one URL every 30 s for 3 h
+				const url = new URL(await getSignedUrl("message-media", KEY));
+				const session =
+					url.searchParams.get("X-Amz-Credential")?.split("/")[0] ?? "";
+				const urlExpiry =
+					Date.now() + Number(url.searchParams.get("X-Amz-Expires")) * 1000;
+				minMarginSeconds = Math.min(
+					minMarginSeconds,
+					((sessionExpiry.get(session) ?? 0) - urlExpiry) / 1000,
+				);
+				vi.setSystemTime(Date.now() + 30_000);
+			}
+			expect(sessionExpiry.size).toBeGreaterThan(2);
+			expect(minMarginSeconds).toBeGreaterThanOrEqual(300);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("refuses an explicit TTL the session does not cover, before any STS call", async () => {
+		stubVercelAwsS3();
+		const tooLong = /Presigned URL TTL \d+ s exceeds the 3600 s/;
+		await expect(
+			createPresignedGetUrl("message-media", KEY, { expiresInSeconds: 3601 }),
+		).rejects.toThrow(tooLong);
+		await expect(getSignedUrl("message-media", KEY, 86_400)).rejects.toThrow(
+			tooLong,
+		);
+		await expect(
+			getProviderFetchUrl({ bucket: "message-media", key: KEY }, 7200),
+		).rejects.toThrow(tooLong);
+		await expect(
+			createPresignedUpload({
+				bucket: "workspace-attachments",
+				key: `attachments/${WS}/c/x.pdf`,
+				contentType: "application/pdf",
+				contentLength: 5000,
+				maxBytes: 10_000,
+				expiresInSeconds: 3601,
+			}),
+		).rejects.toThrow(tooLong);
+		expect(assumeRole).not.toHaveBeenCalled();
+		// The longest covered TTL still signs.
+		const url = new URL(await getSignedUrl("message-media", KEY));
+		expect(url.searchParams.get("X-Amz-Expires")).toBe("3600");
+	});
+
+	it("leaves TTLs unlimited off the OIDC path (static keys)", async () => {
+		stubVercelAwsS3();
+		vi.stubEnv("VERCEL", "");
+		vi.stubEnv("STORAGE_ACCESS_KEY", KEYS.STORAGE_ACCESS_KEY);
+		vi.stubEnv("STORAGE_SECRET_KEY", KEYS.STORAGE_SECRET_KEY);
+		const url = new URL(
+			await createPresignedGetUrl("message-media", KEY, {
+				expiresInSeconds: 7200,
+			}),
+		);
+		expect(url.searchParams.get("X-Amz-Expires")).toBe("7200");
+		expect(awsCredentialsProvider).not.toHaveBeenCalled();
 	});
 });

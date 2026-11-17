@@ -45,6 +45,10 @@ export const DEFAULT_S3_COMPATIBLE_REGION = "eu-central-1";
 export const DEFAULT_MEDIA_URL_TTL_SECONDS = 600;
 /** Provider-facing presigned GET lifetime (Meta fetches at send time). */
 export const DEFAULT_PROVIDER_URL_TTL_SECONDS = 3600;
+/** getSignedUrl() default lifetime. */
+export const DEFAULT_SIGNED_URL_TTL_SECONDS = 3600;
+/** createPresignedUpload() default lifetime (browser PUT). */
+export const DEFAULT_UPLOAD_URL_TTL_SECONDS = 300;
 const MIN_PRESIGN_TTL_SECONDS = 60;
 /** SigV4 presigned URLs cannot outlive 7 days. */
 const MAX_PRESIGN_TTL_SECONDS = 604_800;

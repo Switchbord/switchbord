@@ -1,4 +1,6 @@
 import {
+	DEFAULT_SIGNED_URL_TTL_SECONDS,
+	DEFAULT_UPLOAD_URL_TTL_SECONDS,
 	resolveMediaUrlTtlSeconds,
 	resolveProviderUrlTtlSeconds,
 	type StorageDriver,
@@ -71,14 +73,44 @@ export const resolveStorageCredentialSource = (
 };
 
 /**
+ * Longest TTL the code signs with by default (review N2): the env TTLs
+ * (provider 3600 s and browser 600 s by default), getSignedUrl's 3600 s
+ * default and the 300 s upload default. Lowering an env TTL never shrinks it
+ * below a hard-coded default.
+ */
+export const resolveLongestPresignTtlSeconds = (env: CredentialEnv): number =>
+	Math.max(
+		resolveProviderUrlTtlSeconds(env),
+		resolveMediaUrlTtlSeconds(env),
+		DEFAULT_SIGNED_URL_TTL_SECONDS,
+		DEFAULT_UPLOAD_URL_TTL_SECONDS,
+	);
+
+/**
  * Lifetime a session must still have when it signs: the longest presign TTL
- * (provider 3600 s and browser 600 s by default) plus a safety margin.
- * A presigned URL stops working when the session that signed it expires,
- * whatever its X-Amz-Expires says.
+ * plus a safety margin. A presigned URL stops working when the session that
+ * signed it expires, whatever its X-Amz-Expires says.
  */
 export const resolveSigningHeadroomSeconds = (env: CredentialEnv): number =>
-	Math.max(resolveProviderUrlTtlSeconds(env), resolveMediaUrlTtlSeconds(env)) +
-	ROLE_SESSION_SAFETY_SECONDS;
+	resolveLongestPresignTtlSeconds(env) + ROLE_SESSION_SAFETY_SECONDS;
+
+/**
+ * On the Vercel OIDC path a session only guarantees the longest presign TTL,
+ * so a longer `expiresInSeconds` is refused with an error instead of signing
+ * a URL that dies with its session (review N2). Other sources are unchanged.
+ */
+export const assertPresignTtlCoveredBySession = (
+	env: CredentialEnv,
+	expiresInSeconds: number,
+	runtime: StorageRuntime = currentStorageRuntime(),
+): void => {
+	if (resolveStorageCredentialSource(env, runtime) !== "vercel-oidc") return;
+	const longest = resolveLongestPresignTtlSeconds(env);
+	if (expiresInSeconds <= longest) return;
+	throw new Error(
+		`Presigned URL TTL ${expiresInSeconds} s exceeds the ${longest} s the Vercel OIDC role session covers, so the URL would stop working early. Request at most ${longest} s, or raise STORAGE_PROVIDER_URL_TTL_SECONDS together with STORAGE_AWS_ROLE_SESSION_SECONDS and the role's max_session_duration.`,
+	);
+};
 
 export const resolveRoleSessionSeconds = (env: CredentialEnv): number => {
 	const raw = env.STORAGE_AWS_ROLE_SESSION_SECONDS?.trim();
@@ -204,15 +236,27 @@ export const getVercelOidcCredentialProvider = (
 	const signature = describeVercelOidcSettings(settings);
 	if (_oidcProvider?.signature === signature) return _oidcProvider.provider;
 	const source = async (): Promise<OidcCredentials> => {
-		const { awsCredentialsProvider } = await import(
-			"@vercel/oidc-aws-credentials-provider"
-		);
-		return awsCredentialsProvider({
-			roleArn: settings.roleArn,
-			roleSessionName: ROLE_SESSION_NAME,
-			durationSeconds: settings.durationSeconds,
-			clientConfig: { region: settings.region },
-		})();
+		try {
+			const { awsCredentialsProvider } = await import(
+				"@vercel/oidc-aws-credentials-provider"
+			);
+			return await awsCredentialsProvider({
+				roleArn: settings.roleArn,
+				roleSessionName: ROLE_SESSION_NAME,
+				durationSeconds: settings.durationSeconds,
+				clientConfig: { region: settings.region },
+			})();
+		} catch (error) {
+			// Review N5: make a failed role session visible (the call still fails
+			// closed). Error name and message only, never a token or credentials.
+			console.error(
+				"[storage] vercel-oidc: role session request failed:",
+				error instanceof Error
+					? `${error.name}: ${error.message}`
+					: "unknown error",
+			);
+			throw error;
+		}
 	};
 	const provider = createRefreshAheadProvider(source, settings.headroomSeconds);
 	_oidcProvider = { signature, provider };

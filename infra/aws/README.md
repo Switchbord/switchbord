@@ -246,9 +246,12 @@ role session (`sts:AssumeRoleWithWebIdentity`). IAM only: global, free, nothing 
 
 - A presigned URL stops working when the session that signed it expires, whatever its `X-Amz-Expires` says.
 - `@repo/storage` requests `STORAGE_AWS_ROLE_SESSION_SECONDS` (default 7200). It signs only with a session that still
-  has the longest presign TTL (`STORAGE_PROVIDER_URL_TTL_SECONDS`, default 3600, or `STORAGE_MEDIA_URL_TTL_SECONDS`,
-  default 600) plus 300 s left, and refreshes before that. With the defaults that is one STS call per warm function
+  has the longest presign TTL plus 300 s left, and refreshes before that. The longest TTL is the maximum of
+  `STORAGE_PROVIDER_URL_TTL_SECONDS` (default 3600), `STORAGE_MEDIA_URL_TTL_SECONDS` (default 600) and the code's own
+  defaults (`getSignedUrl` 3600 s, presigned PUT 300 s). With the defaults that is one STS call per warm function
   instance about every 50 minutes, shared by both S3 clients (objects and presigned PUT).
+- On the OIDC path a call that asks for a longer TTL than that throws instead of signing a URL that would die with its
+  session.
 - Rule: longest TTL + 900 ≤ `STORAGE_AWS_ROLE_SESSION_SECONDS` ≤ `vercel_media_role_max_session_seconds`. A shorter
   session makes storage calls throw a configuration error instead of signing URLs that die early. Raising a TTL
   means raising both values.
