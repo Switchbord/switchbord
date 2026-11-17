@@ -1,6 +1,7 @@
 import { getConversationByIdMarkingRead } from "@repo/database";
 import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
+import { withConversationContactDisplayMedia } from "@/lib/contact-display";
 import { stripClientContextUnlessEnabled } from "@/lib/gb-travio-client-context";
 import {
 	getRequestAuth,
@@ -64,7 +65,9 @@ const getConversationDetail = async (
 		}
 
 		return NextResponse.json({
-			conversation: stripClientContextUnlessEnabled(conversation, workspaceId),
+			conversation: withConversationContactDisplayMedia(
+				stripClientContextUnlessEnabled(conversation, workspaceId),
+			),
 		});
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {

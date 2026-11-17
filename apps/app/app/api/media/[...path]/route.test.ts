@@ -103,4 +103,37 @@ describe("GET /api/media/[...path] (BORD-1109)", () => {
 		expect(traversal.status).toBe(404);
 		expect(getWorkspaceRoleMock).not.toHaveBeenCalled();
 	});
+
+	it("serves workspace logos and ignores the upload preview's cache-bust query (BORD-1128)", async () => {
+		const path = ["workspace-logos", WS, "logo.webp"];
+		const response = await GET(
+			new Request(
+				`http://localhost/api/media/${path.join("/")}?v=1763380000000`,
+			),
+			{ params: Promise.resolve({ path }) },
+		);
+		expect(response.status).toBe(302);
+		expect(getWorkspaceRoleMock).toHaveBeenCalledWith("user-1", WS);
+		const location = new URL(response.headers.get("Location") ?? "");
+		expect(decodeURIComponent(location.pathname)).toBe(
+			`/workspace-logos/${WS}/logo.webp`,
+		);
+		expect(location.searchParams.has("v")).toBe(false);
+	});
+
+	it("authorizes contact avatar keys by their workspace segment (BORD-1128)", async () => {
+		const contactId = "7d6c5b4a-3e2f-4a1b-9c8d-7e6f5a4b3c2d";
+		const avatar = ["contacts", WS, contactId, "avatar-0123456789ab.jpg"];
+		const response = await call(["workspace-attachments", ...avatar]);
+		expect(response.status).toBe(302);
+		expect(getWorkspaceRoleMock).toHaveBeenCalledWith("user-1", WS);
+		const foreign = await call([
+			"workspace-attachments",
+			"contacts",
+			OTHER_WS,
+			contactId,
+			"avatar-0123456789ab.jpg",
+		]);
+		expect(foreign.status).toBe(404);
+	});
 });
