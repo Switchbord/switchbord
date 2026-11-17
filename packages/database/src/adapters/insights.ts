@@ -208,7 +208,7 @@ export const mapOutboxRowToAccountAlert = (
 		: `Outbox ${row.job_type} is ${row.status}`;
 	const severity: AccountAlertSeverity = row.last_error
 		? "critical"
-		: row.status === "failed"
+		: row.status === "failed" || row.status === "dead_letter"
 			? "high"
 			: row.status === "running" || row.status === "pending"
 				? "medium"
@@ -371,7 +371,8 @@ export const listAccountAlertsFromSupabase = async (
 			.from("outbox_jobs")
 			.select("*")
 			.eq("workspace_id", workspaceId)
-			.in("status", ["pending", "running", "failed"])
+			// BORD-1089: exhausted jobs end in the terminal 'dead_letter' status.
+			.in("status", ["pending", "running", "failed", "dead_letter"])
 			.order("created_at", { ascending: false })
 			.limit(Math.max(8, Math.ceil(limit / 2))),
 	]);
@@ -611,7 +612,9 @@ export const getUsageStatsFromSupabase = async (
 		messagesSentThisMonth: monthlyMessages.count ?? 0,
 		messagesSentLast30Days: last30Messages.count ?? 0,
 		outboxJobsSuccess: jobs.filter((j) => j.status === "completed").length,
-		outboxJobsFailed: jobs.filter((j) => j.status === "failed").length,
+		outboxJobsFailed: jobs.filter(
+			(j) => j.status === "failed" || j.status === "dead_letter",
+		).length,
 		outboxJobsPending: jobs.filter((j) => j.status === "pending").length,
 	};
 };

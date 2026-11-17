@@ -13,9 +13,9 @@
 		]
 	},
 	"deploy": {
-		"startCommand": "WORKER_POLL_INTERVAL_MS=1000 pnpm --filter worker start",
+		"startCommand": "pnpm --filter worker start",
 		"restartPolicyType": "ON_FAILURE",
 		"restartPolicyMaxRetries": 10,
-		"healthcheckCommand": "node -e \"console.log('worker-process-ok')\""
+		"healthcheckCommand": "node apps/worker/healthcheck.mjs"
 	}
 }
