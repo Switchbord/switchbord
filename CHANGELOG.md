@@ -2,6 +2,17 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.145 — 2026-11-17
+
+### Security
+- **Server-side identity comes only from a verified token (BORD-1119, P0).**
+  - Problem: `auth()` in `@repo/auth/server` fell back to the unverified `getSession()` cookie user when Supabase Auth rejected the token or was unreachable. A forged session cookie carrying any member's user id could act as that user on the 215 app routes and pages that call `auth()`.
+  - Change: identity now comes only from `getUser()` (GoTrue-verified). Any failure means signed out. During a GoTrue outage, API routes answer 401 instead of trusting the cookie, and pages already redirected to sign-in.
+  - Removed: the unused `getWorkspaceIdFromSession` and the `AuthState.session` field.
+  - Tests:
+    - 12 behaviour and guard tests: 6 failed on main, where a forged cookie was accepted on a rejected token, a network error and a 503.
+    - A static guard fails if `getSession()`, `session.user` or `app_metadata` is reintroduced in server-side `@repo/auth`.
+
 ## v0.18.144 — 2026-11-17
 
 ### Added
