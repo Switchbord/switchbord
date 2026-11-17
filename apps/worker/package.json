@@ -6,7 +6,9 @@
 	"scripts": {
 		"dev": "tsx watch src/index.ts",
 		"build": "tsup --config tsup.config.ts",
-		"start": "tsx src/index.ts",
+		"start": "node --import tsx src/index.ts",
+		"healthcheck": "node healthcheck.mjs",
+		"dead-letter:list": "node --import tsx src/dead-letter-cli.ts",
 		"test": "vitest run",
 		"typecheck": "tsc --noEmit"
 	},

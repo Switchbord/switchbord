@@ -2,7 +2,7 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
-## v0.18.145 — 2026-11-17
+## v0.18.146 — 2026-11-17
 
 ### Security
 - **Server-side identity comes only from a verified token (BORD-1119, P0).**
@@ -12,6 +12,23 @@ All notable repository-level releases are tracked here. Dates are derived from t
   - Tests:
     - 12 behaviour and guard tests: 6 failed on main, where a forged cookie was accepted on a rejected token, a network error and a 503.
     - A static guard fails if `getSession()`, `session.user` or `app_metadata` is reintroduced in server-side `@repo/auth`.
+
+## v0.18.145 — 2026-11-17
+
+### Changed
+- **Worker hygiene for the AWS relaunch (BORD-1089).** The v1 outbox worker becomes correct and ECS-ready. Job handler bodies are untouched.
+  - **Drain loop:** the worker claims again right after a job and backs off only when the queue is empty. It uses jittered 1 s → 2 s backoff, with one idle poller per lane and the other loops parked until woken.
+  - **Graceful shutdown:** on SIGTERM/SIGINT it stops claiming, lets in-flight jobs finish within `WORKER_SHUTDOWN_GRACE_MS` (90 s), then exits 0.
+  - **Fenced leases with heartbeat:** complete, fail and heartbeat require the claim's lease token. The stuck-job sweep is expiry-based.
+  - **Bounded retries** end in a new terminal `dead_letter` status that keeps the last error. Dead-lettered jobs appear in account alerts (severity high) and in the Usage failed counter.
+  - **Unknown job types** are dead-lettered on the first claim instead of retrying 10 times.
+  - **Optional stale-send valve:** `WORKER_MAX_SEND_JOB_AGE_MS`, off by default.
+  - **Queue wakeup removed:** the Supabase Realtime wakeup on the queue table is deleted.
+  - **New health check:** `/healthz` plus `healthcheck.mjs`.
+  - **New production `Dockerfile.worker`:** Node 22, node user, node as PID 1.
+  - **Structured lifecycle logs** that carry no payload.
+  - **Migrations:** `20261116120000` (the `dead_letter` enum value) and `20261116120001` (additive lease columns and new service_role-only `*_leased` functions; it also re-revokes client EXECUTE on the legacy queue functions). The old functions are untouched, so code before and after the migration keeps working.
+  - **Requires a manual migration apply after merge** (`120000`, then `120001`).
 
 ## v0.18.144 — 2026-11-17
 
