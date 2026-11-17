@@ -33,7 +33,7 @@ Suites (first set, the ones gating production flags):
 | Suite | Covers |
 | --- | --- |
 | `outbox-leases.pg-test.ts` | W1 `*_leased` RPCs: claim, heartbeat, fenced complete/fail, expiry sweep, SKIP LOCKED with an uncommitted claim, 40 concurrent claimers on 30 jobs, client roles denied |
-| `message-status-cas.pg-test.ts` | `MESSAGE_STATUS_CAS`: a deterministic row-lock race (flag on: the stale writer updates 0 rows, `read` stays; flag off: regresses to `delivered`), 25 concurrent delivered/read pairs, SQL-level CAS |
+| `message-status-cas.pg-test.ts` | `MESSAGE_STATUS_CAS`: a deterministic row-lock race (flag on: the stale writer updates 0 rows, `read` stays; flag off: regresses to `delivered`), a same-status race where only the `updated_at` predicate keeps a concurrent payload merge, 25 concurrent delivered/read pairs, SQL-level CAS |
 | `outbox-dedupe.pg-test.ts` | `(workspace_id, dedupe_key)` for the journey keys: duplicate error shape, 12 concurrent enqueues → 1 job, per-workspace scope, SQLSTATE 23505 |
 | `webhook-effect-ledger.pg-test.ts` | `WEBHOOK_EFFECT_LEDGER`: first attempt + concurrent retry → one ledger row per group, crash-and-retry re-runs only missing groups, concurrent `insertMessageEvent` |
 | `grants.pg-test.ts` | BORD-1085 negative grant tests through PostgREST (anon/authenticated denied on ops/secret RPCs and ops tables; service_role control) |

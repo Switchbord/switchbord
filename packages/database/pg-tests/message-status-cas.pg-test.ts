@@ -92,7 +92,64 @@ const raceStaleDelivered = async (flag: "true" | "false") => {
 	return messageRow(message.id);
 };
 
+/**
+ * Same-status race (review N1): a concurrent writer merges a payload key while
+ * the status stays `sent`, and has not committed when the adapter applies
+ * `delivered`. The status predicate still matches after the writer commits, so
+ * only the `updated_at` predicate (bumped by trg_messages_updated_at) can make
+ * the adapter's CAS lose, re-read and keep the writer's key.
+ */
+const raceSameStatusPayloadMerge = async (flag: "true" | "false") => {
+	vi.stubEnv("MESSAGE_STATUS_CAS", flag);
+	const ws = await freshWorkspace();
+	// A past updated_at, so the writer's trigger bump always changes it.
+	const message = await seedMessage(pool, ws, {
+		direction: "outbound",
+		status: "sent",
+		updatedAt: "2026-01-01 00:00:00.123456+00",
+	});
+	const writer = await pool.connect();
+	try {
+		await writer.query("begin");
+		await writer.query(
+			`update public.messages
+			 set payload = payload || '{"concurrent":"x"}'::jsonb
+			 where id = $1`,
+			[message.id],
+		);
+		const pending = applyProviderStatusUpdate(rest, ws.workspaceId, {
+			...status(
+				message.providerMessageId,
+				"delivered",
+				"2026-11-17T01:00:00.000Z",
+			),
+		});
+		await waitForLockWaiter(pool, '"messages"');
+		await writer.query("commit");
+		await pending;
+		writer.release();
+	} catch (error) {
+		writer.release(true);
+		throw error;
+	}
+	return messageRow(message.id);
+};
+
 describe("MESSAGE_STATUS_CAS (real Postgres + PostgREST)", () => {
+	it("flag on: a same-status concurrent payload merge survives (updated_at predicate)", async () => {
+		const row = await raceSameStatusPayloadMerge("true");
+		expect(row.status).toBe("delivered");
+		expect(row.payload.concurrent).toBe("x");
+		expect(row.payload.lastProviderStatus).toBe("delivered");
+		expect(row.payload.operatorNote).toBe("keep-me");
+	});
+
+	it("flag off (legacy, RED evidence): the same-status race drops the concurrent payload key", async () => {
+		const row = await raceSameStatusPayloadMerge("false");
+		expect(row.status).toBe("delivered");
+		expect(row.payload.concurrent).toBeUndefined();
+	});
+
 	it("flag on: the stale loser's CAS update matches 0 rows and read never regresses", async () => {
 		const row = await raceStaleDelivered("true");
 		expect(row.status).toBe("read");

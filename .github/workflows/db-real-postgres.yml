@@ -43,6 +43,9 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
+      # BORD-1086: fixture tests of the drift classifier (stdlib only, no database).
+      - name: Schema-diff tool tests
+        run: python3 -B -m unittest discover -s supabase/verification/schema-drift -p 'test_*.py' -v
 
       # Images are cached (docker save | zstd) under a key that is their tag, so
       # runs do not depend on anonymous ECR Public pulls. main seeds the cache.
