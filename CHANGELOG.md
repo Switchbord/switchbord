@@ -2,6 +2,22 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.154 — 2026-11-17
+
+### Changed
+- **The inbox does far less work in the browser (BORD-1101).** Measured with a harness that mounts the real inbox (250 conversations, list, thread and composer) with fake realtime and fetch:
+  - **An open conversation sitting idle:** 10 root re-renders per 10 s → 0. The typing indicator's 1 Hz timer moved into a small leaf component.
+  - **Another operator typing:** 16 root renders per 10 s → 0.
+  - **Drafts on each realtime event:** each event used to fetch the open conversation's drafts twice (150 fetches in a 150-event burst). Drafts now resync at most once every 2 s, and only for an open conversation: 1 per event, 2 for the 150-event burst. Server-side drafts (response AI, campaign responder, other tabs) still reach the open thread, also after a reconnect or wake.
+
+### Fixed
+- **Catching up after sleep, alt-tab or reconnect** now applies while a conversation is open. Before, the 250-row catch-up was fetched and then thrown away whenever a thread was open, so changes missed while away did not land.
+  - A row with a newer targeted refresh keeps its newer data.
+
+### Added
+- **Four opt-in performance flags, all OFF by default:** `NEXT_PUBLIC_INBOX_WAKE_SKIP_WHEN_HEALTHY`, `NEXT_PUBLIC_INBOX_REALTIME_DELTA_APPLY` (do not enable yet: it leaves some envelope fields stale), `NEXT_PUBLIC_INBOX_REFRESH_CHUNKING` and `NEXT_PUBLIC_INBOX_MOBILE_VIRTUAL_LIST`.
+  - The rollout order and caveats are in `apps/app/components/inbox/inbox-perf-flags.ts`.
+
 ## v0.18.153 — 2026-11-17
 
 ### Fixed
