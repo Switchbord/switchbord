@@ -9,6 +9,7 @@ import {
 	processImage,
 	uploadFile,
 } from "@repo/storage";
+import { resolveMediaDisplayUrl } from "@repo/storage/media-url";
 import { NextResponse } from "next/server";
 import { requireWorkspaceSettingsAccess } from "@/lib/settings-auth";
 
@@ -82,7 +83,17 @@ export const POST = async (request: Request) => {
 			asset_type: "logo",
 		});
 
-		return NextResponse.json({ logoUrl, thumbUrl });
+		// BORD-1128: the DB keeps the canonical storage URL; the browser gets the
+		// authorized /api/media path under STORAGE_PRIVATE_MEDIA (the bucket is
+		// private, so the canonical URL 403s). Flag off: unchanged.
+		return NextResponse.json({
+			logoUrl: resolveMediaDisplayUrl(logoUrl, {
+				s3Key: `workspace-logos/${logoKey}`,
+			}),
+			thumbUrl: resolveMediaDisplayUrl(thumbUrl, {
+				s3Key: `workspace-logos/${thumbKey}`,
+			}),
+		});
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated")
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
@@ -147,7 +158,19 @@ export const GET = async () => {
 			.select("logo_url, logo_thumb_url")
 			.eq("id", session.workspaceId)
 			.single();
-		return NextResponse.json(data ?? { logo_url: null, logo_thumb_url: null });
+		if (!data) {
+			return NextResponse.json({ logo_url: null, logo_thumb_url: null });
+		}
+		// BORD-1128: settings-general previews this URL; map it like POST.
+		const stored = data as {
+			logo_url?: string | null;
+			logo_thumb_url?: string | null;
+		};
+		return NextResponse.json({
+			...stored,
+			logo_url: resolveMediaDisplayUrl(stored.logo_url ?? null),
+			logo_thumb_url: resolveMediaDisplayUrl(stored.logo_thumb_url ?? null),
+		});
 	} catch (error) {
 		captureException(error);
 		return NextResponse.json({ error: "internal_error" }, { status: 500 });

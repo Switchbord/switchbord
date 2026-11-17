@@ -168,6 +168,9 @@ export const mapContactRow = (
 		locale: row.locale,
 		subscriberStatus: mapSubscriberStatus(row.subscriber_status),
 		...(consentState ? { consentState } : {}),
+		// BORD-1128: the stored canonical URL, unchanged. apps/api serializes
+		// this mapper to API-key clients; the app maps avatars for display at
+		// its own boundaries (apps/app/lib/contact-display.ts).
 		avatarUrl: loose.avatar_url ?? null,
 		waId: row.wa_id ?? null,
 		totalOrders: row.total_orders,
