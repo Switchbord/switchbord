@@ -186,6 +186,99 @@ class ReviewPlanTest(unittest.TestCase):
         doc["prior_state"]["values"]["root_module"]["resources"][0]["values"]["account_id"] = "000000000000"
         self.assert_fail(doc, "--allow-noop", expect="caller account is '000000000000'")
 
+    # BORD-1109: Vercel OIDC federation for the media bucket (vercel_media_access.tf).
+    def test_vercel_media_access_creates_pass(self):
+        self.assert_pass(plan(noop_changes() + vercel_media_creates()), "--allow-noop")
+
+    def test_trust_wildcard_sub_with_string_like_fails(self):
+        trust = vercel_trust(sub_operator="StringLike", subs=["owner:switchbord:project:*:environment:production"])
+        self.assert_fail(plan(noop_changes() + vercel_media_creates(trust)), "--allow-noop",
+                         expect="matches oidc.vercel.com/switchbord:sub with StringLike")
+
+    def test_trust_wildcard_sub_in_string_equals_fails(self):
+        trust = vercel_trust(subs=["owner:switchbord:project:switchbord-app:environment:*"])
+        self.assert_fail(plan(noop_changes() + vercel_media_creates(trust)), "--allow-noop",
+                         expect="has a wildcard or empty value in oidc.vercel.com/switchbord:sub")
+
+    def test_trust_sub_with_if_exists_operator_fails(self):
+        trust = vercel_trust(sub_operator="StringEqualsIfExists")
+        self.assert_fail(plan(noop_changes() + vercel_media_creates(trust)), "--allow-noop",
+                         expect="with StringEqualsIfExists; only StringEquals is allowed")
+
+    def test_trust_without_sub_or_aud_fails(self):
+        self.assert_fail(plan(noop_changes() + vercel_media_creates(vercel_trust(subs=None))), "--allow-noop",
+                         expect="does not pin oidc.vercel.com/switchbord:sub")
+        self.assert_fail(plan(noop_changes() + vercel_media_creates(vercel_trust(aud=None))), "--allow-noop",
+                         expect="does not pin oidc.vercel.com/switchbord:aud")
+
+    def test_trust_foreign_audience_or_issuer_fails(self):
+        self.assert_fail(plan(noop_changes() + vercel_media_creates(vercel_trust(aud="sts.amazonaws.com"))),
+                         "--allow-noop", expect="allows audience 'sts.amazonaws.com'")
+        trust = vercel_trust(federated="arn:aws:iam::311011099108:oidc-provider/oidc.vercel.com")
+        self.assert_fail(plan(noop_changes() + vercel_media_creates(trust)), "--allow-noop",
+                         expect="not an allowlisted OIDC provider")
+
+    def test_web_identity_without_federated_principal_fails(self):
+        trust = json.dumps({"Version": "2012-10-17", "Statement": [{
+            "Sid": "Open", "Effect": "Allow", "Action": "sts:AssumeRoleWithWebIdentity", "Principal": {"AWS": "arn:aws:iam::311011099108:root"}}]})
+        self.assert_fail(plan(noop_changes() + vercel_media_creates(trust)), "--allow-noop",
+                         expect="allows web identity without a Federated principal")
+
+    def test_oidc_provider_outside_allowlist_fails(self):
+        creates = vercel_media_creates()
+        creates[0]["change"]["after"]["url"] = "https://token.actions.githubusercontent.com"
+        self.assert_fail(plan(noop_changes() + creates), "--allow-noop", expect="is not allowlisted")
+        creates = vercel_media_creates()
+        creates[0]["change"]["after"]["client_id_list"] = ["sts.amazonaws.com"]
+        self.assert_fail(plan(noop_changes() + creates), "--allow-noop",
+                         expect="OIDC client id 'sts.amazonaws.com' is not allowlisted")
+
+    def test_vercel_media_delete_needs_flag(self):
+        deletes = [change(c["address"], c["type"], ["delete"], None) for c in vercel_media_creates()]
+        self.assert_fail(plan(noop_changes() + deletes), "--allow-noop",
+                         expect="aws_iam_role.vercel_media[0]: action ['delete'] is not allowed")
+        self.assert_pass(plan(noop_changes() + deletes), "--allow-noop", "--allow-vercel-media-delete")
+        # The flag is scoped to the slice: it never lets another delete through.
+        other = deletes + [change("aws_iam_role.worker_task", "aws_iam_role", ["delete"], None)]
+        self.assert_fail(plan(noop_changes() + other), "--allow-noop", "--allow-vercel-media-delete",
+                         expect="aws_iam_role.worker_task: action ['delete'] is not allowed")
+
+
+VERCEL_HOST = "oidc.vercel.com/switchbord"
+VERCEL_SUBS = [
+    "owner:switchbord:project:switchbord-api:environment:production",
+    "owner:switchbord:project:switchbord-app:environment:production",
+]
+VERCEL_MEDIA_POLICY = json.dumps({"Version": "2012-10-17", "Statement": [{
+    "Sid": "MediaObjects", "Effect": "Allow", "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
+    "Resource": "arn:aws:s3:::sb12-media-311011099108-eu-south-1/*"}]})
+
+
+def vercel_trust(aud: "str | None" = "https://vercel.com/switchbord", subs: "list[str] | None" = VERCEL_SUBS,
+                 sub_operator="StringEquals", federated=f"arn:aws:iam::{ACCOUNT}:oidc-provider/{VERCEL_HOST}"):
+    """Trust policy as aws_iam_policy_document renders it (a single value is a string)."""
+    conditions = {}
+    if aud is not None:
+        conditions.setdefault("StringEquals", {})[f"{VERCEL_HOST}:aud"] = aud
+    if subs is not None:
+        conditions.setdefault(sub_operator, {})[f"{VERCEL_HOST}:sub"] = subs
+    return json.dumps({"Version": "2012-10-17", "Statement": [{
+        "Sid": "VercelProductionWebIdentity", "Effect": "Allow", "Action": "sts:AssumeRoleWithWebIdentity",
+        "Principal": {"Federated": federated}, "Condition": conditions}]})
+
+
+def vercel_media_creates(trust=None):
+    return [
+        change("aws_iam_openid_connect_provider.vercel[0]", "aws_iam_openid_connect_provider", ["create"], {
+            "url": f"https://{VERCEL_HOST}", "client_id_list": ["https://vercel.com/switchbord"],
+            "tags": {"Name": "sb12-vercel-oidc"}}),
+        change("aws_iam_role.vercel_media[0]", "aws_iam_role", ["create"], {
+            "name": "sb12-vercel-media", "assume_role_policy": trust or vercel_trust(), "max_session_duration": 7200,
+            "tags": {"Name": "sb12-vercel-media"}}),
+        change("aws_iam_role_policy.vercel_media[0]", "aws_iam_role_policy", ["create"], {
+            "name": "sb12-vercel-media", "role": "sb12-vercel-media", "policy": VERCEL_MEDIA_POLICY}),
+    ]
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

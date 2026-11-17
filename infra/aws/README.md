@@ -73,8 +73,9 @@ Guards:
 - `review_plan.py` accepts creates only by default:
   - `--allow-noop` allows no-ops.
   - `--allow-update-address ADDR` allows an in-place update, one address per flag.
-  - Deletes never pass, except the restore host's with `--allow-restore-host-delete`.
+  - Deletes never pass, except the restore host's with `--allow-restore-host-delete` and the Vercel media access slice's with `--allow-vercel-media-delete` (section 7).
   - Re-creating the host needs `--allow-restore-host-create`.
+  - Web-identity trust must be exact: an allowlisted OIDC issuer and audience, and `StringEquals` on `aud` and `sub` with no `*` or `?` (section 7).
   - Fixture tests: `python3 infra/aws/scripts/test_review_plan.py` (stdlib only).
 - **One state, several slices.**
   - The state also holds the BORD-1108 worker service (`worker_service.tf`, `worker_monitoring.tf`, PR #1611).
@@ -97,6 +98,7 @@ Guards:
 | Secret | `sb12/worker/env`: **created empty** (no version in Terraform). |
 | IAM | `sb12-worker-exec`: ECR pull on `sb12-worker`, logs on `/sb12/worker`, GetSecretValue on `sb12/worker/env`. `sb12-worker-task`: S3 Get/Put/Delete/List on the media bucket only. `sb12-restore` (with its instance profile, only while `restore_host_enabled`): AmazonSSMManagedInstanceCore, read on the backups bucket, GetSecretValue on the Aurora master secret only. |
 | Aurora | Cluster `sb12-aurora`, writer `sb12-aurora-writer` (db.serverless). Aurora PostgreSQL 17.11. 0–4 ACU, auto-pause after 600 s. Private subnets (`sb12-aurora` subnet group), encrypted, deletion protection, 7-day backups, tags copied to snapshots, RDS-managed master secret, Performance Insights off, Data API off. |
+| Vercel media access | OIDC provider `https://oidc.vercel.com/switchbord` and role `sb12-vercel-media` (object Get/Put/Delete on the media bucket only, for switchbord-app and switchbord-api Production). See section 7. |
 | Restore host | `sb12-restore`: t4g.small, AL2023 arm64, public subnet a with a public IP, no ingress, IMDSv2 required, 150 GB gp3 encrypted root. The first boot installs `postgresql17` and `zstd`. Gated by `restore_host_enabled`, which defaults to **`false`** since the Aurora restore rehearsal. The host, its role and its instance profile were removed on 2026-11-16. |
 
 Decisions:
@@ -211,6 +213,95 @@ python3 ../scripts/readback_worker.py $E/worker-start-outputs.json $E/worker-sta
 - **Stop (rollback):** the same flow with `-var worker_desired_count=0`. Review with `--expect-desired 0`, then read back with `--expect-desired 0`. The read-back ignores tasks that ECS still lists as STOPPED.
 - **Emergency stop, outside Terraform:** `aws ecs update-service --cluster sb12 --service sb12-worker --desired-count 0`. Then re-plan with `worker_desired_count=0` so the state matches.
 - **Previous image:** re-plan with the previous `worker_image`, or run `aws ecs update-service --cluster sb12 --service sb12-worker --task-definition sb12-worker:<n>` and then re-plan.
+
+## 7. Vercel media access (OIDC) (BORD-1109)
+
+`foundation/vercel_media_access.tf` gives switchbord-app and switchbord-api (Production only) the media bucket without
+static AWS keys. Each function invocation carries a Vercel OIDC token, and `@repo/storage` exchanges it for a short-lived
+role session (`sts:AssumeRoleWithWebIdentity`). IAM only: global, free, nothing regional.
+
+| Resource | Settings |
+|---|---|
+| OIDC provider | URL `https://oidc.vercel.com/switchbord` (Vercel team issuer), client id (audience) `https://vercel.com/switchbord`, tag `sb12-vercel-oidc`. No thumbprint: IAM checks the issuer's certificate against its trusted CAs. |
+| Role `sb12-vercel-media` | Trust: `sts:AssumeRoleWithWebIdentity` from that provider only, with `StringEquals` on `oidc.vercel.com/switchbord:aud` = `https://vercel.com/switchbord` and `oidc.vercel.com/switchbord:sub` = exactly `owner:switchbord:project:switchbord-app:environment:production` or `owner:switchbord:project:switchbord-api:environment:production`. Preview and development deployments, other projects and other teams are refused. `max_session_duration` = `vercel_media_role_max_session_seconds` (default 7200). |
+| Inline policy `sb12-vercel-media` | `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` on `arn:aws:s3:::sb12-media-311011099108-eu-south-1/*`. No KMS: the bucket is SSE-S3. |
+| Outputs | `vercel_media_role_arn`, `vercel_oidc_provider_arn` (null when disabled) |
+
+- **No `s3:ListBucket`.** App and api never list (`listFiles` has no caller there), and no code tells a missing key
+  (404) from 403; both reach the same error path. Without it a missing key answers 403, so the role cannot probe which
+  keys exist. If app or api ever list, add a prefix-scoped `s3:ListBucket` in a reviewed PR. The worker keeps List on
+  its own task role.
+- **Vercel facts** (REST API, read-only, 2026-11-17): team slug `switchbord`. Both projects have
+  `oidcTokenConfig = {enabled: true, issuerMode: "team"}`. Vercel documents the token as
+  `iss = https://oidc.vercel.com/<team slug>` (team mode), `aud = https://vercel.com/<team slug>` and
+  `sub = owner:<team slug>:project:<project name>:environment:<environment>`.
+- **Renames.** Renaming the team or a project changes `sub` (and the team slug changes `iss`/`aud`). Add the new
+  values in `vercel_media_access.tf` and in `ALLOWED_OIDC_PROVIDERS` (`scripts/review_plan.py`), apply, then rename.
+  Keep the issuer mode on **Team**: Global changes `iss` to `https://oidc.vercel.com`, which this provider does not match.
+- **Plan gate.** `review_plan.py` reads the trust policy at plan time (it is built from locals, not from the provider's
+  `arn`). It fails an issuer or audience outside `ALLOWED_OIDC_PROVIDERS`, any operator other than `StringEquals` on
+  `aud`/`sub` (`StringLike`, `...IfExists`, `ForAnyValue:...`), and any `*` or `?` in their values.
+
+### Session length and presigned URLs
+
+- A presigned URL stops working when the session that signed it expires, whatever its `X-Amz-Expires` says.
+- `@repo/storage` requests `STORAGE_AWS_ROLE_SESSION_SECONDS` (default 7200). It signs only with a session that still
+  has the longest presign TTL (`STORAGE_PROVIDER_URL_TTL_SECONDS`, default 3600, or `STORAGE_MEDIA_URL_TTL_SECONDS`,
+  default 600) plus 300 s left, and refreshes before that. With the defaults that is one STS call per warm function
+  instance about every 50 minutes, shared by both S3 clients (objects and presigned PUT).
+- Rule: longest TTL + 900 ≤ `STORAGE_AWS_ROLE_SESSION_SECONDS` ≤ `vercel_media_role_max_session_seconds`. A shorter
+  session makes storage calls throw a configuration error instead of signing URLs that die early. Raising a TTL
+  means raising both values.
+- Credential precedence in `@repo/storage`: the role ARN (OIDC; only with `STORAGE_DRIVER=aws_s3` and `VERCEL=1`) >
+  `STORAGE_ACCESS_KEY` + `STORAGE_SECRET_KEY` > the SDK default chain (the ECS task role on the worker, unchanged).
+  Outside Vercel the role ARN is ignored. STS is called in `STORAGE_REGION` (eu-south-1), not in the function region
+  that Vercel puts in `AWS_REGION`.
+
+### Env for switchbord-app and switchbord-api (Production scope only; set at the flip)
+
+| Name | Value |
+|---|---|
+| `STORAGE_DRIVER` | `aws_s3` |
+| `STORAGE_REGION` | `eu-south-1` |
+| `STORAGE_BUCKET` | `sb12-media-311011099108-eu-south-1` |
+| `STORAGE_AWS_ROLE_ARN` | `terraform -chdir=infra/aws/foundation output -raw vercel_media_role_arn` |
+| `STORAGE_AWS_ROLE_SESSION_SECONDS` | leave unset (7200) unless the TTLs change |
+
+- Remove `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_ENDPOINT` and `STORAGE_PUBLIC_URL` (the MinIO values,
+  set on app today; api has no `STORAGE_*` variable at all). The role wins over static keys anyway, but stale keys
+  must not linger.
+- Never scope `STORAGE_AWS_ROLE_ARN` to Preview or Development: the trust refuses those subjects, so every storage call
+  there would fail.
+- `STORAGE_PRIVATE_MEDIA` and `STORAGE_LEGACY_PUBLIC_URLS` follow the PR #1605 switch sequence. The role does not
+  change that sequence.
+
+### Enable
+
+1. **Vercel OIDC toggle.** Already on for both projects (issuer mode Team). Check under Project Settings → Security →
+   Secure backend access with OIDC federation, or in the project API's `oidcTokenConfig`.
+2. **Apply** (controller). Plan as in section 3, with `worker.auto.tfvars` in place. Review with
+   `review_plan.py … --allow-noop`: exactly 3 creates (the provider, the role and its inline policy), every other
+   resource a no-op. Apply that plan.
+3. **Read back.** `aws iam get-role --role-name sb12-vercel-media` (trust as above, `MaxSessionDuration` 7200),
+   `aws iam get-role-policy --role-name sb12-vercel-media --policy-name sb12-vercel-media`,
+   `aws iam list-open-id-connect-providers`. Optional: `aws iam simulate-principal-policy` with the role ARN gives
+   `allowed` for `s3:GetObject` on `<media bucket>/x` and `implicitDeny` for `s3:ListBucket`.
+4. **Env.** Set the table above on both projects, Production only, in the PR #1605 switch rollout.
+5. **Rebuild.** Redeploy both projects. Env changes reach new deployments only, and `next.config` reads the
+   `STORAGE_*` values at build time (CSP `frame-src`).
+6. **Verify.** Open a media message (the `/api/media` 302, then 200 from S3), upload an attachment, and look for
+   `AssumeRoleWithWebIdentity` on `sb12-vercel-media` in CloudTrail.
+
+### Roll back
+
+- **Env (fast).** Remove `STORAGE_AWS_ROLE_ARN` on app and api, restore the previous `STORAGE_*` values, redeploy.
+  Without the role ARN the code is exactly the pre-BORD-1109-OIDC path (static keys, else the default chain).
+- **Infrastructure.** In a PR, set `vercel_media_access_enabled = false` (the committed default, never a `-var`). Plan,
+  review with `review_plan.py … --allow-noop --allow-vercel-media-delete` (only the provider, the role and its policy
+  may be deleted), apply. Sessions already issued stay valid until they expire (at most 2 h). To cut them at once,
+  use "Revoke active sessions" on the role first; it adds an inline deny outside Terraform, so delete the role or
+  re-plan afterwards.
+- **Code.** Inert without `STORAGE_AWS_ROLE_ARN`; reverting the PR is safe.
 
 ## Not in this root (follow-ups)
 

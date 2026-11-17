@@ -6,7 +6,8 @@ Reads `terraform show -json PLAN` output and refuses (exit 1) unless:
   * every managed change is allowed by the flags below. By default only pure creates pass:
     no-ops need --allow-noop, in-place updates need --allow-update-address ADDR (one
     address at a time) or --allow-update (any address, used by review_worker_plan.py),
-    and the only deletes that can ever pass are the restore host's (--allow-restore-host-delete).
+    and the only deletes that can ever pass are the restore host's (--allow-restore-host-delete)
+    and the Vercel media access slice's (--allow-vercel-media-delete).
     Replacements never pass. Re-creating the restore host needs --allow-restore-host-create;
   * every resource that carries a name/bucket/identifier/Name tag uses the sb12 prefix
     (AWS-assigned names, such as the VPC default security group's "default", are skipped);
@@ -16,11 +17,18 @@ Reads `terraform show -json PLAN` output and refuses (exit 1) unless:
   * every IAM/bucket policy that is known at plan time has no wildcard Allow actions and
     uses Resource "*" only for ecr:GetAuthorizationToken. An empty policy ("" or "{}", as the
     provider stores "no resource policy") counts as absent. Policies whose JSON is only
-    known after apply are listed for the post-apply read-back.
+    known after apply are listed for the post-apply read-back;
+  * web-identity federation is exact (BORD-1109): an OIDC provider must be allowlisted in
+    ALLOWED_OIDC_PROVIDERS with allowlisted client ids only, and every trust statement that allows
+    sts:AssumeRoleWithWebIdentity must federate an allowlisted provider of this account and pin
+    both `<issuer>:aud` (an allowlisted audience) and `<issuer>:sub` with StringEquals. Any other
+    operator on those claims (StringLike, ...IfExists, ForAnyValue:...) or a `*`/`?` in a value
+    fails.
 
 Usage: python3 review_plan.py PLAN.json [--summary-out FILE] [--allow-noop]
            [--allow-update | --allow-update-address ADDR ...]
            [--allow-restore-host-delete] [--allow-restore-host-create]
+           [--allow-vercel-media-delete]
 Tests: python3 infra/aws/scripts/test_review_plan.py
 """
 
@@ -74,6 +82,17 @@ RESTORE_HOST_ADDRESSES = {
     "aws_iam_role_policy.restore[0]",
     "aws_iam_role_policy_attachment.restore_ssm[0]",
 }
+# Web-identity issuers this root may trust (issuer host/path -> allowed audiences). Vercel team
+# issuer of the "switchbord" team (vercel_media_access.tf). Extend in code, through review.
+ALLOWED_OIDC_PROVIDERS = {"oidc.vercel.com/switchbord": {"https://vercel.com/switchbord"}}
+OIDC_PROVIDER_ARN_PREFIX = f"arn:aws:iam::{EXPECTED_ACCOUNT}:oidc-provider/"
+WEB_IDENTITY_ACTION = "sts:assumerolewithwebidentity"
+WILDCARD_CHARS = ("*", "?")
+VERCEL_MEDIA_ADDRESSES = {
+    "aws_iam_openid_connect_provider.vercel[0]",
+    "aws_iam_role.vercel_media[0]",
+    "aws_iam_role_policy.vercel_media[0]",
+}
 
 
 def is_sb12(value: str) -> bool:
@@ -110,6 +129,64 @@ def review_policy(address, key, document, problems):
                 problems.append(f"{address}: {key} statement {sid} allows a public principal")
 
 
+def review_web_identity_trust(address, document, problems):
+    """Fail web-identity trust statements that do not pin an allowlisted issuer, its audience and
+    exact subjects. IAM condition keys are case-insensitive, so keys are compared lower-cased."""
+    try:
+        policy = json.loads(document)
+    except (TypeError, json.JSONDecodeError):
+        return  # review_policy already reported the invalid JSON
+    for statement in as_list(policy.get("Statement")):
+        if statement.get("Effect") != "Allow":
+            continue
+        sid = statement.get("Sid", "?")
+        principal = statement.get("Principal")
+        federated = as_list(principal.get("Federated")) if isinstance(principal, dict) else []
+        actions = [str(action).lower() for action in as_list(statement.get("Action"))]
+        if WEB_IDENTITY_ACTION not in actions and not federated:
+            continue
+        if not federated:
+            problems.append(f"{address}: trust statement {sid} allows web identity without a Federated principal")
+            continue
+        conditions = {
+            str(operator): {str(key).lower(): value for key, value in (block or {}).items()}
+            for operator, block in (statement.get("Condition") or {}).items()
+        }
+        for provider in federated:
+            text = str(provider)
+            host = text[len(OIDC_PROVIDER_ARN_PREFIX):] if text.startswith(OIDC_PROVIDER_ARN_PREFIX) else None
+            if host not in ALLOWED_OIDC_PROVIDERS:
+                problems.append(f"{address}: trust statement {sid} federates {provider!r}, not an allowlisted OIDC provider")
+                continue
+            for claim in ("aud", "sub"):
+                key = f"{host}:{claim}".lower()
+                for operator, block in conditions.items():
+                    if key in block and operator != "StringEquals":
+                        problems.append(f"{address}: trust statement {sid} matches {key} with {operator}; only StringEquals is allowed")
+                values = as_list(conditions.get("StringEquals", {}).get(key))
+                if not values:
+                    problems.append(f"{address}: trust statement {sid} does not pin {key} with StringEquals")
+                for value in values:
+                    if not isinstance(value, str) or not value or any(char in value for char in WILDCARD_CHARS):
+                        problems.append(f"{address}: trust statement {sid} has a wildcard or empty value in {key}: {value!r}")
+                    elif claim == "aud" and value not in ALLOWED_OIDC_PROVIDERS[host]:
+                        problems.append(f"{address}: trust statement {sid} allows audience {value!r}, not allowlisted for {host}")
+
+
+def review_oidc_provider(address, after, after_unknown, problems):
+    url = after.get("url") if isinstance(after.get("url"), str) else ""
+    host = url.removeprefix("https://").rstrip("/")
+    if host not in ALLOWED_OIDC_PROVIDERS:
+        problems.append(f"{address}: OIDC provider {url!r} is not allowlisted")
+        return
+    client_ids = as_list(after.get("client_id_list"))
+    if after_unknown.get("client_id_list") is True or not client_ids:
+        problems.append(f"{address}: OIDC provider client_id_list must be known and non-empty at plan time")
+    for client_id in client_ids:
+        if client_id not in ALLOWED_OIDC_PROVIDERS[host]:
+            problems.append(f"{address}: OIDC client id {client_id!r} is not allowlisted for {host}")
+
+
 def open_ingress(rtype, after):
     """Return the open CIDRs an ingress rule or inline security-group ingress block admits."""
     found = []
@@ -127,6 +204,8 @@ def action_allowed(address, actions, args, allowed):
     if actions in allowed:
         return True
     if actions == ("update",) and address in (args.allow_update_address or []):
+        return True
+    if args.allow_vercel_media_delete and actions == ("delete",) and address in VERCEL_MEDIA_ADDRESSES:
         return True
     return args.allow_restore_host_delete and actions == ("delete",) and address in RESTORE_HOST_ADDRESSES
 
@@ -152,6 +231,11 @@ def main(argv=None) -> int:
         "--allow-restore-host-create",
         action="store_true",
         help="Permit (re-)creating the restore host (a reviewed change to restore_host_enabled = true).",
+    )
+    parser.add_argument(
+        "--allow-vercel-media-delete",
+        action="store_true",
+        help="Permit deleting ONLY the Vercel OIDC provider and sb12-vercel-media (vercel_media_access_enabled = false).",
     )
     args = parser.parse_args(argv)
 
@@ -237,6 +321,9 @@ def main(argv=None) -> int:
         if rtype == "aws_iam_role_policy_attachment" and after.get("policy_arn") not in ALLOWED_POLICY_ARNS:
             problems.append(f"{address}: managed policy {after.get('policy_arn')!r} is not in the allowlist")
 
+        if rtype == "aws_iam_openid_connect_provider":
+            review_oidc_provider(address, after, after_unknown, problems)
+
         if rtype == "aws_rds_cluster_instance" and after.get("publicly_accessible") is not False:
             problems.append(f"{address}: publicly_accessible must be false")
         if rtype == "aws_rds_cluster":
@@ -262,6 +349,8 @@ def main(argv=None) -> int:
                 continue
             checked_policies.append(f"{address}.{key}")
             review_policy(address, key, after[key], problems)
+            if key == "assume_role_policy":
+                review_web_identity_trust(address, after[key], problems)
 
     summary = {
         "account": account,
