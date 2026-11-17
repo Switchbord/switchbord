@@ -2,6 +2,20 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.150 — 2026-11-17
+
+### Added
+- **AWS foundation for the v1.2 relaunch (BORD-1106)**, as Terraform in `infra/aws/` for the lab account in eu-south-1 (Milan) only. It is infrastructure only, with no application code change. The stack is already applied, and this release records the reviewed code.
+  - State: an S3 state bucket with a bootstrap script, plus pinned Terraform 1.11.4 and provider hashes.
+  - Aurora Serverless v2 PostgreSQL 17 with deletion protection, for the restore rehearsal.
+  - Private, encrypted media and backups buckets:
+    - backups noncurrent versions expire after 30 days;
+    - other accounts and non-TLS requests are denied;
+    - deletes are allowed only to the admin role.
+  - The temporary restore host is removed and off by default.
+  - `review_plan.py`, a plan gate that rejects deletes and replacements of Aurora, buckets and IAM, other regions and the wrong account, with 13 fixture tests.
+  - `readback.py`, a post-apply readback (70 checks). The README has the cost model; idle cost is about USD 4.70/month.
+
 ## v0.18.149 — 2026-11-17
 
 ### Fixed
