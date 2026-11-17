@@ -1,4 +1,3 @@
-import { auth } from "@repo/auth/server";
 import {
 	createAdminClient,
 	createConversationNote,
@@ -6,50 +5,17 @@ import {
 } from "@repo/database";
 import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
-import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
-
-const resolveInboxAccess = async () => {
-	const authState = await auth();
-	if (!authState.userId) {
-		throw new Error("unauthenticated");
-	}
-
-	const access = await resolveOperatorWorkspaceAccessForRequest({
-		userId: authState.userId,
-		email: authState.user?.email,
-		emailConfirmed: Boolean(authState.user?.email_confirmed_at),
-	});
-
-	if (access.status !== "active" || !access.workspace) {
-		throw new Error("forbidden");
-	}
-
-	return { userId: authState.userId, workspaceId: access.workspace.id };
-};
+import {
+	resolveInboxAccess,
+	validateBody,
+	validateId,
+} from "./note-route-helpers";
 
 interface RouteContext {
 	readonly params: Promise<{
 		readonly conversationId: string;
 	}>;
 }
-
-const validateId = (id: string) => {
-	const normalized = id.trim();
-	if (!normalized || normalized.length > 128) {
-		throw new Error("invalid_id");
-	}
-	return normalized;
-};
-
-const validateBody = (body: unknown): string => {
-	if (typeof body !== "string" || body.trim().length === 0) {
-		throw new Error("invalid_body");
-	}
-	if (body.length > 10000) {
-		throw new Error("body_too_long");
-	}
-	return body.trim();
-};
 
 export const GET = async (_request: Request, context: RouteContext) => {
 	try {

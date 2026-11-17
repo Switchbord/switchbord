@@ -1872,5 +1872,12 @@
 			"timeout": "Wildix did not respond in time. The call may not have started.",
 			"fallback": "Could not start the Wildix call."
 		}
+	},
+	"campaigns": {
+		"responseRoutes": {
+			"futura_not_booked": "I haven't booked yet",
+			"futura_already_booked": "I've already booked",
+			"marketing_opt_out": "Don't contact me again"
+		}
 	}
 }

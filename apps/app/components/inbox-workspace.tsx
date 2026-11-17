@@ -6182,6 +6182,7 @@ export const InboxWorkspace = ({
 											{detailTab === "notes" ? (
 												<ConversationNotes
 													conversationId={selectedConversation.id}
+													currentUserId={currentOperator?.id}
 												/>
 											) : (
 												<div className={INBOX_CONTACT_SCROLL_REGION_CLASS}>

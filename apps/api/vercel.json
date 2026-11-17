@@ -3,12 +3,20 @@
 	"ignoreCommand": "node scripts/skip-ci.js",
 	"crons": [
 		{
-			"path": "/cron/keep-alive",
-			"schedule": "0 1 * * *"
+			"path": "/api/internal/cron/daily-rollup",
+			"schedule": "30 0 * * *"
 		},
 		{
 			"path": "/api/internal/cron/sync-billing",
 			"schedule": "30 2 * * *"
+		},
+		{
+			"path": "/api/internal/cron/retention-sweep",
+			"schedule": "0 3 * * *"
+		},
+		{
+			"path": "/api/internal/cron/spike-alert",
+			"schedule": "0 14 * * *"
 		}
 	]
 }
