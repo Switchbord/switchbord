@@ -1,0 +1,4 @@
+{
+	"extends": "./tsconfig.json",
+	"include": ["pg-tests/**/*.ts", "vitest.pg.config.ts", "types.ts", "keys.ts"]
+}

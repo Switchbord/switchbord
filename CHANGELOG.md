@@ -2,6 +2,22 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.155 — 2026-11-17
+
+### Added
+- **Real-Postgres tests for the database layer (BORD-1087).** A throwaway harness (`supabase/verification/pg-harness/`) replays all 187 migrations into the Supabase Postgres image and serves PostgREST, so adapter code runs against a real schema instead of mocks. A new CI job, `DB / real Postgres`, runs 20 tests on every change to migrations or the database package. They cover:
+  - outbox dedupe;
+  - fenced leases;
+  - the webhook effect ledger;
+  - the message status compare-and-set, including the same-status race that only the `updated_at` check catches. This test must pass before `MESSAGE_STATUS_CAS` is switched on;
+  - client-role grants.
+
+  The job is not a required check yet.
+- **Schema drift report (BORD-1086).** `supabase/verification/schema-drift/` diffs a schema-only production dump against the migration replay (`run.sh`, `schema_diff.py`, with 25 fixture tests).
+  - Security drift is rated first in every schema, `vault`, `auth` and `storage` included. Any grant or policy reaching anon, authenticated or PUBLIC is P1, and so is any object owned by a client or non-platform role.
+  - Findings are in `docs/operations/schema-drift-2026-11.md`. The top one is BORD-1122, an unused login role with service-role rights and vault secret access.
+  - The tool only reads files. Nothing was applied to production.
+
 ## v0.18.154 — 2026-11-17
 
 ### Changed
