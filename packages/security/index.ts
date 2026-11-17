@@ -90,10 +90,22 @@ export const secure = async (
  *   import { secureWebhook } from "@repo/security";
  *   const rawBody = await request.text();
  *   await secureWebhook(request, { body: rawBody });
+ *
+ * BORD-1093 (MSG-15): `options.profile` picks the per-IP fixed window.
+ * "default" (100 / 60 s) is unchanged. "tenant_signed" is a higher but
+ * bounded window for Meta deliveries carrying a well-formed HMAC that is not
+ * the platform's app secret (tenant-configured Meta apps).
  */
+export type WebhookRateLimitProfile = "default" | "tenant_signed";
+
+const WEBHOOK_FIXED_WINDOW_MAX: Record<WebhookRateLimitProfile, number> = {
+	default: 100,
+	tenant_signed: 6_000,
+};
+
 export const secureWebhook = async (
 	sourceRequest: Request,
-	options?: { body?: string },
+	options?: { body?: string; profile?: WebhookRateLimitProfile },
 ) => {
 	if (!arcjetKey) {
 		return;
@@ -110,7 +122,7 @@ export const secureWebhook = async (
 			fixedWindow({
 				mode: "LIVE",
 				window: "60s",
-				max: 100,
+				max: WEBHOOK_FIXED_WINDOW_MAX[options?.profile ?? "default"],
 			}),
 			// BORD-587: DRY_RUN sensitive info detection. We want telemetry in
 			// the Arcjet dashboard on what PII flows through inbound webhooks,
@@ -139,6 +151,7 @@ export const secureWebhook = async (
 		log.warn("arcjet.denied", {
 			rule: decision.reason,
 			decisionId: decision.id,
+			profile: options?.profile ?? "default",
 			ip:
 				sourceRequest?.headers?.get("x-forwarded-for") ??
 				sourceRequest?.headers?.get("cf-connecting-ip"),
