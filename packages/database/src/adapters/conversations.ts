@@ -22,6 +22,11 @@ import {
 	type ConversationReviewRequest,
 	fetchActiveReviewRequestsByConversationIds,
 } from "./conversation-review";
+import {
+	fetchHydrationTemplatesForWorkspace,
+	isInboxParallelHydrateEnabled,
+	runIndependentLoads,
+} from "./conversations-request-shape";
 import { sanitizeFlowResponseForInbox } from "./flow-response-redaction";
 import { fetchActiveConversationFlags } from "./inbox-flags";
 import {
@@ -34,7 +39,6 @@ import {
 	messageReadClient,
 } from "./message-projections";
 import { countRows, expectData, extractPayloadRecord } from "./shared";
-import { fetchTemplatesForWorkspace } from "./templates";
 import { resolveWorkspaceContext } from "./workspaces";
 
 // ─── CONVERSATIONS domain ───
@@ -1583,6 +1587,160 @@ export const listConversationsFromSupabase = async (
 	return hydrateConversationRows(admin, resolvedWorkspaceId, conversationRows);
 };
 
+// Per-conversation message fetch capped to the latest single message.
+//
+// BORD-521: the conversation-list UI only renders the latest message
+// preview per row. Hydrating up to 50 messages per conversation × 250
+// conversations on every SSR paid for ~12,500 message rows that were
+// then thrown away by the renderer. We now fetch exactly the latest
+// message per conversation; the open thread is re-hydrated separately
+// via getConversationByIdFromSupabase / the per-conversation messages
+// API, which still returns the full history.
+//
+// Historical context: an earlier .in(conversationIds) query without
+// .limit() ran into PostgREST max_rows=1000 and silently dropped the
+// newest tails of active threads. We keep the per-conversation parallel
+// fetch shape (batched to protect the connection pool) but cap each
+// query at LIST_PREVIEW_MESSAGES_PER_CONVERSATION = 1 row.
+const LIST_PREVIEW_MESSAGES_PER_CONVERSATION = 1;
+// Batch in groups of 20 to avoid overwhelming the DB connection pool.
+const LIST_PREVIEW_BATCH_SIZE = 20;
+
+const fetchListPreviewRows = async (
+	admin: SupabaseClient<Database>,
+	resolvedWorkspaceId: string,
+	conversationIds: readonly string[],
+): Promise<{
+	readonly rowsByConversation: Map<string, MessageListPreviewRow[]>;
+	readonly flowEventResponses: FlowEventResponseByMessageId;
+}> => {
+	const rowsByConversation = new Map<string, MessageListPreviewRow[]>();
+	const missingFlowResponseMessageRows: MessageListPreviewRow[] = [];
+	for (let i = 0; i < conversationIds.length; i += LIST_PREVIEW_BATCH_SIZE) {
+		const batch = conversationIds.slice(i, i + LIST_PREVIEW_BATCH_SIZE);
+		const results = await Promise.all(
+			batch.map((cid) =>
+				messageReadClient(admin)
+					.from("messages")
+					.select(MESSAGE_LIST_PREVIEW_COLUMNS)
+					.eq("workspace_id", resolvedWorkspaceId)
+					.eq("conversation_id", cid)
+					.order("created_at", { ascending: false })
+					.limit(LIST_PREVIEW_MESSAGES_PER_CONVERSATION),
+			),
+		);
+		for (let j = 0; j < batch.length; j++) {
+			const cid = batch[j];
+			const result = results[j];
+			if (cid && result && !result.error && result.data) {
+				// Reverse to restore chronological (ASC) order for rendering.
+				const rows = [...result.data].reverse() as MessageListPreviewRow[];
+				rowsByConversation.set(cid, rows);
+				missingFlowResponseMessageRows.push(
+					...rows.filter(isMessageMissingFlowResponseMetadata),
+				);
+			}
+		}
+	}
+
+	const flowEventResponses = await fetchFlowEventResponsesForMessageRows(
+		admin,
+		resolvedWorkspaceId,
+		missingFlowResponseMessageRows,
+	);
+	return { rowsByConversation, flowEventResponses };
+};
+
+// The first CTWA referral message per listed conversation, so the list can
+// expose first-touch ad attribution without hydrating entire threads.
+const fetchListReferralRowsByConversation = async (
+	admin: SupabaseClient<Database>,
+	resolvedWorkspaceId: string,
+	conversationIds: readonly string[],
+): Promise<Map<string, MessageCtwaReferralRow[]>> => {
+	const referralRowsByConversation = new Map<
+		string,
+		MessageCtwaReferralRow[]
+	>();
+	if (conversationIds.length === 0) {
+		return referralRowsByConversation;
+	}
+	const referralRowsResult = await admin
+		.from("messages")
+		.select(MESSAGE_CTWA_REFERRAL_COLUMNS)
+		.eq("workspace_id", resolvedWorkspaceId)
+		.eq("direction", "inbound")
+		.in("conversation_id", [...conversationIds])
+		.order("created_at", { ascending: true })
+		.limit(1000);
+	if (!referralRowsResult.error && referralRowsResult.data) {
+		for (const row of referralRowsResult.data as MessageCtwaReferralRow[]) {
+			referralRowsByConversation.set(row.conversation_id, [
+				...(referralRowsByConversation.get(row.conversation_id) ?? []),
+				row,
+			]);
+		}
+	}
+	return referralRowsByConversation;
+};
+
+// BORD-405: pull enriched Meta Ads metadata for each conversation. Falls back
+// gracefully when the table or columns are missing (early-staging
+// environments) — we only annotate, never fail the list query.
+const fetchListAttributionEnrichmentByConversation = async (
+	admin: SupabaseClient<Database>,
+	resolvedWorkspaceId: string,
+	conversationIds: readonly string[],
+): Promise<Map<string, AttributionEnrichmentRow>> => {
+	const attributionEnrichmentByConversation = new Map<
+		string,
+		AttributionEnrichmentRow
+	>();
+	if (conversationIds.length === 0) {
+		return attributionEnrichmentByConversation;
+	}
+	// biome-ignore lint/suspicious/noExplicitAny: conversation_attributions generated types lag migration.
+	const attributionResult = await (admin as any)
+		.from("conversation_attributions")
+		.select(ATTRIBUTION_ENRICHMENT_COLUMNS)
+		.eq("workspace_id", resolvedWorkspaceId)
+		.in("conversation_id", [...conversationIds])
+		// Ascending so the FIRST row kept per conversation is the earliest
+		// (origin) ad. The top card is pinned to the ad the customer first
+		// arrived from; subsequent ads surface as inline boxes in the thread.
+		.order("first_seen_at", { ascending: true });
+	if (!attributionResult.error && Array.isArray(attributionResult.data)) {
+		for (const row of attributionResult.data as AttributionEnrichmentRow[]) {
+			if (!attributionEnrichmentByConversation.has(row.conversation_id)) {
+				attributionEnrichmentByConversation.set(row.conversation_id, row);
+			}
+		}
+	}
+	return attributionEnrichmentByConversation;
+};
+
+const fetchListCampaignSummaries = async (
+	admin: SupabaseClient<Database>,
+	resolvedWorkspaceId: string,
+	campaignIds: readonly string[],
+): Promise<Map<string, ConversationCampaignSummary>> => {
+	const campaignMap = new Map<string, ConversationCampaignSummary>();
+	if (campaignIds.length === 0) {
+		return campaignMap;
+	}
+	const campaignResult = await admin
+		.from("campaigns")
+		.select("id, name")
+		.eq("workspace_id", resolvedWorkspaceId)
+		.in("id", [...campaignIds]);
+	if (!campaignResult.error && campaignResult.data) {
+		for (const campaign of campaignResult.data) {
+			campaignMap.set(campaign.id, { id: campaign.id, name: campaign.name });
+		}
+	}
+	return campaignMap;
+};
+
 // Shared hydration for the conversation-list paths (offset + keyset). Takes the
 // already-fetched, already-ordered conversation rows and enriches them with the
 // per-row message preview, assignees, attribution, labels, reviews, channels and
@@ -1593,175 +1751,9 @@ const hydrateConversationRows = async (
 	resolvedWorkspaceId: string,
 	conversationRows: readonly Row<"conversations">[],
 ): Promise<Conversation[]> => {
-	const contactsById = await fetchContactsByIds(
-		admin,
-		conversationRows.map((conversation) => conversation.contact_id),
-	);
-	const templates = await fetchTemplatesForWorkspace(
-		admin,
-		resolvedWorkspaceId,
-	);
-
 	const conversationIds = conversationRows.map(
 		(conversation) => conversation.id,
 	);
-
-	// Per-conversation message fetch capped to the latest single message.
-	//
-	// BORD-521: the conversation-list UI only renders the latest message
-	// preview per row. Hydrating up to 50 messages per conversation × 250
-	// conversations on every SSR paid for ~12,500 message rows that were
-	// then thrown away by the renderer. We now fetch exactly the latest
-	// message per conversation; the open thread is re-hydrated separately
-	// via getConversationByIdFromSupabase / the per-conversation messages
-	// API, which still returns the full history.
-	//
-	// Historical context: an earlier .in(conversationIds) query without
-	// .limit() ran into PostgREST max_rows=1000 and silently dropped the
-	// newest tails of active threads. We keep the per-conversation parallel
-	// fetch shape (batched to protect the connection pool) but cap each
-	// query at LIST_PREVIEW_MESSAGES_PER_CONVERSATION = 1 row.
-	const LIST_PREVIEW_MESSAGES_PER_CONVERSATION = 1;
-	const messagesByConversation = new Map<string, Message[]>();
-	const missingFlowResponseMessageRows: MessageListPreviewRow[] = [];
-	const previewRowsByConversation = new Map<string, MessageListPreviewRow[]>();
-
-	if (conversationIds.length > 0) {
-		// Batch in groups of 20 to avoid overwhelming the DB connection pool.
-		const BATCH_SIZE = 20;
-		for (let i = 0; i < conversationIds.length; i += BATCH_SIZE) {
-			const batch = conversationIds.slice(i, i + BATCH_SIZE);
-			const results = await Promise.all(
-				batch.map((cid) =>
-					messageReadClient(admin)
-						.from("messages")
-						.select(MESSAGE_LIST_PREVIEW_COLUMNS)
-						.eq("workspace_id", resolvedWorkspaceId)
-						.eq("conversation_id", cid)
-						.order("created_at", { ascending: false })
-						.limit(LIST_PREVIEW_MESSAGES_PER_CONVERSATION),
-				),
-			);
-			for (let j = 0; j < batch.length; j++) {
-				const cid = batch[j];
-				const result = results[j];
-				if (result && !result.error && result.data) {
-					// Reverse to restore chronological (ASC) order for rendering.
-					const rows = [...result.data].reverse() as MessageListPreviewRow[];
-					previewRowsByConversation.set(cid, rows);
-					missingFlowResponseMessageRows.push(
-						...rows.filter(isMessageMissingFlowResponseMetadata),
-					);
-				}
-			}
-		}
-	}
-
-	const previewFlowEventResponses = await fetchFlowEventResponsesForMessageRows(
-		admin,
-		resolvedWorkspaceId,
-		missingFlowResponseMessageRows,
-	);
-	for (const [cid, rows] of previewRowsByConversation) {
-		messagesByConversation.set(
-			cid,
-			rows.map((row) =>
-				mapMessageRow(row, previewFlowEventResponses, templates),
-			),
-		);
-	}
-
-	// Fetch workspace member info for assignees. The new additive assignment
-	// table is optional until the migration has landed everywhere, so fall back
-	// to the legacy conversations.assignee_user_id column if the query fails.
-	const assigneesByConversation = await fetchAssigneesForConversationRows(
-		admin,
-		resolvedWorkspaceId,
-		conversationRows,
-	);
-
-	// Also fetch the first CTWA referral message per listed conversation so the
-	// conversation list can expose first-touch ad attribution without hydrating
-	// entire threads.
-	const referralRowsByConversation = new Map<
-		string,
-		MessageCtwaReferralRow[]
-	>();
-	if (conversationIds.length > 0) {
-		const referralRowsResult = await admin
-			.from("messages")
-			.select(MESSAGE_CTWA_REFERRAL_COLUMNS)
-			.eq("workspace_id", resolvedWorkspaceId)
-			.eq("direction", "inbound")
-			.in("conversation_id", conversationIds)
-			.order("created_at", { ascending: true })
-			.limit(1000);
-		if (!referralRowsResult.error && referralRowsResult.data) {
-			for (const row of referralRowsResult.data as MessageCtwaReferralRow[]) {
-				referralRowsByConversation.set(row.conversation_id, [
-					...(referralRowsByConversation.get(row.conversation_id) ?? []),
-					row,
-				]);
-			}
-		}
-	}
-
-	// BORD-405: pull enriched Meta Ads metadata for each conversation. Falls
-	// back gracefully when the table or columns are missing (early-staging
-	// environments) — we only annotate, never fail the list query.
-	const attributionEnrichmentByConversation = new Map<
-		string,
-		AttributionEnrichmentRow
-	>();
-	if (conversationIds.length > 0) {
-		// biome-ignore lint/suspicious/noExplicitAny: conversation_attributions generated types lag migration.
-		const attributionResult = await (admin as any)
-			.from("conversation_attributions")
-			.select(ATTRIBUTION_ENRICHMENT_COLUMNS)
-			.eq("workspace_id", resolvedWorkspaceId)
-			.in("conversation_id", conversationIds)
-			// Ascending so the FIRST row kept per conversation is the earliest
-			// (origin) ad. The top card is pinned to the ad the customer first
-			// arrived from; subsequent ads surface as inline boxes in the thread.
-			.order("first_seen_at", { ascending: true });
-		if (!attributionResult.error && Array.isArray(attributionResult.data)) {
-			for (const row of attributionResult.data as AttributionEnrichmentRow[]) {
-				if (!attributionEnrichmentByConversation.has(row.conversation_id)) {
-					attributionEnrichmentByConversation.set(row.conversation_id, row);
-				}
-			}
-		}
-	}
-
-	const [
-		labelsByConversation,
-		activeReviewsByConversation,
-		pendingGbAgentDraftsByConversation,
-		activeFlagsByConversation,
-	] = await Promise.all([
-		fetchConversationLabelsByConversationIds(
-			admin,
-			resolvedWorkspaceId,
-			conversationIds,
-		),
-		fetchActiveReviewRequestsByConversationIds(
-			admin,
-			resolvedWorkspaceId,
-			conversationIds,
-		),
-		fetchPendingGbAgentDraftsByConversationIds(
-			admin,
-			resolvedWorkspaceId,
-			conversationIds,
-		),
-		fetchActiveConversationFlags(admin, resolvedWorkspaceId, conversationIds),
-	]);
-	const channelsById = await fetchConversationChannelsByIds(
-		admin,
-		resolvedWorkspaceId,
-		conversationRows.map((conversation) => conversation.channel_id),
-	);
-
 	const campaignIds = [
 		...new Set(
 			conversationRows
@@ -1772,18 +1764,89 @@ const hydrateConversationRows = async (
 				.filter((id): id is string => typeof id === "string"),
 		),
 	];
-	const campaignMap = new Map<string, ConversationCampaignSummary>();
-	if (campaignIds.length > 0) {
-		const campaignResult = await admin
-			.from("campaigns")
-			.select("id, name")
-			.eq("workspace_id", resolvedWorkspaceId)
-			.in("id", campaignIds);
-		if (!campaignResult.error && campaignResult.data) {
-			for (const campaign of campaignResult.data) {
-				campaignMap.set(campaign.id, { id: campaign.id, name: campaign.name });
-			}
-		}
+
+	// BORD-1097 (API-02): every stage depends only on conversationRows, so
+	// they load together; the critical path is the preview batches plus their
+	// flow-response lookup. INBOX_PARALLEL_HYDRATE=0 restores the serial order.
+	const [
+		contactsById,
+		templates,
+		previews,
+		assigneesByConversation,
+		referralRowsByConversation,
+		attributionEnrichmentByConversation,
+		labelsByConversation,
+		activeReviewsByConversation,
+		pendingGbAgentDraftsByConversation,
+		activeFlagsByConversation,
+		channelsById,
+		campaignMap,
+	] = await runIndependentLoads([
+		() =>
+			fetchContactsByIds(
+				admin,
+				conversationRows.map((conversation) => conversation.contact_id),
+			),
+		() => fetchHydrationTemplatesForWorkspace(admin, resolvedWorkspaceId),
+		() => fetchListPreviewRows(admin, resolvedWorkspaceId, conversationIds),
+		// Fetch workspace member info for assignees. The new additive assignment
+		// table is optional until the migration has landed everywhere, so fall
+		// back to the legacy conversations.assignee_user_id column if it fails.
+		() =>
+			fetchAssigneesForConversationRows(
+				admin,
+				resolvedWorkspaceId,
+				conversationRows,
+			),
+		() =>
+			fetchListReferralRowsByConversation(
+				admin,
+				resolvedWorkspaceId,
+				conversationIds,
+			),
+		() =>
+			fetchListAttributionEnrichmentByConversation(
+				admin,
+				resolvedWorkspaceId,
+				conversationIds,
+			),
+		() =>
+			fetchConversationLabelsByConversationIds(
+				admin,
+				resolvedWorkspaceId,
+				conversationIds,
+			),
+		() =>
+			fetchActiveReviewRequestsByConversationIds(
+				admin,
+				resolvedWorkspaceId,
+				conversationIds,
+			),
+		() =>
+			fetchPendingGbAgentDraftsByConversationIds(
+				admin,
+				resolvedWorkspaceId,
+				conversationIds,
+			),
+		() =>
+			fetchActiveConversationFlags(admin, resolvedWorkspaceId, conversationIds),
+		() =>
+			fetchConversationChannelsByIds(
+				admin,
+				resolvedWorkspaceId,
+				conversationRows.map((conversation) => conversation.channel_id),
+			),
+		() => fetchListCampaignSummaries(admin, resolvedWorkspaceId, campaignIds),
+	]);
+
+	const messagesByConversation = new Map<string, Message[]>();
+	for (const [cid, rows] of previews.rowsByConversation) {
+		messagesByConversation.set(
+			cid,
+			rows.map((row) =>
+				mapMessageRow(row, previews.flowEventResponses, templates),
+			),
+		);
 	}
 
 	return conversationRows.map((conversation) => {
@@ -2089,13 +2152,6 @@ export const listConversationsKeyset = async (
 		.order("id", { ascending: false })
 		.limit(safeLimit);
 
-	const conversationResult = await query;
-	const conversationRows = expectData(
-		conversationResult.data,
-		conversationResult.error,
-		"list conversations keyset",
-	);
-
 	// BORD-914: unread overlay on the FIRST page only. The recency window
 	// (last_message_at DESC, id DESC, LIMIT safeLimit) can cut off unread
 	// conversations that last received a message before the window frontier —
@@ -2119,7 +2175,7 @@ export const listConversationsKeyset = async (
 	});
 	let overlayRows: Row<"conversations">[] = [];
 	let activeFlagOverlayRows: Row<"conversations">[] = [];
-	if (fetchOverlay) {
+	const loadActiveFlagOverlay = async () => {
 		// Query instances first rather than joining the one-to-many table from
 		// conversations. That keeps this bounded by activation recency, avoids
 		// duplicate conversation rows when several rules match, and is backed by
@@ -2167,7 +2223,8 @@ export const listConversationsKeyset = async (
 				"list conversations active flag overlay rows",
 			);
 		}
-
+	};
+	const loadUnreadOverlay = async () => {
 		let overlayQuery = admin
 			.from("conversations")
 			.select("*")
@@ -2190,7 +2247,19 @@ export const listConversationsKeyset = async (
 			overlayResult.error,
 			"list conversations unread overlay",
 		);
-	}
+	};
+	// BORD-1097 (API-02): neither overlay depends on the recency page, so the
+	// page and both overlays load together.
+	const [conversationResult] = await runIndependentLoads([
+		() => query,
+		() => (fetchOverlay ? loadActiveFlagOverlay() : Promise.resolve()),
+		() => (fetchOverlay ? loadUnreadOverlay() : Promise.resolve()),
+	]);
+	const conversationRows = expectData(
+		conversationResult.data,
+		conversationResult.error,
+		"list conversations keyset",
+	);
 
 	// Return order: recency page first (existing order), then overlay-only
 	// rows (already last_message_at DESC, id DESC), deduped by id and capped
@@ -2261,21 +2330,12 @@ export const listConversationMessagesFromSupabase = async (
 		admin,
 		{ workspaceId: input.workspaceId },
 	);
-	const conversationResult = await admin
+	const conversationCheck = admin
 		.from("conversations")
 		.select("id")
 		.eq("workspace_id", resolvedWorkspaceId)
 		.eq("id", input.conversationId)
 		.maybeSingle();
-
-	if (conversationResult.error) {
-		throw new Error(
-			`get conversation for message sync: ${conversationResult.error.message}`,
-		);
-	}
-	if (!conversationResult.data) {
-		return null;
-	}
 
 	const limit = normalizeMessageLimit(input.limit);
 	const fetchLimit = limit + 1;
@@ -2317,22 +2377,34 @@ export const listConversationMessagesFromSupabase = async (
 			.limit(fetchLimit);
 	}
 
+	// The existence check stays first: a conversation outside the caller's
+	// workspace must not trigger a messages read (the builders above are lazy).
+	const conversationResult = await conversationCheck;
+	if (conversationResult.error) {
+		throw new Error(
+			`get conversation for message sync: ${conversationResult.error.message}`,
+		);
+	}
+	if (!conversationResult.data) {
+		return null;
+	}
 	const messageResult = await query;
 	const rows = expectData(
 		messageResult.data,
 		messageResult.error,
 		"list conversation messages",
 	) as MessageThreadRow[];
-	const flowEventResponses = await fetchFlowEventResponsesForMessageRows(
-		admin,
-		resolvedWorkspaceId,
-		rows,
-	);
-	const templates = rows.some(
+	const needsTemplates = rows.some(
 		(row) => row.direction === "outbound" && row.send_mode === "template",
-	)
-		? await fetchTemplatesForWorkspace(admin, resolvedWorkspaceId)
-		: undefined;
+	);
+	const [flowEventResponses, templates] = await runIndependentLoads([
+		() =>
+			fetchFlowEventResponsesForMessageRows(admin, resolvedWorkspaceId, rows),
+		() =>
+			needsTemplates
+				? fetchHydrationTemplatesForWorkspace(admin, resolvedWorkspaceId)
+				: Promise.resolve(undefined),
+	]);
 	const hasMoreBefore =
 		input.after || input.updatedAfter ? false : rows.length > limit;
 	const pageRows = rows.slice(0, limit);
@@ -2380,8 +2452,11 @@ const hydrateConversationRow = async (
 	admin: SupabaseClient<Database>,
 	conversation: Row<"conversations">,
 ): Promise<Conversation> => {
-	// All seven fetches are independent — run them in parallel to cut
-	// hydrateConversationRow from ~4 sequential round-trips to 1.
+	// All these fetches are independent — run them in parallel to cut
+	// hydrateConversationRow from ~4 sequential round-trips to 1. BORD-1097:
+	// the attribution row joins the same wave (INBOX_PARALLEL_HYDRATE=0 keeps
+	// it after the wave, as before).
+	const parallelHydrate = isInboxParallelHydrateEnabled();
 	const [
 		assigneesByConversation,
 		contactsById,
@@ -2395,12 +2470,13 @@ const hydrateConversationRow = async (
 		travelContextsByContact,
 		contactContextRowsByContact,
 		channelsById,
+		parallelAttributionEnrichmentRow,
 	] = await Promise.all([
 		fetchAssigneesForConversationRows(admin, conversation.workspace_id, [
 			conversation,
 		]),
 		fetchContactsByIds(admin, [conversation.contact_id]),
-		fetchTemplatesForWorkspace(admin, conversation.workspace_id),
+		fetchHydrationTemplatesForWorkspace(admin, conversation.workspace_id),
 		messageReadClient(admin)
 			.from("messages")
 			.select(MESSAGE_THREAD_COLUMNS)
@@ -2440,6 +2516,13 @@ const hydrateConversationRow = async (
 		fetchConversationChannelsByIds(admin, conversation.workspace_id, [
 			conversation.channel_id,
 		]),
+		parallelHydrate
+			? fetchAttributionEnrichmentForConversation(
+					admin,
+					conversation.workspace_id,
+					conversation.id,
+				)
+			: Promise.resolve(undefined),
 	]);
 
 	const assignees = assigneesByConversation.get(conversation.id) ?? [];
@@ -2457,12 +2540,13 @@ const hydrateConversationRow = async (
 	// sticky even when messages[].referral was absent.
 	const messageDerivedAttribution =
 		readCtwaAttributionFromMessages(messageRows);
-	const attributionEnrichmentRow =
-		await fetchAttributionEnrichmentForConversation(
-			admin,
-			conversation.workspace_id,
-			conversation.id,
-		);
+	const attributionEnrichmentRow = parallelHydrate
+		? parallelAttributionEnrichmentRow
+		: await fetchAttributionEnrichmentForConversation(
+				admin,
+				conversation.workspace_id,
+				conversation.id,
+			);
 
 	const flowEventResponses = await fetchFlowEventResponsesForMessageRows(
 		admin,
@@ -2627,6 +2711,79 @@ export const markConversationReadInSupabase = async (
 	}
 
 	return hydrateConversationRow(admin, conversation);
+};
+
+/**
+ * BORD-1097 (API-04): the selected-conversation detail read that also marks
+ * it read, with ONE hydration. Replaces getConversationById followed by
+ * markConversationRead (two full hydrations) on the detail route. The result
+ * is unchanged: the hydrated row, after the update when it was unread.
+ */
+export const getConversationByIdMarkingReadInSupabase = async (
+	admin: SupabaseClient<Database>,
+	conversationId: string,
+	workspaceId: string,
+): Promise<Conversation | null> => {
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{ workspaceId },
+	);
+	const conversationResult = await admin
+		.from("conversations")
+		.select("*")
+		.eq("id", conversationId)
+		.eq("workspace_id", resolvedWorkspaceId)
+		.maybeSingle();
+	if (conversationResult.error) {
+		throw new Error(
+			`get conversation by id: ${conversationResult.error.message}`,
+		);
+	}
+	const conversation = conversationResult.data;
+	if (!conversation) {
+		return null;
+	}
+	if (conversation.unread_count === 0) {
+		return hydrateConversationRow(admin, conversation);
+	}
+
+	const updateResult = await admin
+		.from("conversations")
+		.update({ unread_count: 0 })
+		.eq("id", conversationId)
+		.eq("workspace_id", resolvedWorkspaceId)
+		.select("*")
+		.maybeSingle();
+	if (updateResult.error) {
+		throw new Error(`mark conversation read: ${updateResult.error.message}`);
+	}
+	if (!updateResult.data) {
+		return null;
+	}
+	return hydrateConversationRow(admin, updateResult.data);
+};
+
+/**
+ * BORD-1097: write-only mark-read for callers that discard the hydrated
+ * conversation (the send route's best-effort reconciliation).
+ */
+export const clearConversationUnreadInSupabase = async (
+	admin: SupabaseClient<Database>,
+	conversationId: string,
+	workspaceId: string,
+): Promise<void> => {
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{ workspaceId },
+	);
+	const updateResult = await admin
+		.from("conversations")
+		.update({ unread_count: 0 })
+		.eq("id", conversationId)
+		.eq("workspace_id", resolvedWorkspaceId);
+	if (updateResult.error) {
+		throw new Error(`mark conversation read: ${updateResult.error.message}`);
+	}
 };
 
 export const markConversationUnreadInSupabase = async (

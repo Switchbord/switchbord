@@ -17,6 +17,7 @@ import {
 	XCircleIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { estimateAgentTokenCostUsd } from "@/lib/agent-token-pricing";
 
 type AgentExecution = {
 	readonly id: string;
@@ -45,24 +46,6 @@ type AgentStats = {
 	readonly avg_duration_ms: number;
 	readonly tool_call_count: number;
 	readonly failed_count: number;
-};
-
-// Approximate per-1k-token costs by provider (USD)
-const TOKEN_COSTS: Record<string, { input: number; output: number }> = {
-	anthropic: { input: 0.003, output: 0.015 },
-	openai: { input: 0.0025, output: 0.01 },
-	openrouter: { input: 0.003, output: 0.015 },
-};
-
-const estimateCost = (
-	inputTokens: number,
-	outputTokens: number,
-	provider = "openrouter",
-) => {
-	const costs = TOKEN_COSTS[provider] ?? TOKEN_COSTS.openrouter;
-	return (
-		(inputTokens / 1000) * costs.input + (outputTokens / 1000) * costs.output
-	);
 };
 
 const statusIcon = (status: string) => {
@@ -151,7 +134,7 @@ export const AgentExecutionsPanel = () => {
 		0,
 	);
 	const _totalFailed7d = agentStats.reduce((s, a) => s + a.failed_count, 0);
-	const estimatedCost7d = estimateCost(
+	const estimatedCost7d = estimateAgentTokenCostUsd(
 		agentStats.reduce(
 			(s, a) => s + a.avg_input_tokens * a.execution_count_7d,
 			0,

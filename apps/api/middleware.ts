@@ -67,6 +67,23 @@ const hasValidInternalApiKey = async (
 	return difference === 0;
 };
 
+// BORD-1105: Vercel Cron authenticates with `Authorization: Bearer
+// <CRON_SECRET>`, not the internal API key. Accept that bearer for the cron
+// handlers only; each handler verifies CRON_SECRET again
+// (apps/api/lib/cron-auth.ts). Without CRON_SECRET nothing changes.
+const CRON_ROUTE_PREFIX = "/api/internal/cron/";
+
+const isVercelCronRequest = async (
+	pathname: string,
+	bearerToken: string | null,
+) => {
+	const cronSecret = process.env.CRON_SECRET;
+	if (!cronSecret || !pathname.startsWith(CRON_ROUTE_PREFIX)) {
+		return false;
+	}
+	return hasValidInternalApiKey(bearerToken, cronSecret);
+};
+
 /**
  * BORD-45: Currently all /internal/* routes are protected by a shared
  * INTERNAL_API_KEY. In single-tenant alpha this is acceptable because
@@ -176,7 +193,9 @@ export const middleware = async (request: NextRequest) => {
 	}
 
 	if (!(await hasValidInternalApiKey(providedKey, apiKey))) {
-		return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+		if (!(await isVercelCronRequest(pathname, bearerToken))) {
+			return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+		}
 	}
 
 	const response = NextResponse.next();

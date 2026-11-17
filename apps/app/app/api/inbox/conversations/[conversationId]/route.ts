@@ -1,17 +1,20 @@
-import { auth } from "@repo/auth/server";
-import { getConversationById, markConversationRead } from "@repo/database";
+import { getConversationByIdMarkingRead } from "@repo/database";
 import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { stripClientContextUnlessEnabled } from "@/lib/gb-travio-client-context";
-import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
+import {
+	getRequestAuth,
+	getRequestOperatorAccess,
+	withInboxServerTiming,
+} from "@/lib/request-scope";
 
 const resolveInboxAccess = async () => {
-	const authState = await auth();
+	const authState = await getRequestAuth();
 	if (!authState.userId) {
 		throw new Error("unauthenticated");
 	}
 
-	const access = await resolveOperatorWorkspaceAccessForRequest({
+	const access = await getRequestOperatorAccess({
 		userId: authState.userId,
 		email: authState.user?.email,
 		emailConfirmed: Boolean(authState.user?.email_confirmed_at),
@@ -38,12 +41,17 @@ const validateConversationId = (conversationId: string) => {
 	return normalized;
 };
 
-export const GET = async (_request: Request, context: RouteContext) => {
+const getConversationDetail = async (
+	_request: Request,
+	context: RouteContext,
+) => {
 	try {
 		const { workspaceId } = await resolveInboxAccess();
 		const { conversationId } = await context.params;
 		const normalizedConversationId = validateConversationId(conversationId);
-		const conversation = await getConversationById(
+		// BORD-1097 (API-04): one hydration; an unread conversation is marked
+		// read first and the post-update row is returned, as before.
+		const conversation = await getConversationByIdMarkingRead(
 			normalizedConversationId,
 			workspaceId,
 		);
@@ -55,31 +63,8 @@ export const GET = async (_request: Request, context: RouteContext) => {
 			);
 		}
 
-		if (conversation.unreadCount === 0) {
-			return NextResponse.json({
-				conversation: stripClientContextUnlessEnabled(
-					conversation,
-					workspaceId,
-				),
-			});
-		}
-
-		const responseConversation = await markConversationRead(
-			normalizedConversationId,
-			workspaceId,
-		);
-		if (!responseConversation) {
-			return NextResponse.json(
-				{ error: "conversation_not_found" },
-				{ status: 404 },
-			);
-		}
-
 		return NextResponse.json({
-			conversation: stripClientContextUnlessEnabled(
-				responseConversation,
-				workspaceId,
-			),
+			conversation: stripClientContextUnlessEnabled(conversation, workspaceId),
 		});
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {
@@ -101,3 +86,8 @@ export const GET = async (_request: Request, context: RouteContext) => {
 		);
 	}
 };
+
+export const GET = withInboxServerTiming(
+	"inbox.conversation.detail",
+	getConversationDetail,
+);

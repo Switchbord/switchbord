@@ -10,6 +10,10 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { keys, resolveSupabaseServerKey } from "../keys";
 import type { Database } from "../types";
+import {
+	instrumentedSupabaseFetch,
+	runOutsideRequestScope,
+} from "./request-scope";
 
 /**
  * Singleton admin client. The Supabase JS client maintains an internal
@@ -21,15 +25,25 @@ import type { Database } from "../types";
  * The client is stateless (it reads env vars at construction and makes
  * stateless HTTP calls), so a single shared instance is safe across
  * concurrent callers.
+ *
+ * BORD-1088: `instrumentedSupabaseFetch` is the global fetch unless a request
+ * scope is active (see request-scope.ts); then it also counts the call.
+ * The client is created OUTSIDE any request scope: auth-js starts a 30 s
+ * auto-refresh interval at construction, and an interval registered inside a
+ * scope keeps that first request's scope (one tenant's memo) alive for the
+ * lifetime of the instance.
  */
 let cachedClient: SupabaseClient<Database> | null = null;
 
 export const createAdminClient = (): SupabaseClient<Database> => {
 	if (cachedClient) return cachedClient;
 	const env = keys();
-	cachedClient = createClient<Database>(
-		env.NEXT_PUBLIC_SUPABASE_URL,
-		resolveSupabaseServerKey(env),
+	cachedClient = runOutsideRequestScope(() =>
+		createClient<Database>(
+			env.NEXT_PUBLIC_SUPABASE_URL,
+			resolveSupabaseServerKey(env),
+			{ global: { fetch: instrumentedSupabaseFetch } },
+		),
 	);
 	return cachedClient;
 };

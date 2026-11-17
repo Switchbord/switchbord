@@ -1,26 +1,22 @@
 /**
  * BORD-225: Cron endpoint for token spend spike alert
  *
- * POST /api/internal/cron/spike-alert
- * Protected by CRON_SECRET env var.
- * Calls checkTokenSpendSpike() and returns result.
+ * GET|POST /api/internal/cron/spike-alert
+ * Vercel Cron sends GET daily at 14:00 UTC (apps/api/vercel.json); POST
+ * stays for manual triggers. Auth: apps/api/lib/cron-auth.ts (BORD-1105).
+ * Read-only: compares the last hour's LLM spend with the 7-day hourly
+ * average and logs a warning on a 3x spike, so one daily run samples one
+ * hour. Hourly runs need a Pro team or the EventBridge move (A3).
  */
 
 import { checkTokenSpendSpike } from "@repo/database";
 import { captureException } from "@repo/observability/error";
+import { rejectUnauthorizedCronRequest } from "@/lib/cron-auth";
 
-export const POST = async (request: Request) => {
-	// Validate cron secret
-	const cronSecret = process.env.CRON_SECRET;
-	if (cronSecret) {
-		const authHeader = request.headers.get("authorization");
-		const providedSecret = authHeader?.replace("Bearer ", "");
-		if (providedSecret !== cronSecret) {
-			return Response.json(
-				{ success: false, error: "unauthorized" },
-				{ status: 401 },
-			);
-		}
+const handleSpikeAlert = async (request: Request) => {
+	const rejection = rejectUnauthorizedCronRequest(request);
+	if (rejection) {
+		return rejection;
 	}
 
 	try {
@@ -46,3 +42,6 @@ export const POST = async (request: Request) => {
 		);
 	}
 };
+
+export const GET = handleSpikeAlert;
+export const POST = handleSpikeAlert;

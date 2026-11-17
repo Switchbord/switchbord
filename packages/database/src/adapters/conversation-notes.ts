@@ -169,16 +169,44 @@ export const createConversationNote = async (
 };
 
 /**
- * Updates the body of an existing note. Only the author can update.
+ * Narrows a note mutation beyond the workspace (BORD-1105). The notes route
+ * passes both so an operator can only change their own notes on the
+ * conversation in the URL.
+ */
+export interface ConversationNoteMutationScope {
+	readonly conversationId?: string;
+	readonly authorId?: string;
+}
+
+const applyNoteMutationScope = (
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
+	query: any,
+	scope: ConversationNoteMutationScope,
+) => {
+	let scoped = query;
+	if (scope.conversationId) {
+		scoped = scoped.eq("conversation_id", scope.conversationId);
+	}
+	if (scope.authorId) {
+		scoped = scoped.eq("author_id", scope.authorId);
+	}
+	return scoped;
+};
+
+/**
+ * Updates the body of an existing, non-deleted note in the workspace.
+ * Returns `null` when no note matches the workspace and scope (unknown id,
+ * other workspace, other conversation, or not the author).
  */
 export const updateConversationNote = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
 	noteId: string,
 	body: string,
-): Promise<ConversationNoteWithAuthor> => {
+	scope: ConversationNoteMutationScope = {},
+): Promise<ConversationNoteWithAuthor | null> => {
 	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
-	const updateResult = await (admin as any)
+	const query = (admin as any)
 		.from("conversation_notes")
 		.update({
 			body,
@@ -186,17 +214,21 @@ export const updateConversationNote = async (
 		})
 		.eq("id", noteId)
 		.eq("workspace_id", workspaceId)
-		.is("deleted_at", null)
+		.is("deleted_at", null);
+
+	const updateResult = await applyNoteMutationScope(query, scope)
 		.select(
 			"id, workspace_id, conversation_id, author_id, body, deleted_at, created_at, updated_at",
 		)
-		.single();
+		.maybeSingle();
 
-	const row = expectData(
-		updateResult.data as Record<string, unknown> | null,
-		updateResult.error,
-		"update conversation note",
-	);
+	if (updateResult.error) {
+		throw new Error(`update conversation note: ${updateResult.error.message}`);
+	}
+	const row = updateResult.data as Record<string, unknown> | null;
+	if (!row) {
+		return null;
+	}
 
 	return (
 		await enrichNoteRowsWithAuthors(admin, workspaceId, [row])
@@ -204,25 +236,31 @@ export const updateConversationNote = async (
 };
 
 /**
- * Soft-deletes a note by setting deleted_at. Only the author can delete.
+ * Soft-deletes a note by setting deleted_at. Returns `false` when no
+ * non-deleted note matches the workspace and scope.
  */
 export const deleteConversationNote = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
 	noteId: string,
-): Promise<void> => {
+	scope: ConversationNoteMutationScope = {},
+): Promise<boolean> => {
+	const deletedAt = nowIso();
 	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
-	const result = await (admin as any)
+	const query = (admin as any)
 		.from("conversation_notes")
 		.update({
-			deleted_at: nowIso(),
-			updated_at: nowIso(),
+			deleted_at: deletedAt,
+			updated_at: deletedAt,
 		})
 		.eq("id", noteId)
 		.eq("workspace_id", workspaceId)
 		.is("deleted_at", null);
 
+	const result = await applyNoteMutationScope(query, scope).select("id");
+
 	if (result.error) {
 		throw new Error(`delete conversation note: ${result.error.message}`);
 	}
+	return Array.isArray(result.data) && result.data.length > 0;
 };

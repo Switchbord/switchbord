@@ -2,6 +2,72 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.153 — 2026-11-17
+
+### Fixed
+- **Conversation notes can be edited and deleted (BORD-1105).**
+  - The `notes/[noteId]` route was missing, so edit and delete returned 404. It now has PATCH and DELETE handlers that run verified `auth()` and the workspace access check.
+  - Only the note's author may edit or delete, and only inside their own workspace and conversation. Any other case, including a non-UUID id, gets the same 404.
+  - The inbox now passes the operator id to the notes panel, so authors see the edit and delete controls.
+- **Crons.**
+  - The billing sync cron now accepts the GET that Vercel Cron sends. The API middleware lets `CRON_SECRET` through only under `/api/internal/cron/`, and each handler re-checks it in constant time. A missing or empty secret fails closed (503) in production.
+  - The keep-alive cron pointed at a route that never existed and is removed.
+- **Campaign reply buttons are no longer Italian-only.** The labels come from the 7 locale files with an English fallback; the Italian copy is unchanged.
+
+### Added
+- Daily schedules for the rollup (00:30 UTC), retention (03:00 UTC) and spike-alert (14:00 UTC) crons. **The retention sweep deletes data, so it does nothing unless `RETENTION_SWEEP_ENABLED=true`**; the owner decides when to enable it.
+- AI agent token prices now live in one typed config module (`apps/app/lib/agent-token-pricing.ts`). The values are unchanged.
+
+## v0.18.152 — 2026-11-17
+
+### Changed
+- **Faster inbox server responses (BORD-1097).** We measured, then cut, the database round trips the inbox makes. The numbers are calls / waves, where a wave is a back-to-back chain of Supabase calls, using a harness that runs the real routes and supabase-js against a fake PostgREST:
+  - `/inbox` page load: 104 / 22 → 88 / 6;
+  - conversation list: 85 / 18 → 85 / 8;
+  - opening an unread thread (mark-read): 30 / 10 → 17 / 6, now loaded once instead of twice;
+  - the background mark-read after a send: 18 → 5 calls.
+  - `/inbox` no longer runs 3 unused exact-count status queries.
+- How:
+  - independent hydration reads run in parallel (kill switch `INBOX_PARALLEL_HYDRATE=0`);
+  - a per-request memo, shared by the page and the AppShell, covers workspace, membership, settings and templates;
+  - optional short TTL caches for templates and workspace settings are **off by default** (`INBOX_TEMPLATE_CACHE_TTL_MS`, `INBOX_SETTINGS_CACHE_TTL_MS`, max 30 s), keyed by workspace and size-bounded.
+  - Every route still runs verified `auth()` and the workspace access check before any tenant read. Output is identical between the parallel and serial paths.
+
+### Added
+- **Inbox server instrumentation (BORD-1088).**
+  - A request-scoped Supabase call counter, using AsyncLocalStorage around the admin client's fetch; it is a pure passthrough outside a request.
+  - A `Server-Timing` header on the inbox API routes: total, sb-calls, sb-waves, sb-busy, auth, access.
+  - One `[inbox-server-timing]` log line per `/inbox` load.
+  - `INBOX_SERVER_TIMING` controls it: on by default, `log` adds per-API lines, `0` turns it off. It records counts and durations only, with no PII.
+- The singleton admin client is created outside any request scope, so its auth refresh timer cannot retain one request's tenant data.
+
+## v0.18.151 — 2026-11-17
+
+### Added
+- **The sb12-worker ECS Fargate service in eu-south-1 (BORD-1108)**, as Terraform in `infra/aws/foundation/`, plus the image build script. It is infrastructure only and changes no application code. The service is already applied and running: 1 task, image from main `3d24994c` / v0.18.149. This release records the reviewed code.
+  - **Service:** private subnets with egress only, a task role scoped to the media bucket and the `sb12/worker/env` secret, and the log group `/sb12/worker`.
+  - **No overlapping workers:** the ECS deployment controller is pinned, with the `ROLLING` strategy, `REPLICA` scheduling, min 0 % / max 100 %, and a circuit breaker with rollback.
+  - **Health and alarms:** a container health check is required at desired ≥ 1. Two alarms: running tasks < desired, and error-level log lines.
+  - **Storage env:** follows the BORD-1109 `aws_s3` contract. The bucket and region are set, with no logical-bucket overrides and no static keys. `STORAGE_PRIVATE_MEDIA=false` until the coordinated media switch-over.
+  - **`build-and-push-worker.sh`:** builds from a clean detached worktree of a pushed commit for linux/amd64, tags with the immutable 40-character SHA in ECR, and leaves no credentials on disk.
+  - **`review_worker_plan.py`:** a fail-closed plan gate with 31 tests. It rejects other deployment controllers and strategies, lifecycle hooks, a missing health check, plaintext secret-named env vars and drift, and fails if the base gate crashes.
+  - **`readback_worker.py`:** a post-apply readback of 55 checks.
+  - **README §6:** the start, deploy, stop and emergency-stop runbook, with `worker.auto.tfvars` pinning.
+
+## v0.18.150 — 2026-11-17
+
+### Added
+- **AWS foundation for the v1.2 relaunch (BORD-1106)**, as Terraform in `infra/aws/` for the lab account in eu-south-1 (Milan) only. It is infrastructure only, with no application code change. The stack is already applied, and this release records the reviewed code.
+  - State: an S3 state bucket with a bootstrap script, plus pinned Terraform 1.11.4 and provider hashes.
+  - Aurora Serverless v2 PostgreSQL 17 with deletion protection, for the restore rehearsal.
+  - Private, encrypted media and backups buckets:
+    - backups noncurrent versions expire after 30 days;
+    - other accounts and non-TLS requests are denied;
+    - deletes are allowed only to the admin role.
+  - The temporary restore host is removed and off by default.
+  - `review_plan.py`, a plan gate that rejects deletes and replacements of Aurora, buckets and IAM, other regions and the wrong account, with 13 fixture tests.
+  - `readback.py`, a post-apply readback (70 checks). The README has the cost model; idle cost is about USD 4.70/month.
+
 ## v0.18.149 — 2026-11-17
 
 ### Fixed
