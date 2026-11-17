@@ -1,0 +1,40 @@
+/*
+ * Joins the per-subset localFont families from fonts.ts back into the variables
+ * the apps use, latin first (Google declared it last, so it won overlaps).
+ * --font-ibm-plex-sans / --font-jetbrains-mono hold the faces alone, which is
+ * what the family names "IBM Plex Sans" / "JetBrains Mono" matched before.
+ */
+.ibmPlexSans {
+  --font-ibm-plex-sans: var(--font-ibm-plex-sans-latin), var(--font-ibm-plex-sans-latin-ext), var(--font-ibm-plex-sans-vietnamese), var(--font-ibm-plex-sans-greek), var(--font-ibm-plex-sans-cyrillic), var(--font-ibm-plex-sans-cyrillic-ext);
+  --font-inter: var(--font-ibm-plex-sans), "IBM Plex Sans Fallback";
+  /* Was a second, identical next/font/google IBM Plex Sans instance. */
+  --font-sans: var(--font-inter);
+}
+
+.jetBrainsMono {
+  --font-jetbrains-mono: var(--font-jetbrains-mono-latin), var(--font-jetbrains-mono-latin-ext), var(--font-jetbrains-mono-vietnamese), var(--font-jetbrains-mono-greek), var(--font-jetbrains-mono-cyrillic), var(--font-jetbrains-mono-cyrillic-ext);
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono Fallback";
+}
+
+/* next/font/google generated these size-adjusted fallback faces (values copied
+   from its build output). localFont's adjustFontFallback derives slightly different
+   metrics from the font file (up to 2.3% size-adjust for JetBrains Mono), so it is
+   off and these faces are declared as before. They render text while the web font
+   loads (display swap) and characters that no subset covers. */
+@font-face {
+  font-family: "IBM Plex Sans Fallback";
+  src: local("Arial");
+  ascent-override: 101.32%;
+  descent-override: 27.18%;
+  line-gap-override: 0%;
+  size-adjust: 101.17%;
+}
+
+@font-face {
+  font-family: "JetBrains Mono Fallback";
+  src: local("Arial");
+  ascent-override: 75.79%;
+  descent-override: 22.29%;
+  line-gap-override: 0%;
+  size-adjust: 134.59%;
+}

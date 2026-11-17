@@ -1,6 +1,8 @@
 "use client";
 
+import { jetBrainsMonoFontFamily } from "@repo/design-system/lib/fonts";
 import { useEffect, useRef } from "react";
+import { vt323FontFamily } from "@/lib/fonts";
 
 /**
  * SignalField — emerald-on-paper ASCII switchboard.
@@ -120,7 +122,7 @@ export const SignalField = ({
 
 		const drawFrame = () => {
 			ctx.clearRect(0, 0, W, H);
-			ctx.font = `400 ${GLYPH}px "VT323", "JetBrains Mono", monospace`;
+			ctx.font = `400 ${GLYPH}px ${vt323FontFamily}, ${jetBrainsMonoFontFamily}, monospace`;
 			ctx.textBaseline = "middle";
 			ctx.textAlign = "center";
 
