@@ -158,6 +158,14 @@ import {
 	writePersistedInboxTabs,
 } from "./inbox/conversation-tabs";
 import { DropZoneOverlay } from "./inbox/drop-zone-overlay";
+import {
+	chunkConversationIds,
+	isInboxRealtimeDeltaApplyEnabled,
+	isInboxRefreshChunkingEnabled,
+	isInboxWakeSkipWhenHealthyEnabled,
+	REALTIME_REFRESH_DEBOUNCE_MS,
+	resolveRefreshQueueDelay,
+} from "./inbox/inbox-perf-flags";
 
 // BORD-FCP phase 1: code-split heavy, conditionally-visible leaves out of the
 // eager /inbox bundle. EmojiPicker drags in the full emoji-data table (~1.4k
@@ -353,10 +361,12 @@ import {
 	type PendingSendRequest,
 	sendPendingMessage,
 } from "./inbox/send-queue";
-import { TypingIndicator } from "./inbox/typing-indicator";
 import { useComposerAmber } from "./inbox/use-composer-amber";
 import { useComposerAutoPause } from "./inbox/use-composer-auto-pause";
-import { useOperatorTyping } from "./inbox/use-operator-typing";
+import {
+	OperatorTypingIndicator,
+	useOperatorTyping,
+} from "./inbox/use-operator-typing";
 import { resolveComposerKeyAction, useSendMode } from "./inbox/use-send-mode";
 import { InboxMobileLayout } from "./inbox-mobile-layout";
 import { InboxSidebar } from "./inbox-sidebar";
@@ -932,6 +942,8 @@ export const InboxWorkspace = ({
 	const isMountedRef = useRef(true);
 	const refreshDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const pendingConversationRefreshIdsRef = useRef<Set<string>>(new Set());
+	// BORD-1101: when the oldest id entered the refresh queue (chunking flag).
+	const refreshQueueFirstAtRef = useRef<number | null>(null);
 	const refreshInFlightCountRef = useRef(0);
 	const latestRefreshRequestRef = useRef(0);
 	const targetedRefreshSequenceRef = useRef(0);
@@ -1118,7 +1130,7 @@ export const InboxWorkspace = ({
 	// placeholder only if the page somehow renders outside of an auth'd
 	// session (shouldn't happen in production but keeps the component
 	// self-contained for storybook / tests).
-	const { typers, notifyTyping, notifyAgentThinking } = useOperatorTyping({
+	const { typersStore, notifyTyping, notifyAgentThinking } = useOperatorTyping({
 		conversationId: selectedId || null,
 		self: currentOperator
 			? currentOperator
@@ -2872,8 +2884,16 @@ export const InboxWorkspace = ({
 	// truth). Surfaced as a non-silent banner so a dead socket is visible.
 	const [realtimeConnectionStatus, setRealtimeConnectionStatus] =
 		useState<RealtimeConnectionStatus>("connected");
-	const { connectionStatus: keepaliveStatus } = useRealtimeKeepalive({
+	const {
+		connectionStatus: keepaliveStatus,
+		noteChannelDegraded: noteRealtimeChannelDegraded,
+	} = useRealtimeKeepalive({
 		enabled: Boolean(workspaceId),
+		// BORD-1101 (FE-11): opt-in — skip the wake re-join + 250-row catch-up
+		// while the socket is healthy and the tab was only briefly away.
+		wakeRecovery: isInboxWakeSkipWhenHealthyEnabled()
+			? "when_unhealthy"
+			: "always",
 		getClient: () => keepaliveClientRef.current,
 		reconnect: () => {
 			workspaceBroadcastRef.current?.reconnect();
@@ -2888,6 +2908,8 @@ export const InboxWorkspace = ({
 			}
 		},
 	});
+	const noteRealtimeChannelDegradedRef = useRef(noteRealtimeChannelDegraded);
+	noteRealtimeChannelDegradedRef.current = noteRealtimeChannelDegraded;
 	// The effective banner status is the worse of the two signals: a
 	// heartbeat-detected reconnecting/offline wins over a stale "connected"
 	// from the last SUBSCRIBED, and vice-versa a fresh CHANNEL_ERROR wins over
@@ -2937,6 +2959,27 @@ export const InboxWorkspace = ({
 			});
 		};
 
+		const flushQueuedConversationRefresh = () => {
+			const pendingIds = Array.from(pendingConversationRefreshIdsRef.current);
+			pendingConversationRefreshIdsRef.current.clear();
+			refreshDebounceRef.current = null;
+			refreshQueueFirstAtRef.current = null;
+			// Aggregate webhook/worker broadcasts may not know the affected
+			// conversation ids. Preserve a debounced full refresh for those
+			// events until every producer is conversation-scoped.
+			if (pendingIds.length === 0 || !isInboxRefreshChunkingEnabled()) {
+				void refreshConversationsRef.current(
+					pendingIds.length > 0 ? pendingIds : undefined,
+				);
+				return;
+			}
+			// BORD-1101 (FE-02, flag): the route rejects more than 100 ids with a
+			// 400 that used to be swallowed — split the set instead.
+			for (const chunk of chunkConversationIds(pendingIds)) {
+				void refreshConversationsRef.current(chunk);
+			}
+		};
+
 		const queueConversationRefresh = (conversationId: string | null) => {
 			if (conversationId) {
 				pendingConversationRefreshIdsRef.current.add(conversationId);
@@ -2945,19 +2988,52 @@ export const InboxWorkspace = ({
 			if (refreshDebounceRef.current) {
 				clearTimeout(refreshDebounceRef.current);
 			}
-
-			refreshDebounceRef.current = setTimeout(() => {
-				const pendingIds = Array.from(pendingConversationRefreshIdsRef.current);
-				pendingConversationRefreshIdsRef.current.clear();
-				refreshDebounceRef.current = null;
-				// Aggregate webhook/worker broadcasts may not know the affected
-				// conversation ids. Preserve a debounced full refresh for those
-				// events until every producer is conversation-scoped.
-				void refreshConversationsRef.current(
-					pendingIds.length > 0 ? pendingIds : undefined,
-				);
-			}, 120);
+			let delayMs = REALTIME_REFRESH_DEBOUNCE_MS;
+			if (isInboxRefreshChunkingEnabled()) {
+				// BORD-1101 (FE-02, flag): a continuous storm (events < 120 ms
+				// apart) no longer postpones the refresh indefinitely.
+				const now = Date.now();
+				refreshQueueFirstAtRef.current ??= now;
+				delayMs = resolveRefreshQueueDelay({
+					now,
+					firstQueuedAt: refreshQueueFirstAtRef.current,
+				});
+			}
+			refreshDebounceRef.current = setTimeout(
+				flushQueuedConversationRefresh,
+				delayMs,
+			);
 		};
+
+		// BORD-1101 (FE-01, flag NEXT_PUBLIC_INBOX_REALTIME_DELTA_APPLY): an event
+		// whose payload is applied to an already-loaded conversation needs no
+		// envelope refetch. Conversations not loaded yet still refetch.
+		const isLoadedConversation = (conversationId: string) =>
+			localConversationsRef.current.some(
+				(conversation) => conversation.id === conversationId,
+			);
+		const canApplyMessageAsDelta = (
+			record: Record<string, unknown>,
+			conversationId: string,
+		) => {
+			if (!isInboxRealtimeDeltaApplyEnabled()) return false;
+			const conversation = localConversationsRef.current.find(
+				(item) => item.id === conversationId,
+			);
+			return Boolean(
+				conversation && buildMessageFromRealtimeRecord(record, conversation),
+			);
+		};
+		const canApplyStatusAsDelta = (
+			payload: Record<string, unknown>,
+			conversationId: string,
+		) =>
+			isInboxRealtimeDeltaApplyEnabled() &&
+			typeof payload.status === "string" &&
+			(typeof payload.messageId === "string" ||
+				typeof payload.message_id === "string" ||
+				typeof payload.id === "string") &&
+			isLoadedConversation(conversationId);
 
 		const applyRealtimeRecord = (
 			record: Record<string, unknown> | undefined,
@@ -3018,6 +3094,8 @@ export const InboxWorkspace = ({
 								? payload.conversation_id
 								: null;
 					const payloadRecord = payload as Record<string, unknown>;
+					const appliedAsDelta =
+						cid !== null && canApplyMessageAsDelta(payloadRecord, cid);
 					applyRealtimeRecord(payloadRecord, {
 						clearUnreadForOutbound: true,
 					});
@@ -3038,7 +3116,11 @@ export const InboxWorkspace = ({
 									: undefined,
 						});
 					}
-					queueConversationRefresh(cid);
+					if (appliedAsDelta && cid) {
+						dispatchToCacheBridge(cid);
+					} else {
+						queueConversationRefresh(cid);
+					}
 					const notification =
 						buildNotificationForRealtimePayloadRef.current(payload);
 					if (notification) {
@@ -3050,7 +3132,13 @@ export const InboxWorkspace = ({
 				},
 				onMessageUpdated: (payload) => {
 					const cid = getConversationIdFromMessageRecord(payload);
+					const appliedAsDelta =
+						cid !== null && canApplyStatusAsDelta(payload, cid);
 					applyRealtimeStatus(payload);
+					if (appliedAsDelta && cid) {
+						dispatchToCacheBridge(cid);
+						return;
+					}
 					queueConversationRefresh(cid);
 				},
 				onConversationUpdated: (payload) => {
@@ -3245,6 +3333,9 @@ export const InboxWorkspace = ({
 						status === "TIMED_OUT" ||
 						status === "CLOSED"
 					) {
+						// A channel error means broadcasts may have been missed: the
+						// next wake must catch up even under the healthy-skip policy.
+						noteRealtimeChannelDegradedRef.current(status);
 						setRealtimeConnectionStatus("reconnecting");
 					}
 				},
@@ -3267,6 +3358,7 @@ export const InboxWorkspace = ({
 				refreshDebounceRef.current = null;
 			}
 			pendingConversationRefreshIdsRef.current.clear();
+			refreshQueueFirstAtRef.current = null;
 			workspaceBroadcast.unsubscribe();
 			if (workspaceBroadcastRef.current === workspaceBroadcast) {
 				workspaceBroadcastRef.current = null;
@@ -4202,7 +4294,11 @@ export const InboxWorkspace = ({
 				// leave the DB draft pending until an explicit operator send/accept/reject.
 				// BORD-998: while robot is paused, do not reseed the composer from
 				// pending drafts (Full STOP must keep the composer clear of AI flood).
-				const localConversation = localConversations.find(
+				// BORD-1101: read the list through the ref. Depending on
+				// `localConversations` re-created this callback on every realtime
+				// event, which re-ran the selection effects below: one extra
+				// GET /drafts and a postgres_changes channel re-join per event.
+				const localConversation = localConversationsRef.current.find(
 					(conversation) => conversation.id === conversationId,
 				);
 				const robotPaused = isRobotPausedAt(
@@ -4235,7 +4331,6 @@ export const InboxWorkspace = ({
 			clearDraft,
 			draftsEndpointMissing,
 			getDraft,
-			localConversations,
 			markComposerAmber,
 			storeDraft,
 		],
@@ -5694,9 +5789,11 @@ export const InboxWorkspace = ({
 										  (rounded, border, background, padding, shadow) lives
 										  INSIDE this wrapper; the wrapper only owns the sticky
 										  anchoring + the 16px gutters via INBOX_COMPOSER_CLASS. */}
-										{typers.length > 0 ? (
-											<TypingIndicator className="mb-2" typers={typers} />
-										) : null}
+										{/* BORD-1101: leaf subscriber — typing never re-renders the root. */}
+										<OperatorTypingIndicator
+											className="mb-2"
+											store={typersStore}
+										/>
 										{selectedPendingSendCount > 0 ? (
 											<div className="mb-2 text-xs text-muted-foreground">
 												{t("composer.sendingMessages", {

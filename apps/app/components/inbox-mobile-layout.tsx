@@ -120,8 +120,10 @@ import {
 	type ConversationThreadHachureTone,
 	mobileConversationThreadRowClassName,
 } from "./inbox/thread-row-styles";
-import { TypingIndicator } from "./inbox/typing-indicator";
-import { useOperatorTyping } from "./inbox/use-operator-typing";
+import {
+	OperatorTypingIndicator,
+	useOperatorTyping,
+} from "./inbox/use-operator-typing";
 import { resolveComposerKeyAction, useSendMode } from "./inbox/use-send-mode";
 import { getLatestConversationMessage } from "./inbox-sidebar";
 import { MessageSearch } from "./message-search";
@@ -687,7 +689,7 @@ const ConversationDetailPane = ({
 	const { mode: sendMode, toggle: toggleSendMode } = useSendMode();
 	const isWebsiteWidgetConversation =
 		conversation.channel.provider === "website_widget";
-	const { typers, notifyTyping } = useOperatorTyping({
+	const { typersStore, notifyTyping } = useOperatorTyping({
 		conversationId: conversation.id,
 		self: currentOperator,
 	});
@@ -1091,9 +1093,7 @@ const ConversationDetailPane = ({
 
 			{/* Compose — stays flex-none, sibling of the scroll region */}
 			<div className={INBOX_MOBILE_COMPOSER_CLASS}>
-				{typers.length > 0 ? (
-					<TypingIndicator className="mb-2" typers={typers} />
-				) : null}
+				<OperatorTypingIndicator className="mb-2" store={typersStore} />
 				{hasPendingSends ? (
 					<div className="mb-2 text-xs text-muted-foreground">
 						{t("sendingMessages", { count: pendingSends.length })}
