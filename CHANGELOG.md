@@ -2,6 +2,19 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.151 — 2026-11-17
+
+### Added
+- **The sb12-worker ECS Fargate service in eu-south-1 (BORD-1108)**, as Terraform in `infra/aws/foundation/`, plus the image build script. It is infrastructure only and changes no application code. The service is already applied and running: 1 task, image from main `3d24994c` / v0.18.149. This release records the reviewed code.
+  - **Service:** private subnets with egress only, a task role scoped to the media bucket and the `sb12/worker/env` secret, and the log group `/sb12/worker`.
+  - **No overlapping workers:** the ECS deployment controller is pinned, with the `ROLLING` strategy, `REPLICA` scheduling, min 0 % / max 100 %, and a circuit breaker with rollback.
+  - **Health and alarms:** a container health check is required at desired ≥ 1. Two alarms: running tasks < desired, and error-level log lines.
+  - **Storage env:** follows the BORD-1109 `aws_s3` contract. The bucket and region are set, with no logical-bucket overrides and no static keys. `STORAGE_PRIVATE_MEDIA=false` until the coordinated media switch-over.
+  - **`build-and-push-worker.sh`:** builds from a clean detached worktree of a pushed commit for linux/amd64, tags with the immutable 40-character SHA in ECR, and leaves no credentials on disk.
+  - **`review_worker_plan.py`:** a fail-closed plan gate with 31 tests. It rejects other deployment controllers and strategies, lifecycle hooks, a missing health check, plaintext secret-named env vars and drift, and fails if the base gate crashes.
+  - **`readback_worker.py`:** a post-apply readback of 55 checks.
+  - **README §6:** the start, deploy, stop and emergency-stop runbook, with `worker.auto.tfvars` pinning.
+
 ## v0.18.150 — 2026-11-17
 
 ### Added
