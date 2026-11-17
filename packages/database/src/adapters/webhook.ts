@@ -311,6 +311,58 @@ const normalizeWaitSnapshot = (
 	expires_at: typeof wait.expires_at === "string" ? wait.expires_at : null,
 });
 
+/** `queueOutboxJobInSupabase` / insert hit the (workspace_id, dedupe_key) key. */
+const isDuplicateOutboxJobError = (error: unknown): boolean => {
+	const message =
+		error instanceof Error
+			? error.message
+			: typeof (error as { message?: unknown } | null)?.message === "string"
+				? String((error as { message: string }).message)
+				: "";
+	const code = (error as { code?: unknown } | null)?.code;
+	return (
+		code === "23505" ||
+		/duplicate key value violates unique constraint/i.test(message)
+	);
+};
+
+/**
+ * BORD-1093 review B3: consent_events has no unique key, so re-running an
+ * inbound effect group (crash before the ledger flush, the same job running
+ * twice, a replay) would add a second identical row. Skip the insert when a
+ * row for the same contact, event type, source and inbound provider message
+ * already exists. Fails open (inserts) when the check errors: a STOP must
+ * never be lost. Truly concurrent double runs can still race; a real unique
+ * key needs a migration.
+ */
+const recordInboundConsentEventOnce = async (
+	admin: SupabaseClient<Database>,
+	input: Parameters<typeof recordConsentEventInSupabase>[1],
+): Promise<void> => {
+	const providerMessageId = input.metadata?.providerMessageId;
+	if (typeof providerMessageId === "string" && providerMessageId.length > 0) {
+		// biome-ignore lint/suspicious/noExplicitAny: consent_events not yet in generated types
+		const existing = await (admin as any)
+			.from("consent_events")
+			.select("id")
+			.eq("workspace_id", input.workspaceId)
+			.eq("contact_id", input.contactId)
+			.eq("event_type", input.eventType)
+			.eq("source", input.source)
+			.eq("metadata->>providerMessageId", providerMessageId)
+			.limit(1);
+		if (!existing.error && (existing.data ?? []).length > 0) {
+			return;
+		}
+		if (existing.error) {
+			console.warn(
+				`[processStoredWebhookEvent] consent re-run check failed, recording anyway: ${existing.error.message}`,
+			);
+		}
+	}
+	await recordConsentEventInSupabase(admin, input);
+};
+
 export const queueJourneyResumeForInboundReply = async (
 	admin: SupabaseClient<Database>,
 	input: {
@@ -1438,6 +1490,8 @@ const processStoredWebhookEventInner = async (
 	let processedAccountAlerts = 0;
 	const scopedInboundMessages: ScopedInboundMessageBroadcastPayload[] = [];
 	const scopedStatusUpdates: ScopedStatusBroadcastPayload[] = [];
+	/** WEBHOOK_EARLY_BROADCAST: conversations already announced after insert. */
+	const earlyBroadcastConversationIds = new Set<string>();
 
 	for (const message of normalized.messages) {
 		const channelId = await ensureChannelForSignal(admin, context.workspaceId, {
@@ -1571,9 +1625,13 @@ const processStoredWebhookEventInner = async (
 				MESSAGE_RECEIVED,
 				buildScopedInboundMessagePayload(webhookEventId, persistedMessage),
 			);
+			// Conversation-scoped (review B2): an unscoped CONVERSATION_UPDATED
+			// makes every open inbox tab run a full 250-row list refresh.
 			void broadcastEvent(context.workspaceId, CONVERSATION_UPDATED, {
 				webhookEventId,
+				conversationId: persistedMessage.conversation_id,
 			});
+			earlyBroadcastConversationIds.add(persistedMessage.conversation_id);
 			broadcastedEarly = true;
 		}
 		timer.lap("msg.early_broadcast");
@@ -1822,7 +1880,7 @@ const processStoredWebhookEventInner = async (
 				contact.subscriber_status !== "unsubscribed" &&
 				effects.shouldRun("consent_opt_in")
 			) {
-				await recordConsentEventInSupabase(admin, {
+				await recordInboundConsentEventOnce(admin, {
 					workspaceId: context.workspaceId,
 					contactId: contact.id,
 					channelId,
@@ -1843,7 +1901,7 @@ const processStoredWebhookEventInner = async (
 			if (consentKeyword !== null && effects.shouldRun("consent_keyword")) {
 				const eventType = consentKeyword === "stop" ? "opted_out" : "opted_in";
 				// Record consent event (trigger updates contacts.consent_state).
-				await recordConsentEventInSupabase(admin, {
+				await recordInboundConsentEventOnce(admin, {
 					workspaceId: context.workspaceId,
 					contactId: contact.id,
 					channelId,
@@ -1950,22 +2008,33 @@ const processStoredWebhookEventInner = async (
 						.eq("trigger", "contact.created");
 
 					for (const journey of journeysToTrigger ?? []) {
-						await queueOutboxJobInSupabase(
-							admin,
-							{
-								jobType: "journey_trigger",
-								payload: {
-									journeyId: journey.id,
-									contactId: contact.id,
-									channelId,
-									triggerContext: {
-										source: "contact.created",
-										inboundMessageId: persistedMessage.id,
-									},
-								} as Json,
-							},
-							context.workspaceId,
-						);
+						try {
+							await queueOutboxJobInSupabase(
+								admin,
+								{
+									jobType: "journey_trigger",
+									// BORD-1093 review B3: one contact.created run per journey
+									// and contact, even if this group re-runs (crash before
+									// the ledger flush, the same job running twice, replay).
+									dedupeKey: `journey:contact.created:${journey.id}:${contact.id}`,
+									payload: {
+										journeyId: journey.id,
+										contactId: contact.id,
+										channelId,
+										triggerContext: {
+											source: "contact.created",
+											inboundMessageId: persistedMessage.id,
+										},
+									} as Json,
+								},
+								context.workspaceId,
+							);
+						} catch (enqueueError) {
+							// Already queued by an earlier run of this group: done.
+							if (!isDuplicateOutboxJobError(enqueueError)) {
+								throw enqueueError;
+							}
+						}
 					}
 					effects.markDone("contact_created_journeys");
 				} catch (journeyTriggerError) {
@@ -2002,10 +2071,15 @@ const processStoredWebhookEventInner = async (
 					});
 					effects.markDone("journey_resume");
 				} catch (journeyResumeError) {
-					// Non-critical — don't break inbound processing
-					console.warn(
-						`[processStoredWebhookEvent] journey resume check failed for contact ${contact.id}: ${journeyResumeError instanceof Error ? journeyResumeError.message : String(journeyResumeError)}`,
-					);
+					if (isDuplicateOutboxJobError(journeyResumeError)) {
+						// `journey.resume:<wait>` already queued by an earlier run.
+						effects.markDone("journey_resume");
+					} else {
+						// Non-critical — don't break inbound processing
+						console.warn(
+							`[processStoredWebhookEvent] journey resume check failed for contact ${contact.id}: ${journeyResumeError instanceof Error ? journeyResumeError.message : String(journeyResumeError)}`,
+						);
+					}
 				}
 			}
 			timer.lap("msg.journeys");
@@ -2048,7 +2122,7 @@ const processStoredWebhookEventInner = async (
 						!conversationNeedsHuman &&
 						!conversationRobotPaused
 					) {
-						await admin.from("outbox_jobs").insert({
+						const agentRunInsert = await admin.from("outbox_jobs").insert({
 							workspace_id: context.workspaceId,
 							job_type: "agent.run",
 							status: "pending",
@@ -2066,6 +2140,16 @@ const processStoredWebhookEventInner = async (
 								triggerSource: "webhook.inbound",
 							} as Json,
 						});
+						// A duplicate means an earlier run already queued it; any other
+						// error must not be recorded as done (review N5).
+						if (
+							agentRunInsert.error &&
+							!isDuplicateOutboxJobError(agentRunInsert.error)
+						) {
+							throw new Error(
+								`queue agent.run: ${agentRunInsert.error.message}`,
+							);
+						}
 					}
 					effects.markDone("auto_reply");
 				} catch (error) {
@@ -2555,7 +2639,22 @@ const processStoredWebhookEventInner = async (
 	for (const messagePayload of scopedInboundMessages) {
 		void broadcastEvent(context.workspaceId, MESSAGE_RECEIVED, messagePayload);
 	}
-	if (processedMessages > 0) {
+	if (earlyBroadcastEnabled) {
+		// The early pair already announced each message. This final event only
+		// carries post-effect state (STOP unsubscribe / auto-archive, CTWA
+		// labels, campaign-route archive), so scope it to the touched
+		// conversations: never an unscoped full inbox refresh (review B2).
+		const touchedConversationIds = new Set([
+			...earlyBroadcastConversationIds,
+			...scopedInboundMessages.map((payload) => payload.conversationId),
+		]);
+		for (const conversationId of touchedConversationIds) {
+			void broadcastEvent(context.workspaceId, CONVERSATION_UPDATED, {
+				webhookEventId,
+				conversationId,
+			});
+		}
+	} else if (processedMessages > 0) {
 		void broadcastEvent(context.workspaceId, CONVERSATION_UPDATED, {
 			webhookEventId,
 		});

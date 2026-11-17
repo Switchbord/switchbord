@@ -3,7 +3,7 @@
 // broadcast goes out right after the message insert; per-stage timings are
 // logged without payload contents.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MESSAGE_RECEIVED } from "../../broadcast-events";
+import { CONVERSATION_UPDATED, MESSAGE_RECEIVED } from "../../broadcast-events";
 import { processStoredWebhookEventInSupabase } from "../webhook";
 import { createFakeSupabase } from "./support/fake-supabase";
 
@@ -150,6 +150,22 @@ const messageReceivedBroadcasts = () =>
 	broadcastEventMock.mock.calls.filter((call) => call[1] === MESSAGE_RECEIVED)
 		.length;
 
+const conversationUpdatedPayloads = () =>
+	broadcastEventMock.mock.calls
+		.filter((call) => call[1] === CONVERSATION_UPDATED)
+		.map((call) => call[2] as Record<string, unknown>);
+
+/** The effects ran, but their ledger rows never landed (crash / ECS stop). */
+const loseLedgerWrites = (fake: ReturnType<typeof createFakeSupabase>) =>
+	fake.failOnce(
+		"message_events",
+		"upsert",
+		"connection reset by peer",
+		(rows) =>
+			rows.some((row) => String(row.provider_event_id).startsWith("effect:")),
+		2, // the per-message flush and the failure-path flush
+	);
+
 describe("processStoredWebhookEventInSupabase — retry after partial failure", () => {
 	beforeEach(() => {
 		broadcastEventMock.mockReset();
@@ -248,6 +264,101 @@ describe("processStoredWebhookEventInSupabase — retry after partial failure", 
 			});
 			expect(effectCounts(fake)).toEqual(before);
 			expect(messageReceivedBroadcasts()).toBe(broadcastsBefore);
+		});
+
+		it("a crash before the ledger flush re-runs groups without duplicating sends", async () => {
+			const fake = createFakeSupabase(seed());
+			loseLedgerWrites(fake);
+			await expect(
+				processStoredWebhookEventInSupabase(fake.admin, "wh-1"),
+			).rejects.toThrow(/inbound effect ledger/);
+			expect(effectCounts(fake)).toMatchObject({
+				optIn: 1,
+				optOut: 1,
+				journeyTriggers: 1,
+				agentRuns: 1,
+				proactiveDrafts: 1,
+			});
+
+			// Retry with an empty ledger: every group runs again, but nothing
+			// customer-visible (or in the consent history) is duplicated.
+			await processStoredWebhookEventInSupabase(fake.admin, "wh-1");
+			expect(effectCounts(fake)).toEqual({
+				optIn: 1,
+				optOut: 1,
+				journeyTriggers: 1,
+				agentRuns: 1,
+				proactiveDrafts: 1,
+				unsubscribed: 1,
+			});
+			expect(
+				fake
+					.rows("outbox_jobs")
+					.find((row) => row.job_type === "journey_trigger")?.dedupe_key,
+			).toMatch(/^journey:contact\.created:journey-1:/);
+		});
+
+		it("the same event run twice mid-effects (lease re-claim / replay) queues each send once", async () => {
+			for (let seedValue = 1; seedValue <= 40; seedValue += 1) {
+				const fake = createFakeSupabase(seed(), {
+					maxMicrotaskHops: 6,
+					seed: seedValue,
+				});
+				const first = processStoredWebhookEventInSupabase(fake.admin, "wh-1");
+				// The second runner starts once the first is in its effect phase
+				// (message committed, ledger not flushed yet), at a varying point.
+				for (let hop = 0; fake.rows("messages").length === 0; hop += 1) {
+					if (hop > 100_000) throw new Error("first run never inserted");
+					await Promise.resolve();
+				}
+				for (let hop = 0; hop < seedValue * 3; hop += 1) {
+					await Promise.resolve();
+				}
+				const second = processStoredWebhookEventInSupabase(fake.admin, "wh-1");
+				const runs = await Promise.allSettled([first, second]);
+				if (runs.some((run) => run.status === "rejected")) {
+					// The worker retries a failed attempt.
+					await processStoredWebhookEventInSupabase(fake.admin, "wh-1");
+				}
+				expect(fake.rows("messages")).toHaveLength(1);
+				expect(effectCounts(fake)).toMatchObject({
+					journeyTriggers: 1,
+					agentRuns: 1,
+					proactiveDrafts: 1,
+					unsubscribed: 1,
+				});
+			}
+		});
+	});
+
+	describe("WEBHOOK_EARLY_BROADCAST=true", () => {
+		beforeEach(() => {
+			process.env.WEBHOOK_EARLY_BROADCAST = "true";
+		});
+
+		it("every CONVERSATION_UPDATED is conversation-scoped (no full inbox refresh)", async () => {
+			const fake = createFakeSupabase(seed());
+			await processStoredWebhookEventInSupabase(fake.admin, "wh-1");
+			const conversationId = fake.rows("conversations")[0]?.id;
+			expect(conversationId).toEqual(expect.any(String));
+			expect(messageReceivedBroadcasts()).toBe(1);
+			const updates = conversationUpdatedPayloads();
+			// Early (after insert) + final (post-effect state), both scoped: the
+			// inbox only does a full 250-row refresh for an event without an id.
+			expect(updates).toEqual([
+				{ webhookEventId: "wh-1", conversationId },
+				{ webhookEventId: "wh-1", conversationId },
+			]);
+		});
+
+		it("flag off keeps the legacy single unscoped event (coalesced client-side)", async () => {
+			delete process.env.WEBHOOK_EARLY_BROADCAST;
+			const fake = createFakeSupabase(seed());
+			await processStoredWebhookEventInSupabase(fake.admin, "wh-1");
+			expect(messageReceivedBroadcasts()).toBe(1);
+			expect(conversationUpdatedPayloads()).toEqual([
+				{ webhookEventId: "wh-1" },
+			]);
 		});
 	});
 
