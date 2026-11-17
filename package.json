@@ -1,6 +1,6 @@
 {
 	"name": "switchbord",
-	"version": "0.18.160",
+	"version": "0.18.161",
 	"private": true,
 	"description": "An open-source Whatsapp operations platform.",
 	"license": "MIT",
@@ -70,6 +70,11 @@
 		"yaml": "^2.8.3"
 	},
 	"pnpm": {
+		"overrides": {
+			"cmdk>@radix-ui/react-dialog": "1.1.19",
+			"cmdk>@radix-ui/react-primitive": "2.1.7",
+			"vaul>@radix-ui/react-dialog": "1.1.19"
+		},
 		"onlyBuiltDependencies": [
 			"@fingerprint/react",
 			"@parcel/watcher",

@@ -2,6 +2,24 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.161 — 2026-11-17
+
+### Fixed
+- **Inbox: no more crashes into "Something went wrong loading your inbox" (BORD-1126).**
+  - The cause was React #185 (Maximum update depth exceeded). Radix ScrollArea 1.2.10 composed refs with an inline function, and under React 19.2 that loops.
+  - `radix-ui` is now pinned to `1.6.2`, replacing `latest` (which had resolved 1.4.3). 1.6.2 is the first release free of the unstable composed-ref pattern without the 1.6.1 stale-Escape regression.
+  - Scoped pnpm overrides move `vaul` and `cmdk` onto the same fixed dialog stack, so there is one copy of each package.
+  - New tests: a RED-first ref-stability test, a #185 probe, and a static guard that scans every reachable Radix dist.
+- **The inbox error boundary now logs and reports client errors** (`captureException`, `boundary: inbox`). Before, it showed the fallback and left no trace. Server errors are still reported once, via `onRequestError`.
+
+### Changed
+- **Upstream Radix behaviour fixes come with the upgrade:**
+  - a closed Select trigger no longer has `aria-controls`;
+  - menus close when the window loses focus;
+  - ToggleGroup gains `radiogroup`/`toolbar` roles;
+  - ScrollArea scrollbars gain `data-state`.
+- No visual changes are intended.
+
 ## v0.18.160 — 2026-11-17
 
 ### Fixed
