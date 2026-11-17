@@ -11,10 +11,13 @@ export default function InboxError({
 	reset: () => void;
 }) {
 	// Report every error that reaches this boundary (BORD-1126: a React #185
-	// render loop crashed the inbox here and left no trace).
+	// render loop crashed the inbox here and left no trace). Errors with a
+	// digest were thrown on the server and are already reported there by
+	// `onRequestError` (instrumentation.ts), so only client errors go out here.
 	useEffect(() => {
 		console.error("[inbox] error boundary", error);
-		captureException(error, { boundary: "inbox", digest: error.digest });
+		if (error.digest) return;
+		captureException(error, { boundary: "inbox" });
 	}, [error]);
 
 	return (

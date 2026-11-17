@@ -19,10 +19,8 @@ describe("InboxError boundary (BORD-1126)", () => {
 		vi.restoreAllMocks();
 	});
 
-	it("logs and reports the error once per error", () => {
-		const error = Object.assign(new Error("Maximum update depth exceeded"), {
-			digest: "digest-1",
-		});
+	it("logs and reports a client error once per error", () => {
+		const error = new Error("Maximum update depth exceeded");
 		const reset = vi.fn();
 
 		const { rerender } = render(<InboxError error={error} reset={reset} />);
@@ -31,7 +29,6 @@ describe("InboxError boundary (BORD-1126)", () => {
 		expect(captureExceptionMock).toHaveBeenCalledTimes(1);
 		expect(captureExceptionMock).toHaveBeenCalledWith(error, {
 			boundary: "inbox",
-			digest: "digest-1",
 		});
 
 		// A re-render with the same error must not report it again.
@@ -43,8 +40,18 @@ describe("InboxError boundary (BORD-1126)", () => {
 		expect(captureExceptionMock).toHaveBeenCalledTimes(2);
 		expect(captureExceptionMock).toHaveBeenLastCalledWith(next, {
 			boundary: "inbox",
-			digest: undefined,
 		});
+	});
+
+	it("logs but does not re-report server errors (digest set; onRequestError reported them)", () => {
+		const error = Object.assign(new Error("server render failed"), {
+			digest: "digest-1",
+		});
+
+		render(<InboxError error={error} reset={vi.fn()} />);
+
+		expect(console.error).toHaveBeenCalledWith("[inbox] error boundary", error);
+		expect(captureExceptionMock).not.toHaveBeenCalled();
 	});
 
 	it("keeps the fallback UI and the retry action", () => {
