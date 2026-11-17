@@ -1,0 +1,123 @@
+name: DB / real Postgres
+
+# BORD-1087 (T1): replay every migration into the Supabase Postgres image, put
+# the real PostgREST in front, and run the SQL-level and adapter-level suites
+# against it (`pnpm --filter @repo/database test:pg`). CI-only, no runtime change.
+# Kill switch: set the repository variable DB_REAL_POSTGRES_DISABLED=true.
+
+on:
+  pull_request:
+    paths:
+      - "packages/database/**"
+      - "supabase/**"
+      - ".github/workflows/db-real-postgres.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "packages/database/**"
+      - "supabase/**"
+      - ".github/workflows/db-real-postgres.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-real-postgres-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Production runs Supabase Postgres 17.6.
+  PG_HARNESS_IMAGE: public.ecr.aws/supabase/postgres:17.6.1.063
+  PG_HARNESS_REST_IMAGE: public.ecr.aws/supabase/postgrest:v14.5
+  PG_HARNESS_NAME: ci-pg-harness
+  IMAGE_CACHE_DIR: /tmp/pg-harness-images
+
+jobs:
+  real-postgres:
+    if: vars.DB_REAL_POSTGRES_DISABLED != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      # Images are cached (docker save | zstd) under a key that is their tag, so
+      # runs do not depend on anonymous ECR Public pulls. main seeds the cache.
+      - name: Restore image cache
+        id: image-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.IMAGE_CACHE_DIR }}
+          key: pg-harness-images-${{ env.PG_HARNESS_IMAGE }}-${{ env.PG_HARNESS_REST_IMAGE }}
+
+      - name: Load or pull images
+        run: |
+          if [ -f "$IMAGE_CACHE_DIR/images.tar.zst" ]; then
+            zstd -dc "$IMAGE_CACHE_DIR/images.tar.zst" | docker load
+          else
+            docker pull -q "$PG_HARNESS_IMAGE"
+            docker pull -q "$PG_HARNESS_REST_IMAGE"
+          fi
+
+      - name: Start harness (replay migrations, start PostgREST)
+        run: |
+          export PG_HARNESS_ENV_FILE="$RUNNER_TEMP/pg-harness.env"
+          bash supabase/verification/pg-harness/up.sh
+          while IFS='=' read -r key value; do
+            case "$key" in
+              PG_TEST_DATABASE_URL | PG_TEST_ADMIN_DATABASE_URL | PG_TEST_JWT_SECRET) echo "::add-mask::$value" ;;
+            esac
+            echo "$key=$value" >> "$GITHUB_ENV"
+          done < "$PG_HARNESS_ENV_FILE"
+
+      - name: SQL lease verification (BORD-1089 script)
+        run: |
+          command -v psql >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q postgresql-client; }
+          VERIFY_DATABASE_URL="$PG_TEST_DATABASE_URL" bash supabase/verify/run-outbox-fenced-leases.sh
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.31.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # The package tsconfig lists its files explicitly, so type-check the suites here.
+      - name: Typecheck real-Postgres suites
+        run: pnpm --filter @repo/database exec tsc --noEmit -p tsconfig.pg-tests.json
+
+      - name: Real-Postgres suites
+        run: pnpm --filter @repo/database test:pg
+
+      - name: Harness logs on failure
+        if: failure()
+        run: |
+          docker logs --tail 80 "$PG_HARNESS_NAME" || true
+          docker logs --tail 80 "$PG_HARNESS_NAME-rest" || true
+
+      - name: Stop harness
+        if: always()
+        run: bash supabase/verification/pg-harness/down.sh
+
+      - name: Export images for the cache
+        if: steps.image-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p "$IMAGE_CACHE_DIR"
+          docker save "$PG_HARNESS_IMAGE" "$PG_HARNESS_REST_IMAGE" | zstd -T0 -3 -q -o "$IMAGE_CACHE_DIR/images.tar.zst"
+
+      - name: Save image cache
+        if: steps.image-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.IMAGE_CACHE_DIR }}
+          key: pg-harness-images-${{ env.PG_HARNESS_IMAGE }}-${{ env.PG_HARNESS_REST_IMAGE }}
