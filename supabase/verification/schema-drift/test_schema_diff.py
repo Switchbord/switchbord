@@ -72,6 +72,10 @@ BASE = [
      "GRANT ALL ON FUNCTION extensions.armor(bytea) TO dashboard_user;"),
     ("schema_migrations", "TABLE", "supabase_migrations", "postgres",
      "CREATE TABLE supabase_migrations.schema_migrations (\n    version text NOT NULL\n);"),
+    ("objects", "TABLE", "storage", "supabase_storage_admin",
+     "CREATE TABLE storage.objects (\n    id uuid NOT NULL\n);\n\n\nALTER TABLE storage.objects OWNER TO supabase_storage_admin;"),
+    ("jobs_seq", "SEQUENCE", "public", "postgres",
+     "CREATE SEQUENCE public.jobs_seq\n    START WITH 1\n    INCREMENT BY 1;\n\n\nALTER SEQUENCE public.jobs_seq OWNER TO postgres;"),
     ("messages_2026_11_17", "TABLE", "realtime", "supabase_realtime_admin",
      "CREATE TABLE realtime.messages_2026_11_17 (\n    id bigint NOT NULL\n);"),
 ]
@@ -205,6 +209,41 @@ class SchemaDiffFixtures(unittest.TestCase):
                                           replace=("OWNER TO postgres;", "OWNER TO supabase_admin;"))))
         self.assertEqual((item["severity"], item["kind"]), ("P1", "VIEW"))
         self.assertIn("owner differs", item["reason"])
+
+    # --- B3 (re-review): ownership by a client or non-platform role, any kind, any schema ------
+
+    def test_table_owner_moved_to_anon_is_p1(self) -> None:
+        # The owner bypasses RLS (not FORCE), so the anon key could read and write every row.
+        item = self.only(self.diff(tamper(BASE, "outbox_jobs", "TABLE", "public", owner="anon",
+                                          replace=("OWNER TO postgres;", "OWNER TO anon;"))))
+        self.assertEqual((item["severity"], item["kind"]), ("P1", "TABLE"))
+        self.assertIn("owned by a client or non-platform role: anon", item["reason"])
+        self.assertEqual(item["changed"]["prod"], ["ALTER TABLE public.outbox_jobs OWNER TO anon;"])
+
+    def test_platform_schema_table_owner_moved_to_authenticated_is_p1(self) -> None:
+        item = self.only(self.diff(tamper(BASE, "objects", "TABLE", "storage", owner="authenticated", replace=(
+            "OWNER TO supabase_storage_admin;", "OWNER TO authenticated;"))))
+        self.assertEqual((item["severity"], item["schema"]), ("P1", "storage"))
+        self.assertIn("authenticated", item["reason"])
+
+    def test_invoker_function_and_sequence_owned_by_custom_role_are_p1(self) -> None:
+        report = self.diff(tamper(tamper(BASE, "set_updated_at()", "FUNCTION", "app", replace=(
+            "OWNER TO postgres;", "OWNER TO switchbord_vault_reader;")),
+            "jobs_seq", "SEQUENCE", "public", replace=("OWNER TO postgres;", 'OWNER TO "Anon";')))
+        got = {(i["kind"], i["severity"]) for i in report["items"]}
+        self.assertEqual(got, {("FUNCTION", "P1"), ("SEQUENCE", "P1")}, report["items"])
+
+    def test_object_only_in_prod_owned_by_anon_is_p1_even_in_a_platform_schema(self) -> None:
+        extra = ("objects_shadow", "TABLE", "storage", "anon",
+                 "CREATE TABLE storage.objects_shadow (\n    id uuid NOT NULL\n);\n\n\n"
+                 "ALTER TABLE storage.objects_shadow OWNER TO anon;")
+        item = self.only(self.diff([*BASE, extra]))
+        self.assertEqual((item["severity"], item["where"]), ("P1", "only in prod"))
+        self.assertIn("anon", item["reason"])
+
+    def test_platform_to_platform_table_owner_change_stays_noise(self) -> None:
+        self.assertEqual(self.diff(tamper(BASE, "objects", "TABLE", "storage", owner="supabase_admin", replace=(
+            "OWNER TO supabase_storage_admin;", "OWNER TO supabase_admin;")))["differences"], 0)
 
     # --- existing classifications, unchanged ------------------------------------------------
 

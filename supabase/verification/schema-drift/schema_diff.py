@@ -8,9 +8,11 @@ Each pg_dump TOC entry ("-- Name: X; Type: Y; Schema: Z; Owner: W") becomes one 
 (type, schema, name). Bodies are normalised before comparison so the diff ignores:
   - ordering: entry order, column order inside CREATE TABLE, statement order inside ACL entries;
   - comments (`--` lines) and pg_dump's `\\restrict` / `\\unrestrict` session lines;
-  - owner noise: `Owner:` in headers and `ALTER ... OWNER TO ...;` statements, EXCEPT where the
-    owner decides privileges (SECURITY DEFINER functions, views, materialized views, event
-    triggers, schemas): there an owner change is a difference;
+  - owner noise: `Owner:` in headers and `ALTER ... OWNER TO <platform role>;` statements, EXCEPT
+    where the owner decides privileges (SECURITY DEFINER functions, views, materialized views,
+    event triggers, schemas): there any owner change is a difference. An owner outside the
+    platform allow-list (anon, authenticated, an app role) is kept for every kind, because an
+    owner bypasses RLS unless FORCE and holds every privilege on the object;
   - whitespace.
 Every remaining difference is reported as only-in-A, only-in-B or differs, with a severity.
 Security comes first, in every schema (vault, auth and storage included): a grant or policy
@@ -145,7 +147,9 @@ def normalise(kind: str, body: str) -> str:
     if current:
         statements.append("\n".join(current))
     if not _owner_matters(kind, statements):
-        statements = [s for s in statements if not OWNER_STMT.match(" ".join(s.split()))]
+        # Owners from the platform allow-list are noise here. Any other owner (anon, authenticated, an
+        # app role) is kept: an owner bypasses RLS unless FORCE and holds every privilege on the object.
+        statements = [s for s in statements if not _platform_owner_statement(s)]
     if kind == "TABLE":
         statements = [_sort_table_columns(s) for s in statements]
     if kind in {"ACL", "DEFAULT ACL", "PUBLICATION TABLE"}:
@@ -159,6 +163,20 @@ def _owner_matters(kind: str, statements: list[str]) -> bool:
     if kind in {"FUNCTION", "PROCEDURE"}:
         return any("SECURITY DEFINER" in s for s in statements)
     return kind in OWNER_KINDS
+
+
+def _platform_owner_statement(statement: str) -> bool:
+    text = " ".join(statement.split())
+    if not OWNER_STMT.match(text):
+        return False
+    match = OWNER_OF.match(text)
+    return bool(match) and _role(match["owner"]) in PLATFORM_ROLES
+
+
+def foreign_owner_change(a_body: str, b_body: str) -> bool:
+    """The owner differs, and one side's owner is outside the platform allow-list."""
+    a_owners, b_owners = owners(a_body), owners(b_body)
+    return a_owners != b_owners and bool((a_owners | b_owners) - PLATFORM_ROLES)
 
 
 def _trim(statement: str) -> str:
@@ -260,6 +278,12 @@ def severity(kind: str, schema: str, name: str, side: str, a_body: str, b_body: 
         foreign = sorted(roles - CLIENT_ROLES - PLATFORM_ROLES)
         if foreign:
             return "P1", f"grant/policy for role(s) outside the platform allow-list: {', '.join(foreign)}"
+    if foreign_owner_change(a_body, b_body):
+        foreign_owners = sorted((owners(a_body) | owners(b_body)) - PLATFORM_ROLES)
+        return "P1", (
+            f"owned by a client or non-platform role: {', '.join(foreign_owners)} "
+            "(an owner bypasses RLS unless FORCE and holds every privilege)"
+        )
     if side == "diff" and kind in OWNER_KINDS and owners(a_body) != owners(b_body):
         a_owner = ", ".join(sorted(owners(a_body))) or "?"
         b_owner = ", ".join(sorted(owners(b_body))) or "?"
@@ -336,9 +360,16 @@ def compare(a_path: str, b_path: str, a_label: str, b_label: str) -> dict:
             "severity": sev,
             "reason": reason,
         }
-        if kind in SECURITY_KINDS or (kind in OWNER_KINDS and owners(a_body) != owners(b_body)):
+        owner_lines_only = kind in OWNER_KINDS or (
+            kind not in SECURITY_KINDS and foreign_owner_change(a_body, b_body)
+        )
+        if (
+            kind in SECURITY_KINDS
+            or (kind in OWNER_KINDS and owners(a_body) != owners(b_body))
+            or foreign_owner_change(a_body, b_body)
+        ):
             a_only, b_only = changed_statements(a_body, b_body)
-            if kind in OWNER_KINDS:  # only the owner lines; the body diff is below
+            if owner_lines_only:  # only the owner lines; the body diff is below
                 a_only = [s for s in a_only if OWNER_OF.match(s)]
                 b_only = [s for s in b_only if OWNER_OF.match(s)]
             item["changed"] = {a_label: a_only, b_label: b_only}
