@@ -26,7 +26,7 @@
 	"scripts": {
 		"clean": "git clean -xdf .cache .turbo dist node_modules",
 		"typecheck": "tsc --noEmit",
-		"test": "vitest run"
+		"test": "node ../../scripts/test-hermetic-env.mjs vitest run"
 	},
 	"dependencies": {
 		"@repo/domain": "workspace:*",

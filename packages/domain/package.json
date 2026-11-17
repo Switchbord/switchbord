@@ -10,7 +10,7 @@
 	},
 	"scripts": {
 		"typecheck": "tsc --noEmit",
-		"test": "vitest run",
+		"test": "node ../../scripts/test-hermetic-env.mjs vitest run",
 		"clean": "git clean -xdf .cache .turbo dist node_modules"
 	},
 	"dependencies": {

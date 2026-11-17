@@ -9,7 +9,7 @@
 		"android": "expo start --android",
 		"ios": "expo start --ios",
 		"web": "expo start --web",
-		"test": "vitest run",
+		"test": "node ../../scripts/test-hermetic-env.mjs vitest run",
 		"typecheck": "tsc --noEmit",
 		"lint": "biome check .",
 		"format": "biome format --write ."

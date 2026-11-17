@@ -83,5 +83,32 @@ jobs:
       - name: Test
         run: pnpm test
 
+      # BORD-1109: `build` depends on `test` (turbo.json, envMode loose), so in
+      # a Vercel production build every unit test runs with the deployment env.
+      # Each `test` script runs through scripts/test-hermetic-env.mjs, which
+      # strips that env. This step proves it: the same tests with a
+      # production-shaped env (fake values) must give the same result as the
+      # clean run above. The turbo cache is off (no read, no write) because
+      # these variables are not in the task hash, so a cache hit would replay
+      # the clean result and the check would pass vacuously.
+      - name: Test with production-shaped env (hermetic check)
+        env:
+          VERCEL: "1"
+          VERCEL_ENV: production
+          NODE_ENV: production
+          NEXT_PUBLIC_APP_URL: https://app.example.com
+          STORAGE_DRIVER: aws_s3
+          STORAGE_REGION: eu-south-1
+          STORAGE_BUCKET: hermetic-check-media
+          STORAGE_AWS_ROLE_ARN: arn:aws:iam::000000000000:role/hermetic-check
+          STORAGE_PRIVATE_MEDIA: "true"
+          STORAGE_LEGACY_PUBLIC_URLS: https://legacy-media.example.com,http://legacy-media.example.com
+          MESSAGE_STATUS_CAS: "true"
+          META_SEND_GUARD: "true"
+          WEBHOOK_EFFECT_LEDGER: "true"
+        run: |
+          node --test scripts/test-hermetic-env.test.mjs
+          pnpm exec turbo run test --cache=local:,remote: --continue
+
       - name: Build
         run: pnpm build
