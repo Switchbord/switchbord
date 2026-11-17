@@ -37,6 +37,7 @@ import {
 import dynamic from "next/dynamic";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Virtuoso } from "react-virtuoso";
 import { cancelGbAgentDraftRun } from "@/hooks/use-gb-agent-draft-stream";
 import { formatDateTime } from "@/lib/format-date";
 import { useGbAgentDraftRunsStore } from "@/stores/gb-agent-draft-runs-store";
@@ -93,6 +94,7 @@ const ImageLightbox = dynamic(
 	{ ssr: false },
 );
 
+import { isInboxMobileVirtualListEnabled } from "./inbox/inbox-perf-flags";
 import {
 	INBOX_MESSAGE_DATE_SEPARATOR_CLASS,
 	INBOX_MOBILE_COMPOSER_CLASS,
@@ -120,8 +122,10 @@ import {
 	type ConversationThreadHachureTone,
 	mobileConversationThreadRowClassName,
 } from "./inbox/thread-row-styles";
-import { TypingIndicator } from "./inbox/typing-indicator";
-import { useOperatorTyping } from "./inbox/use-operator-typing";
+import {
+	OperatorTypingIndicator,
+	useOperatorTyping,
+} from "./inbox/use-operator-typing";
 import { resolveComposerKeyAction, useSendMode } from "./inbox/use-send-mode";
 import { getLatestConversationMessage } from "./inbox-sidebar";
 import { MessageSearch } from "./message-search";
@@ -268,6 +272,90 @@ const ConversationListPane = ({
 		return true;
 	});
 
+	// BORD-1101: one row renderer shared by the plain and the virtualized list.
+	const virtualizeList = isInboxMobileVirtualListEnabled();
+	const renderConversationRow = (conversation: Conversation) => {
+		const isSelected = conversation.id === selectedId;
+		const lastMsg = conversation.messages[conversation.messages.length - 1];
+		const preview = lastMsg?.body ?? conversation.subject;
+		const { effectiveHasUnread, hachureTone } =
+			resolveMobileConversationRowVisualState(
+				conversation,
+				gbAgentRuns[conversation.id],
+			);
+		const hasReview = Boolean(
+			conversation.review && !conversation.review.closedAt,
+		);
+		const muted = isMutedAt(conversation.mutedUntil);
+		const robotPaused = isRobotPausedAt(conversation.robotPausedUntil);
+		const flagTone = conversation.activeFlags?.[0]?.color as
+			| ConversationFlagTone
+			| undefined;
+
+		return (
+			<button
+				key={conversation.id}
+				type="button"
+				onClick={() => onSelect(conversation.id)}
+				className={mobileConversationThreadRowClassName({
+					hachureTone,
+					flagTone,
+					hasReview,
+					hasUnread: effectiveHasUnread,
+					isSelected,
+				})}
+			>
+				<div className="flex min-w-0 flex-1 flex-col gap-0.5">
+					<div className="flex min-w-0 items-center gap-1.5">
+						<span
+							className={cn(
+								"truncate text-sm leading-tight",
+								effectiveHasUnread
+									? "font-semibold text-foreground"
+									: "text-foreground/80",
+							)}
+						>
+							{conversation.contact.name}
+						</span>
+						{muted ? (
+							<span
+								className="shrink-0 text-muted-foreground/70"
+								aria-label={t("muted")}
+								title={t("muted")}
+								role="img"
+							>
+								<BellOff className="size-3" />
+							</span>
+						) : null}
+						{robotPaused ? (
+							<span
+								className="shrink-0 text-amber-700/80 dark:text-amber-300/80"
+								aria-label={t("robotPaused")}
+								title={t("robotPaused")}
+								role="img"
+							>
+								<Pause className="size-3" />
+							</span>
+						) : null}
+					</div>
+					<span className="line-clamp-1 text-xs text-muted-foreground">
+						{preview}
+					</span>
+				</div>
+				<div className="flex shrink-0 flex-col items-end gap-1">
+					<RelativeTime
+						value={conversation.lastMessageAt}
+						title="Last message activity"
+						className="text-[10px] text-muted-foreground/60"
+					/>
+					{effectiveHasUnread ? (
+						<span className="size-2 rounded-full bg-emerald-500 dark:bg-emerald-400" />
+					) : null}
+				</div>
+			</button>
+		);
+	};
+
 	return (
 		<div className="flex h-full flex-col">
 			{/* Section tabs */}
@@ -337,98 +425,31 @@ const ConversationListPane = ({
 			</div>
 
 			{/* Conversation list */}
-			<div className="flex-1 overflow-y-auto">
-				{filtered.length === 0 ? (
-					<EmptyState
-						icon={MessageSquareIcon}
-						title={t("empty.title")}
-						description={t("empty.description")}
-						className="px-6 py-12"
-					/>
-				) : null}
-				{filtered.map((conversation) => {
-					const isSelected = conversation.id === selectedId;
-					const lastMsg =
-						conversation.messages[conversation.messages.length - 1];
-					const preview = lastMsg?.body ?? conversation.subject;
-					const { effectiveHasUnread, hachureTone } =
-						resolveMobileConversationRowVisualState(
-							conversation,
-							gbAgentRuns[conversation.id],
-						);
-					const hasReview = Boolean(
-						conversation.review && !conversation.review.closedAt,
-					);
-					const muted = isMutedAt(conversation.mutedUntil);
-					const robotPaused = isRobotPausedAt(conversation.robotPausedUntil);
-					const flagTone = conversation.activeFlags?.[0]?.color as
-						| ConversationFlagTone
-						| undefined;
-
-					return (
-						<button
-							key={conversation.id}
-							type="button"
-							onClick={() => onSelect(conversation.id)}
-							className={mobileConversationThreadRowClassName({
-								hachureTone,
-								flagTone,
-								hasReview,
-								hasUnread: effectiveHasUnread,
-								isSelected,
-							})}
-						>
-							<div className="flex min-w-0 flex-1 flex-col gap-0.5">
-								<div className="flex min-w-0 items-center gap-1.5">
-									<span
-										className={cn(
-											"truncate text-sm leading-tight",
-											effectiveHasUnread
-												? "font-semibold text-foreground"
-												: "text-foreground/80",
-										)}
-									>
-										{conversation.contact.name}
-									</span>
-									{muted ? (
-										<span
-											className="shrink-0 text-muted-foreground/70"
-											aria-label={t("muted")}
-											title={t("muted")}
-											role="img"
-										>
-											<BellOff className="size-3" />
-										</span>
-									) : null}
-									{robotPaused ? (
-										<span
-											className="shrink-0 text-amber-700/80 dark:text-amber-300/80"
-											aria-label={t("robotPaused")}
-											title={t("robotPaused")}
-											role="img"
-										>
-											<Pause className="size-3" />
-										</span>
-									) : null}
-								</div>
-								<span className="line-clamp-1 text-xs text-muted-foreground">
-									{preview}
-								</span>
-							</div>
-							<div className="flex shrink-0 flex-col items-end gap-1">
-								<RelativeTime
-									value={conversation.lastMessageAt}
-									title="Last message activity"
-									className="text-[10px] text-muted-foreground/60"
-								/>
-								{effectiveHasUnread ? (
-									<span className="size-2 rounded-full bg-emerald-500 dark:bg-emerald-400" />
-								) : null}
-							</div>
-						</button>
-					);
-				})}
-			</div>
+			{virtualizeList && filtered.length > 0 ? (
+				// BORD-1101 (FE-06, flag): window the rows like the desktop list.
+				<Virtuoso
+					className="flex-1"
+					style={{ height: "auto", flex: "1 1 0%", minHeight: 0 }}
+					data={filtered}
+					computeItemKey={(_index, conversation) => conversation.id}
+					increaseViewportBy={400}
+					itemContent={(_index, conversation) =>
+						renderConversationRow(conversation)
+					}
+				/>
+			) : (
+				<div className="flex-1 overflow-y-auto">
+					{filtered.length === 0 ? (
+						<EmptyState
+							icon={MessageSquareIcon}
+							title={t("empty.title")}
+							description={t("empty.description")}
+							className="px-6 py-12"
+						/>
+					) : null}
+					{filtered.map(renderConversationRow)}
+				</div>
+			)}
 		</div>
 	);
 };
@@ -687,7 +708,7 @@ const ConversationDetailPane = ({
 	const { mode: sendMode, toggle: toggleSendMode } = useSendMode();
 	const isWebsiteWidgetConversation =
 		conversation.channel.provider === "website_widget";
-	const { typers, notifyTyping } = useOperatorTyping({
+	const { typersStore, notifyTyping } = useOperatorTyping({
 		conversationId: conversation.id,
 		self: currentOperator,
 	});
@@ -1091,9 +1112,7 @@ const ConversationDetailPane = ({
 
 			{/* Compose — stays flex-none, sibling of the scroll region */}
 			<div className={INBOX_MOBILE_COMPOSER_CLASS}>
-				{typers.length > 0 ? (
-					<TypingIndicator className="mb-2" typers={typers} />
-				) : null}
+				<OperatorTypingIndicator className="mb-2" store={typersStore} />
 				{hasPendingSends ? (
 					<div className="mb-2 text-xs text-muted-foreground">
 						{t("sendingMessages", { count: pendingSends.length })}

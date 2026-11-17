@@ -31,6 +31,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 //                       subscribeToWorkspace().reconnect).
 //   - `onReconnected()` → catch-up refetch of conversations + selected thread.
 //   - `onConnectionStatusChange` (optional) → mirror channel SUBSCRIBED/ERROR.
+//
+// BORD-1101 (FE-11): `wakeRecovery: "when_unhealthy"` (opt-in; the host wires
+// it to NEXT_PUBLIC_INBOX_WAKE_SKIP_WHEN_HEALTHY) skips the wake-triggered
+// reconnect + catch-up refetch when the socket still reports connected, no
+// channel error was reported since the last recovery, and the tab was hidden
+// for less than `wakeCatchupHiddenMs` (a plain window focus never hides the
+// tab). Default "always" keeps the previous behaviour: every focus /
+// visibilitychange re-joins all channels and refetches the list.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export type RealtimeConnectionStatus =
@@ -43,6 +51,14 @@ const DEFAULT_HEARTBEAT_MS = 20_000;
 // Don't hammer reconnect: collapse bursts of wake events (visibility + focus +
 // online often fire together) into at most one reconnect attempt per window.
 const RECONNECT_DEBOUNCE_MS = 1_500;
+// "when_unhealthy" wake policy: a tab hidden longer than this always catches up.
+export const DEFAULT_WAKE_CATCHUP_HIDDEN_MS = 60_000;
+
+// Our own reconnect() removes channels, which reports CLOSED for each of them
+// (realtime-js leave → close). Ignore CLOSED this long after a recovery.
+const OWN_TEARDOWN_CLOSED_GRACE_MS = 15_000;
+
+export type RealtimeWakeRecovery = "always" | "when_unhealthy";
 
 interface UseRealtimeKeepaliveInput {
 	readonly enabled: boolean;
@@ -53,6 +69,8 @@ interface UseRealtimeKeepaliveInput {
 	// Catch-up refetch after a (re)connection — pull anything missed while away.
 	readonly onReconnected: () => void;
 	readonly heartbeatMs?: number;
+	readonly wakeRecovery?: RealtimeWakeRecovery;
+	readonly wakeCatchupHiddenMs?: number;
 }
 
 const isClientConnected = (client: SupabaseClient | null): boolean => {
@@ -81,8 +99,12 @@ export const useRealtimeKeepalive = ({
 	reconnect,
 	onReconnected,
 	heartbeatMs = DEFAULT_HEARTBEAT_MS,
+	wakeRecovery = "always",
+	wakeCatchupHiddenMs = DEFAULT_WAKE_CATCHUP_HIDDEN_MS,
 }: UseRealtimeKeepaliveInput): {
 	connectionStatus: RealtimeConnectionStatus;
+	/** Record a channel error/close so the next wake always recovers. */
+	noteChannelDegraded: (status: string) => void;
 } => {
 	const [connectionStatus, setConnectionStatus] =
 		useState<RealtimeConnectionStatus>("connected");
@@ -95,8 +117,25 @@ export const useRealtimeKeepalive = ({
 	getClientRef.current = getClient;
 	reconnectRef.current = reconnect;
 	onReconnectedRef.current = onReconnected;
+	const wakeRecoveryRef = useRef(wakeRecovery);
+	const wakeCatchupHiddenMsRef = useRef(wakeCatchupHiddenMs);
+	wakeRecoveryRef.current = wakeRecovery;
+	wakeCatchupHiddenMsRef.current = wakeCatchupHiddenMs;
 
 	const lastReconnectAtRef = useRef(0);
+	// When the tab went hidden (null while visible) and whether a channel
+	// error/close was reported since the last recovery.
+	const hiddenSinceRef = useRef<number | null>(null);
+	const degradedSinceRecoverRef = useRef(false);
+	const noteChannelDegraded = useCallback((status: string) => {
+		if (
+			status === "CLOSED" &&
+			Date.now() - lastReconnectAtRef.current < OWN_TEARDOWN_CLOSED_GRACE_MS
+		) {
+			return;
+		}
+		degradedSinceRecoverRef.current = true;
+	}, []);
 
 	// Force a reconnect + catch-up refetch, debounced so a burst of wake events
 	// doesn't fire several reconnects back to back.
@@ -106,6 +145,7 @@ export const useRealtimeKeepalive = ({
 			return;
 		}
 		lastReconnectAtRef.current = now;
+		degradedSinceRecoverRef.current = false;
 		setConnectionStatus("reconnecting");
 		try {
 			reconnectRef.current();
@@ -140,9 +180,27 @@ export const useRealtimeKeepalive = ({
 		};
 
 		const handleWake = () => {
-			if (document.hidden) return;
+			if (document.hidden) {
+				hiddenSinceRef.current ??= Date.now();
+				return;
+			}
+			const hiddenForMs =
+				hiddenSinceRef.current === null
+					? 0
+					: Date.now() - hiddenSinceRef.current;
+			hiddenSinceRef.current = null;
 			if (typeof navigator !== "undefined" && navigator.onLine === false) {
 				setConnectionStatus("offline");
+				return;
+			}
+			if (
+				wakeRecoveryRef.current === "when_unhealthy" &&
+				hiddenForMs < wakeCatchupHiddenMsRef.current &&
+				!degradedSinceRecoverRef.current &&
+				isClientConnected(getClientRef.current())
+			) {
+				// Healthy socket and only a brief absence: broadcasts kept
+				// flowing, so there is nothing to re-join or catch up on.
 				return;
 			}
 			// A tab returning to the foreground always recovers: reconnect if
@@ -194,5 +252,5 @@ export const useRealtimeKeepalive = ({
 		};
 	}, [enabled, forceRecover, heartbeatMs]);
 
-	return { connectionStatus };
+	return { connectionStatus, noteChannelDegraded };
 };

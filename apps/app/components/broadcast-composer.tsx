@@ -36,7 +36,12 @@ import {
 	ShieldCheckIcon,
 	UsersIcon,
 } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useCallback, useId, useMemo, useState } from "react";
+import {
+	buildFuturaResponseRoutes,
+	CAMPAIGN_RESPONSE_ROUTES_NAMESPACE,
+} from "@/lib/campaign-response-routes";
 
 import { AudiencePreview } from "./audience-preview";
 import { SegmentBuilder } from "./segment-builder";
@@ -80,26 +85,6 @@ type CampaignPreview = {
 	}>;
 };
 
-const FUTURA_RESPONSE_ROUTES: NonNullable<
-	CampaignMetadataV1["responseRoutes"]
-> = {
-	futura_not_booked: {
-		label: "Non ho ancora prenotato",
-		actions: [
-			{ type: "tag_contact", tagLabel: "futura_not_booked" },
-			{ type: "open_conversation", queue: "sales" },
-		],
-	},
-	futura_already_booked: {
-		label: "Ho già prenotato",
-		actions: [{ type: "tag_contact", tagLabel: "futura_already_booked" }],
-	},
-	marketing_opt_out: {
-		label: "Non contattatemi più",
-		actions: [{ type: "record_opt_out", reason: "marketing_button" }],
-	},
-};
-
 const DEFAULT_MAX_RECIPIENTS = 500;
 
 const selectedTemplateName = (templates: Template[], templateId: string) =>
@@ -115,6 +100,8 @@ export const BroadcastComposer = ({
 	const tagsId = useId();
 	const maxRecipientsId = useId();
 	const confirmId = useId();
+	// BORD-1105: reply-button labels follow the operator's locale.
+	const tResponseRoutes = useTranslations(CAMPAIGN_RESPONSE_ROUTES_NAMESPACE);
 
 	// Form state
 	const [name, setName] = useState("");
@@ -275,7 +262,7 @@ export const BroadcastComposer = ({
 							}
 						: {}),
 				},
-				responseRoutes: FUTURA_RESPONSE_ROUTES,
+				responseRoutes: buildFuturaResponseRoutes(tResponseRoutes),
 				launchSafety: {
 					requireDryRun: true,
 					maxRecipients,
@@ -318,6 +305,7 @@ export const BroadcastComposer = ({
 		name,
 		selectedTemplate,
 		selectedTemplateId,
+		tResponseRoutes,
 	]);
 
 	const materializeDraft = useCallback(async () => {

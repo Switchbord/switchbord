@@ -1,10 +1,4 @@
-import { auth } from "@repo/auth/server";
-import {
-	getRuntimeStatus,
-	getSettingsOverview,
-	getUserSettingsProfile,
-	getUserWorkspaces,
-} from "@repo/database";
+import { getRuntimeIdentity } from "@repo/database";
 import { Separator } from "@repo/design-system/components/ui/separator";
 import {
 	SidebarInset,
@@ -28,7 +22,13 @@ import {
 } from "@/i18n/routing";
 import type { BreadcrumbCrumb } from "@/lib/derive-breadcrumbs";
 import { shouldShowGettingStartedFlow } from "@/lib/onboarding-access";
-import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
+import {
+	getRequestAuth,
+	getRequestOperatorAccess,
+	getRequestSettingsOverview,
+	getRequestUserSettingsProfile,
+	getRequestUserWorkspaces,
+} from "@/lib/request-scope";
 import type { WorkspaceInfo } from "@/lib/workspace-context";
 import { AppShellBreadcrumbs } from "./app-shell-breadcrumbs";
 import { CommandPalette } from "./command-palette";
@@ -96,11 +96,14 @@ export const AppShell = async ({
 	breadcrumbs?: BreadcrumbCrumb[] | "auto";
 	actions?: ReactNode;
 	children: ReactNode;
-	runtimeStatus?: RuntimeStatus;
+	// Only these two fields are rendered (BORD-1097 API-08).
+	runtimeStatus?: Pick<RuntimeStatus, "buildVersion" | "environment">;
 	workspaceContext?: WorkspaceContext;
 	noPadding?: boolean;
 }) => {
-	const authState = await auth();
+	// BORD-1097 (API-09): request-memoised, so a page that already resolved
+	// auth/access/settings (e.g. /inbox) does not pay for them again here.
+	const authState = await getRequestAuth();
 
 	let currentWorkspaceId: string | null = workspaceContext?.id ?? null;
 	let currentWorkspaceRole = "user";
@@ -114,7 +117,7 @@ export const AppShell = async ({
 	let currentUserDisplayName = authState.user?.email ?? "Operator";
 
 	if (authState.userId) {
-		const access = await resolveOperatorWorkspaceAccessForRequest({
+		const access = await getRequestOperatorAccess({
 			userId: authState.userId,
 			email: authState.user?.email,
 			emailConfirmed: Boolean(authState.user?.email_confirmed_at),
@@ -131,17 +134,22 @@ export const AppShell = async ({
 		currentWorkspaceId = access.workspace.id;
 		currentWorkspaceRole = access.role ?? "user";
 		resolvedWorkspaceContext = access.workspace;
-		try {
-			const profile = await getUserSettingsProfile({
+		// Profile and memberships are independent reads (the /inbox page
+		// preloads both). A profile failure falls back to the email as before.
+		const [profileDisplayName, workspaceMemberships] = await Promise.all([
+			getRequestUserSettingsProfile({
 				workspaceId: access.workspace.id,
 				userId: authState.userId,
 				email: authState.user?.email ?? null,
-			});
-			currentUserDisplayName = profile.displayName;
-		} catch {
-			currentUserDisplayName = authState.user?.email ?? "Operator";
-		}
-		memberships = await getUserWorkspaces(authState.userId);
+			}).then(
+				(profile) => profile.displayName,
+				() => null,
+			),
+			getRequestUserWorkspaces(authState.userId),
+		]);
+		currentUserDisplayName =
+			profileDisplayName ?? authState.user?.email ?? "Operator";
+		memberships = workspaceMemberships;
 
 		// Build WorkspaceInfo objects for the switcher
 		currentWorkspaceInfo = {
@@ -165,9 +173,8 @@ export const AppShell = async ({
 		redirect("/sign-in" as Route);
 	}
 
-	const resolvedRuntimeStatus =
-		// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
-		runtimeStatus ?? (await getRuntimeStatus(currentWorkspaceId!));
+	// Build + environment come from env; no count queries (BORD-1097 API-08).
+	const resolvedRuntimeStatus = runtimeStatus ?? getRuntimeIdentity();
 	const environmentLabel = formatEnvironmentLabel(
 		resolvedRuntimeStatus.environment,
 	);
@@ -186,7 +193,7 @@ export const AppShell = async ({
 	let showGettingStarted = false;
 	if (currentWorkspaceId) {
 		try {
-			const overview = await getSettingsOverview(currentWorkspaceId);
+			const overview = await getRequestSettingsOverview(currentWorkspaceId);
 			showGettingStarted = shouldShowGettingStartedFlow({
 				role: currentWorkspaceRole as WorkspaceMemberRole,
 				onboardingComplete: overview.onboarding.complete,

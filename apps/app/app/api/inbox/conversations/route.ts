@@ -1,4 +1,3 @@
-import { auth } from "@repo/auth/server";
 import {
 	getConversationById,
 	listConversationsKeyset,
@@ -9,7 +8,11 @@ import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { stripClientContextUnlessEnabled } from "@/lib/gb-travio-client-context";
-import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
+import {
+	getRequestAuth,
+	getRequestOperatorAccess,
+	withInboxServerTiming,
+} from "@/lib/request-scope";
 
 const MAX_INBOX_PAGE_SIZE = 500;
 const MAX_ID_FILTERS = 100;
@@ -76,12 +79,12 @@ const parseRepeatedStrings = (
 };
 
 const resolveInboxAccess = async (request: Request) => {
-	const authState = await auth();
+	const authState = await getRequestAuth();
 	if (!authState.userId) {
 		throw new Error("unauthenticated");
 	}
 
-	const access = await resolveOperatorWorkspaceAccessForRequest({
+	const access = await getRequestOperatorAccess({
 		userId: authState.userId,
 		email: authState.user?.email,
 		emailConfirmed: Boolean(authState.user?.email_confirmed_at),
@@ -127,7 +130,7 @@ const inboxErrorResponse = (error: unknown) => {
 	);
 };
 
-export const GET = async (request: Request) => {
+const listInboxConversations = async (request: Request) => {
 	try {
 		const { workspaceId } = await resolveInboxAccess(request);
 		const url = new URL(request.url);
@@ -224,7 +227,7 @@ export const GET = async (request: Request) => {
 	}
 };
 
-export const POST = async (request: Request) => {
+const startInboxConversation = async (request: Request) => {
 	try {
 		const { workspaceId } = await resolveInboxAccess(request);
 		const payload = startConversationSchema.parse(
@@ -242,3 +245,13 @@ export const POST = async (request: Request) => {
 		return inboxErrorResponse(error);
 	}
 };
+
+export const GET = withInboxServerTiming(
+	"inbox.conversations.list",
+	listInboxConversations,
+);
+
+export const POST = withInboxServerTiming(
+	"inbox.conversations.start",
+	startInboxConversation,
+);
