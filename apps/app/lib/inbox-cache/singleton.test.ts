@@ -4,13 +4,26 @@
 
 import "fake-indexeddb/auto";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
 	getInboxCacheStore,
 	resetInboxCacheStoreForTests,
 } from "./create-store";
 
 describe("getInboxCacheStore singleton", () => {
+	// getInboxCacheStore() starts a lazy `import("./dexie-store")` (then
+	// "./posthog") that these synchronous tests never await. On a slow
+	// machine the file's environment was torn down before that import
+	// loaded: three Vitest `EnvironmentTeardownError`s ("Cannot load
+	// .../dexie/import-wrapper.mjs ... after the environment was torn
+	// down") failed the switchbord-app Vercel build of PR #1620. Loading
+	// both modules up front makes the lazy import resolve from the module
+	// cache, so nothing is loaded after teardown.
+	beforeAll(async () => {
+		await import("./dexie-store");
+		await import("./posthog");
+	});
+
 	afterEach(() => {
 		resetInboxCacheStoreForTests();
 	});
