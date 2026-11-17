@@ -2,6 +2,18 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.158 — 2026-11-17
+
+### Fixed
+- **Production builds no longer depend on the deployment's env in unit tests (BORD-1109).**
+  - **Why:** Vercel builds run every package's unit tests (`build` depends on `test`), and until now those tests saw the full production env. Turning on the private-media settings therefore failed both production builds, even though CI was green.
+  - **Fix:** `scripts/test-hermetic-env.mjs` now runs every vitest `test` script with only system and tooling variables. Tests behave the same in a Vercel build as in clean CI, whatever the project env holds.
+  - **Turbo cache:** the wrapper is part of the `test` task hash, so a build can no longer replay a cached clean result and hide an env leak.
+
+### Added
+- **A CI guard** re-runs all unit tests with production-shaped settings (private media on, S3 driver, OIDC role, pipeline flags on) and with the turbo cache bypassed. It also fails if a package's vitest script skips the wrapper.
+- **`@repo/storage` unit tests (63) now run in CI and builds.** Before this they never ran.
+
 ## v0.18.157 — 2026-11-17
 
 ### Added
