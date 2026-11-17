@@ -156,6 +156,8 @@ export const extractMetaGraphError = (raw: unknown): MetaGraphErrorDetails => {
 /**
  * Classify a Meta send error. `code` wins over `httpStatus`; without a code,
  * 4xx/5xx are treated as transient (bounded retry), never as permanent.
+ * A 5xx without a code is also *ambiguous* (see `isAmbiguousMetaHttpFailure`):
+ * callers with a double-send guard must not re-POST it.
  */
 export const classifyMetaSendError = (input: {
 	readonly code?: number | null;
@@ -200,9 +202,29 @@ export const classifyMetaSendError = (input: {
 		retryable: true,
 		retryAfterMs: 30_000,
 		label:
-			code !== null ? "unclassified_meta_error" : "unclassified_http_error",
+			code !== null
+				? "unclassified_meta_error"
+				: isAmbiguousMetaHttpFailure({ code, httpStatus })
+					? "http_5xx_no_error_code"
+					: "unclassified_http_error",
 	};
 };
+
+/**
+ * A 5xx without a Graph error code is an ambiguous outcome: Meta's edge can
+ * answer 500/502/503/504 after the request reached Meta, possibly after the
+ * message was accepted. Treat it like a timeout (outcome unknown, never
+ * re-POST) when a double-send guard is on. Coded 5xx (1, 2, 131000, 131016,
+ * 133004) are real Graph rejections and stay transient.
+ */
+export const isAmbiguousMetaHttpFailure = (input: {
+	readonly code?: number | null;
+	readonly httpStatus?: number | null;
+}): boolean =>
+	(input.code ?? null) === null &&
+	typeof input.httpStatus === "number" &&
+	input.httpStatus >= 500 &&
+	input.httpStatus <= 599;
 
 const PRE_SEND_NETWORK_ERROR_CODES = new Set([
 	"ENOTFOUND",

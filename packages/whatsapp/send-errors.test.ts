@@ -3,6 +3,7 @@ import {
 	classifyMetaSendError,
 	DEFAULT_META_SEND_TIMEOUT_MS,
 	extractMetaGraphError,
+	isAmbiguousMetaHttpFailure,
 	isPreSendNetworkError,
 	resolveMetaSendTimeoutMs,
 } from "./send-errors";
@@ -90,11 +91,40 @@ describe("classifyMetaSendError", () => {
 		expect(classifyMetaSendError({ httpStatus: 502 })).toMatchObject({
 			errorClass: "transient",
 			retryable: true,
+			label: "http_5xx_no_error_code",
+		});
+		expect(classifyMetaSendError({ httpStatus: 400 })).toMatchObject({
+			errorClass: "transient",
+			label: "unclassified_http_error",
 		});
 		expect(classifyMetaSendError({ httpStatus: 429 })).toMatchObject({
 			errorClass: "rate_limited",
 			retryable: true,
 		});
+	});
+});
+
+describe("isAmbiguousMetaHttpFailure", () => {
+	it.each([
+		500, 502, 503, 504,
+	])("a bare %i may have been accepted", (status) => {
+		expect(isAmbiguousMetaHttpFailure({ code: null, httpStatus: status })).toBe(
+			true,
+		);
+		expect(isAmbiguousMetaHttpFailure({ httpStatus: status })).toBe(true);
+	});
+
+	it("a coded 5xx is a real Graph rejection", () => {
+		for (const code of [1, 2, 131000, 131016, 133004]) {
+			expect(isAmbiguousMetaHttpFailure({ code, httpStatus: 500 })).toBe(false);
+		}
+	});
+
+	it("4xx, 429 and a missing status are not ambiguous", () => {
+		expect(isAmbiguousMetaHttpFailure({ httpStatus: 400 })).toBe(false);
+		expect(isAmbiguousMetaHttpFailure({ httpStatus: 429 })).toBe(false);
+		expect(isAmbiguousMetaHttpFailure({ httpStatus: null })).toBe(false);
+		expect(isAmbiguousMetaHttpFailure({})).toBe(false);
 	});
 });
 

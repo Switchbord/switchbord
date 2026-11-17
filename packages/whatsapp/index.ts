@@ -99,6 +99,7 @@ export {
 	classifyMetaSendError,
 	DEFAULT_META_SEND_TIMEOUT_MS,
 	extractMetaGraphError,
+	isAmbiguousMetaHttpFailure,
 	isPreSendNetworkError,
 	META_SEND_ERROR_TABLE,
 	resolveMetaSendTimeoutMs,

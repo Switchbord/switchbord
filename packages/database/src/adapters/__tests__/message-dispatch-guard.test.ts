@@ -18,6 +18,8 @@ type Behaviour =
 	| { readonly kind: "accept_then_hang" }
 	| { readonly kind: "accept_then_timeout_now" }
 	| { readonly kind: "error"; readonly status: number; readonly code: number }
+	/** Meta kept the message, but its edge answered a bare 5xx (no Graph body). */
+	| { readonly kind: "accept_then_bare_5xx"; readonly status: number }
 	| { readonly kind: "refused" };
 
 /** Fake Meta: records every POST that reached it and how many it accepted. */
@@ -43,6 +45,12 @@ const createFakeMeta = (behaviours: Behaviour[]) => {
 				);
 			}
 			state.accepted += 1;
+			if (behaviour.kind === "accept_then_bare_5xx") {
+				return new Response("<html><body>Bad Gateway</body></html>", {
+					status: behaviour.status,
+					headers: { "content-type": "text/html" },
+				});
+			}
 			if (behaviour.kind === "accept_then_timeout_now") {
 				// Meta kept the message; our deadline fired before the response.
 				throw new DOMException("The operation timed out.", "TimeoutError");
@@ -121,6 +129,52 @@ const seedTables = (messageOverrides: Record<string, unknown> = {}) => ({
 		},
 	],
 });
+
+/** A MARKETING template on an MM-API-enabled channel (routes to /marketing_messages). */
+const seedMarketingTables = () => {
+	const tables = seedTables({
+		send_mode: "template",
+		template_name: "promo",
+		body: null,
+		payload: { templateLocale: "en" },
+	});
+	return {
+		...tables,
+		channels: tables.channels.map((channel) => ({
+			...channel,
+			mm_api_enabled: true,
+			marketing_send_mode: "mm_api",
+		})),
+		templates: [
+			{
+				id: "tpl-1",
+				workspace_id: "ws-1",
+				channel_id: "ch-1",
+				name: "promo",
+				locale: "en",
+				category: "marketing",
+				status: "approved",
+				body: "Promo",
+				updated_at: "2026-11-16T08:00:00.000Z",
+			},
+		],
+	};
+};
+
+/** Structured `console.warn` JSON lines emitted for one event name. */
+const warnLines = (
+	spy: { readonly mock: { readonly calls: readonly unknown[][] } },
+	event: string,
+) =>
+	spy.mock.calls
+		.map(([line]): Record<string, unknown> | null => {
+			try {
+				return JSON.parse(String(line)) as Record<string, unknown>;
+			} catch {
+				return null;
+			}
+		})
+		.filter((line) => line?.event === event);
 
 const job = (attempt = 1) =>
 	({
@@ -218,9 +272,92 @@ describe("dispatchMessageViaMetaInSupabase — send hardening", () => {
 		});
 	});
 
+	it("flag off: a bare 502 after Meta accepted is re-POSTed on retry (legacy double send)", async () => {
+		const meta = createFakeMeta([
+			{ kind: "accept_then_bare_5xx", status: 502 },
+			{ kind: "accept" },
+		]);
+		vi.stubGlobal("fetch", meta.fetchImpl);
+		const fake = createFakeSupabase(seedTables());
+		expect(await attempt(fake, 1)).toMatchObject({
+			metaErrorClass: "transient",
+		});
+		expect(await attempt(fake, 2)).toBe("ok");
+		expect(meta.state.accepted).toBe(2); // the customer got it twice
+	});
+
 	describe("META_SEND_GUARD=true", () => {
 		beforeEach(() => {
 			process.env.META_SEND_GUARD = "true";
+		});
+
+		it.each([
+			500, 502, 503, 504,
+		])("a bare %i after Meta accepted is never re-POSTed (outcome unknown)", async (status) => {
+			const meta = createFakeMeta([{ kind: "accept_then_bare_5xx", status }]);
+			vi.stubGlobal("fetch", meta.fetchImpl);
+			const fake = createFakeSupabase(seedTables());
+			expect(await attempt(fake, 1)).toBe("completed_without_send");
+			// Even if the job runs again (lease expiry, manual retry): no POST.
+			expect(await attempt(fake, 2)).toBe("completed_without_send");
+			expect(meta.state.posts).toBe(1);
+			expect(meta.state.accepted).toBe(1);
+			expect(message(fake)).toMatchObject({
+				status: "failed",
+				error_code: DISPATCH_OUTCOME_UNKNOWN,
+				payload: {
+					dispatch: { state: "unknown", reason: "http_5xx_no_error_code" },
+				},
+			});
+		});
+
+		it("a coded 5xx (131000) is a real Graph rejection and is retried", async () => {
+			const meta = createFakeMeta([
+				{ kind: "error", status: 500, code: 131000 },
+				{ kind: "accept" },
+			]);
+			vi.stubGlobal("fetch", meta.fetchImpl);
+			const fake = createFakeSupabase(seedTables());
+			expect(await attempt(fake, 1)).toMatchObject({
+				metaErrorClass: "transient",
+			});
+			expect(await attempt(fake, 2)).toBe("ok");
+			expect(meta.state.posts).toBe(2);
+			expect(meta.state.accepted).toBe(1);
+		});
+
+		it("MM API: a bare 503 after Meta accepted is never re-POSTed", async () => {
+			const meta = createFakeMeta([
+				{ kind: "accept_then_bare_5xx", status: 503 },
+			]);
+			vi.stubGlobal("fetch", meta.fetchImpl);
+			const fake = createFakeSupabase(seedMarketingTables());
+			expect(await attempt(fake, 1)).toBe("completed_without_send");
+			expect(await attempt(fake, 2)).toBe("completed_without_send");
+			expect(String(meta.fetchImpl.mock.calls[0]?.[0])).toContain(
+				"/marketing_messages",
+			);
+			expect(meta.state.posts).toBe(1);
+			expect(message(fake)).toMatchObject({
+				status: "failed",
+				error_code: DISPATCH_OUTCOME_UNKNOWN,
+				payload: {
+					dispatch: { state: "unknown", reason: "http_5xx_no_error_code" },
+				},
+			});
+		});
+
+		it("MM API: an accepted send is stored once and not re-POSTed", async () => {
+			const meta = createFakeMeta([{ kind: "accept" }]);
+			vi.stubGlobal("fetch", meta.fetchImpl);
+			const fake = createFakeSupabase(seedMarketingTables());
+			expect(await attempt(fake, 1)).toBe("ok");
+			expect(await attempt(fake, 2)).toBe("ok");
+			expect(meta.state.posts).toBe(1);
+			expect(message(fake)).toMatchObject({
+				provider_message_id: "wamid.sent-1",
+				payload: { dispatch: { state: "accepted" } },
+			});
 		});
 
 		it("a POST that succeeds but times out is never sent twice (1,000 runs)", async () => {
@@ -336,6 +473,52 @@ describe("dispatchMessageViaMetaInSupabase — send hardening", () => {
 			const { result, fake } = await runError(131049);
 			expect(result).toBe("completed_without_send");
 			expect(message(fake)).toMatchObject({ error_code: "meta_131049" });
+		});
+
+		it("dropped 131042 / 131049 sends stay visible: failed row + structured warn", async () => {
+			const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+			try {
+				const cloud = await runError(131042);
+				expect(message(cloud.fake)).toMatchObject({
+					status: "failed",
+					error_code: "meta_131042",
+				});
+				// MM API (marketing) path: 131049 is the per-user marketing limit.
+				const meta = createFakeMeta([
+					{ kind: "error", status: 400, code: 131049 },
+				]);
+				vi.stubGlobal("fetch", meta.fetchImpl);
+				const mmFake = createFakeSupabase(seedMarketingTables());
+				expect(await attempt(mmFake, 1)).toBe("completed_without_send");
+				expect(message(mmFake)).toMatchObject({
+					status: "failed",
+					error_code: "meta_mm_131049",
+				});
+				const lines = warnLines(warn, "message.dispatch.permanent_failure");
+				expect(lines).toEqual([
+					expect.objectContaining({
+						level: "warn",
+						jobType: "message.dispatch",
+						workspaceId: "ws-1",
+						code: 131042,
+						api: "cloud",
+						messageId: "msg-1",
+					}),
+					expect.objectContaining({
+						level: "warn",
+						jobType: "message.dispatch",
+						workspaceId: "ws-1",
+						code: 131049,
+						api: "mm",
+						messageId: "msg-1",
+					}),
+				]);
+				// Ids, codes and labels only: never the recipient or the body.
+				expect(JSON.stringify(lines)).not.toContain("15550001111");
+				expect(JSON.stringify(lines)).not.toContain("hello");
+			} finally {
+				warn.mockRestore();
+			}
 		});
 
 		it.each([

@@ -8,6 +8,7 @@ import {
 	buildMetaSendPayload,
 	classifyMetaSendError,
 	extractMetaGraphError,
+	isAmbiguousMetaHttpFailure,
 	isPreSendNetworkError,
 	MetaMarketingMessageError,
 	type MetaSendErrorClassification,
@@ -2414,7 +2415,12 @@ export type MetaSendOutcome =
 	| {
 			/** Meta may have accepted: never re-POST without reconciliation. */
 			readonly kind: "ambiguous";
-			readonly reason: "timeout" | "network" | "unparseable_success";
+			readonly reason:
+				| "timeout"
+				| "network"
+				| "unparseable_success"
+				| "http_5xx_no_error_code";
+			readonly httpStatus?: number | null;
 			readonly error?: unknown;
 			readonly raw?: unknown;
 	  }
@@ -2435,6 +2441,46 @@ export const classifyMetaSendException = (error: unknown): MetaSendOutcome => {
 		reason:
 			name === "TimeoutError" || name === "AbortError" ? "timeout" : "network",
 		error,
+	};
+};
+
+/**
+ * Outcome of a non-2xx Graph response (Cloud API and MM API).
+ * With META_SEND_GUARD, a 5xx without a Graph error code is ambiguous: Meta's
+ * edge can answer 502/503/504 after the message was accepted, so it becomes
+ * "unknown" and is never re-POSTed (BORD-1093 review B1). Without the guard it
+ * stays a transient rejection (previous bounded-retry behaviour).
+ */
+const resolveMetaHttpFailureOutcome = (input: {
+	readonly sendGuardEnabled: boolean;
+	readonly httpStatus: number | null;
+	readonly raw: unknown;
+	readonly fallbackMessage: string;
+}): Exclude<MetaSendOutcome, { kind: "accepted" }> => {
+	const details = extractMetaGraphError(input.raw);
+	if (
+		input.sendGuardEnabled &&
+		isAmbiguousMetaHttpFailure({
+			code: details.code,
+			httpStatus: input.httpStatus,
+		})
+	) {
+		return {
+			kind: "ambiguous",
+			reason: "http_5xx_no_error_code",
+			httpStatus: input.httpStatus,
+			raw: input.raw,
+		};
+	}
+	return {
+		kind: "rejected",
+		httpStatus: input.httpStatus,
+		classification: classifyMetaSendError({
+			code: details.code,
+			httpStatus: input.httpStatus,
+		}),
+		errorMessage: details.message ?? input.fallbackMessage,
+		raw: input.raw,
 	};
 };
 
@@ -2619,7 +2665,7 @@ const markDispatchOutcomeUnknown = async (
 	job: Row<"outbox_jobs">,
 	message: Row<"messages">,
 	basePayload: Json,
-	input: { readonly reason: string },
+	input: { readonly reason: string; readonly httpStatus?: number | null },
 ) => {
 	await recordDispatchState(admin, job, message.id, basePayload, {
 		state: "unknown",
@@ -2631,7 +2677,10 @@ const markDispatchOutcomeUnknown = async (
 			level: "warn",
 			event: "message.dispatch.outcome_unknown",
 			reason: input.reason,
+			...(input.httpStatus != null ? { http_status: input.httpStatus } : {}),
 			job_id: job.id,
+			job_type: job.job_type,
+			workspace_id: job.workspace_id,
 			message_id: message.id,
 		}),
 	);
@@ -2687,6 +2736,7 @@ const handleFailedMetaSend = async (
 		if (input.sendGuardEnabled) {
 			await markDispatchOutcomeUnknown(admin, job, message, input.basePayload, {
 				reason: outcome.reason,
+				httpStatus: outcome.httpStatus,
 			});
 			return undefined;
 		}
@@ -2759,7 +2809,23 @@ const handleFailedMetaSend = async (
 	}
 
 	if (classification.errorClass === "permanent") {
-		// Fail without retry: the job completes with the message marked failed.
+		// Fail without retry: the job completes with the message marked failed
+		// (`meta_<code>` / `meta_mm_<code>`). Keep the drop visible: 131042 and
+		// 131049 used to be retried for hours, now they stop on attempt 1.
+		console.warn(
+			JSON.stringify({
+				level: "warn",
+				event: "message.dispatch.permanent_failure",
+				jobType: job.job_type,
+				workspaceId: job.workspace_id,
+				code: classification.code,
+				label: classification.label,
+				api: input.api,
+				httpStatus: outcome.httpStatus,
+				jobId: job.id,
+				messageId: message.id,
+			}),
+		);
 		return undefined;
 	}
 
@@ -3132,17 +3198,12 @@ export const dispatchMessageViaMetaInSupabase = async (
 						};
 		} catch (err) {
 			if (err instanceof MetaMarketingMessageError) {
-				const details = extractMetaGraphError(err.raw);
-				mmOutcome = {
-					kind: "rejected",
+				mmOutcome = resolveMetaHttpFailureOutcome({
+					sendGuardEnabled,
 					httpStatus: err.status ?? null,
-					classification: classifyMetaSendError({
-						code: details.code,
-						httpStatus: err.status ?? null,
-					}),
-					errorMessage: details.message ?? err.message,
 					raw: err.raw,
-				};
+					fallbackMessage: err.message,
+				});
 			} else {
 				mmOutcome = classifyMetaSendException(err);
 			}
@@ -3284,17 +3345,12 @@ export const dispatchMessageViaMetaInSupabase = async (
 				raw: rawResponse,
 			};
 		} else {
-			const details = extractMetaGraphError(rawResponse);
-			outcome = {
-				kind: "rejected",
+			outcome = resolveMetaHttpFailureOutcome({
+				sendGuardEnabled,
 				httpStatus: response.status,
-				classification: classifyMetaSendError({
-					code: details.code,
-					httpStatus: response.status,
-				}),
-				errorMessage: details.message ?? response.statusText,
 				raw: rawResponse,
-			};
+				fallbackMessage: response.statusText,
+			});
 		}
 	} catch (error) {
 		outcome = classifyMetaSendException(error);
