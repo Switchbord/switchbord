@@ -20,6 +20,12 @@ vi.mock("@repo/auth/server", () => ({
 vi.mock("@repo/database", () => ({
 	getConversationById: getConversationByIdMock,
 	getRuntimeStatus: getRuntimeStatusMock,
+	getRuntimeIdentity: vi.fn(() => ({
+		buildVersion: "test",
+		environment: "development",
+	})),
+	getUserSettingsProfile: vi.fn(async () => ({ displayName: "Operator" })),
+	getUserWorkspaces: vi.fn(async () => []),
 	getSettingsOverview: getSettingsOverviewMock,
 	listConversations: listConversationsMock,
 	listTemplateMenu: listTemplateMenuMock,

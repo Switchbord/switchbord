@@ -2,6 +2,29 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.152 — 2026-11-17
+
+### Changed
+- **Faster inbox server responses (BORD-1097).** We measured, then cut, the database round trips the inbox makes. The numbers are calls / waves, where a wave is a back-to-back chain of Supabase calls, using a harness that runs the real routes and supabase-js against a fake PostgREST:
+  - `/inbox` page load: 104 / 22 → 88 / 6;
+  - conversation list: 85 / 18 → 85 / 8;
+  - opening an unread thread (mark-read): 30 / 10 → 17 / 6, now loaded once instead of twice;
+  - the background mark-read after a send: 18 → 5 calls.
+  - `/inbox` no longer runs 3 unused exact-count status queries.
+- How:
+  - independent hydration reads run in parallel (kill switch `INBOX_PARALLEL_HYDRATE=0`);
+  - a per-request memo, shared by the page and the AppShell, covers workspace, membership, settings and templates;
+  - optional short TTL caches for templates and workspace settings are **off by default** (`INBOX_TEMPLATE_CACHE_TTL_MS`, `INBOX_SETTINGS_CACHE_TTL_MS`, max 30 s), keyed by workspace and size-bounded.
+  - Every route still runs verified `auth()` and the workspace access check before any tenant read. Output is identical between the parallel and serial paths.
+
+### Added
+- **Inbox server instrumentation (BORD-1088).**
+  - A request-scoped Supabase call counter, using AsyncLocalStorage around the admin client's fetch; it is a pure passthrough outside a request.
+  - A `Server-Timing` header on the inbox API routes: total, sb-calls, sb-waves, sb-busy, auth, access.
+  - One `[inbox-server-timing]` log line per `/inbox` load.
+  - `INBOX_SERVER_TIMING` controls it: on by default, `log` adds per-API lines, `0` turns it off. It records counts and durations only, with no PII.
+- The singleton admin client is created outside any request scope, so its auth refresh timer cannot retain one request's tenant data.
+
 ## v0.18.151 — 2026-11-17
 
 ### Added

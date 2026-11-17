@@ -110,6 +110,7 @@ import {
 	type ContactPatch,
 	claimNextOutboxJobFromSupabase,
 	claimNextRealtimeOutboxJobFromSupabase,
+	clearConversationUnreadInSupabase,
 	completeOutboxJobInSupabase,
 	createApiKeyInSupabase,
 	createCampaignInSupabase,
@@ -136,6 +137,7 @@ import {
 	getCampaignByIdFromSupabase,
 	getConsentStateInSupabase,
 	getConversationByIdFromSupabase,
+	getConversationByIdMarkingReadInSupabase,
 	getInboxSummaryFromSupabase,
 	getOperationsSnapshotFromSupabase,
 	getOutboxBacklogSnapshotFromSupabase,
@@ -1116,6 +1118,19 @@ export const getRuntimeStatus = async (
 	);
 };
 
+/**
+ * BORD-1097 (API-08): build + environment only, no database reads. AppShell
+ * renders only these two fields, so /inbox no longer runs getRuntimeStatus'
+ * three count=exact queries (outbox_jobs, webhook_events, campaigns).
+ */
+export const getRuntimeIdentity = (): Pick<
+	RuntimeStatus,
+	"buildVersion" | "environment"
+> => ({
+	buildVersion: resolveBuildVersion(),
+	environment: detectRuntimeEnvironment(),
+});
+
 export const getWorkspaceContext = async (
 	workspaceId: string,
 ): Promise<WorkspaceContext> => {
@@ -1928,6 +1943,33 @@ export const markConversationRead = async (
 	workspaceId: string,
 ): Promise<Conversation | null> => {
 	return markConversationReadInSupabase(
+		createAdminClient(),
+		conversationId,
+		workspaceId,
+	);
+};
+
+/**
+ * BORD-1097 (API-04): detail read that marks the conversation read with a
+ * single hydration (was getConversationById + markConversationRead).
+ */
+export const getConversationByIdMarkingRead = async (
+	conversationId: string,
+	workspaceId: string,
+): Promise<Conversation | null> => {
+	return getConversationByIdMarkingReadInSupabase(
+		createAdminClient(),
+		conversationId,
+		workspaceId,
+	);
+};
+
+/** BORD-1097: mark read without hydrating (result was discarded anyway). */
+export const clearConversationUnread = async (
+	conversationId: string,
+	workspaceId: string,
+): Promise<void> => {
+	return clearConversationUnreadInSupabase(
 		createAdminClient(),
 		conversationId,
 		workspaceId,
