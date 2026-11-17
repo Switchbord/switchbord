@@ -2,6 +2,17 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.144 — 2026-11-17
+
+### Added
+- **Private S3 media behind a flag (BORD-1109).** Prepares the move of media from the retired MinIO to a private AWS S3 bucket in eu-south-1.
+  - A real-S3 storage mode: no custom endpoint, virtual-hosted addressing, default credential chain on ECS, and `STORAGE_BUCKET` required.
+  - A new `/api/media/[...path]` route that checks workspace membership, then redirects to a short-lived presigned GET. Responses are private, `Vary: Cookie` and uniform 404s.
+  - Legacy MinIO and public URLs are mapped back to their object key and served by the same route.
+  - `resolveProviderMediaUrl` mints presigned links for Meta at send time (contact-import CSVs are never signed).
+  - Presigned PUT uploads are signed without checksum parameters.
+  - All of it sits behind `STORAGE_PRIVATE_MEDIA` (default **off**), so production behaviour is unchanged until the env switch. That switch waits on BORD-1119 and the M1 send-path adoption of the helper; see the PR for the full switch and rollback procedure.
+
 ## v0.18.143 — 2026-11-17
 
 ### Security

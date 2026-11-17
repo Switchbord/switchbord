@@ -10,6 +10,7 @@ import {
 	resolveAssetsBucket,
 	uploadFile,
 } from "@repo/storage";
+import { resolveMediaDisplayUrl } from "@repo/storage/media-url";
 import { NextResponse } from "next/server";
 import { requireWorkspaceSettingsAccess } from "@/lib/settings-auth";
 
@@ -28,7 +29,7 @@ export const GET = async (request: Request) => {
 		let query = (admin as any)
 			.from("asset_files")
 			.select(
-				"id, file_name, public_url, thumb_url, content_type, file_size_bytes, asset_type, created_at",
+				"id, file_name, public_url, thumb_url, content_type, file_size_bytes, asset_type, created_at, bucket, storage_key",
 			)
 			.eq("workspace_id", session.workspaceId)
 			.order("created_at", { ascending: false })
@@ -37,7 +38,30 @@ export const GET = async (request: Request) => {
 
 		const { data, error } = await query;
 		if (error) throw error;
-		return NextResponse.json({ assets: data ?? [] });
+		// BORD-1109: with STORAGE_PRIVATE_MEDIA=true the library shows (and the
+		// header picker hands back) absolute /api/media URLs on this origin;
+		// the image-header gate accepts exactly those (same origin + asset
+		// bucket/key). Flag off returns the stored URLs unchanged. bucket and
+		// storage_key are read for the mapping (no URL re-parsing) and are not
+		// returned, so the flag-off JSON is unchanged.
+		const assets = (
+			(data ?? []) as Array<{
+				public_url?: string | null;
+				thumb_url?: string | null;
+				bucket?: string | null;
+				storage_key?: string | null;
+			}>
+		).map(({ bucket, storage_key, ...asset }) => ({
+			...asset,
+			public_url: resolveMediaDisplayUrl(asset.public_url, {
+				s3Key: bucket && storage_key ? `${bucket}/${storage_key}` : null,
+				origin: url.origin,
+			}),
+			thumb_url: resolveMediaDisplayUrl(asset.thumb_url, {
+				origin: url.origin,
+			}),
+		}));
+		return NextResponse.json({ assets });
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
