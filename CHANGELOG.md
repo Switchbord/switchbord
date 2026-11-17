@@ -2,6 +2,15 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.159 — 2026-11-17
+
+### Fixed
+- **Inbox flags load again (BORD-1125).** `conversation_flag_instances` has two foreign keys to `inbox_flag_rules`, so the inbox's flag query was ambiguous, and every inbox load failed it with PostgREST PGRST201. The query now names the tenant-scoped key. Flags have never shown since the feature shipped; production has no flag rules yet, so nothing was lost.
+- **Expired WhatsApp template header images no longer retry Meta on every inbox load (BORD-1125).**
+  - When Meta answers that a media id is gone, `/api/inbox/messages/<id>/template-header-image` returns a `404 template_header_media_unavailable` that the browser keeps for a day (private cache).
+  - Transient Meta failures keep the uncached 502: rate limits, bad or expired tokens, and 5xx. Timeouts return the route's existing 504.
+  - The bubble shows the same "image failed to load" fallback as before.
+
 ## v0.18.158 — 2026-11-17
 
 ### Fixed
