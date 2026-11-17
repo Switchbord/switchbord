@@ -2,6 +2,22 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.157 — 2026-11-17
+
+### Added
+- **Key-less storage access for the app and API on Vercel (BORD-1109).**
+  - **Infrastructure:** new Terraform in `infra/aws/foundation/vercel_media_access.tf` defines:
+    - an AWS IAM role, `sb12-vercel-media`;
+    - which callers may assume it: only the Production deployments of switchbord-app and switchbord-api, signed in through Vercel OIDC with exact subject matches;
+    - what it can do: get, put and delete objects in the private media bucket, and nothing else.
+  - **Storage code:** `packages/storage` uses the role when `STORAGE_AWS_ROLE_ARN` is set. Otherwise it uses static keys, and if those are unset too, the default AWS chain (the ECS worker's task role, unchanged).
+  - **Session length:** presigned URLs never outlive the role session that signed them.
+  - **Login failure:** if the Vercel login fails, the storage call fails closed and never falls back to other keys.
+  - **Plan gate:** `review_plan.py` now rejects any OIDC trust subject other than the two Production subjects, and any `$` policy variable in `sub`/`aud`.
+  - **Setup steps:** `infra/aws/README.md` section 7.
+
+Nothing changes at runtime until the role is applied and `STORAGE_AWS_ROLE_ARN` is set during the private-media switch-over.
+
 ## v0.18.156 — 2026-11-17
 
 ### Changed
