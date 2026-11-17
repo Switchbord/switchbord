@@ -459,6 +459,7 @@ export const POST = async (request: Request, context: RouteContext) => {
 			additionalLinks: payload.data.headerImageUrl
 				? [payload.data.headerImageUrl]
 				: undefined,
+			appOrigin: new URL(request.url).origin,
 		});
 
 		const message = await appendOutboundMessage(

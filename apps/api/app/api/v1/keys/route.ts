@@ -67,8 +67,8 @@ export const GET = async (request: Request) => {
 
 /**
  * POST /api/v1/keys — create a new API key.
- * Requires a valid API key with 'management' scope, OR internal usage
- * via workspace context (for the settings UI).
+ * Requires a valid API key with 'management' scope. The settings UI creates
+ * keys through the app's session-checked /api/settings/api-keys route.
  */
 export const POST = async (request: Request) => {
 	try {

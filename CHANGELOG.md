@@ -2,6 +2,69 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.147 — 2026-11-17
+
+### Security
+- **API-key revoke/delete requires a verified credential (BORD-1120).**
+  - Problem: `DELETE /api/v1/keys/[keyId]` trusted client-supplied `x-workspace-id`/`x-actor-id` headers when no bearer token was sent. The public API skips the shared internal-key check, so anyone who knew a key id and its workspace id could revoke or hard-delete that workspace's API keys.
+  - Change: the header path is removed. The route now requires a management-scope API key and acts only on that key's own workspace, like `GET`/`POST /api/v1/keys`. The settings UI is unaffected: it uses the app's own session-checked route.
+  - Scope check: no other `/api/v1` route trusts workspace or actor headers. The `/internal/conversations/*` routes are reachable only with `INTERNAL_API_KEY`, now pinned by middleware tests.
+  - Tests: 4 header-trust tests failed on main (forged requests got 200). After the fix: api 114, app key routes 14, database workspace scoping 4. The scoping tests fail if the adapter's workspace filter is removed.
+
+## v0.18.146 — 2026-11-17
+
+### Security
+- **Server-side identity comes only from a verified token (BORD-1119, P0).**
+  - Problem: `auth()` in `@repo/auth/server` fell back to the unverified `getSession()` cookie user when Supabase Auth rejected the token or was unreachable. A forged session cookie carrying any member's user id could act as that user on the 215 app routes and pages that call `auth()`.
+  - Change: identity now comes only from `getUser()` (GoTrue-verified). Any failure means signed out. During a GoTrue outage, API routes answer 401 instead of trusting the cookie, and pages already redirected to sign-in.
+  - Removed: the unused `getWorkspaceIdFromSession` and the `AuthState.session` field.
+  - Tests:
+    - 12 behaviour and guard tests: 6 failed on main, where a forged cookie was accepted on a rejected token, a network error and a 503.
+    - A static guard fails if `getSession()`, `session.user` or `app_metadata` is reintroduced in server-side `@repo/auth`.
+
+## v0.18.145 — 2026-11-17
+
+### Changed
+- **Worker hygiene for the AWS relaunch (BORD-1089).** The v1 outbox worker becomes correct and ECS-ready. Job handler bodies are untouched.
+  - **Drain loop:** the worker claims again right after a job and backs off only when the queue is empty. It uses jittered 1 s → 2 s backoff, with one idle poller per lane and the other loops parked until woken.
+  - **Graceful shutdown:** on SIGTERM/SIGINT it stops claiming, lets in-flight jobs finish within `WORKER_SHUTDOWN_GRACE_MS` (90 s), then exits 0.
+  - **Fenced leases with heartbeat:** complete, fail and heartbeat require the claim's lease token. The stuck-job sweep is expiry-based.
+  - **Bounded retries** end in a new terminal `dead_letter` status that keeps the last error. Dead-lettered jobs appear in account alerts (severity high) and in the Usage failed counter.
+  - **Unknown job types** are dead-lettered on the first claim instead of retrying 10 times.
+  - **Optional stale-send valve:** `WORKER_MAX_SEND_JOB_AGE_MS`, off by default.
+  - **Queue wakeup removed:** the Supabase Realtime wakeup on the queue table is deleted.
+  - **New health check:** `/healthz` plus `healthcheck.mjs`.
+  - **New production `Dockerfile.worker`:** Node 22, node user, node as PID 1.
+  - **Structured lifecycle logs** that carry no payload.
+  - **Migrations:** `20261116120000` (the `dead_letter` enum value) and `20261116120001` (additive lease columns and new service_role-only `*_leased` functions; it also re-revokes client EXECUTE on the legacy queue functions). The old functions are untouched, so code before and after the migration keeps working.
+  - **Requires a manual migration apply after merge** (`120000`, then `120001`).
+
+## v0.18.144 — 2026-11-17
+
+### Added
+- **Private S3 media behind a flag (BORD-1109).** Prepares the move of media from the retired MinIO to a private AWS S3 bucket in eu-south-1.
+  - A real-S3 storage mode: no custom endpoint, virtual-hosted addressing, default credential chain on ECS, and `STORAGE_BUCKET` required.
+  - A new `/api/media/[...path]` route that checks workspace membership, then redirects to a short-lived presigned GET. Responses are private, `Vary: Cookie` and uniform 404s.
+  - Legacy MinIO and public URLs are mapped back to their object key and served by the same route.
+  - `resolveProviderMediaUrl` mints presigned links for Meta at send time (contact-import CSVs are never signed).
+  - Presigned PUT uploads are signed without checksum parameters.
+  - All of it sits behind `STORAGE_PRIVATE_MEDIA` (default **off**), so production behaviour is unchanged until the env switch. That switch waits on BORD-1119 and the M1 send-path adoption of the helper; see the PR for the full switch and rollback procedure.
+
+## v0.18.143 — 2026-11-17
+
+### Security
+- **Close client access to Vault secret functions and ops-table writes (BORD-1085).**
+  - Problem:
+    - `public.sb_read_workspace_secret` and the production-only `app_private.read_workspace_secret` were executable by `anon`/`authenticated`, so a signed-in user could decrypt another workspace's Meta tokens and AI keys.
+    - `outbox_jobs`, `webhook_events`, `messages` and other ops/log tables accepted direct client writes through default grants.
+    - Three SECURITY DEFINER queue/usage functions (`claim_next_outbox_job`, `release_stuck_outbox_jobs`, `increment_usage_stat`) let the public key claim or release jobs and bump counters.
+  - Change: a drift-tolerant, idempotent grant-only migration:
+    - secret and queue functions become `service_role`-only (with pinned `search_path`);
+    - client write privileges are revoked on the ops tables;
+    - the member-scoped reads that RLS already guards are kept.
+  - Verification: an AST check proves all 10 server call sites use the service-role client. A read-only verification script (`supabase/verification/bord1085_security_grants.sql`) reports PASS/FAIL per role and object. It was exercised RED→GREEN on PostgreSQL 16, 17 and the Supabase 17.6 image.
+  - **Requires a manual migration apply after merge.**
+
 ## v0.18.142 — 2026-07-29
 
 ### Fixed

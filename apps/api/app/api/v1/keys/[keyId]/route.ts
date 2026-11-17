@@ -15,8 +15,13 @@ const extractBearerToken = (request: Request): string | null => {
  * DELETE /api/v1/keys/[keyId] — revoke or hard-delete an API key.
  *
  * Query param: ?mode=delete for hard delete, otherwise soft-revoke.
- * Requires a valid management-scope API key, OR internal usage
- * via x-workspace-id + x-actor-id headers from the app.
+ * Requires a valid management-scope API key; the operation is scoped to that
+ * key's workspace.
+ *
+ * BORD-1120: client-supplied x-workspace-id / x-actor-id headers never
+ * authorize this route (the middleware does not apply INTERNAL_API_KEY to
+ * /api/v1/*). The settings UI revokes/deletes through the app's
+ * session-checked /api/settings/api-keys/[keyId] route, not this one.
  */
 export const DELETE = async (
 	request: Request,
@@ -35,39 +40,31 @@ export const DELETE = async (
 		const url = new URL(request.url);
 		const mode = url.searchParams.get("mode");
 
-		// Authenticate via bearer token or internal headers
+		// Authenticate via bearer token only — workspace/actor are never accepted
+		// from request headers (BORD-1120), mirroring POST /api/v1/keys (BORD-151).
 		const token = extractBearerToken(request);
-		const internalWorkspaceId = request.headers.get("x-workspace-id");
-		const internalActorId = request.headers.get("x-actor-id");
-
-		if (token) {
-			const caller = await validateApiKey(token);
-			if (!caller || caller.scope !== "management") {
-				return NextResponse.json(
-					{ error: "invalid_or_insufficient_key" },
-					{ status: 403 },
-				);
-			}
-			// Use caller's workspaceId for workspace-scoped operations (BORD-151)
-			if (mode === "delete") {
-				await deleteApiKey(keyId, caller.workspaceId);
-				return NextResponse.json({ deleted: true });
-			}
-			const revoked = await revokeApiKey(keyId, caller.workspaceId);
-			return NextResponse.json({ key: revoked });
-		} else if (!internalWorkspaceId || !internalActorId) {
+		if (!token) {
 			return NextResponse.json(
 				{ error: "missing_authorization" },
 				{ status: 401 },
 			);
 		}
 
+		const caller = await validateApiKey(token);
+		if (!caller || caller.scope !== "management") {
+			return NextResponse.json(
+				{ error: "invalid_or_insufficient_key" },
+				{ status: 403 },
+			);
+		}
+
+		// Use caller's workspaceId for workspace-scoped operations (BORD-151)
 		if (mode === "delete") {
-			await deleteApiKey(keyId, internalWorkspaceId);
+			await deleteApiKey(keyId, caller.workspaceId);
 			return NextResponse.json({ deleted: true });
 		}
 
-		const revoked = await revokeApiKey(keyId, internalWorkspaceId);
+		const revoked = await revokeApiKey(keyId, caller.workspaceId);
 		return NextResponse.json({ key: revoked });
 	} catch (error) {
 		captureException(error);

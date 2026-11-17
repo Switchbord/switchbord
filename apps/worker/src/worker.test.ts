@@ -58,17 +58,47 @@ vi.mock("./connector-draft-run-runtime", () => ({
 	runConnectorDraftRunJob: mockRunConnectorDraftRunJob,
 }));
 
-// Mock @repo/database so tests don't need a real Supabase connection
+// Mock @repo/database so tests don't need a real Supabase connection. The
+// worker now uses the fenced lease API (BORD-1089); these adapters keep the
+// original per-call mocks so the routing/logging assertions below stay as-is.
+const leaseOf = (job: Record<string, unknown> | null | undefined) =>
+	job
+		? {
+				job,
+				leaseToken: "lease-token-1",
+				leaseExpiresAt: new Date(Date.now() + 120_000).toISOString(),
+				rateLimitCount: 0,
+			}
+		: null;
+const mockHeartbeatOutboxJobLease = vi.fn(async () =>
+	new Date(Date.now() + 120_000).toISOString(),
+);
+
 vi.mock("@repo/database", () => ({
-	claimNextOutboxJob: mockClaimNextOutboxJob,
-	claimNextRealtimeOutboxJob: mockClaimNextRealtimeOutboxJob,
+	claimNextOutboxJobLease: async (input: {
+		readonly includeJobTypes?: readonly string[];
+	}) =>
+		leaseOf(
+			await mockClaimNextOutboxJob(undefined, undefined, input.includeJobTypes),
+		),
+	claimNextRealtimeOutboxJobLease: async () =>
+		leaseOf(await mockClaimNextRealtimeOutboxJob()),
 	createAdminClient: mockCreateAdminClient,
-	completeOutboxJob: mockCompleteOutboxJob,
+	completeOutboxJobLease: async (input: { readonly jobId: string }) =>
+		mockCompleteOutboxJob(input.jobId),
 	executeOutboxJob: mockExecuteOutboxJob,
-	failOutboxJob: mockFailOutboxJob,
+	failOutboxJobLease: async (input: {
+		readonly jobId: string;
+		readonly errorMessage: string;
+		readonly retryAt?: string;
+		readonly outcome: string;
+	}) =>
+		input.outcome === "rate_limited"
+			? mockRateLimitOutboxJob(input.jobId, input.retryAt)
+			: mockFailOutboxJob(input.jobId, input.errorMessage, input.retryAt),
 	getOutboxBacklogSnapshot: mockGetOutboxBacklogSnapshot,
+	heartbeatOutboxJobLease: mockHeartbeatOutboxJobLease,
 	listOutboxJobs: mockListOutboxJobs,
-	rateLimitOutboxJob: mockRateLimitOutboxJob,
 }));
 
 describe("worker cycle", () => {
@@ -399,7 +429,9 @@ describe("worker cycle", () => {
 			vi.setSystemTime(new Date("2026-04-30T10:00:05.750Z"));
 			throw new Error("provider unavailable");
 		});
-		mockFailOutboxJob.mockResolvedValueOnce(null);
+		mockFailOutboxJob.mockResolvedValueOnce(
+			mockOutboxJob({ id: "failed-job-1", status: "pending" }),
+		);
 
 		const { runWorkerCycle } = await import("./worker");
 		await runWorkerCycle(undefined, logger);

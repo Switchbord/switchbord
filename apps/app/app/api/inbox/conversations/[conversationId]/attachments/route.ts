@@ -8,6 +8,7 @@ import {
 	MAX_FILE_SIZES,
 	uploadFile,
 } from "@repo/storage";
+import { resolveMediaDisplayUrl } from "@repo/storage/media-url";
 import { NextResponse } from "next/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
@@ -154,7 +155,13 @@ export const POST = async (request: Request, context: RouteContext) => {
 		const mediaType = inferMediaType(file.type);
 
 		return NextResponse.json({
+			// Stored/sent reference (unchanged contract).
 			publicUrl,
+			// BORD-1109: browser-renderable URL for the optimistic bubble. Equals
+			// publicUrl unless STORAGE_PRIVATE_MEDIA=true (then /api/media/...).
+			previewUrl: resolveMediaDisplayUrl(publicUrl, {
+				s3Key: `${bucket}/${storageKey}`,
+			}),
 			mediaType,
 			filename: file.name,
 			contentType: file.type,

@@ -32,9 +32,12 @@ export const initWorkerSentry = (): void => {
 		dsn: SENTRY_DSN,
 		environment: process.env.NODE_ENV ?? "development",
 		tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
-		// Railway sets RAILWAY_DEPLOYMENT_ID per deploy; use it as the release so
-		// errors are grouped by deploy and the "regression in release X" view works.
-		release: process.env.RAILWAY_DEPLOYMENT_ID ?? undefined,
+		// Release for grouping errors by deploy: SENTRY_RELEASE (set it to the
+		// image tag / git SHA on ECS); RAILWAY_DEPLOYMENT_ID is still honoured.
+		release:
+			process.env.SENTRY_RELEASE ??
+			process.env.RAILWAY_DEPLOYMENT_ID ??
+			undefined,
 		integrations: [Sentry.localVariablesIntegration()],
 		initialScope: {
 			tags: { service: "worker" },

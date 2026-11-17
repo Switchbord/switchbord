@@ -3721,6 +3721,7 @@ export const InboxWorkspace = ({
 			}
 			const uploadData = (await uploadRes.json()) as {
 				publicUrl: string;
+				previewUrl?: string;
 				mediaType: "image" | "document" | "video";
 				filename: string;
 			};
@@ -3740,7 +3741,8 @@ export const InboxWorkspace = ({
 				meta: { mediaType: uploadData.mediaType },
 				media: {
 					type: uploadData.mediaType,
-					url: uploadData.publicUrl,
+					// BORD-1109: previewUrl is the private-media route when enabled.
+					url: uploadData.previewUrl ?? uploadData.publicUrl,
 					caption: optimisticCaption,
 					filename: uploadData.filename,
 				},
