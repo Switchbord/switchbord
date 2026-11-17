@@ -348,6 +348,8 @@ export {
 	getMetaUsageOverview,
 	META_USAGE_CATEGORY_RATES_USD,
 } from "./adapters/observability-meta-usage";
+// BORD-1089: fenced outbox leases (claim/heartbeat/complete/fail/sweep).
+export * from "./adapters/outbox-lease";
 // Wave 3: per-WABA token resolution helpers + slot allocation. Used by the
 // onboarding exchange route to store/point each WABA's token, and by the send
 // paths (via the adapter) to resolve the correct token per channel.

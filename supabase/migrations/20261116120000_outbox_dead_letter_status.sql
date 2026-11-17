@@ -1,0 +1,24 @@
+-- BORD-1089 (v1.2 W1 worker hygiene), part A: terminal dead-letter state for
+-- outbox jobs.
+--
+-- Must stay in its own migration file. A value added with ALTER TYPE ... ADD
+-- VALUE cannot be used in the same transaction that adds it (same pattern as
+-- 20260417000004_outbox_status_enum.sql).
+--
+-- Additive and backwards compatible: code deployed before this migration never
+-- writes 'dead_letter', and the existing claim functions select only 'pending'
+-- and 'rate_limited' rows, so a dead-lettered row is never claimed again.
+-- Only the leased worker functions in
+-- 20261116120001_outbox_fenced_leases.sql write this value.
+--
+-- Inspect dead-lettered jobs (payload deliberately omitted):
+--   select id, workspace_id, job_type, attempt_count, max_attempts,
+--          attempts as rate_limit_count, retry_deadline_at, finished_at,
+--          left(last_error, 300) as last_error
+--   from public.outbox_jobs
+--   where status = 'dead_letter'
+--   order by finished_at desc
+--   limit 50;
+-- or `pnpm --filter worker dead-letter:list` (apps/worker/src/dead-letter-cli.ts).
+
+alter type public.outbox_job_status add value if not exists 'dead_letter';

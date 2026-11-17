@@ -17,9 +17,19 @@ const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
  */
 const storageFrameOrigins = (() => {
 	const origins = new Set<string>();
+	// BORD-1109: real S3 serves media from the physical bucket's virtual-hosted
+	// origin (the /api/media redirect target), so PDFs framed via the route
+	// need it in frame-src.
+	const s3BucketOrigin =
+		process.env.STORAGE_DRIVER?.trim() === "aws_s3" &&
+		process.env.STORAGE_BUCKET?.trim() &&
+		process.env.STORAGE_REGION?.trim()
+			? `https://${process.env.STORAGE_BUCKET.trim()}.s3.${process.env.STORAGE_REGION.trim()}.amazonaws.com`
+			: undefined;
 	for (const raw of [
 		process.env.STORAGE_PUBLIC_URL,
 		process.env.STORAGE_ENDPOINT,
+		s3BucketOrigin,
 	]) {
 		if (!raw) continue;
 		try {

@@ -1,27 +1,60 @@
 # syntax=docker/dockerfile:1.7
+#
+# Production image for the outbox worker (apps/worker), BORD-1089.
+#   docker build -f Dockerfile.worker -t switchbord-worker .
+#
+# - Node 22 LTS (matches .nvmrc), runs as the unprivileged `node` user.
+# - node is the container's main process, so SIGTERM from ECS reaches the
+#   worker's graceful shutdown directly (no pnpm/tsx CLI wrapper in between).
+#   Keep WORKER_SHUTDOWN_GRACE_MS (default 90 s) below the ECS stopTimeout.
+# - The workspace packages ship TypeScript sources, so tsx is loaded as an
+#   import hook (`node --import tsx`), the same loader the worker used before.
+# - Health: GET /healthz on WORKER_HEALTH_PORT (default 8080); the HEALTHCHECK
+#   below and the ECS container health check run apps/worker/healthcheck.mjs.
+# - No secrets are baked in: Supabase/Meta/Sentry settings come from the task
+#   environment (see apps/worker/.env.example). .env files are excluded by
+#   .dockerignore.
 
-FROM node:25-bookworm-slim AS base
-WORKDIR /app
+
+
+FROM node:22-bookworm-slim AS base
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
 RUN corepack enable
+WORKDIR /app
 
 FROM base AS deps
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/worker/package.json apps/worker/package.json
-COPY packages/domain/package.json packages/domain/package.json
+COPY packages/ai/package.json packages/ai/package.json
 COPY packages/database/package.json packages/database/package.json
+COPY packages/domain/package.json packages/domain/package.json
+COPY packages/email/package.json packages/email/package.json
 COPY packages/observability/package.json packages/observability/package.json
-COPY packages/whatsapp/package.json packages/whatsapp/package.json
+COPY packages/storage/package.json packages/storage/package.json
 COPY packages/typescript-config/package.json packages/typescript-config/package.json
-RUN pnpm install --filter worker... --frozen-lockfile
+COPY packages/whatsapp/package.json packages/whatsapp/package.json
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+	pnpm install --frozen-lockfile --filter "worker..."
 
-FROM base AS runtime
-WORKDIR /app
+FROM deps AS build
+COPY tsconfig.json ./
+COPY apps/worker apps/worker
+COPY packages/ai packages/ai
+COPY packages/database packages/database
+COPY packages/domain packages/domain
+COPY packages/email packages/email
+COPY packages/observability packages/observability
+COPY packages/storage packages/storage
+COPY packages/typescript-config packages/typescript-config
+COPY packages/whatsapp packages/whatsapp
+
+FROM node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production
-COPY --from=deps /app/node_modules ./node_modules
-COPY --from=deps /app/package.json ./package.json
-COPY --from=deps /app/pnpm-workspace.yaml ./pnpm-workspace.yaml
-COPY . .
+ENV WORKER_HEALTH_PORT=8080
+COPY --from=build --chown=node:node /app /app
+USER node
 WORKDIR /app/apps/worker
-CMD ["pnpm", "start"]
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 CMD ["node", "/app/apps/worker/healthcheck.mjs"]
+CMD ["node", "--import", "tsx", "src/index.ts"]

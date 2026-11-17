@@ -2,6 +2,45 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.146 — 2026-11-17
+
+### Security
+- **Server-side identity comes only from a verified token (BORD-1119, P0).**
+  - Problem: `auth()` in `@repo/auth/server` fell back to the unverified `getSession()` cookie user when Supabase Auth rejected the token or was unreachable. A forged session cookie carrying any member's user id could act as that user on the 215 app routes and pages that call `auth()`.
+  - Change: identity now comes only from `getUser()` (GoTrue-verified). Any failure means signed out. During a GoTrue outage, API routes answer 401 instead of trusting the cookie, and pages already redirected to sign-in.
+  - Removed: the unused `getWorkspaceIdFromSession` and the `AuthState.session` field.
+  - Tests:
+    - 12 behaviour and guard tests: 6 failed on main, where a forged cookie was accepted on a rejected token, a network error and a 503.
+    - A static guard fails if `getSession()`, `session.user` or `app_metadata` is reintroduced in server-side `@repo/auth`.
+
+## v0.18.145 — 2026-11-17
+
+### Changed
+- **Worker hygiene for the AWS relaunch (BORD-1089).** The v1 outbox worker becomes correct and ECS-ready. Job handler bodies are untouched.
+  - **Drain loop:** the worker claims again right after a job and backs off only when the queue is empty. It uses jittered 1 s → 2 s backoff, with one idle poller per lane and the other loops parked until woken.
+  - **Graceful shutdown:** on SIGTERM/SIGINT it stops claiming, lets in-flight jobs finish within `WORKER_SHUTDOWN_GRACE_MS` (90 s), then exits 0.
+  - **Fenced leases with heartbeat:** complete, fail and heartbeat require the claim's lease token. The stuck-job sweep is expiry-based.
+  - **Bounded retries** end in a new terminal `dead_letter` status that keeps the last error. Dead-lettered jobs appear in account alerts (severity high) and in the Usage failed counter.
+  - **Unknown job types** are dead-lettered on the first claim instead of retrying 10 times.
+  - **Optional stale-send valve:** `WORKER_MAX_SEND_JOB_AGE_MS`, off by default.
+  - **Queue wakeup removed:** the Supabase Realtime wakeup on the queue table is deleted.
+  - **New health check:** `/healthz` plus `healthcheck.mjs`.
+  - **New production `Dockerfile.worker`:** Node 22, node user, node as PID 1.
+  - **Structured lifecycle logs** that carry no payload.
+  - **Migrations:** `20261116120000` (the `dead_letter` enum value) and `20261116120001` (additive lease columns and new service_role-only `*_leased` functions; it also re-revokes client EXECUTE on the legacy queue functions). The old functions are untouched, so code before and after the migration keeps working.
+  - **Requires a manual migration apply after merge** (`120000`, then `120001`).
+
+## v0.18.144 — 2026-11-17
+
+### Added
+- **Private S3 media behind a flag (BORD-1109).** Prepares the move of media from the retired MinIO to a private AWS S3 bucket in eu-south-1.
+  - A real-S3 storage mode: no custom endpoint, virtual-hosted addressing, default credential chain on ECS, and `STORAGE_BUCKET` required.
+  - A new `/api/media/[...path]` route that checks workspace membership, then redirects to a short-lived presigned GET. Responses are private, `Vary: Cookie` and uniform 404s.
+  - Legacy MinIO and public URLs are mapped back to their object key and served by the same route.
+  - `resolveProviderMediaUrl` mints presigned links for Meta at send time (contact-import CSVs are never signed).
+  - Presigned PUT uploads are signed without checksum parameters.
+  - All of it sits behind `STORAGE_PRIVATE_MEDIA` (default **off**), so production behaviour is unchanged until the env switch. That switch waits on BORD-1119 and the M1 send-path adoption of the helper; see the PR for the full switch and rollback procedure.
+
 ## v0.18.143 — 2026-11-17
 
 ### Security

@@ -188,6 +188,7 @@ describe("POST /api/campaigns", () => {
 		expect(verifyWorkspaceImageHeaderLinksMock).toHaveBeenCalledWith({
 			workspaceId: "ws-1",
 			components: undefined,
+			appOrigin: expect.any(String),
 		});
 		expect(createCampaignMock).toHaveBeenCalled();
 	});
@@ -222,6 +223,7 @@ describe("POST /api/campaigns", () => {
 		expect(verifyWorkspaceImageHeaderLinksMock).toHaveBeenCalledWith({
 			workspaceId: "ws-1",
 			components: runtimeComponents,
+			appOrigin: expect.any(String),
 		});
 		const call = createCampaignMock.mock.calls[0]?.[0] as {
 			metadata?: { templateBinding?: { runtimeComponents?: unknown } };
