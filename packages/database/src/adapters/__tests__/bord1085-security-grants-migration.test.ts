@@ -467,7 +467,6 @@ describe("BORD-1085 client provenance of protected RPC calls (AST, review N1)", 
 		expect(violations, JSON.stringify(violations, null, 2)).toEqual([]);
 		// non-vacuous: the known call sites are all found
 		expect(sites.map((s) => `${s.path} ${s.rpc}`).sort()).toEqual([
-			"apps/worker/src/jobs/stale-lease-sweep.ts release_stuck_outbox_jobs",
 			"packages/database/src/adapters/campaign-responder-drafts.ts accept_message_draft_for_dispatch",
 			"packages/database/src/adapters/consent.ts apply_consent_override",
 			"packages/database/src/adapters/gb-agent-settings.ts accept_message_draft_for_dispatch",
