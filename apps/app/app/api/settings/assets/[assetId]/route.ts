@@ -3,6 +3,7 @@ import { captureException } from "@repo/observability/error";
 import { deleteFile } from "@repo/storage";
 import { NextResponse } from "next/server";
 import { requireWorkspaceSettingsAccess } from "@/lib/settings-auth";
+import { settingsAuthErrorResponse } from "@/lib/settings-auth-errors";
 
 export const DELETE = async (
 	_request: Request,
@@ -39,8 +40,8 @@ export const DELETE = async (
 
 		return NextResponse.json({ deleted: true });
 	} catch (error) {
-		if (error instanceof Error && error.message === "unauthenticated")
-			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
+		const authResponse = settingsAuthErrorResponse(error);
+		if (authResponse) return authResponse;
 		console.error("[asset-delete]", error);
 		captureException(error);
 		return NextResponse.json({ error: "delete_failed" }, { status: 500 });
