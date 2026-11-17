@@ -1,0 +1,14 @@
+# Copy to worker.auto.tfvars (gitignored; Terraform loads *.auto.tfvars by itself) to pin
+# the running worker's values for every plan of this root, including foundation-only
+# changes such as removing the restore host. Without it, pass the same -var flags each time:
+# a plan that omits them reverts the service to the defaults (image af4517b, 0 tasks).
+
+# Printed by ../scripts/build-and-push-worker.sh <sha>.
+worker_image = "311011099108.dkr.ecr.eu-south-1.amazonaws.com/sb12-worker:<full-40-char-sha>"
+
+# 1 only after sb12/worker/env holds every key in worker_secret_keys.
+worker_desired_count = 1
+
+# Required whenever worker_desired_count = 1 (precondition on aws_ecs_service.worker).
+# Images from PR #1608 (BORD-1089) on answer GET /healthz on 8080 inside the task.
+worker_health_check = { command = ["CMD", "node", "/app/apps/worker/healthcheck.mjs"] }

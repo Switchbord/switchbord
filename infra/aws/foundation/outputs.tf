@@ -99,3 +99,20 @@ output "restore_host" {
     instance_profile_name = aws_iam_instance_profile.restore[0].name
   } : null
 }
+
+output "worker_service" {
+  description = "sb12-worker ECS service, task definition and alarms (BORD-1108). Identifiers only; the secrets are referenced by ARN."
+  value = {
+    cluster                  = aws_ecs_cluster.main.name
+    service_name             = aws_ecs_service.worker.name
+    service_arn              = aws_ecs_service.worker.arn
+    desired_count            = aws_ecs_service.worker.desired_count
+    task_definition_family   = aws_ecs_task_definition.worker.family
+    task_definition_arn      = aws_ecs_task_definition.worker.arn
+    task_definition_revision = aws_ecs_task_definition.worker.revision
+    image                    = var.worker_image
+    secret_keys              = sort(var.worker_secret_keys)
+    alarms                   = [aws_cloudwatch_metric_alarm.worker_running_tasks.alarm_name, aws_cloudwatch_metric_alarm.worker_error_logs.alarm_name]
+    error_metric             = "${aws_cloudwatch_log_metric_filter.worker_errors.metric_transformation[0].namespace}/${aws_cloudwatch_log_metric_filter.worker_errors.metric_transformation[0].name}"
+  }
+}
