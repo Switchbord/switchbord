@@ -143,6 +143,15 @@ export const deleteInboxFlagRule = async (
 		throw new Error(`delete inbox flag rule: ${result.error.message}`);
 };
 
+// conversation_flag_instances has two FKs to inbox_flag_rules: rule_id
+// (conversation_flag_instances_rule_id_fkey) and the tenant-scoped
+// (workspace_id, rule_id) (conversation_flag_instances_workspace_rule_fkey).
+// An unhinted embed is ambiguous: PostgREST answers PGRST201 (HTTP 300) and no
+// flag ever renders (BORD-1125). Name the tenant-scoped FK, and alias the
+// embed so rows keep the `inbox_flag_rules` key read below.
+const ACTIVE_FLAG_INSTANCE_SELECT =
+	"id, conversation_id, rule_id, activated_at, inbox_flag_rules:inbox_flag_rules!conversation_flag_instances_workspace_rule_fkey!inner(match_text, color, behavior)";
+
 export const fetchActiveConversationFlags = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
@@ -155,9 +164,7 @@ export const fetchActiveConversationFlags = async (
 		// biome-ignore lint/suspicious/noExplicitAny: generated types intentionally lag migration.
 		const result = await (admin as any)
 			.from("conversation_flag_instances")
-			.select(
-				"id, conversation_id, rule_id, activated_at, inbox_flag_rules!inner(match_text, color, behavior)",
-			)
+			.select(ACTIVE_FLAG_INSTANCE_SELECT)
 			.eq("workspace_id", workspaceId)
 			.in("conversation_id", ids)
 			.is("deactivated_at", null)
