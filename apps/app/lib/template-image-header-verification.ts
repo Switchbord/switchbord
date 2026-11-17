@@ -1,4 +1,8 @@
 import { createAdminClient } from "@repo/database";
+import {
+	parseMediaRoutePath,
+	type StorageObjectRef,
+} from "@repo/storage/media-url";
 import type { TemplateComponent } from "@repo/whatsapp";
 import { publicUrlToStorageKey } from "@/lib/asset-url";
 
@@ -6,6 +10,28 @@ const IMAGE_HEADER_BUCKETS = [
 	"workspace-assets",
 	"workspace-attachments",
 ] as const;
+
+/**
+ * BORD-1109: `/api/media/<bucket>/<key>` link on the request's own origin.
+ * Foreign origins are never treated as ours (they would reach Meta as-is).
+ */
+const routeRefForLink = (
+	link: string,
+	appOrigin: string | null | undefined,
+): StorageObjectRef | null => {
+	if (!appOrigin) return null;
+	try {
+		const url = new URL(link);
+		if (url.origin !== new URL(appOrigin).origin) return null;
+		const ref = parseMediaRoutePath(url.pathname);
+		return ref &&
+			(IMAGE_HEADER_BUCKETS as readonly string[]).includes(ref.bucket)
+			? ref
+			: null;
+	} catch {
+		return null;
+	}
+};
 
 export const imageHeaderReferencesFromComponents = (
 	components: readonly TemplateComponent[] | undefined,
@@ -59,10 +85,18 @@ export const verifyWorkspaceImageHeaderLinks = async ({
 	workspaceId,
 	components,
 	additionalLinks,
+	appOrigin,
 }: {
 	readonly workspaceId: string;
 	readonly components: readonly TemplateComponent[] | undefined;
 	readonly additionalLinks?: readonly string[];
+	/**
+	 * BORD-1109: origin of the incoming request. With STORAGE_PRIVATE_MEDIA the
+	 * asset library hands out `${origin}/api/media/<bucket>/<key>` URLs; those
+	 * are accepted only on this origin and only for an asset row with that
+	 * exact bucket + storage key. Omitted = route URLs are rejected.
+	 */
+	readonly appOrigin?: string | null;
 }) => {
 	const { links, mediaIds } = imageHeaderReferencesFromComponents(components);
 	if (mediaIds.length > 0) {
@@ -73,11 +107,19 @@ export const verifyWorkspaceImageHeaderLinks = async ({
 		return;
 	}
 
+	const routeRefs = new Map(
+		linksToVerify.map((link) => [link, routeRefForLink(link, appOrigin)]),
+	);
 	const linkCandidates = new Map(
-		linksToVerify.map((link) => [
-			link,
-			storageKeyCandidatesForImageHeaderLink(link),
-		]),
+		linksToVerify.map((link) => {
+			const routeRef = routeRefs.get(link);
+			return [
+				link,
+				routeRef
+					? [{ bucket: routeRef.bucket, storageKey: routeRef.key, link }]
+					: storageKeyCandidatesForImageHeaderLink(link),
+			];
+		}),
 	);
 	if (
 		[...linkCandidates.values()].some((candidates) => candidates.length === 0)
@@ -117,20 +159,34 @@ export const verifyWorkspaceImageHeaderLinks = async ({
 			],
 		),
 	);
+	const assetsByObject = new Map(
+		(data ?? []).map(
+			(row: {
+				readonly bucket?: string;
+				readonly storage_key?: string;
+				readonly content_type?: string;
+			}) => [`${row.bucket ?? ""}\u0000${row.storage_key ?? ""}`, row],
+		),
+	);
 	for (const [link, candidates] of linkCandidates) {
-		const asset = candidates
-			.map((candidate) =>
-				assetsByIdentity.get(
-					`${candidate.bucket}\u0000${candidate.storageKey}\u0000${link}`,
-				),
-			)
-			.find(
-				(
-					row,
-				): row is {
-					readonly content_type?: string;
-				} => Boolean(row),
-			);
+		const routeRef = routeRefs.get(link);
+		const asset = routeRef
+			? (assetsByObject.get(`${routeRef.bucket}\u0000${routeRef.key}`) as
+					| { readonly content_type?: string }
+					| undefined)
+			: candidates
+					.map((candidate) =>
+						assetsByIdentity.get(
+							`${candidate.bucket}\u0000${candidate.storageKey}\u0000${link}`,
+						),
+					)
+					.find(
+						(
+							row,
+						): row is {
+							readonly content_type?: string;
+						} => Boolean(row),
+					);
 		if (!asset) {
 			throw new Error("image_header_asset_not_found");
 		}

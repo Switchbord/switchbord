@@ -36,6 +36,7 @@ export const POST = async (request: Request) => {
 		await verifyWorkspaceImageHeaderLinks({
 			workspaceId,
 			components: runtimeComponents,
+			appOrigin: new URL(request.url).origin,
 		});
 
 		const metadata = campaignMetadataV1Schema.parse({
