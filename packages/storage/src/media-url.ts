@@ -164,19 +164,39 @@ export const parseMediaRoutePath = (
 	return splitBucketPath(pathname.slice(prefix.length));
 };
 
+/** Base for resolving relative URLs; also their origin after parsing. */
+const RELATIVE_URL_BASE = "http://relative.invalid";
+
+const originOf = (value: string | null | undefined): string | null => {
+	const trimmed = value?.trim();
+	if (!trimmed) return null;
+	try {
+		return new URL(trimmed).origin;
+	} catch {
+		return null;
+	}
+};
+
 /**
- * Route reference from a relative (`/api/media/...`) or absolute URL on any
- * origin. Callers decide whether the origin matters.
+ * Route reference from an `/api/media/...` URL this app serves: relative, or
+ * absolute on the app origin (`appOrigin`, default `NEXT_PUBLIC_APP_URL`).
+ * The same path on any other origin is someone else's URL: null.
  */
 export const parseMediaRouteUrl = (
 	input: string | null | undefined,
+	appOrigin: string | null | undefined = process.env.NEXT_PUBLIC_APP_URL,
 ): StorageObjectRef | null => {
 	const value = input?.trim();
 	if (!value) return null;
 	try {
-		return parseMediaRoutePath(
-			new URL(value, "http://relative.invalid").pathname,
-		);
+		const url = new URL(value, RELATIVE_URL_BASE);
+		if (
+			url.origin !== RELATIVE_URL_BASE &&
+			url.origin !== originOf(appOrigin)
+		) {
+			return null;
+		}
+		return parseMediaRoutePath(url.pathname);
 	} catch {
 		return null;
 	}

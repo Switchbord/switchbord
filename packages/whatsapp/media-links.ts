@@ -35,11 +35,14 @@ export const MEDIA_LINK_PRESIGN_FAILED = "media_link_presign_failed";
  * retry cannot double-send: class `transient` (BORD-1093 send-error classes),
  * bounded by the worker's retry policy. Callers must fail the send; they must
  * never fall back to the stored (private) link.
+ *
+ * Deliberately no `retryAfterMs`: the worker honours it only for Meta rate
+ * limits (together with `metaRateLimitCode`), so the normal exponential
+ * backoff applies (30 s, doubling, capped at 30 min).
  */
 export class MediaLinkResolutionError extends Error {
 	readonly metaErrorClass: MetaSendErrorClass = "transient";
 	readonly retryable = true;
-	readonly retryAfterMs = 30_000;
 	readonly label = MEDIA_LINK_PRESIGN_FAILED;
 
 	constructor(cause: unknown) {

@@ -10,6 +10,7 @@ import {
 } from "@repo/whatsapp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dispatchMessageViaMetaInSupabase } from "../messages";
+import { resolveChannelAccessToken } from "../provider-accounts";
 import { createFakeSupabase } from "./support/fake-supabase";
 
 vi.mock("../../broadcast", () => ({ broadcastEvent: vi.fn() }));
@@ -44,6 +45,7 @@ const stubRealS3 = (privateMedia: boolean) => {
 	vi.stubEnv("STORAGE_FORCE_PATH_STYLE", "");
 	vi.stubEnv("STORAGE_LEGACY_PUBLIC_URLS", LEGACY);
 	vi.stubEnv("STORAGE_PRIVATE_MEDIA", privateMedia ? "true" : "false");
+	vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.test");
 };
 
 /** The pre-S3 MinIO layout, flag off (what the stored legacy URLs came from). */
@@ -57,6 +59,7 @@ const stubMinio = () => {
 	vi.stubEnv("STORAGE_SECRET_KEY", "test-secret-value");
 	vi.stubEnv("STORAGE_LEGACY_PUBLIC_URLS", "");
 	vi.stubEnv("STORAGE_PRIVATE_MEDIA", "");
+	vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.test");
 };
 
 /** Fake Meta: records every POST body. */
@@ -310,6 +313,22 @@ describe("dispatchMessageViaMetaInSupabase — provider media links (BORD-1109)"
 			);
 		});
 
+		it("an /api/media path on another host is sent unchanged, flag off and on (PR #1618 review N3)", async () => {
+			const foreignRoute = `https://cdn.example.org${buildMediaRoutePath({
+				bucket: "workspace-assets",
+				key: ASSET_KEY,
+			})}`;
+			for (const privateMedia of [false, true]) {
+				stubRealS3(privateMedia);
+				resetStorageClientForTests();
+				const fake = createFakeSupabase(seedTables(mediaMessage(foreignRoute)));
+				expect(await attempt(fake)).toBe("ok");
+			}
+			expect(
+				meta.posts.map((post) => (post.body.image as { link: string }).link),
+			).toEqual([foreignRoute, foreignRoute]);
+		});
+
 		it("uses media_s3_key when the row has one", async () => {
 			stubRealS3(true);
 			const fake = createFakeSupabase(
@@ -469,6 +488,114 @@ describe("dispatchMessageViaMetaInSupabase — provider media links (BORD-1109)"
 				(meta.posts[0]?.body.image as { link: string }).link,
 				`/workspace-assets/${ASSET_KEY}`,
 			);
+		});
+
+		describe("another attempt claimed or sent the message meanwhile (PR #1618 review N1)", () => {
+			const RECIPIENT = {
+				id: "rcpt-1",
+				workspace_id: WS,
+				campaign_id: "camp-1",
+				message_id: "msg-1",
+				status: "queued",
+			};
+
+			/**
+			 * Runs `concurrent` after this attempt loaded the message and passed the
+			 * send guards, before its link mint fails: the window in which a
+			 * duplicate job or a stale-lease re-claim races the winning attempt.
+			 */
+			const interleave = (concurrent: () => Promise<unknown>) => {
+				vi.mocked(resolveChannelAccessToken).mockImplementationOnce(
+					async () => {
+						await concurrent();
+						return "test-token";
+					},
+				);
+			};
+
+			const expectNoDispatchFailure = (
+				fake: ReturnType<typeof createFakeSupabase>,
+				recipient: Record<string, unknown>,
+			) => {
+				expect(meta.fetchImpl).not.toHaveBeenCalled();
+				expect(
+					fake.rows("message_events").map((row) => row.event_type),
+				).not.toContain("provider.dispatch_failed");
+				expect(fake.rows("audit_logs").map((row) => row.action)).not.toContain(
+					"message.dispatch_failed",
+				);
+				expect(fake.rows("campaign_recipients")).toEqual([recipient]);
+			};
+
+			it.each([
+				["off", undefined],
+				["on", "true"],
+			])("META_SEND_GUARD %s: a sent message stays sent and the attempt returns the accepted result", async (_label, guard) => {
+				if (guard) process.env.META_SEND_GUARD = guard;
+				stubBrokenSigner();
+				const recipient = { ...RECIPIENT, status: "sent" };
+				const fake = createFakeSupabase({
+					...seedTables(mediaMessage(ROUTE_URL)),
+					campaign_recipients: [recipient],
+				});
+				let sentRow: Record<string, unknown> = {};
+				interleave(async () => {
+					await fake.admin
+						.from("messages")
+						.update({
+							status: "sent",
+							provider_message_id: "wamid.other-attempt",
+						})
+						.eq("id", "msg-1");
+					sentRow = structuredClone(message(fake));
+				});
+				expect(await attempt(fake)).toBe("ok");
+				expect(sentRow).toMatchObject({
+					status: "sent",
+					provider_message_id: "wamid.other-attempt",
+					error_code: null,
+				});
+				expect(message(fake)).toEqual(sentRow);
+				expectNoDispatchFailure(fake, recipient);
+			});
+
+			it.each([
+				["submitting", "off", undefined],
+				["submitting", "on", "true"],
+				["unknown", "off", undefined],
+				["unknown", "on", "true"],
+			])("dispatch state %s (META_SEND_GUARD %s): nothing is written, the mint error is rethrown for a retry", async (state, _label, guard) => {
+				if (guard) process.env.META_SEND_GUARD = guard;
+				stubBrokenSigner();
+				const recipient = { ...RECIPIENT };
+				const fake = createFakeSupabase({
+					...seedTables(mediaMessage(ROUTE_URL)),
+					campaign_recipients: [recipient],
+				});
+				let heldRow: Record<string, unknown> = {};
+				interleave(async () => {
+					await fake.admin
+						.from("messages")
+						.update({
+							...(state === "unknown"
+								? { status: "failed", error_code: "dispatch_outcome_unknown" }
+								: {}),
+							payload: {
+								...message(fake).payload,
+								dispatch: {
+									state,
+									jobId: "job-other",
+									startedAt: new Date().toISOString(),
+								},
+							},
+						})
+						.eq("id", "msg-1");
+					heldRow = structuredClone(message(fake));
+				});
+				expect(await attempt(fake)).toBeInstanceOf(MediaLinkResolutionError);
+				expect(message(fake)).toEqual(heldRow);
+				expectNoDispatchFailure(fake, recipient);
+			});
 		});
 
 		it("MM API: fails before the marketing POST", async () => {

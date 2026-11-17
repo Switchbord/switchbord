@@ -37,6 +37,7 @@ const stubRealS3 = (privateMedia: boolean) => {
 	vi.stubEnv("STORAGE_FORCE_PATH_STYLE", "");
 	vi.stubEnv("STORAGE_LEGACY_PUBLIC_URLS", LEGACY);
 	vi.stubEnv("STORAGE_PRIVATE_MEDIA", privateMedia ? "true" : "false");
+	vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.test");
 };
 
 const posts: Array<Record<string, unknown>> = [];

@@ -132,12 +132,15 @@ describe("resolveProviderMediaLinks", () => {
 			message: "media_link_presign_failed",
 			metaErrorClass: "transient",
 			retryable: true,
-			retryAfterMs: 30_000,
 			cause,
 		});
-		// Not tagged for the worker's rate-limit or dead-letter paths.
+		// Not tagged for the worker's rate-limit or dead-letter paths. No
+		// retryAfterMs either: the worker reads it only together with
+		// metaRateLimitCode (apps/worker/src/retry-policy.ts classifyJobError), so
+		// the normal exponential backoff applies (PR #1618 review N2).
 		expect(error).not.toHaveProperty("metaRateLimitCode");
 		expect(error).not.toHaveProperty("nonRetryable");
+		expect(error).not.toHaveProperty("retryAfterMs");
 	});
 });
 
