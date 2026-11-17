@@ -2,6 +2,19 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.148 — 2026-11-17
+
+### Fixed
+- **Send-path hardening (BORD-1093, part 1 of 2).** The new behaviour sits behind flags that default off. The few always-on changes are listed last.
+  - `META_SEND_GUARD`:
+    - Meta send POSTs get a deadline (`META_SEND_TIMEOUT_MS`).
+    - A send whose outcome is unknown is never re-POSTed. This covers a timeout after the request left, or an HTTP 5xx with no Graph error code, on both the Cloud and Marketing Messages APIs. It is marked for reconciliation instead, which closes a reproduced double-send.
+  - `MESSAGE_STATUS_CAS`: message status updates use compare-and-set, so a stale or concurrent webhook can't move a message backwards (sent → delivered → read).
+  - Always on:
+    - a message that already has a provider id is never re-POSTed;
+    - the post-accept DB write is retried;
+    - permanently refused sends (Meta 131042 payment, 131049 on the MM API, other permanent codes) fail immediately with `meta_<code>` and a `message.dispatch.permanent_failure` warn log, instead of retrying.
+
 ## v0.18.147 — 2026-11-17
 
 ### Security
