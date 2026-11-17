@@ -11,9 +11,10 @@ import { z } from "zod";
  * - R2 / Supabase S3 / other S3 APIs: STORAGE_DRIVER=s3_compatible + endpoint/public URL
  * - Real AWS S3 (BORD-1109): STORAGE_DRIVER=aws_s3 + STORAGE_REGION + STORAGE_BUCKET.
  *   No endpoint (the SDK resolves the regional endpoint), virtual-hosted
- *   addressing, optional static keys: without STORAGE_ACCESS_KEY /
- *   STORAGE_SECRET_KEY the SDK default provider chain is used (ECS task role,
- *   env credentials, web identity).
+ *   addressing. Credentials, highest first (see credentials.ts):
+ *   STORAGE_AWS_ROLE_ARN on Vercel (OIDC role session, no static keys) >
+ *   STORAGE_ACCESS_KEY + STORAGE_SECRET_KEY > the SDK default provider chain
+ *   (ECS task role, env credentials, web identity).
  * - Vercel Blob: STORAGE_DRIVER=vercel_blob + BLOB_READ_WRITE_TOKEN (adapter TBD;
  *   driver is recognised so installs can declare intent without a silent fallback)
  *
@@ -69,6 +70,18 @@ export const keys = () =>
 			STORAGE_ACCESS_KEY: z.string().optional(),
 			STORAGE_SECRET_KEY: z.string().optional(),
 			/**
+			 * aws_s3 on Vercel only: IAM role assumed with the deployment's
+			 * Vercel OIDC token (BORD-1109). Beats static keys. Ignored outside
+			 * Vercel (VERCEL!=1) and for other drivers. Validated when used.
+			 */
+			STORAGE_AWS_ROLE_ARN: z.string().optional(),
+			/**
+			 * Role session length in seconds (default 7200, 900..43200). Must be at
+			 * least the longest presign TTL + 900 and at most the role's
+			 * max_session_duration.
+			 */
+			STORAGE_AWS_ROLE_SESSION_SECONDS: z.string().optional(),
+			/**
 			 * Required for aws_s3. s3_compatible falls back to eu-central-1
 			 * (MinIO ignores it). See resolveStorageRegion().
 			 */
@@ -117,6 +130,10 @@ export const keys = () =>
 			STORAGE_ENDPOINT: optionalTrimmed(process.env.STORAGE_ENDPOINT),
 			STORAGE_ACCESS_KEY: process.env.STORAGE_ACCESS_KEY?.trim(),
 			STORAGE_SECRET_KEY: process.env.STORAGE_SECRET_KEY?.trim(),
+			STORAGE_AWS_ROLE_ARN: optionalTrimmed(process.env.STORAGE_AWS_ROLE_ARN),
+			STORAGE_AWS_ROLE_SESSION_SECONDS: optionalTrimmed(
+				process.env.STORAGE_AWS_ROLE_SESSION_SECONDS,
+			),
 			STORAGE_REGION: optionalTrimmed(process.env.STORAGE_REGION),
 			STORAGE_PUBLIC_URL: optionalTrimmed(process.env.STORAGE_PUBLIC_URL),
 			STORAGE_FORCE_PATH_STYLE: optionalTrimmed(

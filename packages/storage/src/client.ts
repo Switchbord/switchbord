@@ -8,6 +8,15 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl as awsGetSignedUrl } from "@aws-sdk/s3-request-presigner";
 import {
+	currentStorageRuntime,
+	describeVercelOidcSettings,
+	getVercelOidcCredentialProvider,
+	resetStorageCredentialsForTests,
+	resolveStorageCredentialSource,
+	resolveVercelOidcSettings,
+	type StorageRuntime,
+} from "./credentials";
+import {
 	keys,
 	resolveForcePathStyle,
 	resolveObjectLocation,
@@ -50,7 +59,16 @@ type ClientEnv = Pick<
 	| "STORAGE_SECRET_KEY"
 	| "STORAGE_REGION"
 	| "STORAGE_FORCE_PATH_STYLE"
->;
+> &
+	Partial<
+		Pick<
+			StorageEnv,
+			| "STORAGE_AWS_ROLE_ARN"
+			| "STORAGE_AWS_ROLE_SESSION_SECONDS"
+			| "STORAGE_MEDIA_URL_TTL_SECONDS"
+			| "STORAGE_PROVIDER_URL_TTL_SECONDS"
+		>
+	>;
 
 /**
  * S3 client config for the selected driver (BORD-1109).
@@ -58,28 +76,54 @@ type ClientEnv = Pick<
  * - s3_compatible (MinIO): env endpoint, path-style, static keys. Unchanged.
  * - aws_s3: no endpoint (SDK regional endpoint), always virtual-hosted (the
  *   CSP frame-src and canonical URLs assume it; a leftover
- *   STORAGE_FORCE_PATH_STYLE is ignored), STORAGE_REGION required, and
- *   credentials optional so the default provider chain (ECS task role, env,
- *   web identity) applies when no keys are set.
+ *   STORAGE_FORCE_PATH_STYLE is ignored), STORAGE_REGION required.
+ * - Credentials (credentials.ts), highest first: the Vercel OIDC role session
+ *   (aws_s3 + STORAGE_AWS_ROLE_ARN on Vercel), static keys, else unset so the
+ *   default provider chain applies (ECS task role on the worker, unchanged).
+ *   The OIDC provider is one per process, shared by both clients.
  */
-export const buildS3ClientConfig = (env: ClientEnv): S3ClientConfig => {
+export const buildS3ClientConfig = (
+	env: ClientEnv,
+	runtime: StorageRuntime = currentStorageRuntime(),
+): S3ClientConfig => {
 	const driver = env.STORAGE_DRIVER ?? "s3_compatible";
 	assertS3CompatibleDriver(driver);
 	const isAwsS3 = driver === "aws_s3";
+	const region = resolveStorageRegion(env);
 	const config: S3ClientConfig = {
-		region: resolveStorageRegion(env),
+		region,
 		forcePathStyle: isAwsS3 ? false : resolveForcePathStyle(env),
 	};
 	if (!isAwsS3 && env.STORAGE_ENDPOINT) {
 		config.endpoint = env.STORAGE_ENDPOINT;
 	}
-	if (env.STORAGE_ACCESS_KEY && env.STORAGE_SECRET_KEY) {
+	const source = resolveStorageCredentialSource(env, runtime);
+	if (source === "vercel-oidc") {
+		config.credentials = getVercelOidcCredentialProvider(
+			resolveVercelOidcSettings(env, region),
+		);
+	} else if (env.STORAGE_ACCESS_KEY && env.STORAGE_SECRET_KEY) {
 		config.credentials = {
 			accessKeyId: env.STORAGE_ACCESS_KEY,
 			secretAccessKey: env.STORAGE_SECRET_KEY,
 		};
 	}
 	return config;
+};
+
+/** Cache key part for the credential source. The access key id is an identifier, not a secret. */
+const credentialSignature = (
+	env: ClientEnv,
+	region: string,
+	runtime: StorageRuntime,
+): string => {
+	const source = resolveStorageCredentialSource(env, runtime);
+	if (source === "vercel-oidc") {
+		return describeVercelOidcSettings(resolveVercelOidcSettings(env, region));
+	}
+	return source === "static-keys"
+		? `static-keys|${env.STORAGE_ACCESS_KEY}`
+		: "default-chain";
 };
 
 /**
@@ -89,8 +133,9 @@ export const buildS3ClientConfig = (env: ClientEnv): S3ClientConfig => {
  */
 export const buildPresignUploadClientConfig = (
 	env: ClientEnv,
+	runtime: StorageRuntime = currentStorageRuntime(),
 ): S3ClientConfig => ({
-	...buildS3ClientConfig(env),
+	...buildS3ClientConfig(env, runtime),
 	requestChecksumCalculation: "WHEN_REQUIRED",
 });
 
@@ -98,18 +143,19 @@ function getClient(
 	env: StorageEnv = keys(),
 	purpose: ClientPurpose = "default",
 ): S3Client {
+	const runtime = currentStorageRuntime();
 	const config =
 		purpose === "presign-upload"
-			? buildPresignUploadClientConfig(env)
-			: buildS3ClientConfig(env);
+			? buildPresignUploadClientConfig(env, runtime)
+			: buildS3ClientConfig(env, runtime);
 	// Re-create the client when the effective config changes (env reloads,
-	// tests). The access key id is an identifier, not a secret.
+	// tests).
 	const signature = [
 		env.STORAGE_DRIVER,
 		config.region,
 		config.endpoint ?? "",
 		String(config.forcePathStyle),
-		env.STORAGE_ACCESS_KEY ?? "default-chain",
+		credentialSignature(env, String(config.region), runtime),
 	].join("|");
 	const cached = _clients.get(purpose);
 	if (cached && cached.signature === signature) return cached.client;
@@ -121,6 +167,7 @@ function getClient(
 /** Test seam: drop the memoised clients so the next call re-reads env. */
 export function resetStorageClientForTests(): void {
 	_clients.clear();
+	resetStorageCredentialsForTests();
 }
 
 const DEFAULT_OBJECT_CACHE_CONTROL = "public, max-age=31536000";

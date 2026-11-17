@@ -72,6 +72,8 @@ Required for **apps/api** only:
 | `STORAGE_ENDPOINT` | app | S3-compatible storage endpoint (MinIO / Supabase S3 / R2) |
 | `STORAGE_ACCESS_KEY` | app | S3 access key ID |
 | `STORAGE_SECRET_KEY` | app | S3 secret access key |
+| `STORAGE_AWS_ROLE_ARN` | app, api | `aws_s3` on Vercel only: IAM role assumed with the deployment's Vercel OIDC token, so no static keys are needed. Wins over the static keys. Ignored outside Vercel. See `infra/aws/README.md` section 7 |
+| `STORAGE_AWS_ROLE_SESSION_SECONDS` | app, api | Role session length for `STORAGE_AWS_ROLE_ARN` (default 7200). Must be at least the longest presign TTL + 900 and at most the role's max session |
 | `STORAGE_REGION` | app | S3 region (default: eu-central-1) |
 | `STORAGE_PUBLIC_URL` | app | Public base URL for assets |
 | `STORAGE_FORCE_PATH_STYLE` | app | `true` (default for MinIO/Supabase) or `false` (AWS virtual-hosted) |
