@@ -2,6 +2,15 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.147 — 2026-11-17
+
+### Security
+- **API-key revoke/delete requires a verified credential (BORD-1120).**
+  - Problem: `DELETE /api/v1/keys/[keyId]` trusted client-supplied `x-workspace-id`/`x-actor-id` headers when no bearer token was sent. The public API skips the shared internal-key check, so anyone who knew a key id and its workspace id could revoke or hard-delete that workspace's API keys.
+  - Change: the header path is removed. The route now requires a management-scope API key and acts only on that key's own workspace, like `GET`/`POST /api/v1/keys`. The settings UI is unaffected: it uses the app's own session-checked route.
+  - Scope check: no other `/api/v1` route trusts workspace or actor headers. The `/internal/conversations/*` routes are reachable only with `INTERNAL_API_KEY`, now pinned by middleware tests.
+  - Tests: 4 header-trust tests failed on main (forged requests got 200). After the fix: api 114, app key routes 14, database workspace scoping 4. The scoping tests fail if the adapter's workspace filter is removed.
+
 ## v0.18.146 — 2026-11-17
 
 ### Security
