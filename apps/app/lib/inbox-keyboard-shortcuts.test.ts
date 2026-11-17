@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { cleanup, renderHook } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	INBOX_SHORTCUTS,
 	type InboxShortcutKeyLike,
 	resolveInboxShortcutAction,
+	useInboxShortcuts,
 } from "./inbox-keyboard-shortcuts";
 
 const keyEvent = (
@@ -160,5 +162,91 @@ describe("resolveInboxShortcutAction", () => {
 				}),
 			]),
 		);
+	});
+});
+
+describe("useInboxShortcuts", () => {
+	// Mirrors Radix DismissableLayer (and Radix menus): a `document` capture
+	// listener handles the key and calls preventDefault() without
+	// stopPropagation(), so the event still bubbles to the hook's `window`
+	// listener afterwards.
+	const preventInDocumentCapture = (event: KeyboardEvent) => {
+		event.preventDefault();
+	};
+
+	const mountShortcuts = () => {
+		const handlers = {
+			onNavigateDown: vi.fn(),
+			onNavigateUp: vi.fn(),
+			onOpen: vi.fn(),
+			onEscape: vi.fn(),
+			onArchive: vi.fn(),
+			onReply: vi.fn(),
+			onStar: vi.fn(),
+			onFocusSearch: vi.fn(),
+			onShowHelp: vi.fn(),
+			onNextTab: vi.fn(),
+			onPreviousTab: vi.fn(),
+			onDraftWithMe: vi.fn(),
+		};
+		renderHook(() => useInboxShortcuts(handlers));
+		return handlers;
+	};
+
+	// Dispatched from <body> so it travels document (capture) → window
+	// (bubble), the same path as a real key press with no focused control.
+	const pressKey = (key: string): KeyboardEvent => {
+		const event = new KeyboardEvent("keydown", {
+			key,
+			bubbles: true,
+			cancelable: true,
+		});
+		document.body.dispatchEvent(event);
+		return event;
+	};
+
+	afterEach(() => {
+		document.removeEventListener("keydown", preventInDocumentCapture, {
+			capture: true,
+		});
+		cleanup();
+	});
+
+	it("ignores an Escape an overlay already handled (defaultPrevented)", () => {
+		const handlers = mountShortcuts();
+		document.addEventListener("keydown", preventInDocumentCapture, {
+			capture: true,
+		});
+
+		const event = pressKey("Escape");
+
+		expect(event.defaultPrevented).toBe(true);
+		expect(handlers.onEscape).not.toHaveBeenCalled();
+	});
+
+	it("handles a non-prevented Escape exactly once", () => {
+		const handlers = mountShortcuts();
+
+		const event = pressKey("Escape");
+
+		expect(handlers.onEscape).toHaveBeenCalledTimes(1);
+		expect(event.defaultPrevented).toBe(true);
+	});
+
+	it("ignores a pre-prevented j / ArrowDown but still navigates otherwise", () => {
+		const handlers = mountShortcuts();
+		document.addEventListener("keydown", preventInDocumentCapture, {
+			capture: true,
+		});
+
+		pressKey("j");
+		pressKey("ArrowDown");
+		expect(handlers.onNavigateDown).not.toHaveBeenCalled();
+
+		document.removeEventListener("keydown", preventInDocumentCapture, {
+			capture: true,
+		});
+		pressKey("ArrowDown");
+		expect(handlers.onNavigateDown).toHaveBeenCalledTimes(1);
 	});
 });

@@ -5747,6 +5747,9 @@ export const InboxWorkspace = ({
 																			);
 																		}
 																		if (e.key === "Escape") {
+																			// Handled here: keep the inbox Escape shortcut from also
+																			// closing the conversation (BORD-1129).
+																			e.preventDefault();
 																			setRejectingDraftId(null);
 																			setRejectReason("");
 																		}
