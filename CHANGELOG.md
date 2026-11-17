@@ -2,6 +2,32 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.144 — 2026-11-17
+
+### Added
+- **Private S3 media behind a flag (BORD-1109).** Prepares the move of media from the retired MinIO to a private AWS S3 bucket in eu-south-1.
+  - A real-S3 storage mode: no custom endpoint, virtual-hosted addressing, default credential chain on ECS, and `STORAGE_BUCKET` required.
+  - A new `/api/media/[...path]` route that checks workspace membership, then redirects to a short-lived presigned GET. Responses are private, `Vary: Cookie` and uniform 404s.
+  - Legacy MinIO and public URLs are mapped back to their object key and served by the same route.
+  - `resolveProviderMediaUrl` mints presigned links for Meta at send time (contact-import CSVs are never signed).
+  - Presigned PUT uploads are signed without checksum parameters.
+  - All of it sits behind `STORAGE_PRIVATE_MEDIA` (default **off**), so production behaviour is unchanged until the env switch. That switch waits on BORD-1119 and the M1 send-path adoption of the helper; see the PR for the full switch and rollback procedure.
+
+## v0.18.143 — 2026-11-17
+
+### Security
+- **Close client access to Vault secret functions and ops-table writes (BORD-1085).**
+  - Problem:
+    - `public.sb_read_workspace_secret` and the production-only `app_private.read_workspace_secret` were executable by `anon`/`authenticated`, so a signed-in user could decrypt another workspace's Meta tokens and AI keys.
+    - `outbox_jobs`, `webhook_events`, `messages` and other ops/log tables accepted direct client writes through default grants.
+    - Three SECURITY DEFINER queue/usage functions (`claim_next_outbox_job`, `release_stuck_outbox_jobs`, `increment_usage_stat`) let the public key claim or release jobs and bump counters.
+  - Change: a drift-tolerant, idempotent grant-only migration:
+    - secret and queue functions become `service_role`-only (with pinned `search_path`);
+    - client write privileges are revoked on the ops tables;
+    - the member-scoped reads that RLS already guards are kept.
+  - Verification: an AST check proves all 10 server call sites use the service-role client. A read-only verification script (`supabase/verification/bord1085_security_grants.sql`) reports PASS/FAIL per role and object. It was exercised RED→GREEN on PostgreSQL 16, 17 and the Supabase 17.6 image.
+  - **Requires a manual migration apply after merge.**
+
 ## v0.18.142 — 2026-07-29
 
 ### Fixed
