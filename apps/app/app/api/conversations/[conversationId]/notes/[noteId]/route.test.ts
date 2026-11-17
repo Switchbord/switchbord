@@ -31,33 +31,30 @@ import { DELETE, PATCH } from "./route";
 const ADMIN = { admin: true };
 const USER_ID = "user-1";
 const WORKSPACE_ID = "ws-1";
+const CONVERSATION_ID = "5b0c6f1e-2f4a-4c1d-9a63-0d3f7f2b8e11";
+const NOTE_ID = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
+const NOTE_URL = `https://app.switchbord.ai/api/conversations/${CONVERSATION_ID}/notes/${NOTE_ID}`;
 
-const context = (conversationId = "conv-1", noteId = "note-1") => ({
+const context = (conversationId = CONVERSATION_ID, noteId = NOTE_ID) => ({
 	params: Promise.resolve({ conversationId, noteId }),
 });
 
 const patchRequest = (body: unknown) =>
-	new Request(
-		"https://app.switchbord.ai/api/conversations/conv-1/notes/note-1",
-		{
-			method: "PATCH",
-			headers: { "Content-Type": "application/json" },
-			body: typeof body === "string" ? body : JSON.stringify(body),
-		},
-	);
+	new Request(NOTE_URL, {
+		method: "PATCH",
+		headers: { "Content-Type": "application/json" },
+		body: typeof body === "string" ? body : JSON.stringify(body),
+	});
 
 const deleteRequest = () =>
-	new Request(
-		"https://app.switchbord.ai/api/conversations/conv-1/notes/note-1",
-		{
-			method: "DELETE",
-		},
-	);
+	new Request(NOTE_URL, {
+		method: "DELETE",
+	});
 
 const NOTE = {
-	id: "note-1",
+	id: NOTE_ID,
 	workspace_id: WORKSPACE_ID,
-	conversation_id: "conv-1",
+	conversation_id: CONVERSATION_ID,
 	author_id: USER_ID,
 	body: "Edited note",
 	deleted_at: null,
@@ -94,9 +91,9 @@ describe("PATCH /api/conversations/[conversationId]/notes/[noteId]", () => {
 		expect(updateConversationNoteMock).toHaveBeenCalledWith(
 			ADMIN,
 			WORKSPACE_ID,
-			"note-1",
+			NOTE_ID,
 			"Edited note",
-			{ conversationId: "conv-1", authorId: USER_ID },
+			{ conversationId: CONVERSATION_ID, authorId: USER_ID },
 		);
 	});
 
@@ -157,8 +154,8 @@ describe("DELETE /api/conversations/[conversationId]/notes/[noteId]", () => {
 		expect(deleteConversationNoteMock).toHaveBeenCalledWith(
 			ADMIN,
 			WORKSPACE_ID,
-			"note-1",
-			{ conversationId: "conv-1", authorId: USER_ID },
+			NOTE_ID,
+			{ conversationId: CONVERSATION_ID, authorId: USER_ID },
 		);
 	});
 
@@ -172,7 +169,10 @@ describe("DELETE /api/conversations/[conversationId]/notes/[noteId]", () => {
 	});
 
 	it("returns 400 for an invalid note id", async () => {
-		const response = await DELETE(deleteRequest(), context("conv-1", "   "));
+		const response = await DELETE(
+			deleteRequest(),
+			context(CONVERSATION_ID, "   "),
+		);
 
 		expect(response.status).toBe(400);
 		expect(deleteConversationNoteMock).not.toHaveBeenCalled();
@@ -185,5 +185,51 @@ describe("DELETE /api/conversations/[conversationId]/notes/[noteId]", () => {
 
 		expect(response.status).toBe(401);
 		expect(deleteConversationNoteMock).not.toHaveBeenCalled();
+	});
+});
+
+describe("non-UUID ids on PATCH and DELETE", () => {
+	// Note and conversation ids are uuid columns. Postgres rejects any other
+	// value with 22P02, which used to surface as a 500 and a Sentry event. Such
+	// an id can never name a note, so it is the same 404 as any other miss.
+	it.each([
+		["note id", CONVERSATION_ID, "not-a-uuid"],
+		["conversation id", "conv-1", NOTE_ID],
+	])("returns 404 for a non-UUID %s without querying", async (_label, conversationId, noteId) => {
+		const invalidUuid = new Error("invalid input syntax for type uuid");
+		updateConversationNoteMock.mockRejectedValue(invalidUuid);
+		deleteConversationNoteMock.mockRejectedValue(invalidUuid);
+
+		const patched = await PATCH(
+			patchRequest({ body: "Edited" }),
+			context(conversationId, noteId),
+		);
+		const deleted = await DELETE(
+			deleteRequest(),
+			context(conversationId, noteId),
+		);
+
+		expect(patched.status).toBe(404);
+		expect(await patched.json()).toEqual({ error: "note_not_found" });
+		expect(deleted.status).toBe(404);
+		expect(await deleted.json()).toEqual({ error: "note_not_found" });
+		expect(updateConversationNoteMock).not.toHaveBeenCalled();
+		expect(deleteConversationNoteMock).not.toHaveBeenCalled();
+		expect(captureExceptionMock).not.toHaveBeenCalled();
+	});
+
+	it("accepts an upper-case UUID", async () => {
+		const response = await DELETE(
+			deleteRequest(),
+			context(CONVERSATION_ID.toUpperCase(), NOTE_ID.toUpperCase()),
+		);
+
+		expect(response.status).toBe(200);
+		expect(deleteConversationNoteMock).toHaveBeenCalledWith(
+			ADMIN,
+			WORKSPACE_ID,
+			NOTE_ID.toUpperCase(),
+			{ conversationId: CONVERSATION_ID.toUpperCase(), authorId: USER_ID },
+		);
 	});
 });

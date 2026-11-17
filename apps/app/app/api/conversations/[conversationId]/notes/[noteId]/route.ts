@@ -5,7 +5,7 @@
  * route file was missing, so both actions returned 404. The mutation is
  * scoped to the session's workspace, the conversation in the URL and the
  * note's author; anything outside that scope is a 404 so other workspaces
- * cannot probe note ids.
+ * cannot probe note ids. An id that is not a UUID is the same 404.
  */
 
 import {
@@ -16,6 +16,7 @@ import {
 import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import {
+	isUuid,
 	noteClientErrorResponse,
 	resolveInboxAccess,
 	validateBody,
@@ -47,6 +48,10 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 		const { conversationId, noteId } = await context.params;
 		const normalizedConversationId = validateId(conversationId);
 		const normalizedNoteId = validateId(noteId);
+		if (!isUuid(normalizedConversationId) || !isUuid(normalizedNoteId)) {
+			// Not a uuid, so it cannot name a note: the same 404 as any other miss.
+			return notFound();
+		}
 		const body = validateBody(await readPayloadBody(request));
 
 		const note = await updateConversationNote(
@@ -78,6 +83,10 @@ export const DELETE = async (_request: Request, context: RouteContext) => {
 		const { conversationId, noteId } = await context.params;
 		const normalizedConversationId = validateId(conversationId);
 		const normalizedNoteId = validateId(noteId);
+		if (!isUuid(normalizedConversationId) || !isUuid(normalizedNoteId)) {
+			// Not a uuid, so it cannot name a note: the same 404 as any other miss.
+			return notFound();
+		}
 
 		const deleted = await deleteConversationNote(
 			createAdminClient(),

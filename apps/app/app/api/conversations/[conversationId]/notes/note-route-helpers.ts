@@ -35,6 +35,13 @@ export const validateId = (id: string) => {
 	return normalized;
 };
 
+// Note and conversation ids are uuid columns. Postgres rejects any other value
+// with 22P02, which the adapters surface as a 500, so check the shape first.
+const UUID_PATTERN =
+	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const isUuid = (value: string): boolean => UUID_PATTERN.test(value);
+
 export const validateBody = (body: unknown): string => {
 	if (typeof body !== "string" || body.trim().length === 0) {
 		throw new Error("invalid_body");
