@@ -197,4 +197,55 @@ describe("sendMarketingMessage", () => {
 		expect(err).toBeInstanceOf(MetaMarketingMessageError);
 		expect((err as MetaMarketingMessageError).raw).toMatchObject(rawError);
 	});
+
+	// BORD-1093 (MSG-16): the MM API POST must carry an explicit deadline.
+	it("aborts the POST at the configured deadline", async () => {
+		const fetchImpl = vi.fn(
+			(_url: string, init: { signal?: AbortSignal }) =>
+				new Promise<Response>((_resolve, reject) => {
+					init.signal?.addEventListener("abort", () =>
+						reject(init.signal?.reason),
+					);
+				}),
+		);
+		const startedAt = Date.now();
+		const err = await sendMarketingMessage({
+			phoneNumberId: "1",
+			to: "+1",
+			templateName: "t",
+			languageCode: "en",
+			token: "T",
+			timeoutMs: 40,
+			fetchImpl: fetchImpl as unknown as typeof fetch,
+		}).catch((e) => e);
+		const elapsedMs = Date.now() - startedAt;
+		expect((err as Error).name).toBe("TimeoutError");
+		expect(elapsedMs).toBeGreaterThanOrEqual(30);
+		expect(elapsedMs).toBeLessThan(2_000);
+		expect(fetchImpl).toHaveBeenCalledTimes(1);
+	});
+
+	// Without a guard against re-POSTing, a deadline would turn a slow accepted
+	// send into an ambiguous failure, so no timeoutMs means no deadline.
+	it("sets no deadline unless timeoutMs is given (previous behaviour)", async () => {
+		const fetchImpl = vi.fn(
+			async (_url: string, _init: { signal?: AbortSignal }) =>
+				new Response(JSON.stringify({ messages: [{ id: "wamid.MM_OK" }] }), {
+					status: 200,
+				}),
+		);
+		await sendMarketingMessage({
+			phoneNumberId: "1",
+			to: "+1",
+			templateName: "t",
+			languageCode: "en",
+			token: "T",
+			fetchImpl: fetchImpl as unknown as typeof fetch,
+		});
+		const [, init] = fetchImpl.mock.calls[0] as [
+			string,
+			{ signal?: AbortSignal },
+		];
+		expect(init.signal).toBeUndefined();
+	});
 });

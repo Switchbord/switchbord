@@ -89,6 +89,21 @@ export {
 	isServiceWindowOpen,
 	validateSendEligibility,
 } from "./send-eligibility";
+// Meta send-error classification + send deadline (BORD-1093)
+export type {
+	MetaGraphErrorDetails,
+	MetaSendErrorClass,
+	MetaSendErrorClassification,
+} from "./send-errors";
+export {
+	classifyMetaSendError,
+	DEFAULT_META_SEND_TIMEOUT_MS,
+	extractMetaGraphError,
+	isAmbiguousMetaHttpFailure,
+	isPreSendNetworkError,
+	META_SEND_ERROR_TABLE,
+	resolveMetaSendTimeoutMs,
+} from "./send-errors";
 // Outbound marketing messages send — MM API (BORD-352)
 export type { SendMarketingMessageInput } from "./send-marketing";
 export {
