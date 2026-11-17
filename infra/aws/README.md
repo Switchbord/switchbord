@@ -185,14 +185,14 @@ AWS_PROFILE=switchbord-lab infra/aws/scripts/build-and-push-worker.sh <git-sha> 
 
 ### Start, deploy, stop
 
-Fill `sb12/worker/env` first (section 4) with every key in `worker_secret_keys`. Then, from `infra/aws/foundation`:
+Fill `sb12/worker/env` first (section 4) with every key in `worker_secret_keys`. Before the first start, confirm that no other copy of the worker runs anywhere (Railway deleted or scaled to 0). ECS max 100 % only prevents overlap inside this service. Never `aws ecs run-task` the `sb12-worker` family. Then, from `infra/aws/foundation`:
 
 ```sh
 export AWS_PROFILE=switchbord-lab AWS_REGION=eu-south-1 E=/root/sb12-infra-evidence
 IMAGE=<uri printed by build-and-push-worker.sh>
 terraform plan -input=false -var "worker_image=$IMAGE" -var worker_desired_count=1 \
   -var 'worker_health_check={command=["CMD","node","/app/apps/worker/healthcheck.mjs"]}' \
-  -out=$E/worker-start.tfplan                         # drop the health check for images without /healthz
+  -out=$E/worker-start.tfplan                         # the health check is required at desired 1
 terraform show -json $E/worker-start.tfplan > $E/worker-start-plan.json
 python3 ../scripts/review_worker_plan.py $E/worker-start-plan.json --mode update --expect-desired 1 \
   --summary-out $E/worker-start-review.json
@@ -202,9 +202,12 @@ python3 ../scripts/readback_worker.py $E/worker-start-outputs.json $E/worker-sta
   --expect-desired 1 --wait-seconds 300
 ```
 
-- **Every later plan of this root** (including the restore-host removal) must pass the same `worker_*` values. Otherwise it reverts the worker to the defaults: image af4517b and 0 tasks. Copy `foundation/worker.auto.tfvars.example` to `worker.auto.tfvars` (gitignored) to pin them.
+- **Every later plan of this root** must pass the same `worker_*` values. Otherwise it reverts the worker to the defaults: image af4517b and 0 tasks. Copy `foundation/worker.auto.tfvars.example` to `worker.auto.tfvars` (gitignored) to pin them.
+- **No overlap, by construction and by review.** The service pins the ECS deployment controller, the `ROLLING` strategy, `REPLICA` scheduling and min 0 % / max 100 %. `review_worker_plan.py` and `readback_worker.py` both reject other controllers (`EXTERNAL`, `CODE_DEPLOY`), other strategies (`BLUE_GREEN`, `LINEAR`, `CANARY`) and lifecycle hooks. Any of those would run two revisions at once.
+- **Health check.** `worker_desired_count = 1` without `worker_health_check` fails the plan (precondition) and the review. Without a health check, the circuit breaker counts a task that reached RUNNING as healthy.
+- **First start.** If the first revision fails to start, the circuit breaker rolls back to revision 1, the absent af4517b image. The service then stays at 0 running: fail-safe, but no recovery. After any ECS rollback the next plan shows service drift and the review fails it. The read-back also fails, on `svc.task_definition`. Stop (below), fix the image, then deploy again.
 - **Deploy a new image:** the same flow with the new `IMAGE`. The plan registers a new revision and updates the service. ECS stops the old task, then starts the new one. The circuit breaker rolls back a revision whose tasks fail to start.
-- **Stop (rollback):** the same flow with `-var worker_desired_count=0`. Review with `--expect-desired 0`, then read back with `--expect-desired 0`.
+- **Stop (rollback):** the same flow with `-var worker_desired_count=0`. Review with `--expect-desired 0`, then read back with `--expect-desired 0`. The read-back ignores tasks that ECS still lists as STOPPED.
 - **Emergency stop, outside Terraform:** `aws ecs update-service --cluster sb12 --service sb12-worker --desired-count 0`. Then re-plan with `worker_desired_count=0` so the state matches.
 - **Previous image:** re-plan with the previous `worker_image`, or run `aws ecs update-service --cluster sb12 --service sb12-worker --task-definition sb12-worker:<n>` and then re-plan.
 

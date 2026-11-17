@@ -2,8 +2,10 @@
 """Fail-closed review of a saved foundation plan that touches the sb12-worker service (BORD-1108 A3).
 
 Reads `terraform show -json PLAN` and exits 1 unless:
-  * the base gate (review_plan.py --allow-noop) passes: account/region, sb12 names, policies,
-    forbidden types, secret-bearing attributes;
+  * the base gate (review_plan.py --allow-noop, plus --allow-update in update mode) ran
+    cleanly and reports nothing beyond the one expected task-definition replacement in update
+    mode: account/region, sb12 names, policies, forbidden types, secret-bearing attributes.
+    A crashed or otherwise unrecognised base-gate run fails this review;
   * the plan reports no drift and every change is inside the worker allowlist:
       --mode create  the first apply: exactly the five worker resources are created, the
                      worker_service output is added, everything else is a no-op;
@@ -13,11 +15,14 @@ Reads `terraform show -json PLAN` and exits 1 unless:
   * the planned task definition and service match the spec: Fargate X86_64 0.5 vCPU / 1 GB,
     foundation roles, awslogs to /sb12/worker, stopTimeout 120, secrets only as
     "<sb12/worker/env ARN>:<KEY>::", non-secret env with the media bucket, public subnets
-    with a public IP and SG sb12-worker, min 0 % / max 100 %, circuit breaker with rollback,
-    no ECS exec, and the expected desired count (0 in create mode).
+    with a public IP and SG sb12-worker, min 0 % / max 100 % with the ECS controller, the
+    ROLLING strategy and REPLICA scheduling (no lifecycle hooks, linear or canary settings),
+    circuit breaker with rollback, no ECS exec, the expected desired count (0 in create
+    mode), and a container health check whenever desired_count is 1.
 
 Usage: python3 review_worker_plan.py PLAN.json [--mode create|update] [--expect-desired N]
                                      [--summary-out FILE]
+Tests: python3 infra/aws/scripts/test_review_worker_plan.py
 """
 
 import argparse
@@ -33,7 +38,10 @@ MEDIA_BUCKET = f"sb12-media-{ACCOUNT}-{REGION}"
 IMAGE_RE = re.compile(rf"^{ACCOUNT}\.dkr\.ecr\.{REGION}\.amazonaws\.com/sb12-worker:[0-9a-f]{{40}}$")
 SECRET_ARN_RE = re.compile(rf"^arn:aws:secretsmanager:{REGION}:{ACCOUNT}:secret:sb12/worker/env-[A-Za-z0-9]{{6}}$")
 SECRET_NAME_RE = re.compile(r"(SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE|CREDENTIAL|ACCESS_KEY|API_KEY|_KEY$|_DSN$|DB_URL$|DATABASE_URL$)")
-SECRET_VALUE_RE = re.compile(r"^(eyJ|sk-|sk_|AKIA|ASIA|EAA|ghp_|github_pat_|postgres(ql)?://)")
+SECRET_VALUE_RE = re.compile(
+    r"^(eyJ|sk-|sk_|sb_secret_|AKIA|ASIA|EAA|ghp_|github_pat_|glpat-|whsec_|xox[abpr]-|postgres(ql)?://)"
+    r"|^[A-Za-z][A-Za-z0-9+.-]*://[^/@\s:]+:[^/@\s]*@"  # credentials embedded in a URL
+)
 REQUIRED_ENV = {
     "NODE_ENV": "production",
     "STORAGE_DRIVER": "s3_compatible",
@@ -91,27 +99,46 @@ def main() -> int:
     problems: list[str] = []
     actions: dict[str, list[str]] = {}
 
-    # 1. Base gate (same account/region/name/policy rules as the foundation).
+    # 1. Base gate (same account/region/name/policy rules as the foundation). Only a clean run
+    # counts: exit 0 with verdict PASS and an empty stderr, or exit 1 with verdict FAIL and only
+    # PROBLEM lines on stderr. Anything else (a traceback, a missing script, a warning) fails
+    # this review, because the base findings cannot be trusted then.
     base_cmd = [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "review_plan.py"), args.plan_json, "--allow-noop"]
     if args.mode == "update":
         base_cmd.append("--allow-update")
     base = subprocess.run(base_cmd, capture_output=True, text=True)
     managed = [c for c in plan.get("resource_changes", []) if c.get("mode") == "managed"]
     noop = {c["address"] for c in managed if c["change"]["actions"] == ["no-op"]}
-    base_problems = [line[len("PROBLEM: "):] for line in base.stderr.splitlines() if line.startswith("PROBLEM: ")]
-    # The base gate was written for creates; on unchanged resources its name/policy checks
-    # misfire (the VPC default SG is "default", an unset secret policy is ""). Keep only
-    # findings about resources this plan changes, plus plan-wide findings.
-    base_problems = [p for p in base_problems if p.split(": ", 1)[0] not in noop]
-    if args.mode == "update":  # the task-definition revision replacement is reviewed below
-        base_problems = [p for p in base_problems if not p.startswith(f"{TASK_DEF}: ")]
+    stderr_lines = [line for line in base.stderr.splitlines() if line.strip()]
+    try:
+        base_verdict = json.loads(base.stdout.splitlines()[0]).get("verdict")
+    except (IndexError, ValueError, AttributeError):
+        base_verdict = None
+    ran_cleanly = (base.returncode == 0 and base_verdict == "PASS" and not stderr_lines) or (
+        base.returncode == 1
+        and base_verdict == "FAIL"
+        and bool(stderr_lines)
+        and all(line.startswith("PROBLEM: ") for line in stderr_lines)
+    )
+    if not ran_cleanly:
+        problems.append(f"base gate did not run cleanly (exit {base.returncode}, verdict {base_verdict!r})")
+    base_problems = [line[len("PROBLEM: "):] for line in stderr_lines if line.startswith("PROBLEM: ")]
+    if args.mode == "update":
+        # A new task-definition revision is the one replacement update mode expects; it is
+        # reviewed below. Drop exactly those findings: any other finding on the task
+        # definition (region, name, forbidden attribute) still fails the review.
+        expected = {f"{TASK_DEF}: action {a} is not allowed" for a in (["delete", "create"], ["create", "delete"])}
+        expected.add(f"{TASK_DEF}: replacement (replace_because_cannot_update)")
+        base_problems = [p for p in base_problems if p not in expected]
     problems += [f"base gate: {p}" for p in base_problems]
-    if base.returncode not in (0, 1) or (base.returncode == 1 and not base.stderr.strip()):
-        problems.append(f"base gate did not run cleanly (exit {base.returncode})")
 
-    # 2. Plan-level facts.
-    if plan.get("errored") or plan.get("applyable") is False:
-        problems.append("plan errored or is not applyable")
+    # 2. Plan-level facts. Terraform marks a plan without changes as not applyable, which is
+    # fine for a no-op review; an errored or incomplete plan never is.
+    has_changes = any(c["change"]["actions"] != ["no-op"] for c in managed) or any(
+        o.get("actions") != ["no-op"] for o in plan.get("output_changes", {}).values()
+    )
+    if plan.get("errored") or plan.get("complete") is False or (has_changes and plan.get("applyable") is False):
+        problems.append("plan errored, is incomplete, or is not applyable")
     if plan.get("terraform_version") != "1.11.4":
         problems.append(f"terraform_version {plan.get('terraform_version')!r}, expected 1.11.4")
     # Refresh fills computed mirrors of separately managed children (role inline policies,
@@ -245,6 +272,15 @@ def main() -> int:
     expect(svc.get("propagate_tags") == "SERVICE", "propagate_tags is not SERVICE")
     expect(svc.get("availability_zone_rebalancing") == "DISABLED", "AZ rebalancing must be DISABLED")
     expect(not svc.get("load_balancer"), "service must not have a load balancer")
+    # min 0 % / max 100 % prevents overlap only with the ECS controller and ROLLING deploys.
+    dcfg = (svc.get("deployment_configuration") or [{}])[0]
+    expect(dcfg.get("strategy") == "ROLLING", f"deployment strategy {dcfg.get('strategy')!r}: only ROLLING keeps a single task")
+    expect(
+        not any(dcfg.get(k) for k in ("lifecycle_hook", "linear_configuration", "canary_configuration")),
+        "deployment lifecycle hooks and linear/canary settings are not allowed",
+    )
+    expect(svc.get("deployment_controller") == [{"type": "ECS"}], f"deployment controller {svc.get('deployment_controller')!r} must be ECS")
+    expect(svc.get("scheduling_strategy") == "REPLICA", f"scheduling strategy {svc.get('scheduling_strategy')!r} must be REPLICA")
     expect(net.get("assign_public_ip") is True, "assign_public_ip must be true (no NAT)")
     expect(sorted(net.get("subnets") or []) == public_subnets, "service subnets are not the two public subnets")
     expect(net.get("security_groups") == [worker_sg], "service SG is not sb12-worker only")
@@ -252,6 +288,12 @@ def main() -> int:
     expect(desired in (0, 1), f"desired_count {desired} is not 0 or 1")
     if expect_desired is not None:
         expect(desired == expect_desired, f"desired_count {desired}, expected {expect_desired}")
+    if desired:
+        command = (c.get("healthCheck") or {}).get("command") or []
+        expect(
+            len(command) >= 2 and command[0] in ("CMD", "CMD-SHELL"),
+            "desired_count 1 needs a container health check (worker_health_check)",
+        )
     facts["service"] = {"desired_count": desired, "subnets": net.get("subnets"), "security_groups": net.get("security_groups")}
 
     # 6. Alarms and metric filter.

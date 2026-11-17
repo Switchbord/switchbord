@@ -129,7 +129,8 @@ variable "worker_env" {
       for name, value in var.worker_env :
       can(regex("^[A-Z][A-Z0-9_]*$", name)) &&
       !can(regex("(SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE|CREDENTIAL|ACCESS_KEY|API_KEY|_KEY$|_DSN$|DB_URL$|DATABASE_URL$)", name)) &&
-      !can(regex("^(eyJ|sk-|sk_|AKIA|ASIA|EAA|ghp_|github_pat_|postgres(ql)?://)", value))
+      !can(regex("^(eyJ|sk-|sk_|sb_secret_|AKIA|ASIA|EAA|ghp_|github_pat_|glpat-|whsec_|xox[abpr]-|postgres(ql)?://)", value)) &&
+      !can(regex("^[A-Za-z][A-Za-z0-9+.-]*://[^/@\\s:]+:[^/@\\s]*@", value))
     ])
     error_message = "worker_env takes UPPER_SNAKE_CASE, non-secret names and values only; secrets belong in sb12/worker/env."
   }

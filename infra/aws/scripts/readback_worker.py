@@ -6,9 +6,11 @@ secretsmanager:GetSecretValue and never prints a secret value.
 
 Usage: python3 readback_worker.py OUTPUTS.json OUT.json [--expect-desired N] [--wait-seconds S]
   OUTPUTS.json = `terraform -chdir=infra/aws/foundation output -json`
-Exit 1 if any check fails. With --expect-desired 0 (default) the service must have no
-running, pending or recently stopped task. After a start, pass --expect-desired 1 and
---wait-seconds 300 to wait for the task to run (it also requires the image and a secret version).
+Exit 1 if any check fails. The service must run the ECS controller with the ROLLING strategy,
+and never more than one live task. With --expect-desired 0 (default) no task may be live
+(tasks stopped within the last hour are listed by ECS and ignored once STOPPED). After a
+start, pass --expect-desired 1 and --wait-seconds 300 to wait for the task to run (that also
+requires the image, a secret version and a container health check).
 """
 
 import argparse
@@ -26,7 +28,10 @@ REGION = "eu-south-1"
 ENV = dict(os.environ, AWS_PROFILE=os.environ.get("AWS_PROFILE", "switchbord-lab"), AWS_REGION=REGION, AWS_PAGER="")
 MEDIA_BUCKET = f"sb12-media-{ACCOUNT}-{REGION}"
 SECRET_NAME_RE = re.compile(r"(SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE|CREDENTIAL|ACCESS_KEY|API_KEY|_KEY$|_DSN$|DB_URL$|DATABASE_URL$)")
-SECRET_VALUE_RE = re.compile(r"^(eyJ|sk-|sk_|AKIA|ASIA|EAA|ghp_|github_pat_|postgres(ql)?://)")
+SECRET_VALUE_RE = re.compile(
+    r"^(eyJ|sk-|sk_|sb_secret_|AKIA|ASIA|EAA|ghp_|github_pat_|glpat-|whsec_|xox[abpr]-|postgres(ql)?://)"
+    r"|^[A-Za-z][A-Za-z0-9+.-]*://[^/@\s:]+:[^/@\s]*@"  # credentials embedded in a URL
+)
 REQUIRED_ENV = {
     "NODE_ENV": "production",
     "STORAGE_DRIVER": "s3_compatible",
@@ -160,6 +165,7 @@ def main() -> int:
         "platformVersion": s.get("platformVersion"), "taskDefinition": s.get("taskDefinition"),
         "deploymentConfiguration": dc, "networkConfiguration": vpc, "enableExecuteCommand": s.get("enableExecuteCommand"),
         "propagateTags": s.get("propagateTags"), "enableECSManagedTags": s.get("enableECSManagedTags"),
+        "deploymentController": s.get("deploymentController"), "schedulingStrategy": s.get("schedulingStrategy"),
         "availabilityZoneRebalancing": s.get("availabilityZoneRebalancing"), "loadBalancers": s.get("loadBalancers"),
         "deployments": deployments, "tags": {t["key"]: t["value"] for t in s.get("tags", [])},
         "recent_events": [e.get("message") for e in s.get("events", [])[:5]],
@@ -178,13 +184,30 @@ def main() -> int:
     check("svc.public_ip", vpc.get("assignPublicIp") == "ENABLED", "ENABLED", vpc.get("assignPublicIp"))
     check("svc.az_rebalancing_off", s.get("availabilityZoneRebalancing") == "DISABLED", "DISABLED", s.get("availabilityZoneRebalancing"))
     check("svc.no_load_balancer", not s.get("loadBalancers"), [], s.get("loadBalancers"))
+    # min 0 % / max 100 % prevents overlap only with the ECS controller and ROLLING deploys.
+    strategy = {k: dc.get(k) for k in ("strategy", "lifecycleHooks", "linearConfiguration", "canaryConfiguration")}
+    check("svc.rolling_strategy", strategy["strategy"] == "ROLLING" and not any(strategy[k] for k in ("lifecycleHooks", "linearConfiguration", "canaryConfiguration")), "ROLLING, no hooks/linear/canary", strategy)
+    check("svc.ecs_controller", (s.get("deploymentController") or {}).get("type") == "ECS", "ECS", s.get("deploymentController"))
+    check("svc.replica", s.get("schedulingStrategy") == "REPLICA", "REPLICA", s.get("schedulingStrategy"))
+    health = (c.get("healthCheck") or {}).get("command") or []
+    check("td.health_check_when_running", args.expect_desired == 0 or (len(health) >= 2 and health[0] in ("CMD", "CMD-SHELL")), "a container health check at desired 1", c.get("healthCheck"))
 
-    # --- Tasks: with desired 0 nothing may be running, pending or recently stopped.
-    tasks = {status: aws("ecs", "list-tasks", "--cluster", cluster, "--service-name", ws["service_name"], "--desired-status", status).get("taskArns", []) for status in ("RUNNING", "STOPPED")}
-    facts["tasks"] = tasks
-    if args.expect_desired == 0:
-        check("tasks.none_running", tasks["RUNNING"] == [], [], tasks["RUNNING"])
-        check("tasks.none_stopped", tasks["STOPPED"] == [], [], tasks["STOPPED"])
+    # --- Tasks. ECS keeps listing stopped tasks for about an hour; those are history. A task
+    # counts as live until its lastStatus reaches DEPROVISIONING, STOPPED or DELETED.
+    arns = sorted({
+        arn
+        for status in ("RUNNING", "STOPPED")
+        for arn in aws("ecs", "list-tasks", "--cluster", cluster, "--service-name", ws["service_name"], "--desired-status", status).get("taskArns", [])
+    })
+    described = aws("ecs", "describe-tasks", "--cluster", cluster, "--tasks", *arns).get("tasks", []) if arns else []
+    live = sorted(t["taskArn"] for t in described if t.get("lastStatus") not in ("DEPROVISIONING", "STOPPED", "DELETED"))
+    facts["tasks"] = [
+        {k: t.get(k) for k in ("taskArn", "lastStatus", "desiredStatus", "taskDefinitionArn", "startedAt", "stoppedAt", "stoppedReason")}
+        for t in described
+    ]
+    check("tasks.described_all", len(described) == len(arns), len(arns), len(described))
+    check("tasks.never_two", len(live) <= 1, "at most 1 live task", live)
+    check("tasks.live_matches_desired", len(live) == args.expect_desired, args.expect_desired, live, severity="fail" if args.expect_desired == 0 or args.wait_seconds else "warn")
 
     # --- Alarms and metric filter.
     alarms = {a["AlarmName"]: a for a in aws("cloudwatch", "describe-alarms", "--alarm-names", *ws["alarms"]).get("MetricAlarms", [])}

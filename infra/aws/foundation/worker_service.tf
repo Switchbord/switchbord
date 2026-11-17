@@ -105,14 +105,16 @@ resource "aws_ecs_task_definition" "worker" {
 }
 
 resource "aws_ecs_service" "worker" {
-  name             = "sb12-worker"
-  cluster          = aws_ecs_cluster.main.arn
-  task_definition  = aws_ecs_task_definition.worker.arn
-  desired_count    = var.worker_desired_count
-  launch_type      = "FARGATE"
-  platform_version = "LATEST"
+  name                = "sb12-worker"
+  cluster             = aws_ecs_cluster.main.arn
+  task_definition     = aws_ecs_task_definition.worker.arn
+  desired_count       = var.worker_desired_count
+  launch_type         = "FARGATE"
+  platform_version    = "LATEST"
+  scheduling_strategy = "REPLICA"
 
-  # Stop the old task before starting the new one: two workers never overlap.
+  # Stop the old task before starting the new one: two workers never overlap. This holds
+  # only for the ECS controller with the ROLLING strategy, so both are pinned below.
   deployment_minimum_healthy_percent = 0
   deployment_maximum_percent         = 100
   availability_zone_rebalancing      = "DISABLED"
@@ -122,8 +124,14 @@ resource "aws_ecs_service" "worker" {
     rollback = true
   }
 
+  # EXTERNAL / CODE_DEPLOY controllers take task count and rollouts away from ECS.
   deployment_controller {
     type = "ECS"
+  }
+
+  # BLUE_GREEN, LINEAR and CANARY run the old and the new revision side by side.
+  deployment_configuration {
+    strategy = "ROLLING"
   }
 
   network_configuration {
@@ -138,6 +146,16 @@ resource "aws_ecs_service" "worker" {
   wait_for_steady_state   = false
 
   tags = { Name = "sb12-worker", Issue = "BORD-1108" }
+
+  lifecycle {
+    # Without a container health check the circuit breaker counts a task that reached
+    # RUNNING as a success, even if it crashes or hangs later, and that revision becomes
+    # the rollback target.
+    precondition {
+      condition     = var.worker_desired_count == 0 || var.worker_health_check != null
+      error_message = "worker_desired_count = 1 requires worker_health_check (images from PR #1608 on: command = [\"CMD\", \"node\", \"/app/apps/worker/healthcheck.mjs\"])."
+    }
+  }
 
   depends_on = [aws_iam_role_policy.worker_exec, aws_iam_role_policy.worker_task]
 }
