@@ -33,6 +33,13 @@ export {
 	extensionForMimeType,
 	MetaMediaDownloadError,
 } from "./media";
+// Provider media links minted at dispatch (BORD-1109)
+export type { ProviderMediaLinkResolver } from "./media-links";
+export {
+	MEDIA_LINK_PRESIGN_FAILED,
+	MediaLinkResolutionError,
+	resolveProviderMediaLinks,
+} from "./media-links";
 // ---------------------------------------------------------------------------
 // Meta Tech Provider embedded signup onboarding helpers (Wave 1a) are NOT
 // re-exported from this barrel: onboarding.ts imports `node:crypto`, and this

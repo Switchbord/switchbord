@@ -10,6 +10,8 @@ import {
 	extractMetaGraphError,
 	isAmbiguousMetaHttpFailure,
 	isPreSendNetworkError,
+	MEDIA_LINK_PRESIGN_FAILED,
+	MediaLinkResolutionError,
 	MetaMarketingMessageError,
 	type MetaSendErrorClassification,
 	providerConstraints,
@@ -41,6 +43,7 @@ import {
 	expirePendingConversationDraftsInSupabase,
 } from "./gb-agent-settings";
 import { resolveChannelAccessToken } from "./provider-accounts";
+import { mintProviderMediaLinks } from "./provider-media-links";
 import {
 	addHours,
 	expectData,
@@ -2850,6 +2853,51 @@ const handleFailedMetaSend = async (
 	);
 };
 
+/**
+ * BORD-1109: mint the provider media links of one dispatch (send time).
+ * `value` keeps the stored links and is what gets persisted
+ * (dispatchRequest, provider.dispatch_requested); only the returned copy goes
+ * on the wire. Runs before the dispatch claim, so a failure has sent nothing
+ * and leaves no in-flight state: the message is failed with
+ * `media_link_presign_failed` and the MediaLinkResolutionError (class
+ * "transient") is rethrown for the worker's bounded retry, like a transient
+ * Meta rejection. Never falls back to sending the stored link.
+ */
+const mintDispatchMediaLinks = async <T>(
+	admin: SupabaseClient<Database>,
+	job: Row<"outbox_jobs">,
+	message: Row<"messages">,
+	value: T,
+	scope: { readonly workspaceId: string; readonly s3Key: string | null },
+): Promise<T> => {
+	try {
+		return await mintProviderMediaLinks(value, scope);
+	} catch (error) {
+		const failure =
+			error instanceof MediaLinkResolutionError
+				? error
+				: new MediaLinkResolutionError(error);
+		const cause = failure.cause;
+		console.warn(
+			JSON.stringify({
+				level: "warn",
+				event: "message.dispatch.media_link_failed",
+				jobType: job.job_type,
+				jobId: job.id,
+				messageId: message.id,
+				workspaceId: job.workspace_id,
+				errorClass: failure.metaErrorClass,
+				cause:
+					cause instanceof Error
+						? `${cause.name}: ${cause.message}`.slice(0, 300)
+						: typeof cause,
+			}),
+		);
+		await failMessageDispatchInSupabase(admin, job, MEDIA_LINK_PRESIGN_FAILED);
+		throw failure;
+	}
+};
+
 export const dispatchMessageViaMetaInSupabase = async (
 	admin: SupabaseClient<Database>,
 	job: Row<"outbox_jobs">,
@@ -3121,6 +3169,17 @@ export const dispatchMessageViaMetaInSupabase = async (
 			: {}),
 	});
 	const apiVersion = resolveEffectiveProviderApiVersion(env);
+	// BORD-1109: provider media links are minted per send branch, before the
+	// claim (mintDispatchMediaLinks). A row's media_s3_key only applies to the
+	// single link of a media message.
+	const storedMediaS3Key = (message as { media_s3_key?: unknown }).media_s3_key;
+	const mediaLinkScope = {
+		workspaceId: workspace.id,
+		s3Key:
+			resolvedSendMode === "media" && typeof storedMediaS3Key === "string"
+				? storedMediaS3Key
+				: null,
+	};
 
 	// BORD-373: Route MARKETING templates through MM API when channel has mm_api_enabled.
 	// biome-ignore lint/suspicious/noExplicitAny: mm_api_enabled/marketing_send_mode not yet in generated types
@@ -3146,6 +3205,15 @@ export const dispatchMessageViaMetaInSupabase = async (
 			: Array.isArray(messagePayload.templateComponents)
 				? (messagePayload.templateComponents as Array<Record<string, unknown>>)
 				: undefined;
+		const wireComponents = componentsFromPayload
+			? await mintDispatchMediaLinks(
+					admin,
+					job,
+					message,
+					componentsFromPayload,
+					mediaLinkScope,
+				)
+			: undefined;
 
 		let mmBasePayload: Json = message.payload;
 		if (sendGuardEnabled) {
@@ -3178,7 +3246,7 @@ export const dispatchMessageViaMetaInSupabase = async (
 					// biome-ignore lint/style/noNonNullAssertion: validated above
 					template!.name,
 				languageCode: template?.locale ?? "en",
-				components: componentsFromPayload,
+				components: wireComponents,
 				token: accessToken,
 				messageActivitySharing: Boolean(
 					channelAny?.mm_api_message_activity_sharing ?? true,
@@ -3295,6 +3363,13 @@ export const dispatchMessageViaMetaInSupabase = async (
 
 	// Standard /messages path (Cloud API)
 	const endpoint = `https://graph.facebook.com/${apiVersion}/${channel.phone_number_id}/messages`;
+	const wirePayload = await mintDispatchMediaLinks(
+		admin,
+		job,
+		message,
+		payload,
+		mediaLinkScope,
+	);
 
 	let basePayload: Json = message.payload;
 	if (sendGuardEnabled) {
@@ -3326,7 +3401,7 @@ export const dispatchMessageViaMetaInSupabase = async (
 				Authorization: `Bearer ${accessToken}`,
 				"Content-Type": "application/json",
 			},
-			body: JSON.stringify(payload),
+			body: JSON.stringify(wirePayload),
 			// BORD-1093 (MSG-16): explicit deadline (META_SEND_GUARD only); expiry
 			// is an ambiguous outcome.
 			...(sendDeadlineMs !== undefined

@@ -9,7 +9,6 @@ import type {
 	Template,
 } from "@repo/domain";
 import { GB_AGENT_CONNECTOR_ID } from "@repo/domain";
-import { resolveMediaDisplayUrl } from "@repo/storage/media-url";
 import { isServiceWindowOpen } from "@repo/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Row } from "../../types";
@@ -29,6 +28,7 @@ import {
 } from "./conversations-request-shape";
 import { sanitizeFlowResponseForInbox } from "./flow-response-redaction";
 import { fetchActiveConversationFlags } from "./inbox-flags";
+import { toClientMediaUrl } from "./message-media-url";
 import {
 	MESSAGE_CTWA_REFERRAL_COLUMNS,
 	MESSAGE_LIST_PREVIEW_COLUMNS,
@@ -942,11 +942,10 @@ export const mapMessageRow = (
 
 	// BORD-1109: with STORAGE_PRIVATE_MEDIA=true, stored storage references
 	// (media_s3_key, current or retired MinIO URLs) become the authenticated
-	// /api/media route. Flag off: identity, env is not even parsed.
-	if (media && (media.url || media.s3Key)) {
-		const displayUrl = resolveMediaDisplayUrl(media.url, {
-			s3Key: media.s3Key,
-		});
+	// /api/media route. Flag off: identity, env is not even parsed. The
+	// realtime inbound broadcast uses the same mapping (toClientMediaUrl).
+	if (media) {
+		const displayUrl = toClientMediaUrl(media.url, media.s3Key);
 		if (displayUrl !== media.url) media = { ...media, url: displayUrl };
 	}
 

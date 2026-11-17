@@ -12,6 +12,7 @@ import { keys } from "../../keys";
 import type { Database, Json } from "../../types";
 import { createAdminClient } from "../admin-client";
 import { resolveChannelAccessToken } from "./provider-accounts";
+import { mintProviderMediaLinks } from "./provider-media-links";
 import { expectData, resolveEffectiveProviderApiVersion } from "./shared";
 
 // ─── Helpers ───
@@ -135,6 +136,10 @@ const sendMediaMessage = async (
 			caption,
 			filename,
 		);
+		// BORD-1109: mint the provider link at send time; the event below keeps
+		// the stored URL. A failure (MediaLinkResolutionError) sends nothing and
+		// returns `Failed to send <type> message: media_link_presign_failed`.
+		const wirePayload = await mintProviderMediaLinks(payload, { workspaceId });
 
 		const apiVersion = resolveEffectiveProviderApiVersion(env);
 		const endpoint = `https://graph.facebook.com/${apiVersion}/${channel.phone_number_id}/messages`;
@@ -154,7 +159,7 @@ const sendMediaMessage = async (
 				Authorization: `Bearer ${accessToken}`,
 				"Content-Type": "application/json",
 			},
-			body: JSON.stringify(payload),
+			body: JSON.stringify(wirePayload),
 		});
 
 		const rawResponse = (await response.json().catch(() => null)) as unknown;
