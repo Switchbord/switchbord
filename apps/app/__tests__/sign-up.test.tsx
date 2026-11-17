@@ -72,8 +72,10 @@ vi.mock("next-intl/server", () => ({
 
 test("Sign Up Page", async () => {
 	mockedSearchParams = new URLSearchParams();
-	render(await Page());
-	expect(screen.getByRole("img", { name: "Switchbord" })).toBeDefined();
+	const { container } = render(await Page());
+	// No logo image on the auth card (light or dark-mode variant).
+	expect(screen.queryByRole("img", { name: "Switchbord" })).toBeNull();
+	expect(container.querySelector("img")).toBeNull();
 	expect(screen.getByRole("heading", { name: "Sign up" })).toBeDefined();
 	expect(screen.getByRole("button", { name: "Sign up" })).toBeDefined();
 	expect(screen.getByRole("link", { name: "Sign in" })).toBeDefined();
@@ -167,6 +169,14 @@ test("Sign Up Page locks the form after success and redirects to sign in", async
 		},
 	});
 	expect(await screen.findAllByText("Account created")).toHaveLength(2);
+	// The success alert is the plain design-system Alert: no colour overrides
+	// on the alert, its title or its description.
+	const successAlert = screen.getByRole("alert");
+	expect(successAlert.textContent).toContain(
+		"Account created. If email confirmation is enabled for this workspace, check your inbox before signing in.",
+	);
+	expect(successAlert.className).not.toMatch(/emerald/);
+	expect(successAlert.querySelector('[class*="emerald"]')).toBeNull();
 	expect(emailInput.disabled).toBe(true);
 	expect(firstNameInput.disabled).toBe(true);
 	expect(lastNameInput.disabled).toBe(true);

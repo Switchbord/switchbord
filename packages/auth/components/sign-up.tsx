@@ -27,7 +27,6 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useEffect, useState, useTransition } from "react";
 import { createBrowserSupabaseClient } from "../client";
-import { AuthWordmark } from "./auth-wordmark";
 import { appendNextParam, sanitizeNextPath } from "./redirect-paths";
 
 export type SignUpLabels = {
@@ -170,7 +169,6 @@ export const SignUp = ({
 	return (
 		<Card className="border-border/70 bg-card/95 shadow-xl shadow-black/5 backdrop-blur">
 			<CardHeader className="gap-3">
-				<AuthWordmark />
 				<p className="text-xs uppercase tracking-[0.3em] text-muted-foreground">
 					{labels.eyebrow}
 				</p>
@@ -255,13 +253,9 @@ export const SignUp = ({
 						</Alert>
 					) : null}
 					{success ? (
-						<Alert className="border-emerald-500/30 bg-emerald-50 text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-100">
-							<AlertTitle className="text-emerald-800 dark:text-emerald-200">
-								{labels.accountCreatedTitle}
-							</AlertTitle>
-							<AlertDescription className="text-emerald-700 dark:text-emerald-200/90">
-								{success}
-							</AlertDescription>
+						<Alert>
+							<AlertTitle>{labels.accountCreatedTitle}</AlertTitle>
+							<AlertDescription>{success}</AlertDescription>
 						</Alert>
 					) : null}
 					<Button

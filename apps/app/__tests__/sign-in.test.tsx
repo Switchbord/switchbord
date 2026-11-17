@@ -40,8 +40,10 @@ vi.mock("next-intl/server", () => ({
 
 test("Sign In Page", async () => {
 	mockedSearchParams = new URLSearchParams();
-	render(await Page());
-	expect(screen.getByRole("img", { name: "Switchbord" })).toBeDefined();
+	const { container } = render(await Page());
+	// No logo image on the auth card (light or dark-mode variant).
+	expect(screen.queryByRole("img", { name: "Switchbord" })).toBeNull();
+	expect(container.querySelector("img")).toBeNull();
 	expect(screen.getByRole("heading", { name: "Sign in" })).toBeDefined();
 	expect(screen.getByRole("link", { name: "Sign up" })).toBeDefined();
 });
