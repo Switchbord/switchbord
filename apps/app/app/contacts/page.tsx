@@ -2,6 +2,7 @@ import { listContactsFiltered } from "@repo/database";
 import type { Metadata } from "next";
 import { AppShell } from "@/components/app-shell";
 import { ContactsWorkspace } from "@/components/contacts-workspace";
+import { withContactDisplayMedia } from "@/lib/contact-display";
 import { requireContactManagementAccess } from "@/lib/settings-auth";
 
 export const metadata: Metadata = { title: "Contacts" };
@@ -23,7 +24,9 @@ const ContactsPage = async () => {
 			title="Contacts"
 		>
 			<ContactsWorkspace
-				initialContacts={contacts}
+				initialContacts={contacts.map((contact) =>
+					withContactDisplayMedia(contact),
+				)}
 				totalContactCount={totalCount}
 				workspaceId={workspaceId}
 			/>

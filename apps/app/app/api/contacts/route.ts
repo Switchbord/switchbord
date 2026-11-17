@@ -2,6 +2,7 @@ import { createContact, listContactsFiltered } from "@repo/database";
 import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { withContactDisplayMedia } from "@/lib/contact-display";
 import { requireSettingsAccess } from "@/lib/settings-auth";
 
 const E164_REGEX = /^\+[1-9]\d{1,14}$/;
@@ -65,7 +66,10 @@ export const GET = async (request: Request) => {
 			limit,
 			offset,
 		});
-		return NextResponse.json({ contacts, totalCount });
+		return NextResponse.json({
+			contacts: contacts.map((contact) => withContactDisplayMedia(contact)),
+			totalCount,
+		});
 	} catch (error) {
 		return errorResponse(error);
 	}
@@ -86,7 +90,10 @@ export const POST = async (request: Request) => {
 			phoneE164: payload.phoneE164,
 			tags: payload.tags,
 		});
-		return NextResponse.json({ contact }, { status: 201 });
+		return NextResponse.json(
+			{ contact: withContactDisplayMedia(contact) },
+			{ status: 201 },
+		);
 	} catch (error) {
 		return errorResponse(error);
 	}

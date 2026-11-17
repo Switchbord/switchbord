@@ -7,10 +7,10 @@ import {
 } from "../workspaces";
 
 // BORD-1128: the workspace context (app shell sidebar, workspace switcher,
-// settings) and Contact.avatarUrl (contacts list/detail, inbox conversation
-// header) carry stored storage URLs. Under STORAGE_PRIVATE_MEDIA=true they
-// must be the authorized /api/media path; external URLs and flag off are
-// unchanged.
+// settings; app-only callers) carries stored logo URLs. Under
+// STORAGE_PRIVATE_MEDIA=true they must be the authorized /api/media path;
+// external URLs and flag off are unchanged. Contact.avatarUrl stays the
+// stored canonical URL here (public API contract, see below).
 const WS = "3f1c2b8e-1d2a-4c5b-9e7f-0a1b2c3d4e5f";
 const CONTACT = "7d6c5b4a-3e2f-4a1b-9c8d-7e6f5a4b3c2d";
 const S3_BASE =
@@ -136,12 +136,20 @@ describe("workspace context logo URLs (BORD-1128)", () => {
 	});
 });
 
+// PR #1625 review, blocker 1: mapContactRow feeds the public API (apps/api
+// /v1/contacts, /v1/conversations, /internal/contacts), so it stays pure and
+// returns the stored canonical URL. The app maps avatars for display at its
+// own boundaries (apps/app/lib/contact-display.ts).
 describe("mapContactRow avatarUrl (BORD-1128)", () => {
-	it("flag on: uploaded avatars become the /api/media path", () => {
+	it("flag on: stored S3 and legacy avatar URLs pass through unchanged", () => {
 		vi.stubEnv("STORAGE_PRIVATE_MEDIA", "true");
+		const legacyBase = "https://bucket-legacy-test.up.railway.app";
+		vi.stubEnv("STORAGE_LEGACY_PUBLIC_URLS", legacyBase);
+		const legacyUrl = `${legacyBase}/workspace-attachments/${AVATAR_KEY}`;
 		expect(mapContactRow(contactRow(AVATAR_URL), []).avatarUrl).toBe(
-			`/api/media/workspace-attachments/${AVATAR_KEY}`,
+			AVATAR_URL,
 		);
+		expect(mapContactRow(contactRow(legacyUrl), []).avatarUrl).toBe(legacyUrl);
 	});
 
 	it("flag on: external avatars and null pass through", () => {
