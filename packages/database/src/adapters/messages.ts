@@ -1602,6 +1602,11 @@ export const upsertInboundMessage = async (
 			readonly mediaFilename?: string | null;
 			readonly mediaSizeBytes?: number | null;
 		};
+		/**
+		 * BORD-1093 (MSG-06): effect-ownership stamp written in the same INSERT
+		 * (never on the existing-row path), see webhook-inbound-effects.ts.
+		 */
+		readonly inboundEffectsMarker?: Record<string, Json>;
 	},
 ) => {
 	const referralPayload = input.referral
@@ -1812,6 +1817,9 @@ export const upsertInboundMessage = async (
 				...unsupportedPayload,
 				messageType: input.type,
 				webhookTimestamp: input.timestamp,
+				...(input.inboundEffectsMarker
+					? { inboundEffects: input.inboundEffectsMarker }
+					: {}),
 			},
 			created_at: input.timestamp,
 			...mediaColumns,

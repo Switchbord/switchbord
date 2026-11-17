@@ -2,6 +2,46 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.151 — 2026-11-17
+
+### Added
+- **The sb12-worker ECS Fargate service in eu-south-1 (BORD-1108)**, as Terraform in `infra/aws/foundation/`, plus the image build script. It is infrastructure only and changes no application code. The service is already applied and running: 1 task, image from main `3d24994c` / v0.18.149. This release records the reviewed code.
+  - **Service:** private subnets with egress only, a task role scoped to the media bucket and the `sb12/worker/env` secret, and the log group `/sb12/worker`.
+  - **No overlapping workers:** the ECS deployment controller is pinned, with the `ROLLING` strategy, `REPLICA` scheduling, min 0 % / max 100 %, and a circuit breaker with rollback.
+  - **Health and alarms:** a container health check is required at desired ≥ 1. Two alarms: running tasks < desired, and error-level log lines.
+  - **Storage env:** follows the BORD-1109 `aws_s3` contract. The bucket and region are set, with no logical-bucket overrides and no static keys. `STORAGE_PRIVATE_MEDIA=false` until the coordinated media switch-over.
+  - **`build-and-push-worker.sh`:** builds from a clean detached worktree of a pushed commit for linux/amd64, tags with the immutable 40-character SHA in ECR, and leaves no credentials on disk.
+  - **`review_worker_plan.py`:** a fail-closed plan gate with 31 tests. It rejects other deployment controllers and strategies, lifecycle hooks, a missing health check, plaintext secret-named env vars and drift, and fails if the base gate crashes.
+  - **`readback_worker.py`:** a post-apply readback of 55 checks.
+  - **README §6:** the start, deploy, stop and emergency-stop runbook, with `worker.auto.tfvars` pinning.
+
+## v0.18.150 — 2026-11-17
+
+### Added
+- **AWS foundation for the v1.2 relaunch (BORD-1106)**, as Terraform in `infra/aws/` for the lab account in eu-south-1 (Milan) only. It is infrastructure only, with no application code change. The stack is already applied, and this release records the reviewed code.
+  - State: an S3 state bucket with a bootstrap script, plus pinned Terraform 1.11.4 and provider hashes.
+  - Aurora Serverless v2 PostgreSQL 17 with deletion protection, for the restore rehearsal.
+  - Private, encrypted media and backups buckets:
+    - backups noncurrent versions expire after 30 days;
+    - other accounts and non-TLS requests are denied;
+    - deletes are allowed only to the admin role.
+  - The temporary restore host is removed and off by default.
+  - `review_plan.py`, a plan gate that rejects deletes and replacements of Aurora, buckets and IAM, other regions and the wrong account, with 13 fixture tests.
+  - `readback.py`, a post-apply readback (70 checks). The README has the cost model; idle cost is about USD 4.70/month.
+
+## v0.18.149 — 2026-11-17
+
+### Fixed
+- **Webhook intake hardening (BORD-1093, part 2 of 2).** The new behaviour sits behind flags that default off; the always-on changes are listed last.
+  - `META_WEBHOOK_ARCJET_EXEMPT_SIGNED`: Meta webhooks signed with the platform app secret (`WEBHOOK_SIGNATURE_SECRET`) skip the Arcjet 100/min-per-IP window, which was answering 429 to Meta's own bursts. Tenant-signed traffic gets a bounded 6,000/min window. Forged or unsigned requests keep the default limit and are rejected before anything is stored.
+  - `WEBHOOK_EFFECT_LEDGER`: a per-message side-effect ledger, so a retried webhook job re-runs only the effects that did not complete. Covered effects: consent, journeys, auto-reply, GB-Agent draft and click events. Previously a retry skipped all of them.
+  - `WEBHOOK_EARLY_BROADCAST`: the inbox broadcast fires right after the inbound message is stored, instead of after the whole envelope. Conversation updates are scoped to one conversation, so tabs refresh just that conversation instead of the 250-row list.
+  - Always on:
+    - a per-stage `webhook.process.timing` log line (ids and durations only);
+    - deterministic dedupe keys for contact.created journey jobs;
+    - consent rows are inserted only if absent;
+    - agent.run enqueue errors are checked.
+
 ## v0.18.148 — 2026-11-17
 
 ### Fixed

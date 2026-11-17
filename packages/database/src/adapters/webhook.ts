@@ -23,6 +23,12 @@ import {
 } from "../broadcast-events";
 import { classifyAndTagMessage } from "../classifier";
 import { OUTBOX_PRIORITY } from "../outbox-priorities";
+import {
+	isWebhookEarlyBroadcastEnabled,
+	isWebhookEffectLedgerEnabled,
+	resolveWebhookStageTimingLogMode,
+} from "../pipeline-flags";
+import { createStageTimer, type StageTimer } from "../stage-timer";
 import { readWorkspaceSecret } from "../vault-store";
 import { executeCampaignResponseRouteInSupabase } from "./campaigns";
 import { recordConsentEventInSupabase } from "./consent";
@@ -65,6 +71,11 @@ import {
 	DOMAIN_EVENT_FIELDS,
 	handleDomainWebhookField,
 } from "./webhook-domain";
+import {
+	buildInboundEffectsMarker,
+	type InboundEffectGate,
+	resolveInboundEffectGate,
+} from "./webhook-inbound-effects";
 // BORD-297: centralised template field handlers (message_template_*, template_category_*)
 import { processTemplateFieldChangesInSupabase } from "./webhook-templates";
 import {
@@ -299,6 +310,58 @@ const normalizeWaitSnapshot = (
 		typeof wait.expected_type === "string" ? wait.expected_type : "any",
 	expires_at: typeof wait.expires_at === "string" ? wait.expires_at : null,
 });
+
+/** `queueOutboxJobInSupabase` / insert hit the (workspace_id, dedupe_key) key. */
+const isDuplicateOutboxJobError = (error: unknown): boolean => {
+	const message =
+		error instanceof Error
+			? error.message
+			: typeof (error as { message?: unknown } | null)?.message === "string"
+				? String((error as { message: string }).message)
+				: "";
+	const code = (error as { code?: unknown } | null)?.code;
+	return (
+		code === "23505" ||
+		/duplicate key value violates unique constraint/i.test(message)
+	);
+};
+
+/**
+ * BORD-1093 review B3: consent_events has no unique key, so re-running an
+ * inbound effect group (crash before the ledger flush, the same job running
+ * twice, a replay) would add a second identical row. Skip the insert when a
+ * row for the same contact, event type, source and inbound provider message
+ * already exists. Fails open (inserts) when the check errors: a STOP must
+ * never be lost. Truly concurrent double runs can still race; a real unique
+ * key needs a migration.
+ */
+const recordInboundConsentEventOnce = async (
+	admin: SupabaseClient<Database>,
+	input: Parameters<typeof recordConsentEventInSupabase>[1],
+): Promise<void> => {
+	const providerMessageId = input.metadata?.providerMessageId;
+	if (typeof providerMessageId === "string" && providerMessageId.length > 0) {
+		// biome-ignore lint/suspicious/noExplicitAny: consent_events not yet in generated types
+		const existing = await (admin as any)
+			.from("consent_events")
+			.select("id")
+			.eq("workspace_id", input.workspaceId)
+			.eq("contact_id", input.contactId)
+			.eq("event_type", input.eventType)
+			.eq("source", input.source)
+			.eq("metadata->>providerMessageId", providerMessageId)
+			.limit(1);
+		if (!existing.error && (existing.data ?? []).length > 0) {
+			return;
+		}
+		if (existing.error) {
+			console.warn(
+				`[processStoredWebhookEvent] consent re-run check failed, recording anyway: ${existing.error.message}`,
+			);
+		}
+	}
+	await recordConsentEventInSupabase(admin, input);
+};
 
 export const queueJourneyResumeForInboundReply = async (
 	admin: SupabaseClient<Database>,
@@ -1285,10 +1348,101 @@ export const getWebhookEventByIdFromSupabase = async (
 	return result.data ? mapWebhookRow(result.data) : null;
 };
 
+interface WebhookProcessingRun {
+	readonly timer: StageTimer;
+	workspaceId: string | null;
+	messageCount: number;
+	statusCount: number;
+	/** Effect gates whose completed groups are not yet persisted. */
+	readonly unflushedGates: Set<InboundEffectGate>;
+}
+
+const logWebhookProcessingTiming = (
+	webhookEventId: string,
+	run: WebhookProcessingRun,
+	outcome: "ok" | "error",
+	error?: unknown,
+) => {
+	const mode = resolveWebhookStageTimingLogMode();
+	if (mode === "off") return;
+	const { totalMs, stages } = run.timer.snapshot();
+	if (
+		mode === "default" &&
+		outcome === "ok" &&
+		run.messageCount === 0 &&
+		totalMs < 1_000
+	) {
+		return;
+	}
+	// Ids, counts and durations only — never payload contents.
+	console.log(
+		JSON.stringify({
+			level: outcome === "ok" ? "info" : "warn",
+			event: "webhook.process.timing",
+			webhook_event_id: webhookEventId,
+			workspace_id: run.workspaceId,
+			outcome,
+			total_ms: totalMs,
+			stages,
+			message_count: run.messageCount,
+			status_count: run.statusCount,
+			last_completed_stage: run.timer.lastStage,
+			...(outcome === "error"
+				? { error_name: error instanceof Error ? error.name : "UnknownError" }
+				: {}),
+		}),
+	);
+};
+
+/**
+ * Process one stored Meta webhook envelope (job `process_webhook_event`).
+ *
+ * BORD-1093 wraps the handler with per-stage timing (MSG-24) and, when the
+ * effect ledger is on, persists the side effects that did complete before a
+ * failure so the retry re-runs only the rest (MSG-06).
+ */
 export const processStoredWebhookEventInSupabase = async (
 	admin: SupabaseClient<Database>,
 	webhookEventId: string,
 ) => {
+	const run: WebhookProcessingRun = {
+		timer: createStageTimer(),
+		workspaceId: null,
+		messageCount: 0,
+		statusCount: 0,
+		unflushedGates: new Set(),
+	};
+	try {
+		const result = await processStoredWebhookEventInner(
+			admin,
+			webhookEventId,
+			run,
+		);
+		logWebhookProcessingTiming(webhookEventId, run, "ok");
+		return result;
+	} catch (error) {
+		for (const gate of run.unflushedGates) {
+			try {
+				await gate.flush(admin);
+			} catch (flushError) {
+				console.warn(
+					`[processStoredWebhookEvent] effect ledger flush failed for webhook ${webhookEventId}: ${flushError instanceof Error ? flushError.message : String(flushError)}`,
+				);
+			}
+		}
+		logWebhookProcessingTiming(webhookEventId, run, "error", error);
+		throw error;
+	}
+};
+
+const processStoredWebhookEventInner = async (
+	admin: SupabaseClient<Database>,
+	webhookEventId: string,
+	run: WebhookProcessingRun,
+) => {
+	const { timer } = run;
+	const effectLedgerEnabled = isWebhookEffectLedgerEnabled();
+	const earlyBroadcastEnabled = isWebhookEarlyBroadcastEnabled();
 	const eventResult = await admin
 		.from("webhook_events")
 		.select("*")
@@ -1305,6 +1459,8 @@ export const processStoredWebhookEventInSupabase = async (
 	if (!event) {
 		throw new Error(`webhook event ${webhookEventId} not found`);
 	}
+	run.workspaceId = event.workspace_id ?? null;
+	timer.lap("load_event");
 
 	const payloadRecord = extractPayloadRecord(event.payload);
 	const parsedPayload = webhookEnvelopeSchema.safeParse(payloadRecord);
@@ -1316,12 +1472,17 @@ export const processStoredWebhookEventInSupabase = async (
 		});
 		throw new Error(`webhook event ${webhookEventId} has invalid payload`);
 	}
+	timer.lap("parse");
 
 	const context = await resolveWorkspaceContext(admin, {
 		workspaceId: event.workspace_id as string,
 		channelId: event.channel_id ?? undefined,
 	});
+	timer.lap("resolve_context");
 	const normalized = extractMetaWebhookSignals(parsedPayload.data);
+	run.messageCount = normalized.messages.length;
+	run.statusCount = normalized.statuses.length;
+	timer.lap("normalize");
 	let processedMessages = 0;
 	let duplicateMessages = 0;
 	let processedStatuses = 0;
@@ -1329,6 +1490,8 @@ export const processStoredWebhookEventInSupabase = async (
 	let processedAccountAlerts = 0;
 	const scopedInboundMessages: ScopedInboundMessageBroadcastPayload[] = [];
 	const scopedStatusUpdates: ScopedStatusBroadcastPayload[] = [];
+	/** WEBHOOK_EARLY_BROADCAST: conversations already announced after insert. */
+	const earlyBroadcastConversationIds = new Set<string>();
 
 	for (const message of normalized.messages) {
 		const channelId = await ensureChannelForSignal(admin, context.workspaceId, {
@@ -1337,6 +1500,7 @@ export const processStoredWebhookEventInSupabase = async (
 			wabaId: message.wabaId,
 			existingChannelId: event.channel_id,
 		});
+		timer.lap("msg.channel");
 		const { contact, isNew } = await upsertInboundContact(
 			admin,
 			context.workspaceId,
@@ -1346,12 +1510,14 @@ export const processStoredWebhookEventInSupabase = async (
 				timestamp: message.timestamp,
 			},
 		);
+		timer.lap("msg.contact");
 		const conversation = await findOrCreateConversation(admin, {
 			workspaceId: context.workspaceId,
 			channelId,
 			contactId: contact.id,
 			timestamp: message.timestamp,
 		});
+		timer.lap("msg.conversation");
 		const existingMessage = await admin
 			.from("messages")
 			.select("id")
@@ -1364,6 +1530,7 @@ export const processStoredWebhookEventInSupabase = async (
 				`load inbound message ${message.providerMessageId}: ${existingMessage.error.message}`,
 			);
 		}
+		timer.lap("msg.existing_check");
 
 		// BORD-342: download Meta-hosted media and re-host in our bucket.
 		// Best-effort — `resolveInboundMedia` returns null for non-media
@@ -1377,6 +1544,7 @@ export const processStoredWebhookEventInSupabase = async (
 				message.raw,
 				message.media,
 			)) ?? undefined;
+		timer.lap("msg.media");
 
 		const flowResponseRedacted =
 			message.replyKind === "interactive_flow"
@@ -1414,7 +1582,17 @@ export const processStoredWebhookEventInSupabase = async (
 			// BORD-414: persist unsupported-message error info (code 131051
 			// details) so the inbox can render a descriptive placeholder.
 			unsupported: extractUnsupportedMessageInfo(message.type, message.raw),
+			// BORD-1093 (MSG-06): stamp effect ownership in the same INSERT.
+			...(effectLedgerEnabled
+				? {
+						inboundEffectsMarker: buildInboundEffectsMarker({
+							webhookEventId,
+							newContact: isNew,
+						}),
+					}
+				: {}),
 		});
+		timer.lap("msg.insert");
 		await insertMessageEvent(admin, {
 			workspaceId: context.workspaceId,
 			messageId: persistedMessage.id,
@@ -1422,6 +1600,41 @@ export const processStoredWebhookEventInSupabase = async (
 			providerEventId: `${webhookEventId}:message:${message.providerMessageId}`,
 			payload: message.raw as Json,
 		});
+		timer.lap("msg.received_event");
+
+		// BORD-1093 (MSG-06): which post-insert effects this attempt still owes.
+		const effects = await resolveInboundEffectGate(admin, {
+			ledgerEnabled: effectLedgerEnabled,
+			workspaceId: context.workspaceId,
+			webhookEventId,
+			message: persistedMessage,
+			existedBefore: Boolean(existingMessage.data),
+			isNewContact: isNew,
+		});
+		run.unflushedGates.add(effects);
+		timer.lap("msg.effect_gate");
+
+		// BORD-1093 (MSG-08 / FE-18): publish as soon as the message row is
+		// committed instead of after every side effect of the envelope. The
+		// broadcast is idempotent for clients (keyed by message id), so a retry
+		// of the owning event may publish it again.
+		let broadcastedEarly = false;
+		if (earlyBroadcastEnabled && effects.owned) {
+			void broadcastEvent(
+				context.workspaceId,
+				MESSAGE_RECEIVED,
+				buildScopedInboundMessagePayload(webhookEventId, persistedMessage),
+			);
+			// Conversation-scoped (review B2): an unscoped CONVERSATION_UPDATED
+			// makes every open inbox tab run a full 250-row list refresh.
+			void broadcastEvent(context.workspaceId, CONVERSATION_UPDATED, {
+				webhookEventId,
+				conversationId: persistedMessage.conversation_id,
+			});
+			earlyBroadcastConversationIds.add(persistedMessage.conversation_id);
+			broadcastedEarly = true;
+		}
+		timer.lap("msg.early_broadcast");
 
 		if (message.reaction?.targetProviderMessageId) {
 			try {
@@ -1439,6 +1652,8 @@ export const processStoredWebhookEventInSupabase = async (
 				);
 			}
 		}
+
+		timer.lap("msg.reaction");
 
 		if (hasMetaReferralSignal(message.referral)) {
 			let attributionId: string | null = null;
@@ -1533,6 +1748,8 @@ export const processStoredWebhookEventInSupabase = async (
 			}
 		}
 
+		timer.lap("msg.ctwa");
+
 		if (message.replyKind === "interactive_flow") {
 			try {
 				const metaFlowId = extractMetaFlowIdFromFlowReply(message.raw);
@@ -1558,6 +1775,8 @@ export const processStoredWebhookEventInSupabase = async (
 				);
 			}
 		}
+
+		timer.lap("msg.flow_event");
 
 		// BORD-227: Classify inbound message (fire-and-forget)
 		void classifyAndTagMessage(
@@ -1591,6 +1810,8 @@ export const processStoredWebhookEventInSupabase = async (
 			}
 		}
 
+		timer.lap("msg.audio_queue");
+
 		const inboundButtonId =
 			message.buttonId ?? extractInboundButtonId(message.type, message.raw);
 		if (inboundButtonId) {
@@ -1621,15 +1842,17 @@ export const processStoredWebhookEventInSupabase = async (
 			}
 		}
 
+		timer.lap("msg.campaign_route");
+
 		// BORD-193: Consent keyword detection (supersedes H-06 opt-out-only logic)
-		if (!existingMessage.data) {
+		if (effects.owned) {
 			// Phase 5: Auto-unarchive: if this conversation was archived and a new inbound message
 			// arrives, bring it back into the normal inbox immediately. The realtime broadcast
 			// fires AFTER this update so clients receive archived_at=null in the update payload.
 			// Note: findOrCreateConversation also clears archived_at in its update path; this
 			// explicit block adds observability logging and acts as a belt-and-suspenders guard.
 			const archivedAt = readConversationActionColumns(conversation).archivedAt;
-			if (archivedAt != null) {
+			if (archivedAt != null && effects.shouldRun("auto_unarchive")) {
 				const unarchiveResult = await asConversationArchiveMutationClient(admin)
 					.from("conversations")
 					.update({ archived_at: null, closed_at: null })
@@ -1646,13 +1869,18 @@ export const processStoredWebhookEventInSupabase = async (
 					console.log(
 						`[webhook] auto-unarchived conversation ${conversation.id} on new inbound from contact`,
 					);
+					effects.markDone("auto_unarchive");
 				}
 			}
 
 			// BORD-61: Auto-consent for new contacts — inbound message = implicit opt-in
 			// (they initiated contact). Do not re-subscribe previously unsubscribed contacts.
-			if (isNew && contact.subscriber_status !== "unsubscribed") {
-				await recordConsentEventInSupabase(admin, {
+			if (
+				effects.newContact &&
+				contact.subscriber_status !== "unsubscribed" &&
+				effects.shouldRun("consent_opt_in")
+			) {
+				await recordInboundConsentEventOnce(admin, {
 					workspaceId: context.workspaceId,
 					contactId: contact.id,
 					channelId,
@@ -1664,15 +1892,16 @@ export const processStoredWebhookEventInSupabase = async (
 						providerMessageId: message.providerMessageId,
 					},
 				});
+				effects.markDone("consent_opt_in");
 			}
 
 			const consentKeyword = message.replyKind
 				? null
 				: detectConsentKeyword(message.body);
-			if (consentKeyword !== null) {
+			if (consentKeyword !== null && effects.shouldRun("consent_keyword")) {
 				const eventType = consentKeyword === "stop" ? "opted_out" : "opted_in";
 				// Record consent event (trigger updates contacts.consent_state).
-				await recordConsentEventInSupabase(admin, {
+				await recordInboundConsentEventOnce(admin, {
 					workspaceId: context.workspaceId,
 					contactId: contact.id,
 					channelId,
@@ -1752,19 +1981,23 @@ export const processStoredWebhookEventInSupabase = async (
 						}
 					}
 				}
+				effects.markDone("consent_keyword");
 			}
 		}
+		timer.lap("msg.consent");
 
-		if (existingMessage.data) {
+		if (!effects.owned) {
 			duplicateMessages += 1;
 		} else {
 			processedMessages += 1;
-			scopedInboundMessages.push(
-				buildScopedInboundMessagePayload(webhookEventId, persistedMessage),
-			);
+			if (!broadcastedEarly) {
+				scopedInboundMessages.push(
+					buildScopedInboundMessagePayload(webhookEventId, persistedMessage),
+				);
+			}
 
 			// BORD-311: Auto-trigger contact.created journeys for new contacts
-			if (isNew) {
+			if (effects.newContact && effects.shouldRun("contact_created_journeys")) {
 				try {
 					// biome-ignore lint/suspicious/noExplicitAny: journeys table trigger column
 					const { data: journeysToTrigger } = await (admin as any)
@@ -1775,23 +2008,35 @@ export const processStoredWebhookEventInSupabase = async (
 						.eq("trigger", "contact.created");
 
 					for (const journey of journeysToTrigger ?? []) {
-						await queueOutboxJobInSupabase(
-							admin,
-							{
-								jobType: "journey_trigger",
-								payload: {
-									journeyId: journey.id,
-									contactId: contact.id,
-									channelId,
-									triggerContext: {
-										source: "contact.created",
-										inboundMessageId: persistedMessage.id,
-									},
-								} as Json,
-							},
-							context.workspaceId,
-						);
+						try {
+							await queueOutboxJobInSupabase(
+								admin,
+								{
+									jobType: "journey_trigger",
+									// BORD-1093 review B3: one contact.created run per journey
+									// and contact, even if this group re-runs (crash before
+									// the ledger flush, the same job running twice, replay).
+									dedupeKey: `journey:contact.created:${journey.id}:${contact.id}`,
+									payload: {
+										journeyId: journey.id,
+										contactId: contact.id,
+										channelId,
+										triggerContext: {
+											source: "contact.created",
+											inboundMessageId: persistedMessage.id,
+										},
+									} as Json,
+								},
+								context.workspaceId,
+							);
+						} catch (enqueueError) {
+							// Already queued by an earlier run of this group: done.
+							if (!isDuplicateOutboxJobError(enqueueError)) {
+								throw enqueueError;
+							}
+						}
 					}
+					effects.markDone("contact_created_journeys");
 				} catch (journeyTriggerError) {
 					// Non-critical — don't break inbound processing
 					console.warn(
@@ -1804,97 +2049,120 @@ export const processStoredWebhookEventInSupabase = async (
 			// and queue resume with a complete snapshot. The wait is deleted only by
 			// resumeJourneyRun after successful resume so the outbox job never loses
 			// the data it needs.
-			try {
-				await queueJourneyResumeForInboundReply(admin, {
-					workspaceId: context.workspaceId,
-					contactId: contact.id,
-					channelId,
-					buttonId:
-						message.buttonId ??
-						extractInboundButtonId(message.type, message.raw),
-					replyText: message.body ?? null,
-					replyType:
-						message.replyKind === "interactive_flow"
-							? "flow"
-							: MEDIA_TYPES.has(message.type)
-								? "any"
-								: undefined,
-					flowToken: message.flowToken ?? null,
-					flowResponse: message.flowResponse ?? null,
-					inboundMessageId: persistedMessage.id,
-				});
-			} catch (journeyResumeError) {
-				// Non-critical — don't break inbound processing
-				console.warn(
-					`[processStoredWebhookEvent] journey resume check failed for contact ${contact.id}: ${journeyResumeError instanceof Error ? journeyResumeError.message : String(journeyResumeError)}`,
-				);
+			if (effects.shouldRun("journey_resume")) {
+				try {
+					await queueJourneyResumeForInboundReply(admin, {
+						workspaceId: context.workspaceId,
+						contactId: contact.id,
+						channelId,
+						buttonId:
+							message.buttonId ??
+							extractInboundButtonId(message.type, message.raw),
+						replyText: message.body ?? null,
+						replyType:
+							message.replyKind === "interactive_flow"
+								? "flow"
+								: MEDIA_TYPES.has(message.type)
+									? "any"
+									: undefined,
+						flowToken: message.flowToken ?? null,
+						flowResponse: message.flowResponse ?? null,
+						inboundMessageId: persistedMessage.id,
+					});
+					effects.markDone("journey_resume");
+				} catch (journeyResumeError) {
+					if (isDuplicateOutboxJobError(journeyResumeError)) {
+						// `journey.resume:<wait>` already queued by an earlier run.
+						effects.markDone("journey_resume");
+					} else {
+						// Non-critical — don't break inbound processing
+						console.warn(
+							`[processStoredWebhookEvent] journey resume check failed for contact ${contact.id}: ${journeyResumeError instanceof Error ? journeyResumeError.message : String(journeyResumeError)}`,
+						);
+					}
+				}
 			}
+			timer.lap("msg.journeys");
 
 			// BORD-192: Auto-trigger agent.run when channel has auto-reply enabled.
 			// New inbound messages only — skip duplicates to avoid repeated agent runs.
-			try {
-				// biome-ignore lint/suspicious/noExplicitAny: auto_reply_* columns not yet in generated types
-				const channelRow = await (admin as any)
-					.from("channels")
-					.select("auto_reply_mode, auto_reply_agent_id")
-					.eq("id", channelId)
-					.maybeSingle();
+			if (effects.shouldRun("auto_reply")) {
+				try {
+					// biome-ignore lint/suspicious/noExplicitAny: auto_reply_* columns not yet in generated types
+					const channelRow = await (admin as any)
+						.from("channels")
+						.select("auto_reply_mode, auto_reply_agent_id")
+						.eq("id", channelId)
+						.maybeSingle();
 
-				const autoReplyMode =
-					typeof channelRow?.data?.auto_reply_mode === "string"
-						? (channelRow.data.auto_reply_mode as string)
-						: "off";
-				const autoReplyAgentId =
-					typeof channelRow?.data?.auto_reply_agent_id === "string"
-						? (channelRow.data.auto_reply_agent_id as string)
-						: null;
+					const autoReplyMode =
+						typeof channelRow?.data?.auto_reply_mode === "string"
+							? (channelRow.data.auto_reply_mode as string)
+							: "off";
+					const autoReplyAgentId =
+						typeof channelRow?.data?.auto_reply_agent_id === "string"
+							? (channelRow.data.auto_reply_agent_id as string)
+							: null;
 
-				// BORD-467: Skip auto-reply if conversation already needs a human agent.
-				// A journey handoff (or any other needs_human=true path) means a real
-				// person should take over — the generic AI agent must not interrupt.
-				const conversationNeedsHuman =
-					(conversation as unknown as Record<string, unknown>).needs_human ===
-					true;
-				// Pause Robot: independent of needs_human — operator silence for robot.
-				const conversationRobotPaused = isRobotPausedAt(
-					(conversation as unknown as { robot_paused_until?: string | null })
-						.robot_paused_until ?? null,
-				);
+					// BORD-467: Skip auto-reply if conversation already needs a human agent.
+					// A journey handoff (or any other needs_human=true path) means a real
+					// person should take over — the generic AI agent must not interrupt.
+					const conversationNeedsHuman =
+						(conversation as unknown as Record<string, unknown>).needs_human ===
+						true;
+					// Pause Robot: independent of needs_human — operator silence for robot.
+					const conversationRobotPaused = isRobotPausedAt(
+						(conversation as unknown as { robot_paused_until?: string | null })
+							.robot_paused_until ?? null,
+					);
 
-				if (
-					autoReplyMode !== "off" &&
-					autoReplyAgentId &&
-					!conversationNeedsHuman &&
-					!conversationRobotPaused
-				) {
-					await admin.from("outbox_jobs").insert({
-						workspace_id: context.workspaceId,
-						job_type: "agent.run",
-						status: "pending",
-						priority: 60,
-						scheduled_at: nowIso(),
-						attempt_count: 0,
-						max_attempts: 5,
-						dedupe_key: `agent.run:${conversation.id}:${persistedMessage.id}`,
-						payload: {
-							agentId: autoReplyAgentId,
-							conversationId: conversation.id,
-							messageId: persistedMessage.id,
-							workspaceId: context.workspaceId,
-							mode: autoReplyMode,
-							triggerSource: "webhook.inbound",
-						} as Json,
-					});
+					if (
+						autoReplyMode !== "off" &&
+						autoReplyAgentId &&
+						!conversationNeedsHuman &&
+						!conversationRobotPaused
+					) {
+						const agentRunInsert = await admin.from("outbox_jobs").insert({
+							workspace_id: context.workspaceId,
+							job_type: "agent.run",
+							status: "pending",
+							priority: 60,
+							scheduled_at: nowIso(),
+							attempt_count: 0,
+							max_attempts: 5,
+							dedupe_key: `agent.run:${conversation.id}:${persistedMessage.id}`,
+							payload: {
+								agentId: autoReplyAgentId,
+								conversationId: conversation.id,
+								messageId: persistedMessage.id,
+								workspaceId: context.workspaceId,
+								mode: autoReplyMode,
+								triggerSource: "webhook.inbound",
+							} as Json,
+						});
+						// A duplicate means an earlier run already queued it; any other
+						// error must not be recorded as done (review N5).
+						if (
+							agentRunInsert.error &&
+							!isDuplicateOutboxJobError(agentRunInsert.error)
+						) {
+							throw new Error(
+								`queue agent.run: ${agentRunInsert.error.message}`,
+							);
+						}
+					}
+					effects.markDone("auto_reply");
+				} catch (error) {
+					// Non-critical — a missed auto-trigger must not break inbound processing.
+					console.warn(
+						`[processStoredWebhookEvent] auto-reply enqueue failed for conversation ${conversation.id}: ${
+							error instanceof Error ? error.message : String(error)
+						}`,
+					);
 				}
-			} catch (error) {
-				// Non-critical — a missed auto-trigger must not break inbound processing.
-				console.warn(
-					`[processStoredWebhookEvent] auto-reply enqueue failed for conversation ${conversation.id}: ${
-						error instanceof Error ? error.message : String(error)
-					}`,
-				);
 			}
 		}
+		timer.lap("msg.auto_reply");
 
 		// BORD-818: Proactive GB-Agent draft — auto-generate a GBCA draft on
 		// arrival of every new inbound message (subject to workspace settings and
@@ -1915,7 +2183,9 @@ export const processStoredWebhookEventInSupabase = async (
 		// !existingMessage.data check used just above to route processedMessages
 		// vs duplicateMessages — use that instead so every new (non-duplicate)
 		// inbound message is eligible, matching the doc comment's stated intent.
-		if (!existingMessage.data) {
+		// BORD-1093 (MSG-06): gated on effect ownership, so a retry of the owning
+		// webhook event still drafts when the first attempt failed before here.
+		if (effects.shouldRun("gb_draft")) {
 			try {
 				const gbAgentSettings = await getGbAgentWorkspaceSettingsFromSupabase(
 					admin,
@@ -2008,6 +2278,7 @@ export const processStoredWebhookEventInSupabase = async (
 						}
 					}
 				}
+				effects.markDone("gb_draft");
 			} catch (proactiveDraftError) {
 				// Non-critical — must not break inbound processing
 				console.warn(
@@ -2019,72 +2290,87 @@ export const processStoredWebhookEventInSupabase = async (
 				);
 			}
 		}
+		timer.lap("msg.gb_draft");
 
 		// BORD-357: persist marketing_messages_link_click events from user_actions
 		// Best-effort — must not break inbound message processing on failure.
-		try {
-			const rawMsg = message.raw as Record<string, unknown>;
-			const userActions = Array.isArray(rawMsg.user_actions)
-				? (rawMsg.user_actions as Record<string, unknown>[])
-				: [];
-			for (const action of userActions) {
-				if (action.action_type !== "marketing_messages_link_click") {
-					continue;
+		// BORD-1093 (MSG-07, partial): ledger-gated so a retry does not re-insert.
+		if (effects.shouldRun("click_events")) {
+			try {
+				const rawMsg = message.raw as Record<string, unknown>;
+				const userActions = Array.isArray(rawMsg.user_actions)
+					? (rawMsg.user_actions as Record<string, unknown>[])
+					: [];
+				for (const action of userActions) {
+					if (action.action_type !== "marketing_messages_link_click") {
+						continue;
+					}
+					// Resolve the internal message UUID (best-effort — may be null if the
+					// message row hasn't been committed yet in an edge case).
+					// biome-ignore lint/suspicious/noExplicitAny: message_click_events not in generated types
+					const msgLookup = await (admin as any)
+						.from("messages")
+						.select("id")
+						.eq("workspace_id", context.workspaceId)
+						.eq("provider_message_id", message.providerMessageId)
+						.maybeSingle();
+					const internalMessageId: string | null = msgLookup.data?.id ?? null;
+					// Convert Unix-seconds timestamp to ISO string, fall back to now().
+					const tsRaw =
+						typeof rawMsg.timestamp === "string" ||
+						typeof rawMsg.timestamp === "number"
+							? Number(rawMsg.timestamp)
+							: null;
+					const occurredAt =
+						tsRaw && !Number.isNaN(tsRaw)
+							? new Date(tsRaw * 1000).toISOString()
+							: nowIso();
+					// biome-ignore lint/suspicious/noExplicitAny: message_click_events not in generated types
+					const { error: clickInsertError } = await (admin as any)
+						.from("message_click_events")
+						.insert({
+							workspace_id: context.workspaceId,
+							message_id: internalMessageId,
+							provider_message_id: message.providerMessageId,
+							wa_id: message.from,
+							click_component:
+								typeof action.click_component === "string"
+									? action.click_component
+									: null,
+							click_id:
+								typeof action.click_id === "string" ? action.click_id : null,
+							tracking_token:
+								typeof action.tracking_token === "string"
+									? action.tracking_token
+									: null,
+							product_id:
+								typeof action.product_id === "string"
+									? action.product_id
+									: null,
+							occurred_at: occurredAt,
+						});
+					if (clickInsertError) {
+						console.warn(
+							`[BORD-357] Failed to insert message_click_event for msg ${message.providerMessageId}: ${clickInsertError.message}`,
+						);
+					}
 				}
-				// Resolve the internal message UUID (best-effort — may be null if the
-				// message row hasn't been committed yet in an edge case).
-				// biome-ignore lint/suspicious/noExplicitAny: message_click_events not in generated types
-				const msgLookup = await (admin as any)
-					.from("messages")
-					.select("id")
-					.eq("workspace_id", context.workspaceId)
-					.eq("provider_message_id", message.providerMessageId)
-					.maybeSingle();
-				const internalMessageId: string | null = msgLookup.data?.id ?? null;
-				// Convert Unix-seconds timestamp to ISO string, fall back to now().
-				const tsRaw =
-					typeof rawMsg.timestamp === "string" ||
-					typeof rawMsg.timestamp === "number"
-						? Number(rawMsg.timestamp)
-						: null;
-				const occurredAt =
-					tsRaw && !Number.isNaN(tsRaw)
-						? new Date(tsRaw * 1000).toISOString()
-						: nowIso();
-				// biome-ignore lint/suspicious/noExplicitAny: message_click_events not in generated types
-				const { error: clickInsertError } = await (admin as any)
-					.from("message_click_events")
-					.insert({
-						workspace_id: context.workspaceId,
-						message_id: internalMessageId,
-						provider_message_id: message.providerMessageId,
-						wa_id: message.from,
-						click_component:
-							typeof action.click_component === "string"
-								? action.click_component
-								: null,
-						click_id:
-							typeof action.click_id === "string" ? action.click_id : null,
-						tracking_token:
-							typeof action.tracking_token === "string"
-								? action.tracking_token
-								: null,
-						product_id:
-							typeof action.product_id === "string" ? action.product_id : null,
-						occurred_at: occurredAt,
-					});
-				if (clickInsertError) {
-					console.warn(
-						`[BORD-357] Failed to insert message_click_event for msg ${message.providerMessageId}: ${clickInsertError.message}`,
-					);
-				}
+				effects.markDone("click_events");
+			} catch (clickErr) {
+				// Non-critical — must not disrupt inbound message processing.
+				console.warn(
+					`[BORD-357] user_actions processing failed for msg ${message.providerMessageId}: ${clickErr instanceof Error ? clickErr.message : String(clickErr)}`,
+				);
 			}
-		} catch (clickErr) {
-			// Non-critical — must not disrupt inbound message processing.
-			console.warn(
-				`[BORD-357] user_actions processing failed for msg ${message.providerMessageId}: ${clickErr instanceof Error ? clickErr.message : String(clickErr)}`,
-			);
 		}
+		timer.lap("msg.click_events");
+
+		// BORD-1093 (MSG-06): persist the effect groups that completed, so a later
+		// failure in this envelope (statuses, templates, audit) and its retry do
+		// not run them again. No-op when WEBHOOK_EFFECT_LEDGER is off.
+		await effects.flush(admin);
+		run.unflushedGates.delete(effects);
+		timer.lap("msg.effect_ledger");
 	}
 
 	for (const status of normalized.statuses) {
@@ -2128,6 +2414,7 @@ export const processStoredWebhookEventInSupabase = async (
 			unmatchedStatuses += 1;
 		}
 	}
+	timer.lap("statuses");
 
 	for (const alert of normalized.accountAlerts) {
 		await upsertAccountAlertInSupabase(admin, {
@@ -2138,6 +2425,7 @@ export const processStoredWebhookEventInSupabase = async (
 		});
 		processedAccountAlerts += 1;
 	}
+	timer.lap("account_alerts");
 
 	// BORD-298 + BORD-299: Typed persistence for every other Meta webhook
 	// field we subscribe to. Iterates over the raw envelope's `changes`
@@ -2316,6 +2604,7 @@ export const processStoredWebhookEventInSupabase = async (
 			summary: `Persisted ${processedAccountAlerts} account alerts from webhook ${webhookEventId}.`,
 		});
 	}
+	timer.lap("domain_fields");
 
 	// BORD-297: template lifecycle fields (message_template_status_update,
 	// message_template_quality_update, message_template_components_update,
@@ -2327,6 +2616,7 @@ export const processStoredWebhookEventInSupabase = async (
 		webhookEventId,
 		payload: parsedPayload.data,
 	});
+	timer.lap("templates");
 
 	await markWebhookEventProcessing(admin, webhookEventId, {
 		status: "processed",
@@ -2340,6 +2630,7 @@ export const processStoredWebhookEventInSupabase = async (
 		entityId: webhookEventId,
 		summary: `Processed webhook ${webhookEventId}: ${processedMessages} new messages, ${duplicateMessages} duplicates, ${processedStatuses} status updates, ${unmatchedStatuses} unmatched statuses, ${processedAccountAlerts} account alerts, ${processedDomainEvents} domain events (${criticalDomainEvents} critical), ${templateResult.processed} template updates${templateResult.fields.length > 0 ? ` (${templateResult.fields.join(",")})` : ""}.`,
 	});
+	timer.lap("finalize");
 
 	// BORD-203/BORD-561: Fire broadcast events so subscribed clients refresh in
 	// real time. BORD-561 publishes message-scoped payloads so clients can apply
@@ -2348,7 +2639,22 @@ export const processStoredWebhookEventInSupabase = async (
 	for (const messagePayload of scopedInboundMessages) {
 		void broadcastEvent(context.workspaceId, MESSAGE_RECEIVED, messagePayload);
 	}
-	if (processedMessages > 0) {
+	if (earlyBroadcastEnabled) {
+		// The early pair already announced each message. This final event only
+		// carries post-effect state (STOP unsubscribe / auto-archive, CTWA
+		// labels, campaign-route archive), so scope it to the touched
+		// conversations: never an unscoped full inbox refresh (review B2).
+		const touchedConversationIds = new Set([
+			...earlyBroadcastConversationIds,
+			...scopedInboundMessages.map((payload) => payload.conversationId),
+		]);
+		for (const conversationId of touchedConversationIds) {
+			void broadcastEvent(context.workspaceId, CONVERSATION_UPDATED, {
+				webhookEventId,
+				conversationId,
+			});
+		}
+	} else if (processedMessages > 0) {
 		void broadcastEvent(context.workspaceId, CONVERSATION_UPDATED, {
 			webhookEventId,
 		});
@@ -2360,6 +2666,7 @@ export const processStoredWebhookEventInSupabase = async (
 			statusPayload,
 		);
 	}
+	timer.lap("broadcast");
 
 	return {
 		webhookEventId,

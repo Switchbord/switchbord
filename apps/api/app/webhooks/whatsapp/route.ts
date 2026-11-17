@@ -1,7 +1,5 @@
-import { secureWebhook } from "@repo/security";
-import { NextResponse } from "next/server";
 import {
-	ingestMetaWebhook,
+	handleMetaWebhookPost,
 	verifyMetaWebhookChallenge,
 } from "@/lib/meta-webhook";
 
@@ -18,18 +16,9 @@ import {
 export const GET = async (request: Request) =>
 	verifyMetaWebhookChallenge(request);
 
-export const POST = async (request: Request) => {
-	// BORD-587: read body once and pass it through secureWebhook (for Arcjet's
-	// sensitiveInfo rule) and ingestMetaWebhook (for signature verification)
-	// to avoid "Body already read" errors.
-	const rawBody = await request.text();
-	try {
-		await secureWebhook(request, { body: rawBody });
-	} catch (error) {
-		const message =
-			error instanceof Error ? error.message : "Webhook access denied";
-		return NextResponse.json({ error: message }, { status: 429 });
-	}
-	const workspaceId = new URL(request.url).searchParams.get("w") ?? undefined;
-	return ingestMetaWebhook(request, "whatsapp", workspaceId, { rawBody });
-};
+// BORD-587 / BORD-1093: the body is read once inside handleMetaWebhookPost and
+// shared by Arcjet (sensitiveInfo) and HMAC verification. Signed deliveries
+// may skip Arcjet behind META_WEBHOOK_ARCJET_EXEMPT_SIGNED; HMAC is always
+// verified.
+export const POST = async (request: Request) =>
+	handleMetaWebhookPost(request, "whatsapp");
