@@ -1,0 +1,25 @@
+# Terraform working directories, state and plans never enter git.
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfplan.json
+*.plan.json
+plan.json
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# Variable files may carry environment-specific values; commit only examples.
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+
+# Local tool installs (scripts/install_terraform.py --dest infra/aws/.tools).
+.tools/
+__pycache__/
