@@ -12,6 +12,7 @@ import {
 import { resolveMediaDisplayUrl } from "@repo/storage/media-url";
 import { NextResponse } from "next/server";
 import { requireWorkspaceSettingsAccess } from "@/lib/settings-auth";
+import { settingsAuthErrorResponse } from "@/lib/settings-auth-errors";
 
 export const POST = async (request: Request) => {
 	try {
@@ -95,8 +96,8 @@ export const POST = async (request: Request) => {
 			}),
 		});
 	} catch (error) {
-		if (error instanceof Error && error.message === "unauthenticated")
-			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
+		const authResponse = settingsAuthErrorResponse(error);
+		if (authResponse) return authResponse;
 		console.error("[logo-upload]", error);
 		captureException(error);
 		return NextResponse.json({ error: "upload_failed" }, { status: 500 });
@@ -140,8 +141,8 @@ export const DELETE = async () => {
 
 		return NextResponse.json({ success: true });
 	} catch (error) {
-		if (error instanceof Error && error.message === "unauthenticated")
-			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
+		const authResponse = settingsAuthErrorResponse(error);
+		if (authResponse) return authResponse;
 		console.error("[logo-remove]", error);
 		captureException(error);
 		return NextResponse.json({ error: "remove_failed" }, { status: 500 });
@@ -172,6 +173,8 @@ export const GET = async () => {
 			logo_thumb_url: resolveMediaDisplayUrl(stored.logo_thumb_url ?? null),
 		});
 	} catch (error) {
+		const authResponse = settingsAuthErrorResponse(error);
+		if (authResponse) return authResponse;
 		captureException(error);
 		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}

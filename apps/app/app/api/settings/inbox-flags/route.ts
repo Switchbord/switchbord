@@ -9,6 +9,7 @@ import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireWorkspaceSettingsAccess } from "@/lib/settings-auth";
+import { settingsAuthErrorResponse } from "@/lib/settings-auth-errors";
 
 const colorSchema = z.enum(INBOX_FLAG_COLORS);
 const matchTextSchema = z.string().trim().min(1).max(500);
@@ -37,12 +38,8 @@ const updateSchema = z
 const deleteSchema = z.object({ ruleId: idSchema });
 
 const settingsError = (error: unknown, fallback: string) => {
-	if (error instanceof Error && error.message === "unauthenticated") {
-		return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
-	}
-	if (error instanceof Error && error.message === "forbidden") {
-		return NextResponse.json({ error: "forbidden" }, { status: 403 });
-	}
+	const authResponse = settingsAuthErrorResponse(error);
+	if (authResponse) return authResponse;
 	captureException(error);
 	return NextResponse.json({ error: fallback }, { status: 500 });
 };
