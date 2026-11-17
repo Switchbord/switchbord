@@ -268,7 +268,7 @@
   font-weight: 400;
 }
 .font-mono-ui {
-  font-family: var(--font-mono, 'JetBrains Mono'), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono, ui-monospace), ui-monospace, SFMono-Regular, Menlo, monospace;
   font-feature-settings: 'ss01';
   font-size: 0.8125rem;
   letter-spacing: -0.01em;
