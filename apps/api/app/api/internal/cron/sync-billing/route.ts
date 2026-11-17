@@ -1,18 +1,17 @@
 /**
  * BORD-852: Cron endpoint for the daily WhatsApp billing/charges sync.
  *
- * POST /api/internal/cron/sync-billing
- * Protected by the CRON_SECRET env var (same Bearer pattern as the other
- * internal crons — daily-rollup, spike-alert, retention-sweep).
+ * GET|POST /api/internal/cron/sync-billing
+ * Vercel Cron sends GET with `Authorization: Bearer <CRON_SECRET>`; POST stays
+ * for manual triggers. Auth: apps/api/lib/cron-auth.ts (BORD-1105).
  *
  * Iterates every workspace with an active WhatsApp channel that carries a
  * waba_id and calls syncWorkspaceBillingMetrics, which pulls pricing_analytics
  * + analytics from the Meta Graph API and upserts the daily rollup tables.
  * Fail-open per workspace.
  *
- * NOTE: register the schedule in apps/api/vercel.json `crons` (the production
- * deploy reads paths via the existing /cron/* rewrite). A daily cadence
- * (e.g. "30 2 * * *") is appropriate; pricing_analytics is a daily rollup.
+ * Scheduled daily at 02:30 UTC in apps/api/vercel.json `crons`
+ * (pricing_analytics is a daily rollup).
  */
 
 import {
@@ -20,26 +19,12 @@ import {
 	syncAllWorkspacesBillingMetrics,
 } from "@repo/database";
 import { captureException } from "@repo/observability/error";
+import { rejectUnauthorizedCronRequest } from "@/lib/cron-auth";
 
-export const POST = async (request: Request) => {
-	const cronSecret = process.env.CRON_SECRET;
-	if (!cronSecret && process.env.NODE_ENV === "production") {
-		return Response.json(
-			{ success: false, error: "cron_secret_missing" },
-			{ status: 503 },
-		);
-	}
-	if (cronSecret) {
-		const authHeader = request.headers.get("authorization");
-		const providedSecret = authHeader?.startsWith("Bearer ")
-			? authHeader.slice("Bearer ".length)
-			: undefined;
-		if (providedSecret !== cronSecret) {
-			return Response.json(
-				{ success: false, error: "unauthorized" },
-				{ status: 401 },
-			);
-		}
+const handleSyncBilling = async (request: Request) => {
+	const rejection = rejectUnauthorizedCronRequest(request);
+	if (rejection) {
+		return rejection;
 	}
 
 	try {
@@ -66,3 +51,6 @@ export const POST = async (request: Request) => {
 		);
 	}
 };
+
+export const GET = handleSyncBilling;
+export const POST = handleSyncBilling;
