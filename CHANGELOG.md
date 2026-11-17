@@ -2,6 +2,13 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.165 — 2026-11-17
+
+### Fixed
+- **Settings API: signed-out and non-admin calls now get 401/403 instead of 500** (BORD-1130). This covers the workspace logo (GET, POST, DELETE) and asset delete. These auth failures are no longer reported to Sentry as errors.
+  - A shared `settingsAuthErrorResponse()` helper (`apps/app/lib/settings-auth-errors.ts`) maps the exact `unauthenticated`/`forbidden` errors. Every other error path is unchanged.
+  - The inbox-flags handlers use the helper, with no change in behaviour.
+
 ## v0.18.164 — 2026-11-17
 
 ### Fixed
