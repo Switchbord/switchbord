@@ -528,17 +528,45 @@ describe("GET template-header-image (durable cache)", () => {
 			expect(metadataWarnings(warn)[0]).toContain("HTTP 500");
 		});
 
+		it("Graph 410 for the media id: cacheable 404", async () => {
+			vi.spyOn(console, "warn").mockImplementation(() => {});
+			createAdminClientMock.mockReturnValue(
+				createAdmin({ row: mediaIdOnlyRow() }),
+			);
+			vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(graphError(410, 100));
+
+			const response = await GET(makeRequest(), context);
+
+			expect(response.status).toBe(404);
+			expect(response.headers.get("Cache-Control")).toBe(
+				"private, max-age=86400",
+			);
+		});
+
+		// Allow-list (review N1): only 404/410 or 400+code 100 count as gone.
 		it.each([
-			["throttled (429, code 4)", 429, 4],
-			["rate-limited (400, code 4)", 400, 4],
-			["token rejected (401, code 190)", 401, 190],
-		])("Graph %s keeps the retryable 502", async (_label, status, code) => {
+			["throttled (429, code 4)", 429, 4, false],
+			["rate-limited (400, code 4)", 400, 4, false],
+			["token rejected (401, code 190)", 401, 190, false],
+			["token rejected (400, code 190)", 400, 190, false],
+			["permission denied (403, code 10)", 403, 10, false],
+			["unknown error (400, code 1)", 400, 1, false],
+			["service error (400, code 2)", 400, 2, false],
+			["code 100 flagged transient (400)", 400, 100, true],
+			["not-found flagged transient (404)", 404, 100, true],
+			["policy block (400, code 368)", 400, 368, false],
+		])("Graph %s keeps the retryable 502", async (_label, status, code, transient) => {
 			vi.spyOn(console, "warn").mockImplementation(() => {});
 			createAdminClientMock.mockReturnValue(
 				createAdmin({ row: mediaIdOnlyRow() }),
 			);
 			vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-				graphError(status, code),
+				new Response(
+					JSON.stringify({
+						error: { code, message: "graph error", is_transient: transient },
+					}),
+					{ status, headers: { "content-type": "application/json" } },
+				),
 			);
 
 			const response = await GET(makeRequest(), context);
@@ -665,6 +693,117 @@ describe("GET template-header-image (durable cache)", () => {
 
 			expect(response.status).toBe(200);
 			expect(response.headers.get("X-Cache")).toBe("miss-template-sample");
+		});
+
+		it("Graph 400 with a non-JSON body keeps the uncached 502", async () => {
+			vi.spyOn(console, "warn").mockImplementation(() => {});
+			createAdminClientMock.mockReturnValue(
+				createAdmin({ row: mediaIdOnlyRow() }),
+			);
+			vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+				new Response("<html>bad gateway</html>", {
+					status: 400,
+					headers: { "content-type": "text/html" },
+				}),
+			);
+
+			const response = await GET(makeRequest(), context);
+
+			expect(response.status).toBe(502);
+			expect(response.headers.get("Cache-Control") ?? "").not.toContain(
+				"max-age=86400",
+			);
+		});
+
+		it("Graph says gone but the durable headerImageUrl fetch failed: uncached 502", async () => {
+			vi.spyOn(console, "warn").mockImplementation(() => {});
+			createAdminClientMock.mockReturnValue(
+				createAdmin({
+					row: mediaIdOnlyRow({
+						payload: {
+							imageMediaId: "expired-meta-id",
+							headerImageUrl: "https://cdn.example.com/assets/ws-1/header.jpg",
+						},
+					}),
+				}),
+			);
+			vi.spyOn(globalThis, "fetch").mockImplementation(
+				async (input: RequestInfo | URL) => {
+					const url = String(input);
+					if (url.includes("graph.facebook.com")) {
+						return graphError(400, 100, 33);
+					}
+					if (url.includes("cdn.example.com")) {
+						return new Response("unavailable", { status: 503 });
+					}
+					throw new Error(`unexpected fetch ${url}`);
+				},
+			);
+
+			const response = await GET(makeRequest(), context);
+
+			expect(response.status).toBe(502);
+			expect(response.headers.get("Cache-Control") ?? "").not.toContain(
+				"max-age=86400",
+			);
+		});
+
+		it("Graph says gone but the template sample fetch failed: uncached 502", async () => {
+			vi.spyOn(console, "warn").mockImplementation(() => {});
+			const base = createAdmin({
+				row: mediaIdOnlyRow({
+					payload: {
+						imageMediaId: "expired-meta-id",
+						templateVersionId: "tv-1",
+					},
+				}),
+			});
+			createAdminClientMock.mockReturnValue({
+				from: vi.fn((table: string) => {
+					if (table !== "template_versions") return base.from();
+					const builder = {
+						select: vi.fn(() => builder),
+						eq: vi.fn(() => builder),
+						maybeSingle: vi.fn(async () => ({
+							data: {
+								status: "approved",
+								components: [
+									{
+										type: "HEADER",
+										format: "IMAGE",
+										example: {
+											header_handle: [
+												"https://scontent.whatsapp.net/v/sample-header.jpg",
+											],
+										},
+									},
+								],
+							},
+							error: null,
+						})),
+					};
+					return builder;
+				}),
+			});
+			vi.spyOn(globalThis, "fetch").mockImplementation(
+				async (input: RequestInfo | URL) => {
+					const url = String(input);
+					if (url.includes("graph.facebook.com")) {
+						return graphError(400, 100, 33);
+					}
+					if (url.includes("sample-header.jpg")) {
+						return new Response("expired", { status: 403 });
+					}
+					throw new Error(`unexpected fetch ${url}`);
+				},
+			);
+
+			const response = await GET(makeRequest(), context);
+
+			expect(response.status).toBe(502);
+			expect(response.headers.get("Cache-Control") ?? "").not.toContain(
+				"max-age=86400",
+			);
 		});
 	});
 });

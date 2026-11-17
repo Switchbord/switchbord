@@ -64,18 +64,28 @@ const graphErrorCodes = (body: unknown) => {
 		code: typeof error?.code === "number" ? error.code : null,
 		subcode:
 			typeof error?.error_subcode === "number" ? error.error_subcode : null,
+		transient: error?.is_transient === true,
 	};
 };
 
 /**
- * Graph answered 4xx for the media id itself (expired or unknown id). Auth,
- * throttling and timeout answers stay retryable upstream errors (502).
+ * Allow-list: only answers that positively say "this media id does not exist"
+ * count as gone and earn the day-long cached 404: HTTP 404/410, or HTTP 400
+ * with Graph code 100 (invalid parameter / "object with ID does not exist",
+ * subcode 33). Everything else (auth, throttling, permission, unknown codes,
+ * non-JSON bodies, anything flagged `is_transient`) stays the uncached 502, so
+ * a temporary failure is never remembered for 24 h.
  */
-const isGraphMediaGone = (status: number, code: number | null): boolean =>
-	status >= 400 &&
-	status < 500 &&
-	![401, 403, 408, 429].includes(status) &&
-	!(code !== null && GRAPH_RETRYABLE_ERROR_CODES.has(code));
+const isGraphMediaGone = (
+	status: number,
+	code: number | null,
+	transient: boolean,
+): boolean => {
+	if (transient) return false;
+	if (code !== null && GRAPH_RETRYABLE_ERROR_CODES.has(code)) return false;
+	if (status === 404 || status === 410) return true;
+	return status === 400 && code === 100;
+};
 
 const upstreamTimeoutResponse = () =>
 	NextResponse.json(
@@ -570,8 +580,12 @@ export const GET = async (_request: Request, context: RouteContext) => {
 						? stringValue(metadata.mime_type)
 						: null;
 					if (!metadataResponse.ok) {
-						const { code, subcode } = graphErrorCodes(metadata);
-						const gone = isGraphMediaGone(metadataResponse.status, code);
+						const { code, subcode, transient } = graphErrorCodes(metadata);
+						const gone = isGraphMediaGone(
+							metadataResponse.status,
+							code,
+							transient,
+						);
 						if (gone) graphFailure = "gone";
 						console.warn(
 							`[template-header-image] meta media metadata HTTP ${metadataResponse.status} (code ${code ?? "-"}, subcode ${subcode ?? "-"}) for ${parsedMessageId.data}: ${gone ? "media unavailable" : "upstream error"}`,
