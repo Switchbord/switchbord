@@ -1,15 +1,28 @@
 import "server-only";
 
 import { createServerClient } from "@supabase/ssr";
-import type { Session, SupabaseClient, User } from "@supabase/supabase-js";
+import {
+	isAuthRetryableFetchError,
+	type SupabaseClient,
+	type User,
+} from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { keys, resolveSupabasePublicKey } from "./keys";
 
+/**
+ * The verified identity of the current request.
+ *
+ * Both fields come only from `supabase.auth.getUser()`, which has Supabase Auth
+ * verify the access token. The cookie session (`getSession()`) is never used:
+ * auth-js only checks that its fields exist, so on the server its `user` and
+ * `app_metadata` are whatever the client wrote (BORD-1119).
+ */
 export interface AuthState {
 	readonly userId: string | null;
 	readonly user: User | null;
-	readonly session: Session | null;
 }
+
+const signedOut = (): AuthState => ({ userId: null, user: null });
 
 export const createServerSupabaseClient = async (): Promise<SupabaseClient> => {
 	const cookieStore = await cookies();
@@ -31,41 +44,32 @@ export const createServerSupabaseClient = async (): Promise<SupabaseClient> => {
 	);
 };
 
-// BORD-155: Read workspace_id injected by custom_jwt_claims hook from JWT app_metadata.
-// This avoids an extra DB round-trip — the workspace_id is baked into the token at issue time.
-export async function getWorkspaceIdFromSession(): Promise<string | null> {
-	const supabase = await createServerSupabaseClient();
-	const {
-		data: { session },
-	} = await supabase.auth.getSession();
-	return (session?.user?.app_metadata?.workspace_id as string) ?? null;
-}
-
+/**
+ * Resolves the signed-in user for the current request, or a null identity.
+ *
+ * Fails closed: when Supabase Auth rejects the token, cannot be reached, or
+ * anything throws, the request is treated as signed out and nothing is thrown.
+ * Trade-off: during a Supabase Auth outage users look signed out instead of
+ * being identified from an unverifiable cookie. Page routes already behave
+ * this way through the proxy's own `getUser()` check.
+ */
 export const auth = async (): Promise<AuthState> => {
 	try {
 		const supabase = await createServerSupabaseClient();
-		const [
-			{
-				data: { user },
-			},
-			{
-				data: { session },
-			},
-		] = await Promise.all([
-			supabase.auth.getUser(),
-			supabase.auth.getSession(),
-		]);
+		const { data, error } = await supabase.auth.getUser();
 
-		return {
-			userId: user?.id ?? session?.user.id ?? null,
-			user: user ?? session?.user ?? null,
-			session: session ?? null,
-		};
+		if (error || !data.user) {
+			if (isAuthRetryableFetchError(error)) {
+				// No token, cookie or path in the log line.
+				console.warn(
+					`[auth/server] supabase.auth.getUser() failed (status ${error.status}); treating request as signed out`,
+				);
+			}
+			return signedOut();
+		}
+
+		return { userId: data.user.id, user: data.user };
 	} catch {
-		return {
-			userId: null,
-			user: null,
-			session: null,
-		};
+		return signedOut();
 	}
 };

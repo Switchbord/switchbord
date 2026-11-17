@@ -144,6 +144,8 @@ describe("auth() derives identity only from a verified JWT (BORD-1119)", () => {
 		cookieJar.readFails = false;
 		goTrueRequests = [];
 		vi.spyOn(console, "warn").mockImplementation(() => undefined);
+		// auth-js logs the raw fetch failure itself.
+		vi.spyOn(console, "error").mockImplementation(() => undefined);
 	});
 
 	afterEach(() => {
