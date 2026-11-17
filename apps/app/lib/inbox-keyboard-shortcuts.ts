@@ -37,6 +37,21 @@ export const INBOX_SHORTCUTS: readonly ShortcutDefinition[] = [
 
 // ── Hook ──────────────────────────────────────────────────────────────────
 
+/**
+ * Focus inside one of these means an open overlay (menu, listbox, popover /
+ * dialog, ⌘K) owns plain keys. Radix menu and select typeahead consume
+ * printable keys without preventDefault(), so `defaultPrevented` alone misses them.
+ */
+const INBOX_OVERLAY_SELECTOR = [
+	'[role="menu"]',
+	'[role="menubar"]',
+	'[role="listbox"]',
+	'[role="dialog"]',
+	'[role="alertdialog"]',
+	"[data-radix-popper-content-wrapper]",
+	"[cmdk-root]",
+].join(",");
+
 export interface UseInboxShortcutsOptions {
 	/** Called when the user presses `j` or `↓` (next / down) */
 	onNavigateDown: () => void;
@@ -236,6 +251,15 @@ export function useInboxShortcuts({
 			});
 
 			if (action === "none") return;
+			// Plain-key shortcuts (j/k/arrows/Enter/e/r/s/'/'/?) never fire from
+			// inside an open overlay; Escape and modifier combos still do.
+			const plainKey = !event.ctrlKey && !event.metaKey && !event.altKey;
+			if (
+				plainKey &&
+				action !== "escape" &&
+				target.closest?.(INBOX_OVERLAY_SELECTOR) != null
+			)
+				return;
 			event.preventDefault();
 
 			switch (action) {
