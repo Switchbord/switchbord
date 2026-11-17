@@ -46,6 +46,46 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const stringValue = (value: unknown): string | null =>
 	typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
 
+// BORD-1125: Meta media ids expire (~30 days). Once Graph answers 4xx for the
+// id itself, re-asking Graph on every inbox load only burns calls and fills the
+// console with 502s, so the route answers a browser-cacheable 404 instead.
+const MEDIA_UNAVAILABLE_CACHE_CONTROL = "private, max-age=86400";
+
+// Graph error codes that mean "throttled" or "token problem", not "this media
+// id is gone": 4/17/32/613 rate limits, 80007/130429 WhatsApp throughput,
+// 190 invalid or expired access token.
+const GRAPH_RETRYABLE_ERROR_CODES: ReadonlySet<number> = new Set([
+	4, 17, 32, 190, 613, 80007, 130429,
+]);
+
+const graphErrorCodes = (body: unknown) => {
+	const error = isRecord(body) && isRecord(body.error) ? body.error : null;
+	return {
+		code: typeof error?.code === "number" ? error.code : null,
+		subcode:
+			typeof error?.error_subcode === "number" ? error.error_subcode : null,
+	};
+};
+
+/**
+ * Graph answered 4xx for the media id itself (expired or unknown id). Auth,
+ * throttling and timeout answers stay retryable upstream errors (502).
+ */
+const isGraphMediaGone = (status: number, code: number | null): boolean =>
+	status >= 400 &&
+	status < 500 &&
+	![401, 403, 408, 429].includes(status) &&
+	!(code !== null && GRAPH_RETRYABLE_ERROR_CODES.has(code));
+
+const upstreamTimeoutResponse = () =>
+	NextResponse.json(
+		{ error: "meta_media_upstream_timeout" },
+		{
+			status: 504,
+			headers: { "Cache-Control": "private, max-age=30" },
+		},
+	);
+
 const extractTemplateHeaderMediaId = (payload: Record<string, unknown>) => {
 	const directId =
 		stringValue(payload.imageMediaId) ??
@@ -502,6 +542,8 @@ export const GET = async (_request: Request, context: RouteContext) => {
 		// fall through to the template header_handle sample.
 		// ------------------------------------------------------------------
 		const mediaId = extractTemplateHeaderMediaId(payload);
+		// How the Graph lookup failed, if it did: decides 404 / 504 / 502 below.
+		let graphFailure: "gone" | "timeout" | null = null;
 		if (mediaId) {
 			const token = await resolveChannelAccessToken(admin, {
 				workspaceId,
@@ -527,6 +569,14 @@ export const GET = async (_request: Request, context: RouteContext) => {
 					const mimeType = isRecord(metadata)
 						? stringValue(metadata.mime_type)
 						: null;
+					if (!metadataResponse.ok) {
+						const { code, subcode } = graphErrorCodes(metadata);
+						const gone = isGraphMediaGone(metadataResponse.status, code);
+						if (gone) graphFailure = "gone";
+						console.warn(
+							`[template-header-image] meta media metadata HTTP ${metadataResponse.status} (code ${code ?? "-"}, subcode ${subcode ?? "-"}) for ${parsedMessageId.data}: ${gone ? "media unavailable" : "upstream error"}`,
+						);
+					}
 					if (metadataResponse.ok && mediaUrl) {
 						const mediaResponse = await fetch(mediaUrl, {
 							headers: { Authorization: `Bearer ${token}` },
@@ -553,7 +603,9 @@ export const GET = async (_request: Request, context: RouteContext) => {
 							metaError.name === "AbortError")
 					) {
 						// Soft-fail into sample fallback rather than 504-ing the bubble
-						// when a sample header_handle is available.
+						// when a sample header_handle is available; without one the
+						// tail answers 504.
+						graphFailure = "timeout";
 						console.warn(
 							`[template-header-image] meta upstream timeout for ${parsedMessageId.data}; trying template sample`,
 						);
@@ -622,6 +674,20 @@ export const GET = async (_request: Request, context: RouteContext) => {
 			);
 		}
 
+		// No stored object, no durable URL and no template sample, and Graph
+		// says the media id is gone: nothing will ever render this header.
+		// Let the browser cache the miss instead of re-asking Graph per load.
+		if (graphFailure === "gone" && !cachedS3Key && !durableUrl && !sampleUrl) {
+			return NextResponse.json(
+				{ error: "template_header_media_unavailable" },
+				{
+					status: 404,
+					headers: { "Cache-Control": MEDIA_UNAVAILABLE_CACHE_CONTROL },
+				},
+			);
+		}
+		if (graphFailure === "timeout") return upstreamTimeoutResponse();
+
 		return NextResponse.json(
 			{ error: "meta_media_metadata_failed" },
 			{ status: 502 },
@@ -637,13 +703,7 @@ export const GET = async (_request: Request, context: RouteContext) => {
 			error instanceof Error &&
 			(error.name === "TimeoutError" || error.name === "AbortError")
 		) {
-			return NextResponse.json(
-				{ error: "meta_media_upstream_timeout" },
-				{
-					status: 504,
-					headers: { "Cache-Control": "private, max-age=30" },
-				},
-			);
+			return upstreamTimeoutResponse();
 		}
 		console.error("[template-header-image] Error:", error);
 		return NextResponse.json(
