@@ -110,17 +110,15 @@ variable "worker_secret_keys" {
 }
 
 variable "worker_env" {
-  description = "Non-secret worker environment (name => value). Overriding replaces the whole map, so start from the default. Secret-like names or values are rejected: put those in sb12/worker/env and worker_secret_keys."
+  description = "Non-secret worker environment (name => value). Overriding replaces the whole map, so start from the default. Secret-like names or values are rejected: put those in sb12/worker/env and worker_secret_keys. STORAGE_* follows the BORD-1109 contract (PR #1605): aws_s3 + region + the one physical bucket, task-role credentials, logical bucket names left to the code defaults like app/api, STORAGE_PRIVATE_MEDIA flipped together with app/api."
   type        = map(string)
   default = {
     NODE_ENV                             = "production"
     NEXT_PUBLIC_APP_URL                  = "https://app.switchbord.ai"
-    STORAGE_DRIVER                       = "s3_compatible"
+    STORAGE_DRIVER                       = "aws_s3"
     STORAGE_REGION                       = "eu-south-1"
-    STORAGE_FORCE_PATH_STYLE             = "false"
-    STORAGE_BUCKET_MEDIA                 = "sb12-media-311011099108-eu-south-1"
-    STORAGE_BUCKET_ASSETS                = "sb12-media-311011099108-eu-south-1"
-    STORAGE_BUCKET_ATTACHMENTS           = "sb12-media-311011099108-eu-south-1"
+    STORAGE_BUCKET                       = "sb12-media-311011099108-eu-south-1"
+    STORAGE_PRIVATE_MEDIA                = "false"
     GB_AGENT_PROACTIVE_AUTO_SEND_ENABLED = "false"
   }
 
@@ -128,7 +126,7 @@ variable "worker_env" {
     condition = alltrue([
       for name, value in var.worker_env :
       can(regex("^[A-Z][A-Z0-9_]*$", name)) &&
-      !can(regex("(SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE|CREDENTIAL|ACCESS_KEY|API_KEY|_KEY$|_DSN$|DB_URL$|DATABASE_URL$)", name)) &&
+      !can(regex("(SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE_KEY|CREDENTIAL|ACCESS_KEY|API_KEY|_KEY$|_DSN$|DB_URL$|DATABASE_URL$)", name)) &&
       !can(regex("^(eyJ|sk-|sk_|sb_secret_|AKIA|ASIA|EAA|ghp_|github_pat_|glpat-|whsec_|xox[abpr]-|postgres(ql)?://)", value)) &&
       !can(regex("^[A-Za-z][A-Za-z0-9+.-]*://[^/@\\s:]+:[^/@\\s]*@", value))
     ])

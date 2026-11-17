@@ -6,6 +6,19 @@
 locals {
   worker_container_name = "worker"
 
+  # STORAGE_* names the worker may set (BORD-1109 aws_s3 contract). Anything else, e.g.
+  # STORAGE_ENDPOINT, STORAGE_PUBLIC_URL, STORAGE_FORCE_PATH_STYLE, STORAGE_BUCKET_* or
+  # static keys, is rejected by a precondition on the task definition.
+  worker_storage_env_names = [
+    "STORAGE_DRIVER",
+    "STORAGE_REGION",
+    "STORAGE_BUCKET",
+    "STORAGE_PRIVATE_MEDIA",
+    "STORAGE_LEGACY_PUBLIC_URLS",
+    "STORAGE_MEDIA_URL_TTL_SECONDS",
+    "STORAGE_PROVIDER_URL_TTL_SECONDS",
+  ]
+
   # valueFrom "<secret-arn>:<json-key>::" = that key of the current (AWSCURRENT) version.
   # Only the ARN enters the task definition; values stay in Secrets Manager.
   worker_secrets = [
@@ -87,13 +100,30 @@ resource "aws_ecs_task_definition" "worker" {
       condition     = length(setintersection(keys(var.worker_env), var.worker_secret_keys)) == 0
       error_message = "A name is in both worker_env and worker_secret_keys."
     }
+    # Storage contract of BORD-1109 (PR #1605, packages/storage on main). s3_compatible
+    # without an endpoint persists host-less "/<bucket>/<key>" media URLs, and logical
+    # STORAGE_BUCKET_* names that differ from app/api break the shared key prefixes.
     precondition {
-      condition     = alltrue([for name, value in var.worker_env : value == local.buckets.media if startswith(name, "STORAGE_BUCKET_")])
-      error_message = "Every STORAGE_BUCKET_* must be the sb12 media bucket: the task role reaches no other bucket."
+      condition     = lookup(var.worker_env, "STORAGE_DRIVER", "") == "aws_s3"
+      error_message = "STORAGE_DRIVER must be aws_s3 (real S3, canonical object URLs)."
     }
     precondition {
-      condition     = lookup(var.worker_env, "STORAGE_REGION", local.region) == local.region
+      condition     = lookup(var.worker_env, "STORAGE_BUCKET", "") == local.buckets.media
+      error_message = "STORAGE_BUCKET must be the sb12 media bucket: the task role reaches no other bucket."
+    }
+    precondition {
+      condition     = lookup(var.worker_env, "STORAGE_REGION", "") == local.region
       error_message = "STORAGE_REGION must be eu-south-1."
+    }
+    precondition {
+      condition     = contains(["true", "false"], lookup(var.worker_env, "STORAGE_PRIVATE_MEDIA", ""))
+      error_message = "STORAGE_PRIVATE_MEDIA must be set explicitly to \"true\" or \"false\", the same value as app and api."
+    }
+    precondition {
+      condition = alltrue([
+        for name in keys(var.worker_env) : contains(local.worker_storage_env_names, name) if startswith(name, "STORAGE_")
+      ])
+      error_message = "Unsupported STORAGE_* name in worker_env. Allowed: STORAGE_DRIVER, STORAGE_REGION, STORAGE_BUCKET, STORAGE_PRIVATE_MEDIA, STORAGE_LEGACY_PUBLIC_URLS and the two URL TTLs. Endpoint, public URL, path style and static keys do not apply to aws_s3, and STORAGE_BUCKET_* must stay at the code defaults that app and api use."
     }
     precondition {
       condition     = length(setintersection(var.worker_secret_keys, ["STORAGE_ACCESS_KEY", "STORAGE_SECRET_KEY"])) == 0

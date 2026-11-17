@@ -8,8 +8,10 @@ desired 1, health check). Every unsafe variant must FAIL with a specific finding
 """
 
 import copy
+import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -26,11 +28,9 @@ ENV = {
     "GB_AGENT_PROACTIVE_AUTO_SEND_ENABLED": "false",
     "NEXT_PUBLIC_APP_URL": "https://app.switchbord.ai",
     "NODE_ENV": "production",
-    "STORAGE_BUCKET_ASSETS": MEDIA,
-    "STORAGE_BUCKET_ATTACHMENTS": MEDIA,
-    "STORAGE_BUCKET_MEDIA": MEDIA,
-    "STORAGE_DRIVER": "s3_compatible",
-    "STORAGE_FORCE_PATH_STYLE": "false",
+    "STORAGE_BUCKET": MEDIA,
+    "STORAGE_DRIVER": "aws_s3",
+    "STORAGE_PRIVATE_MEDIA": "false",
     "STORAGE_REGION": REGION,
 }
 HEALTH = {"command": ["CMD", "node", "/app/apps/worker/healthcheck.mjs"], "interval": 30, "retries": 3, "startPeriod": 60, "timeout": 5}
@@ -130,6 +130,38 @@ def worker_plan(mode="create"):
 
 def after(plan, address):
     return next(c for c in plan["resource_changes"] if c["address"] == address)["change"]["after"]
+
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FOUNDATION = os.path.join(HERE, "..", "foundation")
+
+
+def terraform_worker_env_default():
+    """The `worker_env` default from foundation/variables.tf (flat NAME = "value" map)."""
+    with open(os.path.join(FOUNDATION, "variables.tf")) as handle:
+        text = handle.read()
+    match = re.search(r'variable "worker_env" \{.*?\n  default = \{\n(.*?)\n  \}', text, re.S)
+    if match is None:
+        raise AssertionError("worker_env default not found in foundation/variables.tf")
+    return dict(re.findall(r'^\s*([A-Z][A-Z0-9_]*)\s*=\s*"([^"]*)"\s*$', match.group(1), re.M))
+
+
+def terraform_storage_env_names():
+    """local.worker_storage_env_names from foundation/worker_service.tf."""
+    with open(os.path.join(FOUNDATION, "worker_service.tf")) as handle:
+        match = re.search(r"worker_storage_env_names = \[(.*?)\]", handle.read(), re.S)
+    if match is None:
+        raise AssertionError("worker_storage_env_names not found in foundation/worker_service.tf")
+    return set(re.findall(r'"([A-Z][A-Z0-9_]*)"', match.group(1)))
+
+
+def load_script(name):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(HERE, f"{name}.py"))
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 class ReviewWorkerPlanTest(unittest.TestCase):
@@ -272,6 +304,66 @@ class ReviewWorkerPlanTest(unittest.TestCase):
         plan = worker_plan("update")
         after(plan, TD)["container_definitions"] = json.dumps(container(HEALTH, dict(ENV, DOCS_URL="https://docs.switchbord.ai/x")))
         self.assert_pass(plan, *self.update_flags())
+
+    # BORD-1109 storage contract (PR #1605): aws_s3 + region + one physical bucket.
+    def with_env(self, env):
+        plan = worker_plan("update")
+        after(plan, TD)["container_definitions"] = json.dumps(container(HEALTH, env))
+        return plan
+
+    def test_logical_bucket_overrides_fail(self):
+        for name in ("STORAGE_BUCKET_MEDIA", "STORAGE_BUCKET_ASSETS", "STORAGE_BUCKET_ATTACHMENTS"):
+            self.assert_fail(self.with_env(dict(ENV, **{name: MEDIA})), *self.update_flags(),
+                             expect=f"environment {name} is outside the aws_s3 storage contract")
+
+    def test_endpoint_public_url_and_path_style_fail(self):
+        for name, value in (("STORAGE_ENDPOINT", "https://s3.eu-south-1.amazonaws.com"),
+                            ("STORAGE_PUBLIC_URL", "https://media.example.com"),
+                            ("STORAGE_FORCE_PATH_STYLE", "false")):
+            self.assert_fail(self.with_env(dict(ENV, **{name: value})), *self.update_flags(),
+                             expect=f"environment {name} is outside the aws_s3 storage contract")
+
+    def test_s3_compatible_driver_fails(self):
+        self.assert_fail(self.with_env(dict(ENV, STORAGE_DRIVER="s3_compatible")), *self.update_flags(),
+                         expect="environment STORAGE_DRIVER should be 'aws_s3'")
+
+    def test_other_physical_bucket_fails(self):
+        self.assert_fail(self.with_env(dict(ENV, STORAGE_BUCKET="message-media")), *self.update_flags(),
+                         expect="environment STORAGE_BUCKET should be")
+
+    def test_private_media_flag_must_be_explicit(self):
+        env = dict(ENV)
+        del env["STORAGE_PRIVATE_MEDIA"]
+        self.assert_fail(self.with_env(env), *self.update_flags(), expect="STORAGE_PRIVATE_MEDIA must be explicit")
+        self.assert_fail(self.with_env(dict(ENV, STORAGE_PRIVATE_MEDIA="yes")), *self.update_flags(),
+                         expect="STORAGE_PRIVATE_MEDIA must be explicit")
+
+    def test_private_media_flip_and_legacy_urls_pass(self):
+        env = dict(ENV, STORAGE_PRIVATE_MEDIA="true", STORAGE_LEGACY_PUBLIC_URLS="https://minio.example.com")
+        self.assert_pass(self.with_env(env), *self.update_flags())
+
+    # The storage values live in five places (variables.tf default and validation,
+    # worker_service.tf allowlist, this gate, the read-back, the README). The Terraform default
+    # must satisfy the gate and the read-back, or every start fails review.
+    def test_terraform_default_env_matches_gate_and_readback(self):
+        env = terraform_worker_env_default()
+        self.assertEqual(env.get("STORAGE_DRIVER"), "aws_s3")
+        self.assertNotIn("STORAGE_BUCKET_MEDIA", env)
+        for module in (load_script("review_worker_plan"), load_script("readback_worker")):
+            self.assertEqual(module.STORAGE_ENV_NAMES, terraform_storage_env_names(), module.__name__)
+            for name, value in module.REQUIRED_ENV.items():
+                self.assertEqual(env.get(name), value, f"{module.__name__}: {name}")
+            self.assertIn(env.get("STORAGE_PRIVATE_MEDIA"), ("true", "false"))
+            self.assertEqual([n for n in env if n.startswith("STORAGE_") and n not in module.STORAGE_ENV_NAMES], [])
+            self.assertEqual([n for n in env if module.SECRET_NAME_RE.search(n)], [])
+            self.assertEqual([n for n, v in env.items() if module.SECRET_VALUE_RE.match(v)], [])
+
+    def test_terraform_default_env_passes_the_gate(self):
+        env = terraform_worker_env_default()
+        self.assert_pass(self.with_env(env), *self.update_flags())
+        plan = worker_plan("create")
+        after(plan, TD)["container_definitions"] = json.dumps(container(None, env))
+        self.assert_pass(plan, "--mode", "create")
 
     # Allowlist.
     def test_change_outside_worker_allowlist_fails(self):

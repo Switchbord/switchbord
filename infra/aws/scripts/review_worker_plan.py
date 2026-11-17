@@ -14,7 +14,9 @@ Reads `terraform show -json PLAN` and exits 1 unless:
                      (skip_destroy keeps the old one registered); everything else is a no-op;
   * the planned task definition and service match the spec: Fargate X86_64 0.5 vCPU / 1 GB,
     foundation roles, awslogs to /sb12/worker, stopTimeout 120, secrets only as
-    "<sb12/worker/env ARN>:<KEY>::", non-secret env with the media bucket, public subnets
+    "<sb12/worker/env ARN>:<KEY>::", non-secret env on the BORD-1109 storage contract
+    (aws_s3, eu-south-1, STORAGE_BUCKET = the media bucket, explicit STORAGE_PRIVATE_MEDIA, no
+    other STORAGE_* names such as STORAGE_BUCKET_* or an endpoint), public subnets
     with a public IP and SG sb12-worker, min 0 % / max 100 % with the ECS controller, the
     ROLLING strategy and REPLICA scheduling (no lifecycle hooks, linear or canary settings),
     circuit breaker with rollback, no ECS exec, the expected desired count (0 in create
@@ -37,20 +39,29 @@ REGION = "eu-south-1"
 MEDIA_BUCKET = f"sb12-media-{ACCOUNT}-{REGION}"
 IMAGE_RE = re.compile(rf"^{ACCOUNT}\.dkr\.ecr\.{REGION}\.amazonaws\.com/sb12-worker:[0-9a-f]{{40}}$")
 SECRET_ARN_RE = re.compile(rf"^arn:aws:secretsmanager:{REGION}:{ACCOUNT}:secret:sb12/worker/env-[A-Za-z0-9]{{6}}$")
-SECRET_NAME_RE = re.compile(r"(SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE|CREDENTIAL|ACCESS_KEY|API_KEY|_KEY$|_DSN$|DB_URL$|DATABASE_URL$)")
+SECRET_NAME_RE = re.compile(r"(SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE_KEY|CREDENTIAL|ACCESS_KEY|API_KEY|_KEY$|_DSN$|DB_URL$|DATABASE_URL$)")
 SECRET_VALUE_RE = re.compile(
     r"^(eyJ|sk-|sk_|sb_secret_|AKIA|ASIA|EAA|ghp_|github_pat_|glpat-|whsec_|xox[abpr]-|postgres(ql)?://)"
     r"|^[A-Za-z][A-Za-z0-9+.-]*://[^/@\s:]+:[^/@\s]*@"  # credentials embedded in a URL
 )
 REQUIRED_ENV = {
     "NODE_ENV": "production",
-    "STORAGE_DRIVER": "s3_compatible",
+    "STORAGE_DRIVER": "aws_s3",
     "STORAGE_REGION": REGION,
-    "STORAGE_FORCE_PATH_STYLE": "false",
-    "STORAGE_BUCKET_MEDIA": MEDIA_BUCKET,
-    "STORAGE_BUCKET_ASSETS": MEDIA_BUCKET,
-    "STORAGE_BUCKET_ATTACHMENTS": MEDIA_BUCKET,
+    "STORAGE_BUCKET": MEDIA_BUCKET,
     "GB_AGENT_PROACTIVE_AUTO_SEND_ENABLED": "false",
+}
+# BORD-1109 storage contract (PR #1605): the only STORAGE_* names the worker may set.
+# Endpoint, public URL, path style and static keys do not apply to aws_s3, and the logical
+# STORAGE_BUCKET_* names stay at the code defaults that app and api use.
+STORAGE_ENV_NAMES = {
+    "STORAGE_DRIVER",
+    "STORAGE_REGION",
+    "STORAGE_BUCKET",
+    "STORAGE_PRIVATE_MEDIA",
+    "STORAGE_LEGACY_PUBLIC_URLS",
+    "STORAGE_MEDIA_URL_TTL_SECONDS",
+    "STORAGE_PROVIDER_URL_TTL_SECONDS",
 }
 TASK_DEF = "aws_ecs_task_definition.worker"
 SERVICE = "aws_ecs_service.worker"
@@ -243,10 +254,14 @@ def main() -> int:
     for name, value in env.items():
         expect(not SECRET_NAME_RE.search(name), f"environment {name} looks secret; use sb12/worker/env")
         expect(not SECRET_VALUE_RE.match(value), f"environment {name} has a secret-looking value")
-        if name.startswith("STORAGE_BUCKET_"):
-            expect(value == MEDIA_BUCKET, f"{name} is not the media bucket")
+        if name.startswith("STORAGE_"):
+            expect(name in STORAGE_ENV_NAMES, f"environment {name} is outside the aws_s3 storage contract")
     for name, value in REQUIRED_ENV.items():
         expect(env.get(name) == value, f"environment {name} should be {value!r}, got {env.get(name)!r}")
+    expect(
+        env.get("STORAGE_PRIVATE_MEDIA") in ("true", "false"),
+        f"environment STORAGE_PRIVATE_MEDIA must be explicit 'true' or 'false' (same as app/api), got {env.get('STORAGE_PRIVATE_MEDIA')!r}",
+    )
     volumes = {v.get("name") for v in td.get("volume") or []}
     for mount in c.get("mountPoints", []):
         expect(mount.get("sourceVolume") in volumes, f"mount {mount} has no task volume")

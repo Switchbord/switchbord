@@ -27,20 +27,27 @@ ACCOUNT = "311011099108"
 REGION = "eu-south-1"
 ENV = dict(os.environ, AWS_PROFILE=os.environ.get("AWS_PROFILE", "switchbord-lab"), AWS_REGION=REGION, AWS_PAGER="")
 MEDIA_BUCKET = f"sb12-media-{ACCOUNT}-{REGION}"
-SECRET_NAME_RE = re.compile(r"(SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE|CREDENTIAL|ACCESS_KEY|API_KEY|_KEY$|_DSN$|DB_URL$|DATABASE_URL$)")
+SECRET_NAME_RE = re.compile(r"(SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE_KEY|CREDENTIAL|ACCESS_KEY|API_KEY|_KEY$|_DSN$|DB_URL$|DATABASE_URL$)")
 SECRET_VALUE_RE = re.compile(
     r"^(eyJ|sk-|sk_|sb_secret_|AKIA|ASIA|EAA|ghp_|github_pat_|glpat-|whsec_|xox[abpr]-|postgres(ql)?://)"
     r"|^[A-Za-z][A-Za-z0-9+.-]*://[^/@\s:]+:[^/@\s]*@"  # credentials embedded in a URL
 )
 REQUIRED_ENV = {
     "NODE_ENV": "production",
-    "STORAGE_DRIVER": "s3_compatible",
+    "STORAGE_DRIVER": "aws_s3",
     "STORAGE_REGION": REGION,
-    "STORAGE_FORCE_PATH_STYLE": "false",
-    "STORAGE_BUCKET_MEDIA": MEDIA_BUCKET,
-    "STORAGE_BUCKET_ASSETS": MEDIA_BUCKET,
-    "STORAGE_BUCKET_ATTACHMENTS": MEDIA_BUCKET,
+    "STORAGE_BUCKET": MEDIA_BUCKET,
     "GB_AGENT_PROACTIVE_AUTO_SEND_ENABLED": "false",
+}
+# BORD-1109 storage contract (PR #1605): the only STORAGE_* names the worker may set.
+STORAGE_ENV_NAMES = {
+    "STORAGE_DRIVER",
+    "STORAGE_REGION",
+    "STORAGE_BUCKET",
+    "STORAGE_PRIVATE_MEDIA",
+    "STORAGE_LEGACY_PUBLIC_URLS",
+    "STORAGE_MEDIA_URL_TTL_SECONDS",
+    "STORAGE_PROVIDER_URL_TTL_SECONDS",
 }
 ERROR_PATTERN = '"level\\":\\"error"'
 
@@ -118,6 +125,40 @@ def main() -> int:
     check("td.env_names_not_secret", not [n for n in env if SECRET_NAME_RE.search(n)], [], [n for n in env if SECRET_NAME_RE.search(n)])
     check("td.env_values_not_secret", not [n for n, v in env.items() if SECRET_VALUE_RE.match(v)], [], [n for n, v in env.items() if SECRET_VALUE_RE.match(v)])
     check("td.env_required", all(env.get(k) == v for k, v in REQUIRED_ENV.items()), REQUIRED_ENV, {k: env.get(k) for k in REQUIRED_ENV})
+    check("td.env_private_media_explicit", env.get("STORAGE_PRIVATE_MEDIA") in ("true", "false"), "'true' or 'false', same as app/api", env.get("STORAGE_PRIVATE_MEDIA"))
+    outside = sorted(n for n in env if n.startswith("STORAGE_") and n not in STORAGE_ENV_NAMES)
+    check("td.env_storage_contract", not outside, f"STORAGE_* only from {sorted(STORAGE_ENV_NAMES)}", outside)
+
+    # --- Media bucket access through the task role (aws_s3 uses the default credential chain).
+    # Read-only: bucket metadata plus IAM policy simulation; no object is read or written.
+    media = outputs["media_bucket"]["name"]
+    s3meta = lambda *a: aws("s3api", *a, "--bucket", media, "--expected-bucket-owner", ACCOUNT)  # noqa: E731
+    sse_rules = s3meta("get-bucket-encryption").get("ServerSideEncryptionConfiguration", {}).get("Rules", [])
+    sse = [r.get("ApplyServerSideEncryptionByDefault", {}) for r in sse_rules]
+    pab = s3meta("get-public-access-block").get("PublicAccessBlockConfiguration", {})
+    public = s3meta("get-bucket-policy-status").get("PolicyStatus", {}).get("IsPublic")
+
+    def simulate(actions, resources):
+        # The organisation SCP denies requests outside eu-south-1, so the simulation needs the
+        # region context a real call from the task would carry; without it every action is an
+        # explicit deny from Organizations.
+        result = aws("iam", "simulate-principal-policy", "--policy-source-arn", outputs["worker_task_role_arn"],
+                     "--action-names", *actions, "--resource-arns", *resources,
+                     "--context-entries", f"ContextKeyName=aws:RequestedRegion,ContextKeyValues={REGION},ContextKeyType=string")
+        return {f"{r.get('EvalActionName')} {r.get('EvalResourceName')}": r.get("EvalDecision") for r in result.get("EvaluationResults", [])}
+
+    object_arn = f"arn:aws:s3:::{media}/message-media/readback-probe"
+    granted = simulate(["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], [object_arn])
+    granted.update(simulate(["s3:ListBucket"], [f"arn:aws:s3:::{media}"]))
+    denied = simulate(["s3:GetObject", "s3:PutObject"], [f"arn:aws:s3:::sb12-backups-{ACCOUNT}-{REGION}/supabase/readback-probe"])
+    kms_keys = sorted({x.get("KMSMasterKeyID") for x in sse if x.get("SSEAlgorithm") in ("aws:kms", "aws:kms:dsse") and x.get("KMSMasterKeyID")})
+    kms = simulate(["kms:Decrypt", "kms:GenerateDataKey"], kms_keys) if kms_keys else {}
+    facts["media_bucket"] = {"name": media, "sse": sse, "public_access_block": pab, "is_public": public,
+                             "task_role_granted": granted, "task_role_denied_elsewhere": denied, "kms": kms}
+    check("media.task_role_object_rw", len(granted) == 4 and all(v == "allowed" for v in granted.values()), "allowed", granted)
+    check("media.task_role_no_other_bucket", bool(denied) and all(v != "allowed" for v in denied.values()), "denied", denied)
+    check("media.sse_s3_or_kms_granted", bool(sse) and all(x.get("SSEAlgorithm") == "AES256" for x in sse) or (bool(kms) and all(v == "allowed" for v in kms.values())), "AES256, or KMS with kms:Decrypt/GenerateDataKey", sse)
+    check("media.private", len(pab) == 4 and all(pab.values()) and public is False, "4x public access block, not public", [pab, public])
 
     # --- Secret wiring, by ARN and metadata only (no GetSecretValue).
     meta = aws("secretsmanager", "describe-secret", "--secret-id", secret_arn)
