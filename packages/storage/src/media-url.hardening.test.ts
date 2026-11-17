@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	contentDispositionForKey,
 	parseMediaRouteUrl,
@@ -51,15 +51,44 @@ describe("legacy bases (D1)", () => {
 });
 
 describe("route URL parsing", () => {
-	it("parses relative and absolute /api/media URLs", () => {
-		const path = `/api/media/workspace-assets/assets/${WS}/a%23b.png`;
-		const ref = { bucket: "workspace-assets", key: `assets/${WS}/a#b.png` };
+	const path = `/api/media/workspace-assets/assets/${WS}/a%23b.png`;
+	const ref = { bucket: "workspace-assets", key: `assets/${WS}/a#b.png` };
+
+	afterEach(() => {
+		vi.unstubAllEnvs();
+	});
+
+	it("parses relative /api/media URLs and absolute ones on the app origin", () => {
+		vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.switchbord.ai");
 		expect(parseMediaRouteUrl(path)).toEqual(ref);
 		expect(parseMediaRouteUrl(`https://app.switchbord.ai${path}?x=1`)).toEqual(
 			ref,
 		);
+		expect(
+			parseMediaRouteUrl(
+				`https://preview.example.test${path}`,
+				"https://preview.example.test/ignored-path",
+			),
+		).toEqual(ref);
 		expect(parseMediaRouteUrl("https://cdn.example.org/a.png")).toBeNull();
 		expect(parseMediaRouteUrl("")).toBeNull();
+	});
+
+	it("ignores the /api/media path on any other origin (PR #1618 review N3)", () => {
+		vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.switchbord.ai");
+		for (const url of [
+			`https://cdn.example.org${path}`,
+			`//cdn.example.org${path}`,
+			`/\\cdn.example.org${path}`,
+			`http://app.switchbord.ai${path}`,
+			`https://app.switchbord.ai.example.org${path}`,
+		]) {
+			expect(parseMediaRouteUrl(url)).toBeNull();
+		}
+		// No app origin configured: only relative route URLs are ours.
+		vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
+		expect(parseMediaRouteUrl(`https://app.switchbord.ai${path}`)).toBeNull();
+		expect(parseMediaRouteUrl(path)).toEqual(ref);
 	});
 });
 

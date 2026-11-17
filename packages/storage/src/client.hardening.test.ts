@@ -32,6 +32,7 @@ const stubRealS3 = () => {
 	vi.stubEnv("STORAGE_FORCE_PATH_STYLE", "");
 	vi.stubEnv("STORAGE_PRIVATE_MEDIA", "");
 	vi.stubEnv("STORAGE_LEGACY_PUBLIC_URLS", "");
+	vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.switchbord.ai");
 };
 
 beforeEach(() => {
@@ -200,5 +201,27 @@ describe("provider signing scope", () => {
 		expect(await resolveProviderMediaUrl(stored, { workspaceId: WS })).toBe(
 			stored,
 		);
+	});
+
+	it("passes an /api/media path on another origin through untouched, flag off and on (PR #1618 review N3)", async () => {
+		stubRealS3();
+		const routePath = buildMediaRoutePath({
+			bucket: "workspace-assets",
+			key: `assets/${WS}/hero.png`,
+		});
+		const external = `https://cdn.example.org${routePath}`;
+		for (const flag of ["", "true"]) {
+			vi.stubEnv("STORAGE_PRIVATE_MEDIA", flag);
+			expect(await resolveProviderMediaUrl(external, { workspaceId: WS })).toBe(
+				external,
+			);
+			// The same object on the app origin is still ours and signed.
+			const signed = new URL(
+				await resolveProviderMediaUrl(`https://app.switchbord.ai${routePath}`, {
+					workspaceId: WS,
+				}),
+			);
+			expect(signed.host).toBe(`${BUCKET}.s3.eu-south-1.amazonaws.com`);
+		}
 	});
 });

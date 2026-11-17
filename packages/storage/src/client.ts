@@ -32,6 +32,7 @@ import {
 	canonicalS3PublicBase,
 	isPrivateMediaEnabled,
 	isServableMediaBucket,
+	parseMediaRoutePath,
 	parseMediaRouteUrl,
 	parseMediaS3Key,
 	parseStorageReference,
@@ -356,6 +357,8 @@ export async function getProviderFetchUrl(
  *
  * - `/api/media/...` URLs (persisted while the flag was on) are always
  *   presigned, flag or not: a provider can never fetch the auth-gated route.
+ *   Only relative ones and ones on the app origin (NEXT_PUBLIC_APP_URL): the
+ *   same path on another origin is an external link, in both flag states.
  * - Other storage URLs are presigned only with STORAGE_PRIVATE_MEDIA=true.
  * - External links, non-media buckets and objects outside `workspaceId` are
  *   returned unchanged (the provider fetch then fails closed).
@@ -371,12 +374,25 @@ export async function resolveProviderMediaUrl(
 	const routeRef = parseMediaRouteUrl(url);
 	if (!routeRef && !isPrivateMediaEnabled()) return url;
 	const ref =
-		parseMediaS3Key(options.s3Key) ?? routeRef ?? parseStorageReference(url);
+		parseMediaS3Key(options.s3Key) ??
+		routeRef ??
+		(hasForeignMediaRoutePath(url) ? null : parseStorageReference(url));
 	if (!ref || !isServableMediaBucket(ref.bucket)) return url;
 	if (workspaceIdForStorageKey(ref.key) !== options.workspaceId.toLowerCase()) {
 		return url;
 	}
 	return getProviderFetchUrl(ref, options.ttlSeconds);
+}
+
+/** An `/api/media/...` path that parseMediaRouteUrl rejected for its origin. */
+function hasForeignMediaRoutePath(url: string): boolean {
+	try {
+		return parseMediaRoutePath(new URL(url, "http://relative.invalid").pathname)
+			? parseMediaRouteUrl(url) === null
+			: false;
+	} catch {
+		return false;
+	}
 }
 
 export class PresignedUploadError extends Error {

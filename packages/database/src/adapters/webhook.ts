@@ -50,6 +50,7 @@ import type { JourneyRunWaitSnapshot } from "./journey-engine";
 // BORD-311: journey engine — imported lazily via inline require to avoid circular deps at module load
 // The functions are invoked below after inbound message processing.
 import { uploadIncomingMedia } from "./media";
+import { toClientMediaUrl } from "./message-media-url";
 import {
 	type AppliedProviderStatusUpdate,
 	applyProviderStatusUpdate,
@@ -195,7 +196,7 @@ type ScopedStatusBroadcastPayload = AppliedProviderStatusUpdate & {
 	readonly webhookEventId: string;
 };
 
-const buildScopedInboundMessagePayload = (
+export const buildScopedInboundMessagePayload = (
 	webhookEventId: string,
 	message: Row<"messages">,
 ): ScopedInboundMessageBroadcastPayload => {
@@ -233,8 +234,15 @@ const buildScopedInboundMessagePayload = (
 				: null,
 		mediaType:
 			typeof rawMessage.media_type === "string" ? rawMessage.media_type : null,
-		mediaUrl:
+		// BORD-1109: the same client-facing URL as the HTTP mapper
+		// (mapMessageRow), so new inbound media renders before the HTTP refresh
+		// with STORAGE_PRIVATE_MEDIA=true. Flag off: the stored media_url.
+		mediaUrl: toClientMediaUrl(
 			typeof rawMessage.media_url === "string" ? rawMessage.media_url : null,
+			typeof rawMessage.media_s3_key === "string"
+				? rawMessage.media_s3_key
+				: null,
+		),
 		mediaMimeType:
 			typeof rawMessage.media_mime_type === "string"
 				? rawMessage.media_mime_type

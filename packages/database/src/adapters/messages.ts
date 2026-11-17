@@ -10,6 +10,8 @@ import {
 	extractMetaGraphError,
 	isAmbiguousMetaHttpFailure,
 	isPreSendNetworkError,
+	MEDIA_LINK_PRESIGN_FAILED,
+	MediaLinkResolutionError,
 	MetaMarketingMessageError,
 	type MetaSendErrorClassification,
 	providerConstraints,
@@ -41,6 +43,7 @@ import {
 	expirePendingConversationDraftsInSupabase,
 } from "./gb-agent-settings";
 import { resolveChannelAccessToken } from "./provider-accounts";
+import { mintProviderMediaLinks } from "./provider-media-links";
 import {
 	addHours,
 	expectData,
@@ -2109,6 +2112,57 @@ export const applyProviderStatusUpdate = async (
 	};
 };
 
+type FailedDispatchRow = Pick<
+	Row<"messages">,
+	"id" | "workspace_id" | "payload"
+>;
+
+/**
+ * Everything a failed dispatch records besides the message row: campaign
+ * recipient and `provider.dispatch_failed` event (when a row was failed), and
+ * the audit log.
+ */
+const recordMessageDispatchFailure = async (
+	admin: SupabaseClient<Database>,
+	job: Row<"outbox_jobs">,
+	reason: string,
+	failed: FailedDispatchRow | null,
+) => {
+	if (failed) {
+		await reconcileCampaignRecipientStatusInSupabase(
+			admin,
+			failed.workspace_id,
+			{
+				message: failed,
+				status: "failed",
+				timestamp: nowIso(),
+				errorCode: reason,
+				errorMessage: reason,
+				fallbackPayload: job.payload,
+			},
+		);
+
+		await insertMessageEvent(admin, {
+			workspaceId: failed.workspace_id,
+			messageId: failed.id,
+			eventType: "provider.dispatch_failed",
+			providerEventId: `${job.id}:dispatch_failed`,
+			payload: {
+				reason,
+			},
+		});
+	}
+
+	await insertAuditLog(admin, {
+		workspaceId: job.workspace_id,
+		actorType: "system",
+		action: "message.dispatch_failed",
+		entityType: "outbox_job",
+		entityId: job.id,
+		summary: `Message dispatch blocked for job ${job.id}: ${reason}.`,
+	});
+};
+
 export const failMessageDispatchInSupabase = async (
 	admin: SupabaseClient<Database>,
 	job: Row<"outbox_jobs">,
@@ -2118,6 +2172,7 @@ export const failMessageDispatchInSupabase = async (
 	const messageId =
 		typeof payload?.messageId === "string" ? payload.messageId : undefined;
 
+	let failed: FailedDispatchRow | null = null;
 	if (messageId) {
 		const updateResult = await admin
 			.from("messages")
@@ -2135,41 +2190,10 @@ export const failMessageDispatchInSupabase = async (
 				`mark message dispatch failure for ${messageId}: ${updateResult.error.message}`,
 			);
 		}
-
-		if (updateResult.data) {
-			await reconcileCampaignRecipientStatusInSupabase(
-				admin,
-				updateResult.data.workspace_id,
-				{
-					message: updateResult.data,
-					status: "failed",
-					timestamp: nowIso(),
-					errorCode: reason,
-					errorMessage: reason,
-					fallbackPayload: job.payload,
-				},
-			);
-
-			await insertMessageEvent(admin, {
-				workspaceId: updateResult.data.workspace_id,
-				messageId: updateResult.data.id,
-				eventType: "provider.dispatch_failed",
-				providerEventId: `${job.id}:dispatch_failed`,
-				payload: {
-					reason,
-				},
-			});
-		}
+		failed = updateResult.data;
 	}
 
-	await insertAuditLog(admin, {
-		workspaceId: job.workspace_id,
-		actorType: "system",
-		action: "message.dispatch_failed",
-		entityType: "outbox_job",
-		entityId: job.id,
-		summary: `Message dispatch blocked for job ${job.id}: ${reason}.`,
-	});
+	await recordMessageDispatchFailure(admin, job, reason, failed);
 };
 
 export const mergeMessagePayload = (
@@ -2850,6 +2874,135 @@ const handleFailedMetaSend = async (
 	);
 };
 
+type MintedDispatch<T> =
+	| { readonly kind: "minted"; readonly value: T }
+	| { readonly kind: "already_dispatched"; readonly message: Row<"messages"> };
+
+/**
+ * Fails the message for a pre-claim reason specific to this attempt, unless
+ * another attempt (duplicate job, stale-lease re-claim) has claimed or
+ * completed the dispatch since this one loaded the row (PR #1618 review N1).
+ * Compare-and-set like claimMessageDispatch: `failed` is written only while
+ * `provider_message_id IS NULL`, `payload.dispatch.state` is not
+ * submitting/unknown and `updated_at` is the value last read. Otherwise
+ * nothing is written: no campaign-recipient reconcile, no
+ * `provider.dispatch_failed` event, no audit row.
+ */
+const failUnclaimedMessageDispatch = async (
+	admin: SupabaseClient<Database>,
+	job: Row<"outbox_jobs">,
+	message: Row<"messages">,
+	reason: string,
+): Promise<
+	| { readonly kind: "failed" }
+	| { readonly kind: "already_accepted"; readonly message: Row<"messages"> }
+	| { readonly kind: "held" }
+> => {
+	let current = message;
+	for (let attempt = 1; attempt <= 3; attempt += 1) {
+		if (current.provider_message_id) {
+			return { kind: "already_accepted", message: current };
+		}
+		const state = readDispatchState(current.payload)?.state;
+		if (state === "submitting" || state === "unknown") {
+			return { kind: "held" };
+		}
+		const updateResult = await admin
+			.from("messages")
+			.update({ status: "failed", error_code: reason })
+			.eq("id", current.id)
+			.eq("workspace_id", job.workspace_id)
+			.is("provider_message_id", null)
+			.eq("updated_at", current.updated_at)
+			.select("id, workspace_id, payload")
+			.maybeSingle();
+		if (updateResult.error) {
+			throw new Error(
+				`mark message dispatch failure for ${current.id}: ${updateResult.error.message}`,
+			);
+		}
+		if (updateResult.data) {
+			await recordMessageDispatchFailure(admin, job, reason, updateResult.data);
+			return { kind: "failed" };
+		}
+		const reread = await admin
+			.from("messages")
+			.select("*")
+			.eq("id", current.id)
+			.eq("workspace_id", job.workspace_id)
+			.maybeSingle();
+		current = expectData(
+			reread.data,
+			reread.error,
+			`reload message after a lost dispatch-failure write ${current.id}`,
+		);
+	}
+	// The row keeps changing under this attempt: leave it to the writer.
+	return { kind: "held" };
+};
+
+/**
+ * BORD-1109: mint the provider media links of one dispatch (send time).
+ * `value` keeps the stored links and is what gets persisted
+ * (dispatchRequest, provider.dispatch_requested); only the returned copy goes
+ * on the wire. Runs before the dispatch claim, so a failure has sent nothing
+ * and leaves no in-flight state: the message is failed with
+ * `media_link_presign_failed` and the MediaLinkResolutionError (class
+ * "transient") is rethrown for the worker's bounded retry, like a transient
+ * Meta rejection. Never falls back to sending the stored link.
+ *
+ * The failure belongs to this attempt only, so it never overwrites another
+ * attempt's dispatch (failUnclaimedMessageDispatch): if a duplicate job or a
+ * stale-lease re-claim has sent the message meanwhile, its accepted result is
+ * returned (`already_dispatched`); if one holds the claim, nothing is written
+ * and the error is still rethrown.
+ */
+const mintDispatchMediaLinks = async <T>(
+	admin: SupabaseClient<Database>,
+	job: Row<"outbox_jobs">,
+	message: Row<"messages">,
+	value: T,
+	scope: { readonly workspaceId: string; readonly s3Key: string | null },
+): Promise<MintedDispatch<T>> => {
+	try {
+		return {
+			kind: "minted",
+			value: await mintProviderMediaLinks(value, scope),
+		};
+	} catch (error) {
+		const failure =
+			error instanceof MediaLinkResolutionError
+				? error
+				: new MediaLinkResolutionError(error);
+		const cause = failure.cause;
+		console.warn(
+			JSON.stringify({
+				level: "warn",
+				event: "message.dispatch.media_link_failed",
+				jobType: job.job_type,
+				jobId: job.id,
+				messageId: message.id,
+				workspaceId: job.workspace_id,
+				errorClass: failure.metaErrorClass,
+				cause:
+					cause instanceof Error
+						? `${cause.name}: ${cause.message}`.slice(0, 300)
+						: typeof cause,
+			}),
+		);
+		const outcome = await failUnclaimedMessageDispatch(
+			admin,
+			job,
+			message,
+			MEDIA_LINK_PRESIGN_FAILED,
+		);
+		if (outcome.kind === "already_accepted") {
+			return { kind: "already_dispatched", message: outcome.message };
+		}
+		throw failure;
+	}
+};
+
 export const dispatchMessageViaMetaInSupabase = async (
 	admin: SupabaseClient<Database>,
 	job: Row<"outbox_jobs">,
@@ -3121,6 +3274,17 @@ export const dispatchMessageViaMetaInSupabase = async (
 			: {}),
 	});
 	const apiVersion = resolveEffectiveProviderApiVersion(env);
+	// BORD-1109: provider media links are minted per send branch, before the
+	// claim (mintDispatchMediaLinks). A row's media_s3_key only applies to the
+	// single link of a media message.
+	const storedMediaS3Key = (message as { media_s3_key?: unknown }).media_s3_key;
+	const mediaLinkScope = {
+		workspaceId: workspace.id,
+		s3Key:
+			resolvedSendMode === "media" && typeof storedMediaS3Key === "string"
+				? storedMediaS3Key
+				: null,
+	};
 
 	// BORD-373: Route MARKETING templates through MM API when channel has mm_api_enabled.
 	// biome-ignore lint/suspicious/noExplicitAny: mm_api_enabled/marketing_send_mode not yet in generated types
@@ -3146,6 +3310,23 @@ export const dispatchMessageViaMetaInSupabase = async (
 			: Array.isArray(messagePayload.templateComponents)
 				? (messagePayload.templateComponents as Array<Record<string, unknown>>)
 				: undefined;
+		const mintedComponents = componentsFromPayload
+			? await mintDispatchMediaLinks(
+					admin,
+					job,
+					message,
+					componentsFromPayload,
+					mediaLinkScope,
+				)
+			: undefined;
+		if (mintedComponents?.kind === "already_dispatched") {
+			return returnAlreadyDispatchedMessage(
+				admin,
+				job,
+				mintedComponents.message,
+			);
+		}
+		const wireComponents = mintedComponents?.value;
 
 		let mmBasePayload: Json = message.payload;
 		if (sendGuardEnabled) {
@@ -3178,7 +3359,7 @@ export const dispatchMessageViaMetaInSupabase = async (
 					// biome-ignore lint/style/noNonNullAssertion: validated above
 					template!.name,
 				languageCode: template?.locale ?? "en",
-				components: componentsFromPayload,
+				components: wireComponents,
 				token: accessToken,
 				messageActivitySharing: Boolean(
 					channelAny?.mm_api_message_activity_sharing ?? true,
@@ -3295,6 +3476,17 @@ export const dispatchMessageViaMetaInSupabase = async (
 
 	// Standard /messages path (Cloud API)
 	const endpoint = `https://graph.facebook.com/${apiVersion}/${channel.phone_number_id}/messages`;
+	const minted = await mintDispatchMediaLinks(
+		admin,
+		job,
+		message,
+		payload,
+		mediaLinkScope,
+	);
+	if (minted.kind === "already_dispatched") {
+		return returnAlreadyDispatchedMessage(admin, job, minted.message);
+	}
+	const wirePayload = minted.value;
 
 	let basePayload: Json = message.payload;
 	if (sendGuardEnabled) {
@@ -3326,7 +3518,7 @@ export const dispatchMessageViaMetaInSupabase = async (
 				Authorization: `Bearer ${accessToken}`,
 				"Content-Type": "application/json",
 			},
-			body: JSON.stringify(payload),
+			body: JSON.stringify(wirePayload),
 			// BORD-1093 (MSG-16): explicit deadline (META_SEND_GUARD only); expiry
 			// is an ambiguous outcome.
 			...(sendDeadlineMs !== undefined
