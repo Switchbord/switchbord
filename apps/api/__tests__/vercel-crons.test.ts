@@ -35,3 +35,29 @@ describe("apps/api vercel.json crons", () => {
 		expect(crons.map((cron) => cron.path)).not.toContain("/cron/keep-alive");
 	});
 });
+
+// BORD-1105: the rollup, spike and retention handlers existed but nothing
+// scheduled them. Every job runs at most once a day (fixed minute and hour) so
+// the config also deploys on a Hobby team, where sub-daily crons fail the
+// deployment.
+describe("apps/api vercel.json cron schedule", () => {
+	const scheduled = new Map(crons.map((cron) => [cron.path, cron.schedule]));
+
+	test.each([
+		"/api/internal/cron/daily-rollup",
+		"/api/internal/cron/spike-alert",
+		"/api/internal/cron/retention-sweep",
+		"/api/internal/cron/sync-billing",
+	])("schedules %s", (cronPath) => {
+		expect(scheduled.get(cronPath)).toEqual(expect.any(String));
+	});
+
+	test.each(crons)("$path runs at most once a day ($schedule)", ({
+		schedule,
+	}) => {
+		const [minute, hour, dayOfMonth, month, dayOfWeek] = schedule.split(" ");
+		expect(minute).toMatch(/^\d{1,2}$/);
+		expect(hour).toMatch(/^\d{1,2}$/);
+		expect([dayOfMonth, month, dayOfWeek]).toEqual(["*", "*", "*"]);
+	});
+});

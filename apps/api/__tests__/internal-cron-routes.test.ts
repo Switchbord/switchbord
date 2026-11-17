@@ -10,13 +10,22 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const createAdminClientMock = vi.hoisted(() => vi.fn());
 const syncAllWorkspacesBillingMetricsMock = vi.hoisted(() => vi.fn());
+const executeDailyRollupMock = vi.hoisted(() => vi.fn());
+const checkTokenSpendSpikeMock = vi.hoisted(() => vi.fn());
+const executeRetentionSweepMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@repo/database", () => ({
 	createAdminClient: createAdminClientMock,
 	syncAllWorkspacesBillingMetrics: syncAllWorkspacesBillingMetricsMock,
+	executeDailyRollup: executeDailyRollupMock,
+	checkTokenSpendSpike: checkTokenSpendSpikeMock,
+	executeRetentionSweep: executeRetentionSweepMock,
 }));
 vi.mock("@repo/observability/error", () => ({ captureException: vi.fn() }));
 
+import * as dailyRollupRoute from "../app/api/internal/cron/daily-rollup/route";
+import * as retentionSweepRoute from "../app/api/internal/cron/retention-sweep/route";
+import * as spikeAlertRoute from "../app/api/internal/cron/spike-alert/route";
 import * as syncBillingRoute from "../app/api/internal/cron/sync-billing/route";
 import { middleware } from "../middleware";
 
@@ -54,6 +63,19 @@ beforeEach(() => {
 	syncAllWorkspacesBillingMetricsMock
 		.mockReset()
 		.mockResolvedValue({ workspacesProcessed: 2, totalDaysIngested: 60 });
+	executeDailyRollupMock
+		.mockReset()
+		.mockResolvedValue({ date: "2026-11-16", workspacesProcessed: 3 });
+	checkTokenSpendSpikeMock.mockReset().mockResolvedValue({
+		spikeDetected: false,
+		currentSpend: 0.5,
+		averageSpend: 0.4,
+		factor: 1.25,
+	});
+	executeRetentionSweepMock.mockReset().mockResolvedValue({
+		workspacesProcessed: 1,
+		totalRowsDeleted: { messaging_events: 4, conversations: 1, audit_logs: 2 },
+	});
 });
 
 afterEach(() => {
@@ -169,5 +191,113 @@ describe("GET /api/internal/cron/sync-billing (Vercel Cron)", () => {
 		);
 
 		expect(response?.status).toBe(200);
+	});
+});
+
+// BORD-1105: daily-rollup, spike-alert and retention-sweep had handlers but
+// no schedule, and only exported POST. They now answer the scheduler's GET.
+describe.each([
+	{
+		name: "daily-rollup",
+		route: dailyRollupRoute as RouteModule,
+		job: executeDailyRollupMock,
+		body: { success: true, date: "2026-11-16", workspacesProcessed: 3 },
+	},
+	{
+		name: "spike-alert",
+		route: spikeAlertRoute as RouteModule,
+		job: checkTokenSpendSpikeMock,
+		body: {
+			success: true,
+			spikeDetected: false,
+			currentSpend: 0.5,
+			averageSpend: 0.4,
+			factor: 1.25,
+		},
+	},
+])("GET /api/internal/cron/$name (Vercel Cron)", ({
+	name,
+	route,
+	job,
+	body,
+}) => {
+	const path = `/api/internal/cron/${name}`;
+
+	test("runs the job for the scheduler's request (200)", async () => {
+		const response = await route.GET?.(request(path));
+
+		expect(response?.status).toBe(200);
+		expect(await response?.json()).toEqual(body);
+		expect(job).toHaveBeenCalledTimes(1);
+	});
+
+	test("rejects a wrong bearer without running (401)", async () => {
+		const response = await route.GET?.(request(path, { bearer: "wrong" }));
+
+		expect(response?.status).toBe(401);
+		expect(job).not.toHaveBeenCalled();
+	});
+
+	test("refuses to run in production without CRON_SECRET (503)", async () => {
+		vi.stubEnv("CRON_SECRET", "");
+
+		const response = await route.GET?.(request(path));
+
+		expect(response?.status).toBe(503);
+		expect(job).not.toHaveBeenCalled();
+	});
+
+	test("keeps POST for manual triggers", async () => {
+		const response = await route.POST?.(request(path, { method: "POST" }));
+
+		expect(response?.status).toBe(200);
+	});
+});
+
+describe("GET /api/internal/cron/retention-sweep (deletes data: off by default)", () => {
+	const route = retentionSweepRoute as RouteModule;
+	const path = "/api/internal/cron/retention-sweep";
+
+	test("is a no-op unless RETENTION_SWEEP_ENABLED=true", async () => {
+		for (const value of [undefined, "", "false", "1", "TRUE "]) {
+			if (value === undefined) {
+				vi.stubEnv("RETENTION_SWEEP_ENABLED", undefined as unknown as string);
+			} else {
+				vi.stubEnv("RETENTION_SWEEP_ENABLED", value);
+			}
+			const response = await route.GET?.(request(path));
+
+			expect(response?.status).toBe(200);
+			expect(await response?.json()).toEqual({
+				success: true,
+				skipped: true,
+				reason: "retention_sweep_disabled",
+			});
+		}
+		expect(executeRetentionSweepMock).not.toHaveBeenCalled();
+	});
+
+	test("runs the sweep when RETENTION_SWEEP_ENABLED=true", async () => {
+		vi.stubEnv("RETENTION_SWEEP_ENABLED", "true");
+
+		const response = await route.GET?.(request(path));
+
+		expect(response?.status).toBe(200);
+		expect(await response?.json()).toEqual({
+			success: true,
+			workspacesProcessed: 1,
+			totalRowsDeleted: {
+				messaging_events: 4,
+				conversations: 1,
+				audit_logs: 2,
+			},
+		});
+		expect(executeRetentionSweepMock).toHaveBeenCalledTimes(1);
+	});
+
+	test("checks auth before the flag (401 on a wrong bearer)", async () => {
+		const response = await route.GET?.(request(path, { bearer: "wrong" }));
+
+		expect(response?.status).toBe(401);
 	});
 });
