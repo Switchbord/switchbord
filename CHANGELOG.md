@@ -2,6 +2,19 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.149 — 2026-11-17
+
+### Fixed
+- **Webhook intake hardening (BORD-1093, part 2 of 2).** The new behaviour sits behind flags that default off; the always-on changes are listed last.
+  - `META_WEBHOOK_ARCJET_EXEMPT_SIGNED`: Meta webhooks signed with the platform app secret (`WEBHOOK_SIGNATURE_SECRET`) skip the Arcjet 100/min-per-IP window, which was answering 429 to Meta's own bursts. Tenant-signed traffic gets a bounded 6,000/min window. Forged or unsigned requests keep the default limit and are rejected before anything is stored.
+  - `WEBHOOK_EFFECT_LEDGER`: a per-message side-effect ledger, so a retried webhook job re-runs only the effects that did not complete. Covered effects: consent, journeys, auto-reply, GB-Agent draft and click events. Previously a retry skipped all of them.
+  - `WEBHOOK_EARLY_BROADCAST`: the inbox broadcast fires right after the inbound message is stored, instead of after the whole envelope. Conversation updates are scoped to one conversation, so tabs refresh just that conversation instead of the 250-row list.
+  - Always on:
+    - a per-stage `webhook.process.timing` log line (ids and durations only);
+    - deterministic dedupe keys for contact.created journey jobs;
+    - consent rows are inserted only if absent;
+    - agent.run enqueue errors are checked.
+
 ## v0.18.148 — 2026-11-17
 
 ### Fixed
