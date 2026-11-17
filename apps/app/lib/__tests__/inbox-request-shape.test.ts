@@ -1,0 +1,540 @@
+// @vitest-environment node
+/**
+ * BORD-1097 (I1) / BORD-1088 (T2): request-shape budgets for the inbox.
+ *
+ * Runs the real /inbox page loader + AppShell loader and the real inbox route
+ * handlers against the real @repo/database adapters and supabase-js, with a
+ * fake PostgREST behind a stubbed fetch (fixed latency per call). The request
+ * scope counts Supabase calls and the longest chain of time-sequential calls
+ * ("waves"). GoTrue (auth()) is mocked as one counted call per invocation.
+ *
+ * The budgets pin the AFTER shape; see the PR for the BEFORE table.
+ */
+
+import { auth } from "@repo/auth/server";
+import { getSettingsOverview } from "@repo/database";
+import { clearAllTtlReadCaches } from "@repo/database/read-cache";
+import {
+	createRequestScope,
+	type RequestScope,
+	runInRequestScope,
+	snapshotRequestScope,
+} from "@repo/database/request-scope";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
+import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
+import { createFakePostgrest, type FakeRow } from "./fake-postgrest";
+
+const LATENCY_MS = 4;
+const WORKSPACE_ID = "11111111-1111-4111-8111-111111111111";
+const USER_ID = "22222222-2222-4222-8222-222222222222";
+const CHANNEL_ID = "33333333-3333-4333-8333-333333333333";
+const CONVERSATION_COUNT = 70;
+const conversationId = (index: number) =>
+	`44444444-4444-4444-8444-${String(index).padStart(12, "0")}`;
+const contactId = (index: number) =>
+	`55555555-5555-4555-8555-${String(index).padStart(12, "0")}`;
+const messageId = (index: number, n: number) =>
+	`66666666-6666-4666-8666-${String(index * 100 + n).padStart(12, "0")}`;
+const READ_CONVERSATION = conversationId(1);
+const UNREAD_CONVERSATION = conversationId(2);
+
+process.env.NEXT_PUBLIC_SUPABASE_URL = "http://fake-postgrest.test";
+process.env.SUPABASE_SERVICE_ROLE_KEY = "fake-service-role-for-tests";
+
+const authUser = {
+	id: USER_ID,
+	email: "operator@example.test",
+	email_confirmed_at: "2026-01-01T00:00:00Z",
+	user_metadata: {},
+};
+
+vi.mock("@repo/auth/server", async () => {
+	const database = await import("@repo/database/request-scope");
+	return {
+		auth: vi.fn(() =>
+			database.trackSupabaseCall(async () => {
+				await new Promise((resolve) => setTimeout(resolve, 4));
+				return { userId: authUser.id, user: authUser };
+			}),
+		),
+	};
+});
+
+vi.mock("@repo/database", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@repo/database")>();
+	return {
+		...actual,
+		getSettingsOverview: vi.fn(actual.getSettingsOverview),
+		// Send path itself is out of scope (messages.ts): measure the route's
+		// read side only.
+		appendOutboundMessage: vi.fn(async () => ({
+			id: "77777777-7777-4777-8777-777777777777",
+			direction: "outbound",
+			status: "queued",
+			body: "hello",
+		})),
+	};
+});
+
+vi.mock("@repo/analytics/server", () => ({
+	analytics: undefined,
+	flushAnalyticsBackground: () => undefined,
+}));
+
+// Pure onboarding gate (no I/O): keep the synthetic workspace on /inbox.
+vi.mock("@/lib/onboarding-access", () => ({
+	shouldShowGettingStartedFlow: () => false,
+}));
+
+// Pass-through spies: count how often the request loads access/settings.
+vi.mock("@/lib/operator-access", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@/lib/operator-access")>();
+	return {
+		...actual,
+		resolveOperatorWorkspaceAccessForRequest: vi.fn(
+			actual.resolveOperatorWorkspaceAccessForRequest,
+		),
+	};
+});
+
+vi.mock("next/headers", () => ({
+	cookies: async () => ({ get: () => undefined, getAll: () => [] }),
+	headers: async () => new Headers(),
+}));
+
+vi.mock("next-intl/server", () => ({
+	getTranslations: async () => (key: string) => key,
+}));
+
+vi.mock("@/components/inbox-workspace", () => ({
+	InboxWorkspace: () => null,
+}));
+
+vi.mock("@repo/observability/error", () => ({
+	captureException: vi.fn((error: unknown) => {
+		console.error("[captureException]", error);
+	}),
+}));
+
+const iso = (minutesAgo: number) =>
+	new Date(
+		Date.UTC(2026, 10, 17, 12, 0, 0) - minutesAgo * 60_000,
+	).toISOString();
+
+const buildTables = (): Record<string, FakeRow[]> => {
+	const workspace = {
+		id: WORKSPACE_ID,
+		name: "Request Shape Workspace",
+		slug: "request-shape",
+		status: "active",
+		timezone: "Europe/Rome",
+		locale: "it",
+		created_at: iso(100_000),
+	};
+	const conversations: FakeRow[] = [];
+	const contacts: FakeRow[] = [];
+	const messages: FakeRow[] = [];
+	for (let index = 1; index <= CONVERSATION_COUNT; index += 1) {
+		contacts.push({
+			id: contactId(index),
+			workspace_id: WORKSPACE_ID,
+			display_name: `Contact ${index}`,
+			phone_e164: null,
+			created_at: iso(50_000),
+			updated_at: iso(50_000),
+		});
+		conversations.push({
+			id: conversationId(index),
+			workspace_id: WORKSPACE_ID,
+			contact_id: contactId(index),
+			channel_id: CHANNEL_ID,
+			subject: null,
+			status: "open",
+			queue: "default",
+			unread_count: index === UNREAD_INDEX || index > 62 ? 2 : 0,
+			last_message_at: iso(index),
+			archived_at: null,
+			metadata: {},
+			service_window_state: "open",
+			created_at: iso(10_000),
+			updated_at: iso(index),
+		});
+		const messageCount = index === 1 ? 6 : 1;
+		for (let n = 0; n < messageCount; n += 1) {
+			messages.push({
+				id: messageId(index, n),
+				workspace_id: WORKSPACE_ID,
+				conversation_id: conversationId(index),
+				channel_id: CHANNEL_ID,
+				contact_id: contactId(index),
+				direction: n % 2 === 0 ? "inbound" : "outbound",
+				status: "delivered",
+				send_mode: n === 1 ? "template" : "freeform",
+				template_name: n === 1 ? "welcome_1" : null,
+				author_label: "Customer",
+				body: `message ${n}`,
+				payload: {},
+				created_at: iso(index * 10 - n),
+				updated_at: iso(index * 10 - n),
+			});
+		}
+	}
+	const templates = Array.from({ length: 12 }, (_, index) => ({
+		id: `88888888-8888-4888-8888-${String(index).padStart(12, "0")}`,
+		workspace_id: WORKSPACE_ID,
+		name: `welcome_${index}`,
+		pretty_name: `Welcome ${index}`,
+		category: "utility",
+		locale: "it",
+		status: "approved",
+		variables: [],
+		preview: "Hello",
+		components: [{ type: "BODY", text: "Hello" }],
+		last_synced_at: iso(1000),
+		workspace_display_order: index,
+		workspace_hidden: false,
+		updated_at: iso(1000),
+	}));
+	return {
+		workspaces: [workspace],
+		workspace_members: [
+			{
+				id: "99999999-9999-4999-8999-999999999999",
+				workspace_id: WORKSPACE_ID,
+				user_id: USER_ID,
+				role: "owner",
+				status: "active",
+				created_at: iso(100_000),
+				workspaces: workspace,
+				workspace: workspace,
+			},
+		],
+		channels: [
+			{
+				id: CHANNEL_ID,
+				workspace_id: WORKSPACE_ID,
+				provider: "whatsapp",
+				name: "Main line",
+				status: "connected",
+				is_primary: true,
+				created_at: iso(100_000),
+			},
+		],
+		contacts,
+		conversations,
+		messages,
+		templates,
+		conversation_flag_instances: [
+			{
+				id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+				workspace_id: WORKSPACE_ID,
+				conversation_id: conversationId(65),
+				deactivated_at: null,
+				activated_at: iso(5),
+			},
+		],
+	};
+};
+const UNREAD_INDEX = 2;
+
+let fake: ReturnType<typeof createFakePostgrest>;
+
+const settle = async (scope: RequestScope) => {
+	let lastCalls = -1;
+	for (let attempt = 0; attempt < 200; attempt += 1) {
+		await new Promise((resolve) => setTimeout(resolve, LATENCY_MS * 3));
+		if (scope.inFlight === 0 && scope.supabaseCalls === lastCalls) return;
+		lastCalls = scope.supabaseCalls;
+	}
+};
+
+type Measurement = {
+	readonly scenario: string;
+	readonly calls: number;
+	readonly waves: number;
+	readonly backgroundCalls: number;
+	readonly status?: number;
+	readonly serverTiming?: string | null;
+	readonly response?: Response;
+};
+
+const measurements: Measurement[] = [];
+
+const measure = async (
+	scenario: string,
+	run: () => Promise<Response | unknown>,
+): Promise<Measurement> => {
+	const scope = createRequestScope(scenario);
+	const result = await runInRequestScope(scope, run);
+	const atResponse = snapshotRequestScope(scope);
+	await settle(scope);
+	const settled = snapshotRequestScope(scope);
+	const response = result instanceof Response ? result : undefined;
+	const measurement: Measurement = {
+		scenario,
+		calls: atResponse.supabaseCalls,
+		waves: atResponse.supabaseWaves,
+		backgroundCalls: settled.supabaseCalls - atResponse.supabaseCalls,
+		status: response?.status,
+		serverTiming: response?.headers.get("Server-Timing") ?? null,
+		response,
+	};
+	measurements.push(measurement);
+	return measurement;
+};
+
+const routeContext = (id: string) => ({
+	params: Promise.resolve({ conversationId: id }),
+});
+
+const request = (path: string, init?: RequestInit) =>
+	new Request(`http://app.test${path}`, init);
+
+const tableCalls = (table: string, method?: string) =>
+	fake.calls.filter(
+		(call) => call.table === table && (!method || call.method === method),
+	).length;
+
+const loadInbox = async (scenario: string) => {
+	const { default: InboxPage } = await import("@/app/inbox/page");
+	return measure(scenario, async () => {
+		const element = (await InboxPage({
+			searchParams: Promise.resolve({}),
+		})) as unknown as {
+			type: (props: unknown) => Promise<unknown>;
+			props: unknown;
+		};
+		// Run AppShell's loader as the RSC render would, in the same request.
+		await element.type(element.props);
+	});
+};
+
+// Module graph is large (page, AppShell, adapters): import once up front so
+// per-test timings are not dominated by the first transform.
+beforeAll(async () => {
+	await Promise.all([
+		import("@/app/inbox/page"),
+		import("@/app/api/inbox/conversations/route"),
+		import("@/app/api/inbox/conversations/[conversationId]/route"),
+		import("@/app/api/inbox/conversations/[conversationId]/messages/route"),
+	]);
+}, 120_000);
+
+beforeEach(() => {
+	fake = createFakePostgrest({
+		latencyMs: LATENCY_MS,
+		tables: buildTables(),
+		authUser,
+	});
+	vi.stubGlobal("fetch", fake.fetch);
+});
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+	vi.unstubAllEnvs();
+	vi.mocked(auth).mockClear();
+	vi.mocked(resolveOperatorWorkspaceAccessForRequest).mockClear();
+	vi.mocked(getSettingsOverview).mockClear();
+	clearAllTtlReadCaches();
+});
+
+afterAll(() => {
+	console.info(
+		`\n[inbox-request-shape] latency ${LATENCY_MS} ms/call\n` +
+			"| scenario | supabase calls (response path) | sequential waves | background calls | status |\n" +
+			"|---|---:|---:|---:|---:|\n" +
+			measurements
+				.map(
+					(m) =>
+						`| ${m.scenario} | ${m.calls} | ${m.waves} | ${m.backgroundCalls} | ${m.status ?? "-"} |`,
+				)
+				.join("\n"),
+	);
+});
+
+describe("inbox request shape budgets (BORD-1097)", () => {
+	it("/inbox initial load: page loader + AppShell", async () => {
+		const m = await loadInbox("/inbox initial load (page + AppShell)");
+		// BEFORE: 104 calls, 22 waves.
+		expect(m.calls).toBeLessThanOrEqual(88);
+		expect(m.waves).toBeLessThanOrEqual(6);
+		// API-09: AppShell reuses the page's auth/access/settings.
+		expect(vi.mocked(auth)).toHaveBeenCalledTimes(1);
+		expect(
+			vi.mocked(resolveOperatorWorkspaceAccessForRequest),
+		).toHaveBeenCalledTimes(1);
+		expect(vi.mocked(getSettingsOverview)).toHaveBeenCalledTimes(1);
+		// API-08: no runtime-status count queries on /inbox.
+		expect(tableCalls("webhook_events")).toBe(0);
+		expect(tableCalls("outbox_jobs")).toBe(0);
+	});
+
+	it("/inbox warm load with the TTL read caches on", async () => {
+		vi.stubEnv("INBOX_TEMPLATE_CACHE_TTL_MS", "15000");
+		vi.stubEnv("INBOX_SETTINGS_CACHE_TTL_MS", "15000");
+		const cold = await loadInbox("/inbox load, TTL caches on (cold)");
+		const callsBeforeWarm = fake.calls.length;
+		const warm = await loadInbox("/inbox load, TTL caches on (warm)");
+		const warmTemplateCalls = fake.calls
+			.slice(callsBeforeWarm)
+			.filter((call) => call.table === "templates").length;
+		// Only the slim composer-menu read remains; hydration templates and the
+		// settings overview come from the in-process cache.
+		expect(warmTemplateCalls).toBe(1);
+		expect(warm.calls).toBeLessThan(cold.calls);
+	});
+
+	it("TTL read caches are off by default (every load reads)", async () => {
+		await loadInbox("/inbox load, TTL caches off #1");
+		const callsBeforeSecond = fake.calls.length;
+		await loadInbox("/inbox load, TTL caches off #2");
+		const secondTemplateCalls = fake.calls
+			.slice(callsBeforeSecond)
+			.filter((call) => call.table === "templates").length;
+		expect(secondTemplateCalls).toBe(2);
+	});
+
+	it("conversation list GET (first page, limit=60)", async () => {
+		const { GET } = await import("@/app/api/inbox/conversations/route");
+		const m = await measure("GET /api/inbox/conversations?limit=60", () =>
+			GET(request("/api/inbox/conversations?limit=60")),
+		);
+		expect(m.status).toBe(200);
+		// BEFORE: 85 calls, 18 waves.
+		expect(m.calls).toBeLessThanOrEqual(85);
+		expect(m.waves).toBeLessThanOrEqual(8);
+		expect(m.serverTiming).toMatch(/sb-calls;dur=\d+/);
+		expect(m.serverTiming).toMatch(/sb-waves;dur=\d+/);
+	});
+
+	it("envelope refresh GET (?ids=5 ids&envelopeOnly=1)", async () => {
+		const { GET } = await import("@/app/api/inbox/conversations/route");
+		const ids = [3, 4, 5, 6, 7].map(conversationId).join(",");
+		const m = await measure(
+			"GET /api/inbox/conversations?ids=×5&envelopeOnly=1",
+			() => GET(request(`/api/inbox/conversations?ids=${ids}&envelopeOnly=1`)),
+		);
+		expect(m.status).toBe(200);
+		// BEFORE: 72 calls (templates read once per id), 6 waves.
+		expect(tableCalls("templates")).toBe(1);
+		expect(m.calls).toBeLessThanOrEqual(68);
+		expect(m.waves).toBeLessThanOrEqual(5);
+	});
+
+	it("thread GET: messages page", async () => {
+		const { GET } = await import(
+			"@/app/api/inbox/conversations/[conversationId]/messages/route"
+		);
+		const m = await measure("GET …/[id]/messages?limit=50", () =>
+			GET(
+				request(
+					`/api/inbox/conversations/${READ_CONVERSATION}/messages?limit=50`,
+				),
+				routeContext(READ_CONVERSATION),
+			),
+		);
+		expect(m.status).toBe(200);
+		// BEFORE: 5 calls, 5 waves. Unchanged on purpose: the existence check
+		// must precede the messages read (conversations.test.ts pins it).
+		expect(m.calls).toBeLessThanOrEqual(5);
+		expect(m.waves).toBeLessThanOrEqual(5);
+		// The route's own entries are kept next to the request-scope ones.
+		expect(m.serverTiming).toMatch(/^access;dur=/);
+		expect(m.serverTiming).toMatch(/sb-waves;dur=\d+/);
+	});
+
+	it("thread GET: detail of a read conversation", async () => {
+		const { GET } = await import(
+			"@/app/api/inbox/conversations/[conversationId]/route"
+		);
+		const m = await measure("GET …/[id] (already read)", () =>
+			GET(
+				request(`/api/inbox/conversations/${READ_CONVERSATION}`),
+				routeContext(READ_CONVERSATION),
+			),
+		);
+		expect(m.status).toBe(200);
+		// BEFORE: 16 calls, 6 waves.
+		expect(m.calls).toBeLessThanOrEqual(16);
+		expect(m.waves).toBeLessThanOrEqual(5);
+		expect(tableCalls("conversations", "PATCH")).toBe(0);
+	});
+
+	it("mark-read: detail of an unread conversation hydrates once", async () => {
+		const { GET } = await import(
+			"@/app/api/inbox/conversations/[conversationId]/route"
+		);
+		const m = await measure("GET …/[id] (unread → mark-read)", () =>
+			GET(
+				request(`/api/inbox/conversations/${UNREAD_CONVERSATION}`),
+				routeContext(UNREAD_CONVERSATION),
+			),
+		);
+		expect(m.status).toBe(200);
+		// API-04 — BEFORE: 30 calls, 10 waves (two full hydrations).
+		expect(tableCalls("templates")).toBe(1);
+		expect(tableCalls("conversations", "PATCH")).toBe(1);
+		expect(m.calls).toBeLessThanOrEqual(17);
+		expect(m.waves).toBeLessThanOrEqual(6);
+		const body = (await (m.response as Response).json()) as {
+			conversation: { unreadCount: number };
+		};
+		expect(body.conversation.unreadCount).toBe(0);
+		const row = fake.tables.conversations?.find(
+			(conversation) => conversation.id === UNREAD_CONVERSATION,
+		);
+		expect(row?.unread_count).toBe(0);
+	});
+
+	it("mark-read: leave-thread envelope (?ids=prev&markReadId=prev)", async () => {
+		const { GET } = await import("@/app/api/inbox/conversations/route");
+		const m = await measure(
+			"GET …/conversations?ids=prev&markReadId=prev",
+			() =>
+				GET(
+					request(
+						`/api/inbox/conversations?ids=${UNREAD_CONVERSATION}&markReadId=${UNREAD_CONVERSATION}&envelopeOnly=1`,
+					),
+				),
+		);
+		expect(m.status).toBe(200);
+		// BEFORE: 16 calls, 6 waves.
+		expect(m.calls).toBeLessThanOrEqual(16);
+		expect(m.waves).toBeLessThanOrEqual(5);
+	});
+
+	it("send one message (read side; send itself mocked)", async () => {
+		const { POST } = await import(
+			"@/app/api/inbox/conversations/[conversationId]/messages/route"
+		);
+		const m = await measure("POST …/[id]/messages (read side)", () =>
+			POST(
+				request(`/api/inbox/conversations/${READ_CONVERSATION}/messages`, {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({
+						body: "hello",
+						sendMode: "freeform",
+						clientMessageId: "client-1",
+					}),
+				}),
+				routeContext(READ_CONVERSATION),
+			),
+		);
+		expect(m.status).toBe(201);
+		// BEFORE: 2 calls on the response path + 18 in the background (the
+		// fire-and-forget mark-read re-hydrated the whole conversation).
+		expect(m.calls).toBeLessThanOrEqual(2);
+		expect(m.backgroundCalls).toBeLessThanOrEqual(5);
+		expect(tableCalls("templates")).toBe(0);
+	});
+});

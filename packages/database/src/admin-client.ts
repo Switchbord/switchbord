@@ -10,6 +10,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { keys, resolveSupabaseServerKey } from "../keys";
 import type { Database } from "../types";
+import { instrumentedSupabaseFetch } from "./request-scope";
 
 /**
  * Singleton admin client. The Supabase JS client maintains an internal
@@ -21,6 +22,9 @@ import type { Database } from "../types";
  * The client is stateless (it reads env vars at construction and makes
  * stateless HTTP calls), so a single shared instance is safe across
  * concurrent callers.
+ *
+ * BORD-1088: `instrumentedSupabaseFetch` is the global fetch unless a request
+ * scope is active (see request-scope.ts); then it also counts the call.
  */
 let cachedClient: SupabaseClient<Database> | null = null;
 
@@ -30,6 +34,7 @@ export const createAdminClient = (): SupabaseClient<Database> => {
 	cachedClient = createClient<Database>(
 		env.NEXT_PUBLIC_SUPABASE_URL,
 		resolveSupabaseServerKey(env),
+		{ global: { fetch: instrumentedSupabaseFetch } },
 	);
 	return cachedClient;
 };
