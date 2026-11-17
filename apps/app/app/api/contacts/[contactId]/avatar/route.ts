@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { auth } from "@repo/auth/server";
 import { createAdminClient } from "@repo/database";
 import { deleteFile, getPublicUrl, uploadFile } from "@repo/storage";
+import { resolveMediaDisplayUrl } from "@repo/storage/media-url";
 import { type NextRequest, NextResponse } from "next/server";
 import sharp from "sharp";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
@@ -111,7 +112,11 @@ export async function POST(
 		.eq("id", contactId)
 		.eq("workspace_id", access.workspaceId);
 
-	return NextResponse.json({ avatar_url: url });
+	// BORD-1128: store the canonical URL (DELETE derives the key from it); the
+	// browser gets the authorized /api/media path under STORAGE_PRIVATE_MEDIA.
+	return NextResponse.json({
+		avatar_url: resolveMediaDisplayUrl(url, { s3Key: `${BUCKET}/${key}` }),
+	});
 }
 
 export async function DELETE(
