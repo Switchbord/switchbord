@@ -243,6 +243,31 @@ class ReviewPlanTest(unittest.TestCase):
         self.assert_fail(plan(noop_changes() + other), "--allow-noop", "--allow-vercel-media-delete",
                          expect="aws_iam_role.worker_task: action ['delete'] is not allowed")
 
+    # Review N1: the gate itself pins "Production only". Exact but non-production subjects and
+    # policy variables (`${<issuer>:sub}` equals every token's own sub, so it trusts any
+    # deployment) contain no wildcard, so the operator/wildcard checks alone let them through.
+    def test_trust_non_production_subject_fails(self):
+        preview = "owner:switchbord:project:switchbord-app:environment:preview"
+        for subs in ([preview], VERCEL_SUBS + [preview],
+                     ["owner:switchbord:project:switchbord-web:environment:production"]):
+            self.assert_fail(plan(noop_changes() + vercel_media_creates(vercel_trust(subs=subs))), "--allow-noop",
+                             expect=f"allows subject {subs[-1]!r}, not an allowlisted Production subject")
+
+    def test_trust_policy_variable_fails(self):
+        trust = vercel_trust(subs=[f"${{{VERCEL_HOST}:sub}}"])
+        self.assert_fail(plan(noop_changes() + vercel_media_creates(trust)), "--allow-noop",
+                         expect=f"uses a policy variable in {VERCEL_HOST}:sub")
+        trust = vercel_trust(aud=f"${{{VERCEL_HOST}:aud}}")
+        self.assert_fail(plan(noop_changes() + vercel_media_creates(trust)), "--allow-noop",
+                         expect=f"uses a policy variable in {VERCEL_HOST}:aud")
+
+    def test_trust_string_like_wildcard_next_to_exact_subjects_fails(self):
+        trust = json.loads(vercel_trust())
+        trust["Statement"][0]["Condition"]["StringLike"] = {
+            f"{VERCEL_HOST}:sub": "owner:switchbord:project:*:environment:*"}
+        self.assert_fail(plan(noop_changes() + vercel_media_creates(json.dumps(trust))), "--allow-noop",
+                         expect=f"matches {VERCEL_HOST}:sub with StringLike; only StringEquals is allowed")
+
 
 VERCEL_HOST = "oidc.vercel.com/switchbord"
 VERCEL_SUBS = [

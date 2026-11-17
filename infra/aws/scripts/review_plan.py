@@ -21,9 +21,10 @@ Reads `terraform show -json PLAN` output and refuses (exit 1) unless:
   * web-identity federation is exact (BORD-1109): an OIDC provider must be allowlisted in
     ALLOWED_OIDC_PROVIDERS with allowlisted client ids only, and every trust statement that allows
     sts:AssumeRoleWithWebIdentity must federate an allowlisted provider of this account and pin
-    both `<issuer>:aud` (an allowlisted audience) and `<issuer>:sub` with StringEquals. Any other
-    operator on those claims (StringLike, ...IfExists, ForAnyValue:...) or a `*`/`?` in a value
-    fails.
+    both `<issuer>:aud` (an allowlisted audience) and `<issuer>:sub` (allowlisted subjects only,
+    ALLOWED_OIDC_SUBJECTS: Production) with StringEquals. Any other operator on those claims
+    (StringLike, ...IfExists, ForAnyValue:...), a `*`/`?` in a value or a `$` (policy variable,
+    e.g. `${<issuer>:sub}`, which equals every token's own claim) fails.
 
 Usage: python3 review_plan.py PLAN.json [--summary-out FILE] [--allow-noop]
            [--allow-update | --allow-update-address ADDR ...]
@@ -85,6 +86,15 @@ RESTORE_HOST_ADDRESSES = {
 # Web-identity issuers this root may trust (issuer host/path -> allowed audiences). Vercel team
 # issuer of the "switchbord" team (vercel_media_access.tf). Extend in code, through review.
 ALLOWED_OIDC_PROVIDERS = {"oidc.vercel.com/switchbord": {"https://vercel.com/switchbord"}}
+# Exact subjects each issuer may be trusted for: Production of switchbord-api and switchbord-app
+# only (vercel_media_access.tf). Preview, development, custom environments and other projects
+# fail the gate. Extend in code, through review, together with the .tf.
+ALLOWED_OIDC_SUBJECTS = {
+    "oidc.vercel.com/switchbord": {
+        "owner:switchbord:project:switchbord-api:environment:production",
+        "owner:switchbord:project:switchbord-app:environment:production",
+    },
+}
 OIDC_PROVIDER_ARN_PREFIX = f"arn:aws:iam::{EXPECTED_ACCOUNT}:oidc-provider/"
 WEB_IDENTITY_ACTION = "sts:assumerolewithwebidentity"
 WILDCARD_CHARS = ("*", "?")
@@ -169,8 +179,12 @@ def review_web_identity_trust(address, document, problems):
                 for value in values:
                     if not isinstance(value, str) or not value or any(char in value for char in WILDCARD_CHARS):
                         problems.append(f"{address}: trust statement {sid} has a wildcard or empty value in {key}: {value!r}")
+                    elif "$" in value:
+                        problems.append(f"{address}: trust statement {sid} uses a policy variable in {key}: {value!r}")
                     elif claim == "aud" and value not in ALLOWED_OIDC_PROVIDERS[host]:
                         problems.append(f"{address}: trust statement {sid} allows audience {value!r}, not allowlisted for {host}")
+                    elif claim == "sub" and value not in ALLOWED_OIDC_SUBJECTS.get(host, set()):
+                        problems.append(f"{address}: trust statement {sid} allows subject {value!r}, not an allowlisted Production subject for {host}")
 
 
 def review_oidc_provider(address, after, after_unknown, problems):

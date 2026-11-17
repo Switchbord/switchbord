@@ -13,7 +13,9 @@
 #   sub = owner:<team slug>:project:<project name>:environment:<environment>
 # Renaming the team or a project changes the claims: add the new values here first.
 # review_plan.py fails any web-identity trust whose aud/sub conditions are not exact
-# (StringEquals, no wildcard) or whose issuer is not allowlisted.
+# (StringEquals, no wildcard, no policy variable), whose issuer is not allowlisted, or whose
+# subjects are not in its ALLOWED_OIDC_SUBJECTS (these two Production subjects): change both
+# together, through review.
 
 variable "vercel_media_access_enabled" {
   description = "Create the Vercel OIDC provider and the sb12-vercel-media role (IAM only, no cost). false deletes both; review_plan.py then needs --allow-vercel-media-delete."
@@ -106,6 +108,9 @@ resource "aws_iam_role" "vercel_media" {
 # no code tells a missing key (404 NoSuchKey) from 403 AccessDenied; both reach the same error
 # path. Without it, a missing key answers 403 instead of 404, so the role cannot probe which
 # keys exist. SSE-S3 needs no KMS permission. The worker keeps List on its own task role.
+# Prefix scoping (review N3) is a follow-up: app/api also write contact-imports/, and the
+# logical bucket names are env-overridable (STORAGE_BUCKET_MEDIA/_ASSETS/_ATTACHMENTS), so the
+# complete prefix list cannot be proven from the code alone.
 data "aws_iam_policy_document" "vercel_media" {
   statement {
     sid       = "MediaObjects"
