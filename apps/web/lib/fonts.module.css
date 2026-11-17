@@ -1,0 +1,40 @@
+/* Joins the per-subset localFont families from fonts.ts back into the variables
+   the site uses, latin first (Google declared it last, so it won overlaps).
+   --font-aleo / --font-vt323 hold the faces alone, which is what the family
+   names Aleo / VT323 matched before. */
+.aleo {
+	--font-aleo:
+		var(--font-aleo-latin), var(--font-aleo-latin-ext),
+		var(--font-aleo-vietnamese);
+	--font-display: var(--font-aleo), "Aleo Fallback";
+}
+
+.vt323 {
+	--font-vt323:
+		var(--font-vt323-latin), var(--font-vt323-latin-ext),
+		var(--font-vt323-vietnamese);
+	--font-terminal: var(--font-vt323), "VT323 Fallback";
+}
+
+/* next/font/google generated these size-adjusted fallback faces (values copied
+   from its build output). localFont's adjustFontFallback derives slightly different
+   metrics from the font file (up to 2.3% size-adjust for JetBrains Mono), so it is
+   off and these faces are declared as before. They render text while the web font
+   loads (display swap) and characters that no subset covers. */
+@font-face {
+	font-family: "Aleo Fallback";
+	src: local("Times New Roman");
+	ascent-override: 80.1%;
+	descent-override: 26.11%;
+	line-gap-override: 0%;
+	size-adjust: 112.98%;
+}
+
+@font-face {
+	font-family: "VT323 Fallback";
+	src: local("Arial");
+	ascent-override: 89.16%;
+	descent-override: 22.29%;
+	line-gap-override: 0%;
+	size-adjust: 89.73%;
+}
