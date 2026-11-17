@@ -2,7 +2,7 @@
  * Joins the per-subset localFont families from fonts.ts back into the variables
  * the apps use, latin first (Google declared it last, so it won overlaps).
  * --font-ibm-plex-sans / --font-jetbrains-mono hold the faces alone, which is
- * what the family names "IBM Plex Sans" / "JetBrains Mono" matched before.
+ * what the family names IBM Plex Sans / JetBrains Mono matched before.
  */
 .ibmPlexSans {
   --font-ibm-plex-sans: var(--font-ibm-plex-sans-latin), var(--font-ibm-plex-sans-latin-ext), var(--font-ibm-plex-sans-vietnamese), var(--font-ibm-plex-sans-greek), var(--font-ibm-plex-sans-cyrillic), var(--font-ibm-plex-sans-cyrillic-ext);

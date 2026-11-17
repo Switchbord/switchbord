@@ -26,10 +26,10 @@ import stacks from './fonts.module.css';
 // latin (preloaded, as subsets: ['latin'] did)
 const ibmPlexSansLatin = localFont({
   src: [
-    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-latin-wght-normal.woff2', weight: '400', style: 'normal' },
-    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-latin-wght-normal.woff2', weight: '500', style: 'normal' },
-    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-latin-wght-normal.woff2', weight: '600', style: 'normal' },
-    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-latin-wght-normal.woff2', weight: '700', style: 'normal' },
+    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-latin.woff2', weight: '400', style: 'normal' },
+    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-latin.woff2', weight: '500', style: 'normal' },
+    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-latin.woff2', weight: '600', style: 'normal' },
+    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-latin.woff2', weight: '700', style: 'normal' },
   ],
   display: 'swap',
   declarations: [
@@ -43,10 +43,10 @@ const ibmPlexSansLatin = localFont({
 // latin-ext
 const ibmPlexSansLatinExt = localFont({
   src: [
-    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-latin-ext-wght-normal.woff2', weight: '400', style: 'normal' },
-    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-latin-ext-wght-normal.woff2', weight: '500', style: 'normal' },
-    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-latin-ext-wght-normal.woff2', weight: '600', style: 'normal' },
-    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-latin-ext-wght-normal.woff2', weight: '700', style: 'normal' },
+    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-latin-ext.woff2', weight: '400', style: 'normal' },
+    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-latin-ext.woff2', weight: '500', style: 'normal' },
+    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-latin-ext.woff2', weight: '600', style: 'normal' },
+    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-latin-ext.woff2', weight: '700', style: 'normal' },
   ],
   display: 'swap',
   declarations: [
@@ -61,10 +61,10 @@ const ibmPlexSansLatinExt = localFont({
 // vietnamese
 const ibmPlexSansVietnamese = localFont({
   src: [
-    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-vietnamese-wght-normal.woff2', weight: '400', style: 'normal' },
-    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-vietnamese-wght-normal.woff2', weight: '500', style: 'normal' },
-    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-vietnamese-wght-normal.woff2', weight: '600', style: 'normal' },
-    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-vietnamese-wght-normal.woff2', weight: '700', style: 'normal' },
+    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-vietnamese.woff2', weight: '400', style: 'normal' },
+    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-vietnamese.woff2', weight: '500', style: 'normal' },
+    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-vietnamese.woff2', weight: '600', style: 'normal' },
+    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-vietnamese.woff2', weight: '700', style: 'normal' },
   ],
   display: 'swap',
   declarations: [
@@ -79,10 +79,10 @@ const ibmPlexSansVietnamese = localFont({
 // greek
 const ibmPlexSansGreek = localFont({
   src: [
-    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-greek-wght-normal.woff2', weight: '400', style: 'normal' },
-    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-greek-wght-normal.woff2', weight: '500', style: 'normal' },
-    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-greek-wght-normal.woff2', weight: '600', style: 'normal' },
-    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-greek-wght-normal.woff2', weight: '700', style: 'normal' },
+    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-greek.woff2', weight: '400', style: 'normal' },
+    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-greek.woff2', weight: '500', style: 'normal' },
+    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-greek.woff2', weight: '600', style: 'normal' },
+    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-greek.woff2', weight: '700', style: 'normal' },
   ],
   display: 'swap',
   declarations: [
@@ -97,10 +97,10 @@ const ibmPlexSansGreek = localFont({
 // cyrillic
 const ibmPlexSansCyrillic = localFont({
   src: [
-    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-cyrillic-wght-normal.woff2', weight: '400', style: 'normal' },
-    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-cyrillic-wght-normal.woff2', weight: '500', style: 'normal' },
-    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-cyrillic-wght-normal.woff2', weight: '600', style: 'normal' },
-    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-cyrillic-wght-normal.woff2', weight: '700', style: 'normal' },
+    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-cyrillic.woff2', weight: '400', style: 'normal' },
+    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-cyrillic.woff2', weight: '500', style: 'normal' },
+    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-cyrillic.woff2', weight: '600', style: 'normal' },
+    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-cyrillic.woff2', weight: '700', style: 'normal' },
   ],
   display: 'swap',
   declarations: [
@@ -115,10 +115,10 @@ const ibmPlexSansCyrillic = localFont({
 // cyrillic-ext
 const ibmPlexSansCyrillicExt = localFont({
   src: [
-    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-cyrillic-ext-wght-normal.woff2', weight: '400', style: 'normal' },
-    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-cyrillic-ext-wght-normal.woff2', weight: '500', style: 'normal' },
-    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-cyrillic-ext-wght-normal.woff2', weight: '600', style: 'normal' },
-    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-cyrillic-ext-wght-normal.woff2', weight: '700', style: 'normal' },
+    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-cyrillic-ext.woff2', weight: '400', style: 'normal' },
+    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-cyrillic-ext.woff2', weight: '500', style: 'normal' },
+    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-cyrillic-ext.woff2', weight: '600', style: 'normal' },
+    { path: '../fonts/ibm-plex-sans/ibm-plex-sans-cyrillic-ext.woff2', weight: '700', style: 'normal' },
   ],
   display: 'swap',
   declarations: [
@@ -133,8 +133,8 @@ const ibmPlexSansCyrillicExt = localFont({
 // latin (preloaded, as subsets: ['latin'] did)
 const jetBrainsMonoLatin = localFont({
   src: [
-    { path: '../fonts/jetbrains-mono/jetbrains-mono-latin-wght-normal.woff2', weight: '400', style: 'normal' },
-    { path: '../fonts/jetbrains-mono/jetbrains-mono-latin-wght-normal.woff2', weight: '500', style: 'normal' },
+    { path: '../fonts/jetbrains-mono/jetbrains-mono-latin.woff2', weight: '400', style: 'normal' },
+    { path: '../fonts/jetbrains-mono/jetbrains-mono-latin.woff2', weight: '500', style: 'normal' },
   ],
   display: 'swap',
   declarations: [
@@ -147,8 +147,8 @@ const jetBrainsMonoLatin = localFont({
 // latin-ext
 const jetBrainsMonoLatinExt = localFont({
   src: [
-    { path: '../fonts/jetbrains-mono/jetbrains-mono-latin-ext-wght-normal.woff2', weight: '400', style: 'normal' },
-    { path: '../fonts/jetbrains-mono/jetbrains-mono-latin-ext-wght-normal.woff2', weight: '500', style: 'normal' },
+    { path: '../fonts/jetbrains-mono/jetbrains-mono-latin-ext.woff2', weight: '400', style: 'normal' },
+    { path: '../fonts/jetbrains-mono/jetbrains-mono-latin-ext.woff2', weight: '500', style: 'normal' },
   ],
   display: 'swap',
   declarations: [
@@ -162,8 +162,8 @@ const jetBrainsMonoLatinExt = localFont({
 // vietnamese
 const jetBrainsMonoVietnamese = localFont({
   src: [
-    { path: '../fonts/jetbrains-mono/jetbrains-mono-vietnamese-wght-normal.woff2', weight: '400', style: 'normal' },
-    { path: '../fonts/jetbrains-mono/jetbrains-mono-vietnamese-wght-normal.woff2', weight: '500', style: 'normal' },
+    { path: '../fonts/jetbrains-mono/jetbrains-mono-vietnamese.woff2', weight: '400', style: 'normal' },
+    { path: '../fonts/jetbrains-mono/jetbrains-mono-vietnamese.woff2', weight: '500', style: 'normal' },
   ],
   display: 'swap',
   declarations: [
@@ -177,8 +177,8 @@ const jetBrainsMonoVietnamese = localFont({
 // greek
 const jetBrainsMonoGreek = localFont({
   src: [
-    { path: '../fonts/jetbrains-mono/jetbrains-mono-greek-wght-normal.woff2', weight: '400', style: 'normal' },
-    { path: '../fonts/jetbrains-mono/jetbrains-mono-greek-wght-normal.woff2', weight: '500', style: 'normal' },
+    { path: '../fonts/jetbrains-mono/jetbrains-mono-greek.woff2', weight: '400', style: 'normal' },
+    { path: '../fonts/jetbrains-mono/jetbrains-mono-greek.woff2', weight: '500', style: 'normal' },
   ],
   display: 'swap',
   declarations: [
@@ -192,8 +192,8 @@ const jetBrainsMonoGreek = localFont({
 // cyrillic
 const jetBrainsMonoCyrillic = localFont({
   src: [
-    { path: '../fonts/jetbrains-mono/jetbrains-mono-cyrillic-wght-normal.woff2', weight: '400', style: 'normal' },
-    { path: '../fonts/jetbrains-mono/jetbrains-mono-cyrillic-wght-normal.woff2', weight: '500', style: 'normal' },
+    { path: '../fonts/jetbrains-mono/jetbrains-mono-cyrillic.woff2', weight: '400', style: 'normal' },
+    { path: '../fonts/jetbrains-mono/jetbrains-mono-cyrillic.woff2', weight: '500', style: 'normal' },
   ],
   display: 'swap',
   declarations: [
@@ -207,8 +207,8 @@ const jetBrainsMonoCyrillic = localFont({
 // cyrillic-ext
 const jetBrainsMonoCyrillicExt = localFont({
   src: [
-    { path: '../fonts/jetbrains-mono/jetbrains-mono-cyrillic-ext-wght-normal.woff2', weight: '400', style: 'normal' },
-    { path: '../fonts/jetbrains-mono/jetbrains-mono-cyrillic-ext-wght-normal.woff2', weight: '500', style: 'normal' },
+    { path: '../fonts/jetbrains-mono/jetbrains-mono-cyrillic-ext.woff2', weight: '400', style: 'normal' },
+    { path: '../fonts/jetbrains-mono/jetbrains-mono-cyrillic-ext.woff2', weight: '500', style: 'normal' },
   ],
   display: 'swap',
   declarations: [
@@ -239,7 +239,7 @@ export const fonts = cn(
   'touch-manipulation font-sans antialiased'
 );
 
-// The JetBrains Mono faces without the fallback: what the family name "JetBrains Mono"
+// The JetBrains Mono faces without the fallback: what the family name JetBrains Mono
 // matched under next/font/google. For canvas text, which cannot read CSS variables.
 export const jetBrainsMonoFontFamily = [
   jetBrainsMonoLatin,

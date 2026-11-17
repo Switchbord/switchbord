@@ -16,6 +16,34 @@ const loaders = [
 ];
 const fontDirs = ["packages/design-system/fonts", "apps/web/fonts"];
 
+/*
+ * The self-hosted faces are per-subset localFont families joined back into the
+ * --font-* variables (lib/fonts.module.css), so a literal Google family name
+ * matches no webfont any more and silently renders a system font instead.
+ */
+const familyNames = ["IBM Plex Sans", "JetBrains Mono", "Aleo", "VT323"].join(
+	"|",
+);
+const familyLiteral = new RegExp(
+	// A quoted name ("VT323", 'IBM Plex Sans Fallback', `Aleo`) ...
+	`(["'\`])(?:${familyNames})(?: [^"'\`\\n]*)?\\1` +
+		// ... or an unquoted one in a declaration (font-family: Aleo, serif).
+		`|\\bfont(?:-family|Family)?\\s*[:=][^;\\n]*?\\b(?:${familyNames})\\b`,
+	"g",
+);
+// Allowed: next/font/google's fallback faces ("IBM Plex Sans Fallback", ...)
+// in the font modules. Not scanned: this file and the vendored font dirs
+// (README.md and the OFL.txt licences name the families by design).
+const fontModules = [
+	"packages/design-system/lib/fonts.module.css",
+	"apps/web/lib/fonts.module.css",
+];
+const fallbackFace = new RegExp(`(["'])(?:${familyNames}) Fallback\\1`, "g");
+const notScanned = [
+	"apps/app/__tests__/self-hosted-fonts.test.ts",
+	...fontDirs,
+].map((entry) => path.join(repo, entry));
+
 const sourceFiles = (dir: string): string[] =>
 	readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
 		const full = path.join(dir, entry.name);
@@ -24,7 +52,7 @@ const sourceFiles = (dir: string): string[] =>
 				? []
 				: sourceFiles(full);
 		}
-		return /\.(ts|tsx|js|jsx|mjs|css)$/.test(entry.name) ? [full] : [];
+		return /\.(ts|tsx|js|jsx|mjs|cjs|css)$/.test(entry.name) ? [full] : [];
 	});
 
 describe("self-hosted fonts", () => {
@@ -35,6 +63,32 @@ describe("self-hosted fonts", () => {
 				/["']next\/font\/google["']/.test(readFileSync(file, "utf8")),
 			)
 			.map((file) => path.relative(repo, file));
+		expect(offenders).toEqual([]);
+	});
+
+	it("no app or package names a Google font family literally", () => {
+		const offenders = ["apps", "packages"]
+			.flatMap((dir) => sourceFiles(path.join(repo, dir)))
+			.filter(
+				(file) =>
+					!notScanned.some(
+						(entry) => file === entry || file.startsWith(entry + path.sep),
+					),
+			)
+			.flatMap((file) => {
+				const rel = path.relative(repo, file);
+				const source = readFileSync(file, "utf8");
+				const scanned = fontModules.includes(rel)
+					? source.replace(fallbackFace, "")
+					: source;
+				return scanned
+					.split("\n")
+					.flatMap((line, index) =>
+						[...line.matchAll(familyLiteral)].map(
+							(match) => `${rel}:${index + 1}: ${match[0]}`,
+						),
+					);
+			});
 		expect(offenders).toEqual([]);
 	});
 

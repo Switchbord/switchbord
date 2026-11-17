@@ -3,37 +3,55 @@
 Loaded by `lib/fonts.ts` with `next/font/local`. They replace `next/font/google`, which downloaded
 Google Fonts during every `next build` and intermittently failed builds.
 
-| Family | Source (npm, `files/` copied unmodified) | Version | Licence |
+These are Google Fonts' own files, copied unmodified from their pinned, versioned
+`https://fonts.gstatic.com/s/<family>/v<N>/` URLs. They are the files Google's `css2` stylesheet
+listed for the request `next/font/google` sent (same query, same User-Agent), so the apps serve the
+same bytes as before: every sha256 below is also a file in the `.next/static/media` of a
+`next/font/google` build of main.
+
+| Family | `css2` query (as `next/font/google` sent it) | Version | Licence |
 |---|---|---|---|
-| IBM Plex Sans | `@fontsource-variable/ibm-plex-sans@5.3.0` | Google Fonts `v23`, font `Version 3.201`, `wght` axis 100–700 | SIL OFL 1.1, [`ibm-plex-sans/OFL.txt`](ibm-plex-sans/OFL.txt) |
-| JetBrains Mono | `@fontsource-variable/jetbrains-mono@5.3.0` | Google Fonts `v24`, font `Version 2.211`, `wght` axis 100–800 | SIL OFL 1.1, [`jetbrains-mono/OFL.txt`](jetbrains-mono/OFL.txt) |
+| IBM Plex Sans | `family=IBM+Plex+Sans:wght@400;500;600;700&display=swap` | Google Fonts `v23`, font `Version 3.201`, `wght` 100–700 | SIL OFL 1.1, [`ibm-plex-sans/OFL.txt`](ibm-plex-sans/OFL.txt) |
+| JetBrains Mono | `family=JetBrains+Mono:wght@400;500&display=swap` | Google Fonts `v24`, font `Version 2.211`, `wght` 400–800 | SIL OFL 1.1, [`jetbrains-mono/OFL.txt`](jetbrains-mono/OFL.txt) |
 
-Fontsource builds these files from the Google Fonts API, so they hold the same font version,
-code points and glyph outlines as the files Google served to `next/font/google`. The bytes differ
-(Fontsource keeps the full `wght` axis and, for some families, TrueType hinting).
-
-The `unicode-range` values in the loader are the ranges Google's CSS declared for each subset.
+Each subset is one file, used by every declared weight. The `unicode-range` of each loader family is
+the range Google's CSS declares for that subset, and the fallback metrics are `next/font/google`'s.
+`OFL.txt` is the family's SIL OFL 1.1 licence and copyright notice (the same text as the licence in
+the family's Fontsource npm package).
 
 ## Files (sha256)
 
-| File | Bytes | sha256 |
-|---|---|---|
-| `ibm-plex-sans/ibm-plex-sans-latin-wght-normal.woff2` | 45712 | `e2291e842cf5af167122a22881a740c7f2dda7716f1e8cd76680264f4a859470` |
-| `ibm-plex-sans/ibm-plex-sans-latin-ext-wght-normal.woff2` | 30964 | `d160e20920ae4d6556518d352d3af27a74e9b0de3d8fe17b1c1044fc75aa2f81` |
-| `ibm-plex-sans/ibm-plex-sans-vietnamese-wght-normal.woff2` | 13160 | `73e7f7b1c980416ae0c2461268b14c7cfcce0668e683dc43fbb11a82a227b9f2` |
-| `ibm-plex-sans/ibm-plex-sans-greek-wght-normal.woff2` | 19500 | `f598dd0700f155e2facfaa8ecfacace397d4c2c153e9ce37ab7ad310e8505bc2` |
-| `ibm-plex-sans/ibm-plex-sans-cyrillic-wght-normal.woff2` | 29512 | `9409ee21811f0f5272b7e1d828fe8838005b0573481ef906e7e55b63f6610ab0` |
-| `ibm-plex-sans/ibm-plex-sans-cyrillic-ext-wght-normal.woff2` | 23568 | `7d0037a170882a49e65a45c38ef195237bb07b1cc791d078379f0ac0d7ae1935` |
-| `jetbrains-mono/jetbrains-mono-latin-wght-normal.woff2` | 40404 | `18be452724bfdc236c074ca94a249a7f41a86752c7d04ab258ce9ed5651f6a7e` |
-| `jetbrains-mono/jetbrains-mono-latin-ext-wght-normal.woff2` | 15196 | `79bfdab9ba467e26eea4122e6f2567e188dd8a09a8c730d501fc487c4ab99c6e` |
-| `jetbrains-mono/jetbrains-mono-vietnamese-wght-normal.woff2` | 7504 | `2288795da89dd97e648954b96e22b4501bd85dfc453264460b252f888b582ca2` |
-| `jetbrains-mono/jetbrains-mono-greek-wght-normal.woff2` | 9004 | `ee863198077f3093ffa81c072581cc4bd608a04e60a8a9c0b846396ce4f14109` |
-| `jetbrains-mono/jetbrains-mono-cyrillic-wght-normal.woff2` | 12108 | `d274604c40757f98f07df623a8b8fb5194508a6fa4f5413a7a107f09e3b7452a` |
-| `jetbrains-mono/jetbrains-mono-cyrillic-ext-wght-normal.woff2` | 2028 | `593ccd6fe36e299e151aeae4521be9bfe83ac487d96d7cdb44f50be4a04041c7` |
+| File | Bytes | sha256 | Source |
+|---|---|---|---|
+| `ibm-plex-sans/ibm-plex-sans-latin.woff2` | 40240 | `056e4e2459f57a0033c8c9c844ff19d6e42ac8602027803d4345823bcc939818` | https://fonts.gstatic.com/s/ibmplexsans/v23/zYXzKVElMYYaJe8bpLHnCwDKr932-G7dytD-Dmu1syxeKYbSB4Zh.woff2 |
+| `ibm-plex-sans/ibm-plex-sans-latin-ext.woff2` | 25868 | `ae1d854fefa1167a79071f1afe01d4d51b60c5840c1be36dd74bd5fe7375b405` | https://fonts.gstatic.com/s/ibmplexsans/v23/zYXzKVElMYYaJe8bpLHnCwDKr932-G7dytD-Dmu1syxQKYbSB4ZhRNU.woff2 |
+| `ibm-plex-sans/ibm-plex-sans-vietnamese.woff2` | 9612 | `526a4dd36c3af41f73a623e852302d8947d7fd4c00ee3026d82ef1f24a412fcd` | https://fonts.gstatic.com/s/ibmplexsans/v23/zYXzKVElMYYaJe8bpLHnCwDKr932-G7dytD-Dmu1syxRKYbSB4ZhRNU.woff2 |
+| `ibm-plex-sans/ibm-plex-sans-greek.woff2` | 16296 | `a29d4e6345cdb7e2b6daabf4961a6dcafcbc7ed1eac26186ca4a004cd32d64d8` | https://fonts.gstatic.com/s/ibmplexsans/v23/zYXzKVElMYYaJe8bpLHnCwDKr932-G7dytD-Dmu1syxdKYbSB4ZhRNU.woff2 |
+| `ibm-plex-sans/ibm-plex-sans-cyrillic.woff2` | 25408 | `5bac72520e0a9a5669e08b15fa1e15be6f4da74aa0b2d4315a97c11e1465120a` | https://fonts.gstatic.com/s/ibmplexsans/v23/zYXzKVElMYYaJe8bpLHnCwDKr932-G7dytD-Dmu1syxaKYbSB4ZhRNU.woff2 |
+| `ibm-plex-sans/ibm-plex-sans-cyrillic-ext.woff2` | 19684 | `c01b3de8c8058462caadd044a6b874a9f4d7098d7d71d6c70e6a278096b8640e` | https://fonts.gstatic.com/s/ibmplexsans/v23/zYXzKVElMYYaJe8bpLHnCwDKr932-G7dytD-Dmu1syxTKYbSB4ZhRNU.woff2 |
+| `jetbrains-mono/jetbrains-mono-latin.woff2` | 31340 | `2c32b9b3ee358c119e210f6f5195f9bd34894d78a785ff2e95d60e718e400af4` | https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbv2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8yKwBNntkaToggR7BYRbKPxDcwgknk-4.woff2 |
+| `jetbrains-mono/jetbrains-mono-latin-ext.woff2` | 11596 | `9c38cb2d0d2d93c1ee6e21fa78db76f13ea7e15e15cc64214c7ca89b6aaa35c4` | https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbv2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8yKwBNntkaToggR7BYRbKPx7cwgknk-6nFg.woff2 |
+| `jetbrains-mono/jetbrains-mono-vietnamese.woff2` | 5872 | `d44eb1936043a56038eb02dd70b243f379bef65783f94ec12f277550720411f1` | https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbv2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8yKwBNntkaToggR7BYRbKPx_cwgknk-6nFg.woff2 |
+| `jetbrains-mono/jetbrains-mono-greek.woff2` | 6800 | `49c3da6c9a2b279b0f1f860f5cfb1f5dc38d88a5c7be9c9b1837bbc4e3db6111` | https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbv2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8yKwBNntkaToggR7BYRbKPxPcwgknk-6nFg.woff2 |
+| `jetbrains-mono/jetbrains-mono-cyrillic.woff2` | 8892 | `4995a9a43ac659ec32fcd8b463755cd6a07b31a6e6b3894a6a153b661cf490e2` | https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbv2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8yKwBNntkaToggR7BYRbKPxTcwgknk-6nFg.woff2 |
+| `jetbrains-mono/jetbrains-mono-cyrillic-ext.woff2` | 1664 | `9343de2ca5d9549f792e7962375af8efb0f320c7643bfd36c884b5a30e5c396f` | https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbv2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8yKwBNntkaToggR7BYRbKPx3cwgknk-6nFg.woff2 |
 
 ## Updating
 
-1. `npm pack @fontsource-variable/<id>@<version>` (or `@fontsource/<id>` for static fonts) and copy
-   `files/<id>-<subset>-wght-normal.woff2` (static: `-400-normal`) for every subset listed here.
-2. Copy the package `LICENSE` to `<id>/OFL.txt` and update the table and hashes above.
-3. If Google changed a subset's range, update its `unicode-range` in the loader.
+1. Fetch the `css2` stylesheet the way `next/font/google` does: the query above with
+   `https://fonts.googleapis.com/css2?`, and the User-Agent from
+   `node_modules/next/dist/compiled/@next/font/dist/google/fetch-resource.js` (it decides the format):
+
+   ```sh
+   UA='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/104.0.0.0 Safari/537.36'
+   curl -sA "$UA" 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap'
+   ```
+
+2. Each `/* <subset> */ @font-face` block has one `src: url(...)`, shared by all weights. Use only
+   pinned `https://fonts.gstatic.com/s/<family>/v<N>/….woff2` URLs. Google sometimes answers with
+   dynamic `fonts.gstatic.com/l/font?kit=…` URLs (different bytes); if so, fetch the CSS again.
+3. Download each file unmodified to `<family>/<family>-<subset>.woff2`
+   (`curl -sA "$UA" -o <file> <url>`) and update the tables above (URL, bytes, `sha256sum`).
+4. If Google changed a subset's `unicode-range` or a family's subsets or weights, update the loader
+   (`lib/fonts.ts`) to match.
+5. Keep `<family>/OFL.txt`; update it if the family's licence or copyright notice changes.

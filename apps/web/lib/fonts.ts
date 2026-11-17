@@ -18,12 +18,12 @@ import stacks from "./fonts.module.css";
 const aleoLatin = localFont({
 	src: [
 		{
-			path: "../fonts/aleo/aleo-latin-wght-normal.woff2",
+			path: "../fonts/aleo/aleo-latin.woff2",
 			weight: "300",
 			style: "normal",
 		},
 		{
-			path: "../fonts/aleo/aleo-latin-wght-normal.woff2",
+			path: "../fonts/aleo/aleo-latin.woff2",
 			weight: "400",
 			style: "normal",
 		},
@@ -44,12 +44,12 @@ const aleoLatin = localFont({
 const aleoLatinExt = localFont({
 	src: [
 		{
-			path: "../fonts/aleo/aleo-latin-ext-wght-normal.woff2",
+			path: "../fonts/aleo/aleo-latin-ext.woff2",
 			weight: "300",
 			style: "normal",
 		},
 		{
-			path: "../fonts/aleo/aleo-latin-ext-wght-normal.woff2",
+			path: "../fonts/aleo/aleo-latin-ext.woff2",
 			weight: "400",
 			style: "normal",
 		},
@@ -71,12 +71,12 @@ const aleoLatinExt = localFont({
 const aleoVietnamese = localFont({
 	src: [
 		{
-			path: "../fonts/aleo/aleo-vietnamese-wght-normal.woff2",
+			path: "../fonts/aleo/aleo-vietnamese.woff2",
 			weight: "300",
 			style: "normal",
 		},
 		{
-			path: "../fonts/aleo/aleo-vietnamese-wght-normal.woff2",
+			path: "../fonts/aleo/aleo-vietnamese.woff2",
 			weight: "400",
 			style: "normal",
 		},
@@ -98,7 +98,7 @@ const aleoVietnamese = localFont({
 const vt323Latin = localFont({
 	src: [
 		{
-			path: "../fonts/vt323/vt323-latin-400-normal.woff2",
+			path: "../fonts/vt323/vt323-latin.woff2",
 			weight: "400",
 			style: "normal",
 		},
@@ -119,7 +119,7 @@ const vt323Latin = localFont({
 const vt323LatinExt = localFont({
 	src: [
 		{
-			path: "../fonts/vt323/vt323-latin-ext-400-normal.woff2",
+			path: "../fonts/vt323/vt323-latin-ext.woff2",
 			weight: "400",
 			style: "normal",
 		},
@@ -141,7 +141,7 @@ const vt323LatinExt = localFont({
 const vt323Vietnamese = localFont({
 	src: [
 		{
-			path: "../fonts/vt323/vt323-vietnamese-400-normal.woff2",
+			path: "../fonts/vt323/vt323-vietnamese.woff2",
 			weight: "400",
 			style: "normal",
 		},
@@ -171,7 +171,7 @@ export const webFonts = cn(
 	stacks.vt323,
 );
 
-// The VT323 faces without the fallback: what the family name "VT323" matched
+// The VT323 faces without the fallback: what the family name VT323 matched
 // under next/font/google. For canvas text, which cannot read CSS variables.
 export const vt323FontFamily = [vt323Latin, vt323LatinExt, vt323Vietnamese]
 	.map((font) => font.style.fontFamily)

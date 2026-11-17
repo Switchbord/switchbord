@@ -33,7 +33,7 @@
 }
 
 .font-terminal {
-	/* --font-jetbrains-mono: the self-hosted JetBrains Mono faces (was "JetBrains Mono"). */
+	/* --font-jetbrains-mono: the self-hosted JetBrains Mono faces (was the literal family name). */
 	font-family:
 		var(--font-terminal), var(--font-jetbrains-mono), ui-monospace, monospace;
 	font-weight: 400;

@@ -1,7 +1,7 @@
 /* Joins the per-subset localFont families from fonts.ts back into the variables
    the site uses, latin first (Google declared it last, so it won overlaps).
    --font-aleo / --font-vt323 hold the faces alone, which is what the family
-   names "Aleo" / "VT323" matched before. */
+   names Aleo / VT323 matched before. */
 .aleo {
 	--font-aleo:
 		var(--font-aleo-latin), var(--font-aleo-latin-ext),
