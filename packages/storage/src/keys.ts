@@ -189,14 +189,29 @@ export const resolveStorageRegion = (env?: {
  * Map a logical `(bucket, key)` to the physical S3 location. With
  * STORAGE_BUCKET unset this is the identity (MinIO: one bucket per logical
  * name); with it set the logical bucket becomes the first key segment.
+ *
+ * aws_s3 requires STORAGE_BUCKET: S3 bucket names are global, so logical
+ * names like `message-media` must never be sent to S3 as physical buckets.
  */
 export const resolveObjectLocation = (
-	env: { readonly STORAGE_BUCKET?: string | null } | undefined,
+	env:
+		| {
+				readonly STORAGE_DRIVER?: StorageDriver | null;
+				readonly STORAGE_BUCKET?: string | null;
+		  }
+		| undefined,
 	bucket: string,
 	key: string,
 ): { readonly Bucket: string; readonly Key: string } => {
 	const physical = env?.STORAGE_BUCKET?.trim();
-	if (!physical) return { Bucket: bucket, Key: key };
+	if (!physical) {
+		if (env?.STORAGE_DRIVER === "aws_s3") {
+			throw new Error(
+				"STORAGE_BUCKET is required when STORAGE_DRIVER=aws_s3 (the physical bucket name).",
+			);
+		}
+		return { Bucket: bucket, Key: key };
+	}
 	return { Bucket: physical, Key: `${bucket}/${key}` };
 };
 

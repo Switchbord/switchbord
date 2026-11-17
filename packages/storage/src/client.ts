@@ -19,14 +19,20 @@ import {
 import {
 	canonicalS3PublicBase,
 	isPrivateMediaEnabled,
+	isServableMediaBucket,
+	parseMediaRouteUrl,
 	parseMediaS3Key,
 	parseStorageReference,
 	type StorageObjectRef,
 	workspaceIdForStorageKey,
 } from "./media-url";
 
-let _client: S3Client | null = null;
-let _clientSignature: string | null = null;
+type ClientPurpose = "default" | "presign-upload";
+
+const _clients = new Map<
+	ClientPurpose,
+	{ readonly signature: string; readonly client: S3Client }
+>();
 
 function assertS3CompatibleDriver(driver: StorageDriver): void {
 	if (driver === "vercel_blob") {
@@ -50,18 +56,21 @@ type ClientEnv = Pick<
  * S3 client config for the selected driver (BORD-1109).
  *
  * - s3_compatible (MinIO): env endpoint, path-style, static keys. Unchanged.
- * - aws_s3: no endpoint (SDK regional endpoint), virtual-hosted style,
- *   STORAGE_REGION required, credentials optional so the default provider
- *   chain (ECS task role, env, web identity) applies when no keys are set.
+ * - aws_s3: no endpoint (SDK regional endpoint), always virtual-hosted (the
+ *   CSP frame-src and canonical URLs assume it; a leftover
+ *   STORAGE_FORCE_PATH_STYLE is ignored), STORAGE_REGION required, and
+ *   credentials optional so the default provider chain (ECS task role, env,
+ *   web identity) applies when no keys are set.
  */
 export const buildS3ClientConfig = (env: ClientEnv): S3ClientConfig => {
 	const driver = env.STORAGE_DRIVER ?? "s3_compatible";
 	assertS3CompatibleDriver(driver);
+	const isAwsS3 = driver === "aws_s3";
 	const config: S3ClientConfig = {
 		region: resolveStorageRegion(env),
-		forcePathStyle: resolveForcePathStyle(env),
+		forcePathStyle: isAwsS3 ? false : resolveForcePathStyle(env),
 	};
-	if (driver !== "aws_s3" && env.STORAGE_ENDPOINT) {
+	if (!isAwsS3 && env.STORAGE_ENDPOINT) {
 		config.endpoint = env.STORAGE_ENDPOINT;
 	}
 	if (env.STORAGE_ACCESS_KEY && env.STORAGE_SECRET_KEY) {
@@ -73,8 +82,26 @@ export const buildS3ClientConfig = (env: ClientEnv): S3ClientConfig => {
 	return config;
 };
 
-function getClient(env: StorageEnv = keys()): S3Client {
-	const config = buildS3ClientConfig(env);
+/**
+ * Presigned browser uploads must not carry SDK-computed checksums: with the
+ * default `WHEN_SUPPORTED`, the presigner signs `x-amz-checksum-crc32` of the
+ * empty body and S3 rejects every real upload (BadDigest).
+ */
+export const buildPresignUploadClientConfig = (
+	env: ClientEnv,
+): S3ClientConfig => ({
+	...buildS3ClientConfig(env),
+	requestChecksumCalculation: "WHEN_REQUIRED",
+});
+
+function getClient(
+	env: StorageEnv = keys(),
+	purpose: ClientPurpose = "default",
+): S3Client {
+	const config =
+		purpose === "presign-upload"
+			? buildPresignUploadClientConfig(env)
+			: buildS3ClientConfig(env);
 	// Re-create the client when the effective config changes (env reloads,
 	// tests). The access key id is an identifier, not a secret.
 	const signature = [
@@ -84,17 +111,30 @@ function getClient(env: StorageEnv = keys()): S3Client {
 		String(config.forcePathStyle),
 		env.STORAGE_ACCESS_KEY ?? "default-chain",
 	].join("|");
-	if (_client && _clientSignature === signature) return _client;
-	_client = new S3Client(config);
-	_clientSignature = signature;
-	return _client;
+	const cached = _clients.get(purpose);
+	if (cached && cached.signature === signature) return cached.client;
+	const client = new S3Client(config);
+	_clients.set(purpose, { signature, client });
+	return client;
 }
 
-/** Test seam: drop the memoised client so the next call re-reads env. */
+/** Test seam: drop the memoised clients so the next call re-reads env. */
 export function resetStorageClientForTests(): void {
-	_client = null;
-	_clientSignature = null;
+	_clients.clear();
 }
+
+const DEFAULT_OBJECT_CACHE_CONTROL = "public, max-age=31536000";
+
+/** aws_s3 objects are private: never advertise them to shared caches. */
+const objectCacheControl = (
+	env: Pick<StorageEnv, "STORAGE_DRIVER">,
+	requested: string | undefined,
+): string => {
+	const value = requested ?? DEFAULT_OBJECT_CACHE_CONTROL;
+	return env.STORAGE_DRIVER === "aws_s3"
+		? value.replace(/\bpublic\b/i, "private")
+		: value;
+};
 
 export async function uploadFile(
 	bucket: string,
@@ -109,7 +149,7 @@ export async function uploadFile(
 			...resolveObjectLocation(env, bucket, key),
 			Body: body,
 			ContentType: contentType,
-			CacheControl: options?.cacheControl ?? "public, max-age=31536000",
+			CacheControl: objectCacheControl(env, options?.cacheControl),
 			Metadata: options?.metadata,
 		}),
 	);
@@ -149,6 +189,10 @@ export async function downloadFile(
  */
 export function getPublicUrl(bucket: string, key: string): string {
 	const env = keys();
+	if (env.STORAGE_DRIVER === "aws_s3") {
+		// Same STORAGE_BUCKET requirement as every object operation.
+		resolveObjectLocation(env, bucket, key);
+	}
 	const base =
 		env.STORAGE_PUBLIC_URL ??
 		(env.STORAGE_DRIVER === "aws_s3"
@@ -223,7 +267,8 @@ const toObjectRef = (
  * STORAGE_PROVIDER_URL_TTL_SECONDS (3600 s).
  *
  * `reference` is a `{ bucket, key }`, a media_s3_key ("<bucket>/<key>"), a
- * stored storage URL (current or legacy host) or an /api/media URL.
+ * stored storage URL (current or legacy host) or an /api/media URL. Only
+ * media buckets are signed (never contact-import CSVs).
  * `expectedWorkspaceId` refuses objects owned by another workspace, so a
  * crafted link cannot exfiltrate another tenant's media through a send.
  */
@@ -235,6 +280,9 @@ export async function getProviderFetchUrl(
 	const ref = toObjectRef(reference);
 	if (!ref) {
 		throw new Error("getProviderFetchUrl: not a storage object reference");
+	}
+	if (!isServableMediaBucket(ref.bucket)) {
+		throw new Error("getProviderFetchUrl: not a media bucket");
 	}
 	if (options?.expectedWorkspaceId) {
 		const owner = workspaceIdForStorageKey(ref.key);
@@ -249,11 +297,14 @@ export async function getProviderFetchUrl(
 }
 
 /**
- * Drop-in for send paths that today pass a stored media URL to Meta as
- * `{ link }` (BORD-1109). Flag off, or a link that is not one of our storage
- * objects (external URL): returns `url` unchanged. Flag on: a presigned GET
- * minted now. Objects outside `workspaceId` are never signed (returned
- * unchanged, so the provider fetch fails closed).
+ * Drop-in for send paths that pass a stored media URL to Meta as `{ link }`
+ * (BORD-1109).
+ *
+ * - `/api/media/...` URLs (persisted while the flag was on) are always
+ *   presigned, flag or not: a provider can never fetch the auth-gated route.
+ * - Other storage URLs are presigned only with STORAGE_PRIVATE_MEDIA=true.
+ * - External links, non-media buckets and objects outside `workspaceId` are
+ *   returned unchanged (the provider fetch then fails closed).
  */
 export async function resolveProviderMediaUrl(
 	url: string,
@@ -263,9 +314,11 @@ export async function resolveProviderMediaUrl(
 		readonly ttlSeconds?: number;
 	},
 ): Promise<string> {
-	if (!isPrivateMediaEnabled()) return url;
-	const ref = parseMediaS3Key(options.s3Key) ?? parseStorageReference(url);
-	if (!ref) return url;
+	const routeRef = parseMediaRouteUrl(url);
+	if (!routeRef && !isPrivateMediaEnabled()) return url;
+	const ref =
+		parseMediaS3Key(options.s3Key) ?? routeRef ?? parseStorageReference(url);
+	if (!ref || !isServableMediaBucket(ref.bucket)) return url;
 	if (workspaceIdForStorageKey(ref.key) !== options.workspaceId.toLowerCase()) {
 		return url;
 	}
@@ -301,6 +354,8 @@ const CONTENT_TYPE_PATTERN = /^[\w.+-]+\/[\w.+-]+(?:;[^\u0000-\u001f]*)?$/;
  * Presigned PUT for browser-direct uploads (BORD-1109 / PLT-08).
  * Content-Type and Content-Length are signed headers, so S3 rejects an
  * upload of another type or size; `maxBytes` is enforced before signing.
+ * Signed with a `requestChecksumCalculation: "WHEN_REQUIRED"` client so no
+ * empty-body checksum is baked into the URL.
  */
 export async function createPresignedUpload(input: {
 	readonly bucket: string;
@@ -328,7 +383,7 @@ export async function createPresignedUpload(input: {
 		ContentType: input.contentType,
 		ContentLength: input.contentLength,
 	});
-	const url = await awsGetSignedUrl(getClient(env), command, {
+	const url = await awsGetSignedUrl(getClient(env, "presign-upload"), command, {
 		expiresIn,
 		signingDate: now,
 		signableHeaders: new Set(["content-type", "content-length"]),

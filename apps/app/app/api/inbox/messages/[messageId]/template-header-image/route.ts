@@ -6,6 +6,7 @@ import {
 } from "@repo/database";
 import {
 	isPrivateMediaEnabled,
+	isServableMediaBucket,
 	parseStorageReference,
 	type StorageObjectRef,
 	workspaceIdForStorageKey,
@@ -400,9 +401,17 @@ export const GET = async (_request: Request, context: RouteContext) => {
 
 		if (cachedS3Key) {
 			const parsed = parseMediaS3Key(cachedS3Key);
-			if (parsed && privateMedia) {
+			// Presign only objects this workspace owns in a media bucket (same
+			// checks as the other branches); anything else keeps the old path.
+			const ownRef =
+				parsed &&
+				isServableMediaBucket(parsed.bucket) &&
+				workspaceIdForStorageKey(parsed.key) === workspaceId.toLowerCase()
+					? parsed
+					: null;
+			if (ownRef && privateMedia) {
 				try {
-					return await redirectToPresignedObject(parsed);
+					return await redirectToPresignedObject(ownRef);
 				} catch (storeError) {
 					console.warn(
 						`[template-header-image] presign failed for ${parsedMessageId.data}: ${

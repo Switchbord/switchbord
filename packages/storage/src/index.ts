@@ -1,5 +1,6 @@
 export type { PresignedUpload, PresignGetOptions } from "./client";
 export {
+	buildPresignUploadClientConfig,
 	buildS3ClientConfig,
 	createPresignedGetUrl,
 	createPresignedUpload,
@@ -42,17 +43,20 @@ export {
 	resolveStorageRegion,
 	STORAGE_DRIVERS,
 } from "./keys";
-export type { StorageObjectRef } from "./media-url";
+export type { MediaUrlEnv, StorageObjectRef } from "./media-url";
 export {
 	buildMediaRoutePath,
+	contentDispositionForKey,
 	isPrivateMediaEnabled,
 	isServableMediaBucket,
 	listServableMediaBuckets,
 	MEDIA_ROUTE_PREFIX,
 	parseMediaRoutePath,
 	parseMediaRouteSegments,
+	parseMediaRouteUrl,
 	parseMediaS3Key,
 	parseStorageReference,
+	readMediaUrlEnv,
 	resolveMediaDisplayUrl,
 	workspaceIdForStorageKey,
 } from "./media-url";

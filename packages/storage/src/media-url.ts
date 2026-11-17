@@ -2,8 +2,9 @@
 // Media references and UI-facing URLs (BORD-1109)
 // ---------------------------------------------------------------------------
 //
-// Pure helpers (no AWS SDK) so `@repo/database` and app code can map stored
-// media references without pulling the S3 client into every import.
+// Pure helpers (no AWS SDK, no env validation) so `@repo/database` and app
+// code can map stored media references without pulling the S3 client into
+// every import, and without a zod parse per message row.
 //
 // A stored media reference is one of:
 //   - `messages.media_s3_key`: "<bucket>/<key>"
@@ -14,8 +15,8 @@
 //
 // When STORAGE_PRIVATE_MEDIA=true, UI-facing URLs for storage objects become
 // `/api/media/<bucket>/<key>`. That route checks workspace membership and
-// 302s to a short-lived presigned GET. With the flag off every helper here
-// returns its input unchanged and never parses env.
+// 302s to a short-lived presigned GET. With the flag off the display helper
+// returns its input unchanged and never reads storage env.
 // ---------------------------------------------------------------------------
 
 import {
@@ -23,10 +24,10 @@ import {
 	DEFAULT_ATTACHMENTS_BUCKET,
 	DEFAULT_LOGOS_BUCKET,
 	DEFAULT_MEDIA_BUCKET,
-	keys,
 	resolveAssetsBucket,
 	resolveAttachmentsBucket,
 	resolveMediaBucket,
+	STORAGE_DRIVERS,
 	type StorageDriver,
 } from "./keys";
 
@@ -37,7 +38,7 @@ export interface StorageObjectRef {
 	readonly key: string;
 }
 
-type MediaUrlEnv = {
+export type MediaUrlEnv = {
 	readonly STORAGE_DRIVER?: StorageDriver | null;
 	readonly STORAGE_ENDPOINT?: string | null;
 	readonly STORAGE_PUBLIC_URL?: string | null;
@@ -47,6 +48,42 @@ type MediaUrlEnv = {
 	readonly STORAGE_BUCKET_MEDIA?: string | null;
 	readonly STORAGE_BUCKET_ASSETS?: string | null;
 	readonly STORAGE_BUCKET_ATTACHMENTS?: string | null;
+};
+
+type ProcessEnvLike = Record<string, string | undefined>;
+
+const trimmedOrUndefined = (value: string | undefined) => {
+	const trimmed = value?.trim();
+	return trimmed ? trimmed : undefined;
+};
+
+/**
+ * The storage env subset the mapping needs, read straight from process.env
+ * (cheap; no zod). Invalid values simply never match.
+ */
+export const readMediaUrlEnv = (
+	processEnv: ProcessEnvLike = process.env,
+): MediaUrlEnv => {
+	const driver = trimmedOrUndefined(processEnv.STORAGE_DRIVER);
+	return {
+		STORAGE_DRIVER: (STORAGE_DRIVERS as readonly string[]).includes(
+			driver ?? "",
+		)
+			? (driver as StorageDriver)
+			: undefined,
+		STORAGE_ENDPOINT: trimmedOrUndefined(processEnv.STORAGE_ENDPOINT),
+		STORAGE_PUBLIC_URL: trimmedOrUndefined(processEnv.STORAGE_PUBLIC_URL),
+		STORAGE_LEGACY_PUBLIC_URLS: trimmedOrUndefined(
+			processEnv.STORAGE_LEGACY_PUBLIC_URLS,
+		),
+		STORAGE_BUCKET: trimmedOrUndefined(processEnv.STORAGE_BUCKET),
+		STORAGE_REGION: trimmedOrUndefined(processEnv.STORAGE_REGION),
+		STORAGE_BUCKET_MEDIA: trimmedOrUndefined(processEnv.STORAGE_BUCKET_MEDIA),
+		STORAGE_BUCKET_ASSETS: trimmedOrUndefined(processEnv.STORAGE_BUCKET_ASSETS),
+		STORAGE_BUCKET_ATTACHMENTS: trimmedOrUndefined(
+			processEnv.STORAGE_BUCKET_ATTACHMENTS,
+		),
+	};
 };
 
 const UUID_PATTERN =
@@ -73,7 +110,7 @@ const BUCKET_NAME_PATTERN = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
 
 /** Flag check. Reads process.env directly so flag-off callers pay nothing. */
 export const isPrivateMediaEnabled = (
-	processEnv: Record<string, string | undefined> = process.env,
+	processEnv: ProcessEnvLike = process.env,
 ): boolean => processEnv.STORAGE_PRIVATE_MEDIA?.trim().toLowerCase() === "true";
 
 const isSafeKey = (key: string): boolean =>
@@ -127,6 +164,24 @@ export const parseMediaRoutePath = (
 	return splitBucketPath(pathname.slice(prefix.length));
 };
 
+/**
+ * Route reference from a relative (`/api/media/...`) or absolute URL on any
+ * origin. Callers decide whether the origin matters.
+ */
+export const parseMediaRouteUrl = (
+	input: string | null | undefined,
+): StorageObjectRef | null => {
+	const value = input?.trim();
+	if (!value) return null;
+	try {
+		return parseMediaRoutePath(
+			new URL(value, "http://relative.invalid").pathname,
+		);
+	} catch {
+		return null;
+	}
+};
+
 /** Next.js catch-all params (`[...path]`) are already decoded. */
 export const parseMediaRouteSegments = (
 	segments: readonly string[] | undefined,
@@ -172,6 +227,40 @@ export const workspaceIdForStorageKey = (key: string): string | null => {
 	return null;
 };
 
+/** Extensions served inline from the bucket origin; anything else downloads. */
+const INLINE_SAFE_EXTENSIONS = new Set([
+	"jpg",
+	"jpeg",
+	"png",
+	"gif",
+	"webp",
+	"mp4",
+	"mov",
+	"3gp",
+	"webm",
+	"ogg",
+	"oga",
+	"opus",
+	"mp3",
+	"m4a",
+	"aac",
+	"amr",
+	"wav",
+	"pdf",
+]);
+
+/**
+ * `response-content-disposition` for a presigned GET: undefined (inline) for
+ * images, audio, video and PDF; `attachment` for everything else so uploaded
+ * HTML/SVG/text never renders on the bucket origin.
+ */
+export const contentDispositionForKey = (key: string): string | undefined => {
+	const lastSegment = key.split("/").pop() ?? "";
+	const dot = lastSegment.lastIndexOf(".");
+	const ext = dot === -1 ? "" : lastSegment.slice(dot + 1).toLowerCase();
+	return INLINE_SAFE_EXTENSIONS.has(ext) ? undefined : "attachment";
+};
+
 export interface StorageUrlBase {
 	readonly origin: string;
 	/** Path prefix without trailing slash ("" for host-root bases). */
@@ -192,28 +281,43 @@ const normaliseBase = (
 	}
 };
 
+const withOtherScheme = (base: StorageUrlBase): StorageUrlBase | null => {
+	try {
+		const url = new URL(base.origin);
+		url.protocol = url.protocol === "https:" ? "http:" : "https:";
+		return { origin: url.origin, path: base.path };
+	} catch {
+		return null;
+	}
+};
+
 /**
  * Every base URL under which `<bucket>/<key>` paths may have been persisted:
- * current public URL, the MinIO endpoint, retired legacy bases, and the
- * canonical S3 URLs of the physical bucket (virtual-hosted and path-style).
+ * current public URL, the MinIO endpoint (MinIO mode), retired legacy bases
+ * (matched on http and https), and the canonical S3 URLs of the physical
+ * bucket (virtual-hosted and path-style).
  */
 export const listStorageUrlBases = (env: MediaUrlEnv): StorageUrlBase[] => {
-	const raw: Array<string | null | undefined> = [env.STORAGE_PUBLIC_URL];
-	if (env.STORAGE_DRIVER !== "aws_s3") raw.push(env.STORAGE_ENDPOINT);
+	const bases: StorageUrlBase[] = [];
+	const push = (raw: string | null | undefined) => {
+		const base = normaliseBase(raw);
+		if (base) bases.push(base);
+		return base;
+	};
+	push(env.STORAGE_PUBLIC_URL);
+	if (env.STORAGE_DRIVER !== "aws_s3") push(env.STORAGE_ENDPOINT);
 	for (const legacy of (env.STORAGE_LEGACY_PUBLIC_URLS ?? "").split(/[\s,]+/)) {
-		raw.push(legacy);
+		const base = push(legacy);
+		const variant = base ? withOtherScheme(base) : null;
+		if (variant) bases.push(variant);
 	}
 	const region = env.STORAGE_REGION?.trim();
 	const physical = env.STORAGE_BUCKET?.trim();
 	if (region && physical) {
-		raw.push(`https://${physical}.s3.${region}.amazonaws.com`);
-		raw.push(`https://s3.${region}.amazonaws.com/${physical}`);
-	} else if (region && env.STORAGE_DRIVER === "aws_s3") {
-		raw.push(`https://s3.${region}.amazonaws.com`);
+		push(`https://${physical}.s3.${region}.amazonaws.com`);
+		push(`https://s3.${region}.amazonaws.com/${physical}`);
 	}
-	return raw
-		.map((value) => normaliseBase(value))
-		.filter((value): value is StorageUrlBase => value !== null);
+	return bases;
 };
 
 /**
@@ -224,11 +328,10 @@ export const listStorageUrlBases = (env: MediaUrlEnv): StorageUrlBase[] => {
 export const canonicalS3PublicBase = (env: MediaUrlEnv): string | null => {
 	if (env.STORAGE_DRIVER !== "aws_s3") return null;
 	const region = env.STORAGE_REGION?.trim();
-	if (!region) return null;
 	const physical = env.STORAGE_BUCKET?.trim();
-	return physical
+	return region && physical
 		? `https://${physical}.s3.${region}.amazonaws.com`
-		: `https://s3.${region}.amazonaws.com`;
+		: null;
 };
 
 /**
@@ -237,7 +340,7 @@ export const canonicalS3PublicBase = (env: MediaUrlEnv): string | null => {
  */
 export const parseStorageReference = (
 	input: string | null | undefined,
-	env: MediaUrlEnv = keys(),
+	env: MediaUrlEnv = readMediaUrlEnv(),
 ): StorageObjectRef | null => {
 	const value = input?.trim();
 	if (!value) return null;
@@ -289,12 +392,12 @@ export const resolveMediaDisplayUrl = <T extends string | null | undefined>(
 		readonly s3Key?: string | null;
 		readonly origin?: string | null;
 		readonly env?: MediaUrlEnv;
-		readonly processEnv?: Record<string, string | undefined>;
+		readonly processEnv?: ProcessEnvLike;
 	},
 ): T | string => {
 	if (!isPrivateMediaEnabled(options?.processEnv)) return url;
 	try {
-		const env = options?.env ?? keys();
+		const env = options?.env ?? readMediaUrlEnv(options?.processEnv);
 		const fromKey = parseMediaS3Key(options?.s3Key);
 		const ref =
 			fromKey && isServableMediaBucket(fromKey.bucket, env)

@@ -12,7 +12,8 @@ vi.mock("@repo/observability/error", () => ({
 }));
 
 import { resetStorageClientForTests } from "@repo/storage";
-import { clearMediaMembershipCacheForTests, GET } from "./route";
+import { clearMediaMembershipCacheForTests } from "@/lib/media-membership";
+import { GET } from "./route";
 
 const WS = "3f1c2b8e-1d2a-4c5b-9e7f-0a1b2c3d4e5f";
 const OTHER_WS = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";

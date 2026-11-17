@@ -92,5 +92,19 @@ describe("mapMessageRow media URLs (BORD-1109)", () => {
 			}),
 		);
 		expect(external.media?.url).toBe("https://cdn.example.org/banner.png");
+
+		// Template header proxy URL (no media_* columns yet) stays as-is.
+		const proxied = mapMessageRow(
+			makeRow({
+				id: "11111111-1111-4111-8111-111111111111",
+				direction: "outbound",
+				send_mode: "template",
+				template_name: "hello_img",
+				payload: { imageMediaId: "1497907428317696" },
+			}),
+		);
+		expect(proxied.media?.url).toBe(
+			"/api/inbox/messages/11111111-1111-4111-8111-111111111111/template-header-image",
+		);
 	});
 });

@@ -1,9 +1,10 @@
 import { auth } from "@repo/auth/server";
-import { getWorkspaceRole } from "@repo/database";
 import { captureException } from "@repo/observability/error";
 import {
 	buildMediaCachePolicy,
+	contentDispositionForKey,
 	createPresignedGetUrl,
+	isPrivateMediaEnabled,
 	isServableMediaBucket,
 	keys,
 	parseMediaRouteSegments,
@@ -11,6 +12,7 @@ import {
 	workspaceIdForStorageKey,
 } from "@repo/storage";
 import { NextResponse } from "next/server";
+import { isWorkspaceMemberCached } from "@/lib/media-membership";
 
 /**
  * GET /api/media/<bucket>/<key...> (BORD-1109)
@@ -25,43 +27,18 @@ import { NextResponse } from "next/server";
  *   a member of that workspace: 404 (no existence oracle across workspaces)
  * - Cache-Control on the redirect is `private` and shorter than the URL TTL
  *   (STORAGE_MEDIA_URL_TTL_SECONDS, default 600 s); the object response gets
- *   `private, max-age=<ttl>` instead of the stored public year-long header.
+ *   `private, max-age=<ttl>` instead of the stored public year-long header,
+ *   and non-media types are served as downloads (`attachment`).
  *
- * Always available: STORAGE_PRIVATE_MEDIA only decides whether UI-facing
- * URLs point here, so rows written while the flag was on keep working after
- * a rollback.
+ * Served when STORAGE_DRIVER=aws_s3 (flag on or off, so /api/media URLs
+ * persisted while the flag was on keep resolving) or when
+ * STORAGE_PRIVATE_MEDIA=true. In plain MinIO mode it 404s: presigning there
+ * would point browsers at the internal STORAGE_ENDPOINT host.
  */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const NO_STORE = { "Cache-Control": "no-store" } as const;
-
-// Positive membership answers only, briefly, so an inbox full of images does
-// not cost one DB round trip per image. Removal takes effect within the TTL.
-const MEMBERSHIP_CACHE_TTL_MS = 30_000;
-const MEMBERSHIP_CACHE_MAX = 1000;
-const membershipCache = new Map<string, number>();
-
-const isWorkspaceMember = async (
-	userId: string,
-	workspaceId: string,
-): Promise<boolean> => {
-	const cacheKey = `${userId}:${workspaceId}`;
-	const now = Date.now();
-	const expiresAt = membershipCache.get(cacheKey);
-	if (expiresAt && expiresAt > now) return true;
-	const role = await getWorkspaceRole(userId, workspaceId);
-	if (!role) {
-		membershipCache.delete(cacheKey);
-		return false;
-	}
-	if (membershipCache.size >= MEMBERSHIP_CACHE_MAX) membershipCache.clear();
-	membershipCache.set(cacheKey, now + MEMBERSHIP_CACHE_TTL_MS);
-	return true;
-};
-
-/** Test seam. */
-export const clearMediaMembershipCacheForTests = () => membershipCache.clear();
 
 const notFound = () =>
 	NextResponse.json({ error: "not_found" }, { status: 404, headers: NO_STORE });
@@ -81,13 +58,17 @@ export const GET = async (_request: Request, context: RouteContext) => {
 		}
 
 		const env = keys();
+		if (env.STORAGE_DRIVER !== "aws_s3" && !isPrivateMediaEnabled()) {
+			return notFound();
+		}
+
 		const { path } = await context.params;
 		const ref = parseMediaRouteSegments(path);
 		if (!ref || !isServableMediaBucket(ref.bucket, env)) return notFound();
 
 		const workspaceId = workspaceIdForStorageKey(ref.key);
 		if (!workspaceId) return notFound();
-		if (!(await isWorkspaceMember(authState.userId, workspaceId))) {
+		if (!(await isWorkspaceMemberCached(authState.userId, workspaceId))) {
 			return notFound();
 		}
 
@@ -95,6 +76,7 @@ export const GET = async (_request: Request, context: RouteContext) => {
 		const location = await createPresignedGetUrl(ref.bucket, ref.key, {
 			expiresInSeconds: policy.ttlSeconds,
 			responseCacheControl: policy.objectCacheControl,
+			responseContentDisposition: contentDispositionForKey(ref.key),
 			signingWindowSeconds: policy.signingWindowSeconds,
 		});
 
