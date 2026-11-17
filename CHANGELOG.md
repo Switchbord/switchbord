@@ -2,6 +2,15 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.160 — 2026-11-17
+
+### Fixed
+- **Builds no longer download Google Fonts.** Turbopack's `next/font/google` fetches fonts at build time and failed intermittently ("next/font/google queries have exactly one entry"). That broke four builds in one day, including a production app deploy that silently left the previous deployment serving.
+  - **What changed:** the same fonts are now bundled in the repo through `next/font/local`. IBM Plex Sans, JetBrains Mono, Aleo and VT323 come from Fontsource 5.3.0 with their OFL licences, and each Google subset keeps Google's exact unicode-range and fallback metrics.
+  - **Unchanged:** the CSS variables, weights, `display` and latin-only preloading.
+  - **Output:** renders are pixel-identical to the Google-served fonts on the app sign-in page and on a full weight/script specimen.
+  - **Proof:** builds pass with the Google Fonts hosts blocked, which fails on the previous version.
+
 ## v0.18.159 — 2026-11-17
 
 ### Fixed
