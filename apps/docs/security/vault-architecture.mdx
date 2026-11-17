@@ -56,18 +56,18 @@ The read path is designed to avoid requiring a direct database connection from t
 ```
 Worker service
     |
-    | supabase.rpc('sb_read_workspace_secret', { p_workspace_id, p_kind })
+    | supabase.rpc('sb_read_workspace_secret', { p_workspace_id, p_secret_kind })
     |
 Supabase PostgREST (REST API layer)
     |
     | calls public wrapper function
     |
-public.sb_read_workspace_secret(p_workspace_id uuid, p_kind text)
-    |   [SECURITY INVOKER, checks caller is service_role]
+public.sb_read_workspace_secret(p_workspace_id uuid, p_secret_kind text)
+    |   [SECURITY DEFINER, EXECUTE granted to service_role only]
     |
     | calls internal function
     |
-app_private.read_workspace_secret(p_workspace_id uuid, p_kind text)
+app_private.read_workspace_secret(p_workspace_id uuid, p_secret_kind text)
     |   [SECURITY DEFINER, runs as owning role]
     |
     | SELECT decrypted_secret FROM vault.decrypted_secrets
@@ -88,11 +88,11 @@ Used during Meta webhook verification to route requests to the correct workspace
 
 Because PostgREST only exposes the `public` schema, we provide thin wrappers that enforce authorization:
 
-- **`public.sb_read_workspace_secret`**: Validates `auth.role() == 'service_role'` before delegating to the private function.
-- **`public.sb_resolve_workspace_by_verify_token`**: Follows the same security pattern for token resolution.
+- **`public.sb_read_workspace_secret`**: `SECURITY DEFINER` wrapper that delegates to the private function. `EXECUTE` is granted to `service_role` only; `PUBLIC`, `anon` and `authenticated` have it revoked (BORD-1085).
+- **`public.sb_resolve_workspace_by_verify_token`**: Same grants as `sb_read_workspace_secret`.
 
 <Warning>
-  These wrappers explicitly reject calls made with the anon key or a user-scoped JWT. Only the service role key (`SUPABASE_SECRET_KEY`) can invoke them. This is enforced at the SQL level via `auth.role()` checks inside the wrapper functions.
+  These wrappers reject calls made with the anon key or a user-scoped JWT: PostgREST runs the call as the caller's role, and only `service_role` holds `EXECUTE`, so other roles get `permission denied` (HTTP 401/403). The guard is the function grant, not a check inside the function body. `supabase/verification/bord1085_security_grants.sql` verifies it read-only.
 </Warning>
 
 ---
@@ -149,7 +149,7 @@ Supabase Vault uses [pgsodium](https://github.com/michelp/pgsodium), a PostgreSQ
 | --- | --- | --- |
 | `app_private` schema | Not exposed by PostgREST | Tables and internal functions cannot be accessed via REST |
 | `workspace_secret_bindings` RLS | Row-level security enabled | Defense-in-depth: bindings scoped to workspace |
-| `public.sb_*` wrappers | `auth.role() = 'service_role'` check | Only service role JWT can invoke vault reads |
+| `public.sb_*` wrappers | `EXECUTE` granted to `service_role` only | Only service role JWT can invoke vault reads |
 | `vault.decrypted_secrets` | Privileged role required | Direct access blocked for anon and authenticated roles |
 | `app_private.*` functions | `SECURITY DEFINER` | Functions run as owner, not caller — controlled elevation |
 
