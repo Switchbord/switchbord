@@ -37,6 +37,21 @@ export const INBOX_SHORTCUTS: readonly ShortcutDefinition[] = [
 
 // ── Hook ──────────────────────────────────────────────────────────────────
 
+/**
+ * Focus inside one of these means an open overlay (menu, listbox, popover /
+ * dialog, ⌘K) owns plain keys. Radix menu and select typeahead consume
+ * printable keys without preventDefault(), so `defaultPrevented` alone misses them.
+ */
+const INBOX_OVERLAY_SELECTOR = [
+	'[role="menu"]',
+	'[role="menubar"]',
+	'[role="listbox"]',
+	'[role="dialog"]',
+	'[role="alertdialog"]',
+	"[data-radix-popper-content-wrapper]",
+	"[cmdk-root]",
+].join(",");
+
 export interface UseInboxShortcutsOptions {
 	/** Called when the user presses `j` or `↓` (next / down) */
 	onNavigateDown: () => void;
@@ -151,6 +166,9 @@ export const resolveInboxShortcutAction = (
  * active element is **not** an `<input>`, `<textarea>`, or `[contenteditable]`.
  * Exceptions are Escape, tab traversal, Draft-with-me, and Ctrl/Cmd+E archive,
  * which are intentionally composer-safe.
+ *
+ * Key presses whose default was already prevented (an open overlay, menu or
+ * picker handled them) are ignored, so Escape dismisses only the topmost layer.
  */
 export function useInboxShortcuts({
 	onNavigateDown,
@@ -201,7 +219,12 @@ export function useInboxShortcuts({
 
 	const handleKeyDown = useCallback(
 		(event: KeyboardEvent) => {
-			if (!enabled) return;
+			// A key someone already handled is not ours (BORD-1129). Radix overlays
+			// (popover, dialog, ⌘K, menus) handle Escape/arrows/Enter in a
+			// `document` listener and call preventDefault() without
+			// stopPropagation(), so without this check one Escape closed the
+			// overlay *and* the open conversation.
+			if (!enabled || event.defaultPrevented) return;
 
 			const target = event.target as HTMLElement | null;
 			if (!target) return;
@@ -228,6 +251,15 @@ export function useInboxShortcuts({
 			});
 
 			if (action === "none") return;
+			// Plain-key shortcuts (j/k/arrows/Enter/e/r/s/'/'/?) never fire from
+			// inside an open overlay; Escape and modifier combos still do.
+			const plainKey = !event.ctrlKey && !event.metaKey && !event.altKey;
+			if (
+				plainKey &&
+				action !== "escape" &&
+				target.closest?.(INBOX_OVERLAY_SELECTOR) != null
+			)
+				return;
 			event.preventDefault();
 
 			switch (action) {

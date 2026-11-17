@@ -2,6 +2,17 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.164 — 2026-11-17
+
+### Fixed
+- **Inbox: Escape in a popover, dialog, menu or the ⌘K palette now closes only that overlay** (BORD-1129). Before, it also deselected the open conversation.
+  - The inbox shortcut handler now ignores keys an overlay already handled (`defaultPrevented`).
+  - The draft reject-reason field marks its Escape as handled.
+- **Inbox: plain-key shortcuts no longer fire while focus is inside an open menu, popover, dialog or listbox.** Shortcuts like `e` (archive), `s` (star), `j`/`k` and Enter were firing there, because Radix typeahead doesn't mark letter keys as handled.
+  - Typing in a conversation-actions menu no longer archives or stars the conversation.
+  - Enter on a button inside a popover clicks that button.
+  - Escape and modifier shortcuts (Ctrl/Cmd+E, Ctrl/Cmd+., Alt+[ / ]) are unchanged.
+
 ## v0.18.163 — 2026-11-17
 
 ### Changed
