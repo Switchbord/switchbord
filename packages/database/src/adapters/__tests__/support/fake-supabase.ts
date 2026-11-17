@@ -41,6 +41,17 @@ const DEFAULT_UNIQUE_KEYS: Record<string, ReadonlyArray<readonly string[]>> = {
 
 const TOUCH_UPDATED_AT = new Set(["messages"]);
 
+/** Column value, with PostgREST `json_col->>key` text access. */
+const readColumn = (row: Row, column: string): unknown => {
+	const arrow = column.indexOf("->>");
+	if (arrow === -1) return row[column];
+	const base = row[column.slice(0, arrow)];
+	const key = column.slice(arrow + 3);
+	if (!base || typeof base !== "object" || Array.isArray(base)) return null;
+	const value = (base as Record<string, unknown>)[key];
+	return value === undefined || value === null ? null : String(value);
+};
+
 export const createFakeSupabase = (
 	seed: Record<string, Row[]> = {},
 	options: FakeSupabaseOptions = {},
@@ -152,11 +163,11 @@ export const createFakeSupabase = (
 			return this;
 		}
 		eq(column: string, value: unknown) {
-			this.filters.push((row) => row[column] === value);
+			this.filters.push((row) => readColumn(row, column) === value);
 			return this;
 		}
 		neq(column: string, value: unknown) {
-			this.filters.push((row) => row[column] !== value);
+			this.filters.push((row) => readColumn(row, column) !== value);
 			return this;
 		}
 		is(column: string, value: unknown) {

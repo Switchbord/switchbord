@@ -1,16 +1,19 @@
 import { analytics, flushAnalyticsBackground } from "@repo/analytics/server";
-import { auth } from "@repo/auth/server";
 import {
 	appendOutboundMessage,
 	autoAssignConversationOnReply,
+	clearConversationUnread,
 	listConversationMessages,
-	markConversationRead,
 } from "@repo/database";
 import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { formatInboxServerTimingHeader } from "@/lib/inbox-performance";
-import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
+import {
+	getRequestAuth,
+	getRequestOperatorAccess,
+	withInboxServerTiming,
+} from "@/lib/request-scope";
 import { verifyWorkspaceImageHeaderLinks } from "@/lib/template-image-header-verification";
 
 const sendModeSchema = z.enum([
@@ -276,12 +279,12 @@ const resolveAuthorLabel = (
 };
 
 const resolveInboxAccess = async () => {
-	const authState = await auth();
+	const authState = await getRequestAuth();
 	if (!authState.userId) {
 		throw new Error("unauthenticated");
 	}
 
-	const access = await resolveOperatorWorkspaceAccessForRequest({
+	const access = await getRequestOperatorAccess({
 		userId: authState.userId,
 		email: authState.user?.email,
 		emailConfirmed: Boolean(authState.user?.email_confirmed_at),
@@ -370,7 +373,7 @@ const parseMessageSyncQuery = (request: Request) => {
 	};
 };
 
-export const GET = async (
+const listMessages = async (
 	request: Request,
 	context: RouteContext,
 ): Promise<NextResponse> => {
@@ -435,7 +438,7 @@ export const GET = async (
 	}
 };
 
-export const POST = async (request: Request, context: RouteContext) => {
+const sendMessage = async (request: Request, context: RouteContext) => {
 	try {
 		const { userId, workspaceId, authorLabel } = await resolveInboxAccess();
 		const { conversationId } = await context.params;
@@ -499,7 +502,9 @@ export const POST = async (request: Request, context: RouteContext) => {
 			);
 		}
 
-		void markConversationRead(normalizedConversationId, workspaceId).catch(
+		// BORD-1097: write-only mark-read. The previous markConversationRead also
+		// re-hydrated the whole conversation (~15 reads) and discarded it.
+		void clearConversationUnread(normalizedConversationId, workspaceId).catch(
 			() => {
 				// The outbound message was already accepted. Mark-read reconciliation is
 				// best-effort so a transient failure cannot make the client retry and
@@ -612,3 +617,13 @@ export const POST = async (request: Request, context: RouteContext) => {
 		return NextResponse.json({ error: "inbox_send_failed" }, { status: 500 });
 	}
 };
+
+export const GET = withInboxServerTiming(
+	"inbox.conversation.messages",
+	listMessages,
+);
+
+export const POST = withInboxServerTiming(
+	"inbox.conversation.send",
+	sendMessage,
+);

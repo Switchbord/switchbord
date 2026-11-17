@@ -1,8 +1,6 @@
-import { auth } from "@repo/auth/server";
 import {
 	getConversationById,
-	getRuntimeStatus,
-	getSettingsOverview,
+	getRuntimeIdentity,
 	listConversations,
 	listTemplateMenu,
 } from "@repo/database";
@@ -20,7 +18,13 @@ import {
 import { isInboxFlowResponseBubbleEnabled } from "@/lib/inbox-flow-response-flags";
 import { INITIAL_INBOX_PAGE_SIZE } from "@/lib/inbox-page-size";
 import { shouldShowGettingStartedFlow } from "@/lib/onboarding-access";
-import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
+import {
+	getRequestAuth,
+	getRequestOperatorAccess,
+	getRequestSettingsOverview,
+	preloadAppShellData,
+	runInboxPageLoader,
+} from "@/lib/request-scope";
 
 export const generateMetadata = async (): Promise<Metadata> => {
 	const t = await getTranslations("inbox.page");
@@ -47,156 +51,174 @@ const InboxPage = async ({
 		contact?: string;
 		start?: string;
 	}>;
-}) => {
-	const [authState, t] = await Promise.all([
-		auth(),
-		getTranslations("inbox.page"),
-	]);
+}) =>
+	// BORD-1097 / BORD-1088: one request scope for the loader (Supabase call
+	// counter + memo shared with AppShell) and one timing log line.
+	runInboxPageLoader("/inbox", async () => {
+		const [authState, t] = await Promise.all([
+			getRequestAuth(),
+			getTranslations("inbox.page"),
+		]);
 
-	if (!authState.userId) {
-		redirect("/sign-in" as Route);
-	}
+		if (!authState.userId) {
+			redirect("/sign-in" as Route);
+		}
+		const userId = authState.userId;
 
-	const access = await resolveOperatorWorkspaceAccessForRequest({
-		userId: authState.userId,
-		email: authState.user?.email,
-		emailConfirmed: Boolean(authState.user?.email_confirmed_at),
-	});
+		const access = await getRequestOperatorAccess({
+			userId: authState.userId,
+			email: authState.user?.email,
+			emailConfirmed: Boolean(authState.user?.email_confirmed_at),
+		});
 
-	if (access.status === "no_workspace") {
-		redirect("/create-workspace" as Route);
-	}
+		if (access.status === "no_workspace") {
+			redirect("/create-workspace" as Route);
+		}
 
-	if (access.status !== "active" || !access.workspace) {
-		redirect("/pending-access?reason=pending" as Route);
-	}
+		if (access.status !== "active" || !access.workspace) {
+			redirect("/pending-access?reason=pending" as Route);
+		}
 
-	const params = (await searchParams) ?? {};
-	const initialConversationId = parseConversationParam(params.conversation);
-	const initialContactId =
-		typeof params.contact === "string" ? params.contact : undefined;
-	const shouldStartContactConversation = params.start === "1";
+		const params = (await searchParams) ?? {};
+		const initialConversationId = parseConversationParam(params.conversation);
+		const initialContactId =
+			typeof params.contact === "string" ? params.contact : undefined;
+		const shouldStartContactConversation = params.start === "1";
+		const workspaceId = access.workspace.id;
 
-	const [
-		conversationPage,
-		deepLinkedConversation,
-		templates,
-		runtimeStatus,
-		settingsOverview,
-	] = await Promise.all([
-		// SSR ships 200 conversations so operators see a deep unread backlog
-		// without paging. Preview hydration is capped at 1 message per row
-		// (BORD-521), which keeps the payload tractable at this size; the
-		// client's keyset "load more" pages in anything older on demand.
-		// MUST stay in sync with the client's exactly-full-page comparison —
-		// both sides read INITIAL_INBOX_PAGE_SIZE from lib/inbox-page-size.ts,
-		// otherwise an exactly-full SSR page disables the load-more sentinel
-		// and hides older conversations until a hard refresh.
-		listConversations(INITIAL_INBOX_PAGE_SIZE, 0, access.workspace.id),
-		initialConversationId
-			? getConversationById(initialConversationId, access.workspace.id)
-			: Promise.resolve(null),
-		// Templates stay SSR'd (the composer template menu needs them at first
-		// render) but as a SLIM menu — BORD-PERF (BORD-995) drops the heavy
-		// `components` jsonb from the payload (~158 KB across 100 templates). The
-		// dialog fetches components for the selected template on open via
-		// /api/inbox/templates/[id]/components. 100 is plenty for the menu.
-		listTemplateMenu(100, 0, access.workspace.id),
-		getRuntimeStatus(access.workspace.id),
+		// BORD-1097 (API-09): AppShell's own lookups (profile, memberships) start
+		// now and overlap the loads below; AppShell awaits the same promises.
+		preloadAppShellData({
+			workspaceId,
+			userId,
+			email: authState.user?.email ?? null,
+		});
 		// SECURITY (BORD-152): pass the resolved caller workspace id —
 		// never call getSettingsOverview with no argument. The adapter
 		// no longer has an env-based fallback.
-		getSettingsOverview(access.workspace.id),
-	]);
-	// BORD-PERF (a2): resolve the GB-Agent UI gate on the server from data we
-	// already have (settingsOverview + operator identity), so the client does
-	// not re-fetch /api/inbox/gb-agent/access on every mount. This removes a
-	// render-blocking waterfall from the inbox critical path and lets the
-	// Pause Robot control paint on first commit.
-	const gbAgentAccess = await resolveGbAgentInboxAccess({
-		workspaceId: access.workspace.id,
-		userId: authState.userId,
-		settingsOverview,
+		const settingsOverviewPromise = getRequestSettingsOverview(workspaceId);
+
+		const [
+			conversationPage,
+			deepLinkedConversation,
+			templates,
+			settingsOverview,
+			gbAgentAccess,
+		] = await Promise.all([
+			// SSR ships 200 conversations so operators see a deep unread backlog
+			// without paging. Preview hydration is capped at 1 message per row
+			// (BORD-521), which keeps the payload tractable at this size; the
+			// client's keyset "load more" pages in anything older on demand.
+			// MUST stay in sync with the client's exactly-full-page comparison —
+			// both sides read INITIAL_INBOX_PAGE_SIZE from lib/inbox-page-size.ts,
+			// otherwise an exactly-full SSR page disables the load-more sentinel
+			// and hides older conversations until a hard refresh.
+			listConversations(INITIAL_INBOX_PAGE_SIZE, 0, access.workspace.id),
+			initialConversationId
+				? getConversationById(initialConversationId, access.workspace.id)
+				: Promise.resolve(null),
+			// Templates stay SSR'd (the composer template menu needs them at first
+			// render) but as a SLIM menu — BORD-PERF (BORD-995) drops the heavy
+			// `components` jsonb from the payload (~158 KB across 100 templates). The
+			// dialog fetches components for the selected template on open via
+			// /api/inbox/templates/[id]/components. 100 is plenty for the menu.
+			listTemplateMenu(100, 0, access.workspace.id),
+			settingsOverviewPromise,
+			// BORD-PERF (a2): resolve the GB-Agent UI gate on the server from data
+			// we already have (settingsOverview + operator identity), so the client
+			// does not re-fetch /api/inbox/gb-agent/access on every mount and the
+			// Pause Robot control paints on first commit. BORD-1097: chained off
+			// the settings load, so it no longer waits for the conversation list.
+			settingsOverviewPromise.then((overview) =>
+				resolveGbAgentInboxAccess({
+					workspaceId,
+					userId,
+					settingsOverview: overview,
+				}),
+			),
+		]);
+		// BORD-1097 (API-08): AppShell renders only build + environment, so skip
+		// getRuntimeStatus' three count=exact queries on every /inbox load.
+		const runtimeStatus = getRuntimeIdentity();
+		const gbTravioClientContextEnabled = isGbTravioClientContextEnabled(
+			access.workspace.id,
+		);
+		const conversations = deepLinkedConversation
+			? [
+					stripClientContextUnlessEnabled(
+						deepLinkedConversation,
+						access.workspace.id,
+					),
+					...conversationPage.filter(
+						(conversation) => conversation.id !== deepLinkedConversation.id,
+					),
+				]
+			: conversationPage;
+
+		if (
+			shouldShowGettingStartedFlow({
+				role: access.role,
+				onboardingComplete: settingsOverview.onboarding.complete,
+				checklist: settingsOverview.onboarding.checklist,
+			})
+		) {
+			redirect("/settings/getting-started" as Route);
+		}
+
+		// BORD-349: derive a stable operator identity from Supabase auth so
+		// typing broadcasts carry a real name rather than "Operator". The user
+		// id is stable across devices/sessions, which is what the broadcast
+		// channel dedupes on.
+		const rawMeta = (authState.user?.user_metadata ?? {}) as Record<
+			string,
+			unknown
+		>;
+		const metaName =
+			typeof rawMeta.full_name === "string"
+				? rawMeta.full_name
+				: typeof rawMeta.name === "string"
+					? rawMeta.name
+					: typeof rawMeta.display_name === "string"
+						? rawMeta.display_name
+						: undefined;
+		const emailLocalPart =
+			typeof authState.user?.email === "string"
+				? authState.user.email.split("@")[0]
+				: undefined;
+		const currentOperator = {
+			id: authState.userId,
+			name: metaName ?? emailLocalPart ?? t("operatorFallback"),
+		};
+		const flowResponseBubbleEnabled = isInboxFlowResponseBubbleEnabled();
+		const wildixClickToCallEnabled = Boolean(
+			settingsOverview.developer?.integrations?.find(
+				(integration) => integration.id === WILDIX_CLICK_TO_CALL_INTEGRATION_ID,
+			)?.enabled,
+		);
+
+		return (
+			<AppShell
+				description={t("description")}
+				runtimeStatus={runtimeStatus}
+				title={t("title")}
+				noPadding
+			>
+				<InboxWorkspace
+					initialConversations={conversations}
+					templates={templates}
+					workspaceId={access.workspace.id}
+					channels={settingsOverview.channels}
+					currentOperator={currentOperator}
+					initialConversationId={initialConversationId}
+					initialContactId={initialContactId}
+					shouldStartContactConversation={shouldStartContactConversation}
+					flowResponseBubbleEnabled={flowResponseBubbleEnabled}
+					gbTravioClientContextEnabled={gbTravioClientContextEnabled}
+					wildixClickToCallEnabled={wildixClickToCallEnabled}
+					initialGbAgentAccess={gbAgentAccess}
+				/>
+			</AppShell>
+		);
 	});
-	const gbTravioClientContextEnabled = isGbTravioClientContextEnabled(
-		access.workspace.id,
-	);
-	const conversations = deepLinkedConversation
-		? [
-				stripClientContextUnlessEnabled(
-					deepLinkedConversation,
-					access.workspace.id,
-				),
-				...conversationPage.filter(
-					(conversation) => conversation.id !== deepLinkedConversation.id,
-				),
-			]
-		: conversationPage;
-
-	if (
-		shouldShowGettingStartedFlow({
-			role: access.role,
-			onboardingComplete: settingsOverview.onboarding.complete,
-			checklist: settingsOverview.onboarding.checklist,
-		})
-	) {
-		redirect("/settings/getting-started" as Route);
-	}
-
-	// BORD-349: derive a stable operator identity from Supabase auth so
-	// typing broadcasts carry a real name rather than "Operator". The user
-	// id is stable across devices/sessions, which is what the broadcast
-	// channel dedupes on.
-	const rawMeta = (authState.user?.user_metadata ?? {}) as Record<
-		string,
-		unknown
-	>;
-	const metaName =
-		typeof rawMeta.full_name === "string"
-			? rawMeta.full_name
-			: typeof rawMeta.name === "string"
-				? rawMeta.name
-				: typeof rawMeta.display_name === "string"
-					? rawMeta.display_name
-					: undefined;
-	const emailLocalPart =
-		typeof authState.user?.email === "string"
-			? authState.user.email.split("@")[0]
-			: undefined;
-	const currentOperator = {
-		id: authState.userId,
-		name: metaName ?? emailLocalPart ?? t("operatorFallback"),
-	};
-	const flowResponseBubbleEnabled = isInboxFlowResponseBubbleEnabled();
-	const wildixClickToCallEnabled = Boolean(
-		settingsOverview.developer?.integrations?.find(
-			(integration) => integration.id === WILDIX_CLICK_TO_CALL_INTEGRATION_ID,
-		)?.enabled,
-	);
-
-	return (
-		<AppShell
-			description={t("description")}
-			runtimeStatus={runtimeStatus}
-			title={t("title")}
-			noPadding
-		>
-			<InboxWorkspace
-				initialConversations={conversations}
-				templates={templates}
-				workspaceId={access.workspace.id}
-				channels={settingsOverview.channels}
-				currentOperator={currentOperator}
-				initialConversationId={initialConversationId}
-				initialContactId={initialContactId}
-				shouldStartContactConversation={shouldStartContactConversation}
-				flowResponseBubbleEnabled={flowResponseBubbleEnabled}
-				gbTravioClientContextEnabled={gbTravioClientContextEnabled}
-				wildixClickToCallEnabled={wildixClickToCallEnabled}
-				initialGbAgentAccess={gbAgentAccess}
-			/>
-		</AppShell>
-	);
-};
 
 export default InboxPage;

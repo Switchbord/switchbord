@@ -8,6 +8,8 @@
 	"exports": {
 		".": "./src/index.ts",
 		"./keys": "./keys.ts",
+		"./read-cache": "./read-cache.ts",
+		"./request-scope": "./request-scope.ts",
 		"./types": "./types.ts"
 	},
 	"scripts": {
