@@ -2,6 +2,16 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.162 — 2026-11-17
+
+### Fixed
+- **Workspace logos and contact avatars display again under private media (BORD-1128).** Uploads stored the direct S3 URL, which returns 403 now that the bucket is private, so the settings preview, sidebar, workspace switcher and contact avatars showed broken images.
+  - The stored URLs are now mapped at read time to the authorized `/api/media/...` route.
+    - **Logos:** the logo upload/read responses and the workspace context.
+    - **Contact avatars:** the avatar upload response, the inbox (SSR plus the conversations list, `?ids=` and detail routes) and contacts (SSR, list, create, update).
+  - The database keeps the canonical storage URL, so existing logos display without a re-upload. With the flag off, nothing changes.
+- **Public API unchanged.** `/v1/contacts`, `/v1/contacts/{id}`, `/internal/contacts` and `/v1/conversations` keep returning `avatarUrl` exactly as stored, and a new API contract test checks this.
+
 ## v0.18.161 — 2026-11-17
 
 ### Fixed
