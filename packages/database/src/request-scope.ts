@@ -72,6 +72,16 @@ export const runInRequestScope = <T>(scope: RequestScope, fn: () => T): T =>
 	requestScopeStorage.run(scope, fn);
 
 /**
+ * Runs `fn` with NO active request scope, even when called from inside one.
+ * Use it to create long-lived objects (singleton clients, timers). Any
+ * setInterval/setTimeout they register would otherwise capture the creating
+ * request's scope (its memo of one tenant's auth/access/settings) for the
+ * instance's lifetime.
+ */
+export const runOutsideRequestScope = <T>(fn: () => T): T =>
+	requestScopeStorage.exit(fn);
+
+/**
  * Runs `fn` inside the active scope when there is one (nested entry points
  * join the outer request), otherwise inside `createScope()`.
  */
