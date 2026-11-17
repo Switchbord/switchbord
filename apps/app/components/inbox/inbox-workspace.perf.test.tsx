@@ -572,6 +572,22 @@ describe("InboxWorkspace render/fetch budgets (BORD-1101)", {
 		expect(rows).toBeGreaterThanOrEqual(250);
 	});
 
+	it("FE-06 [mobile list flag]: 250 conversations mount a bounded number of rows", async () => {
+		enableFlag("NEXT_PUBLIC_INBOX_MOBILE_VIRTUAL_LIST");
+		await mountInbox({ mobile: true });
+		const rows = screen.queryAllByText(/^Contact \d{4}$/).length;
+		report[`mount: mobile rows mounted for 250 conversations${flagSuffix()}`] =
+			{
+				rootRenders: hub.state.rootRenders,
+				reconnects: 0,
+				fetches: summarizeFetches(fetchCalls),
+				extra: { rowsMounted: rows },
+			};
+		expect(rows).toBeGreaterThan(0);
+		expect(rows).toBeLessThan(40);
+		expect(screen.getAllByText(contactName(0)).length).toBeGreaterThan(0);
+	});
+
 	it("FE-12: 10 s with a conversation open and nobody typing → 0 root renders", async () => {
 		await mountInbox();
 		const m = await measure("idle 10 s, conversation open", () =>
