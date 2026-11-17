@@ -2,6 +2,22 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.153 — 2026-11-17
+
+### Fixed
+- **Conversation notes can be edited and deleted (BORD-1105).**
+  - The `notes/[noteId]` route was missing, so edit and delete returned 404. It now has PATCH and DELETE handlers that run verified `auth()` and the workspace access check.
+  - Only the note's author may edit or delete, and only inside their own workspace and conversation. Any other case, including a non-UUID id, gets the same 404.
+  - The inbox now passes the operator id to the notes panel, so authors see the edit and delete controls.
+- **Crons.**
+  - The billing sync cron now accepts the GET that Vercel Cron sends. The API middleware lets `CRON_SECRET` through only under `/api/internal/cron/`, and each handler re-checks it in constant time. A missing or empty secret fails closed (503) in production.
+  - The keep-alive cron pointed at a route that never existed and is removed.
+- **Campaign reply buttons are no longer Italian-only.** The labels come from the 7 locale files with an English fallback; the Italian copy is unchanged.
+
+### Added
+- Daily schedules for the rollup (00:30 UTC), retention (03:00 UTC) and spike-alert (14:00 UTC) crons. **The retention sweep deletes data, so it does nothing unless `RETENTION_SWEEP_ENABLED=true`**; the owner decides when to enable it.
+- AI agent token prices now live in one typed config module (`apps/app/lib/agent-token-pricing.ts`). The values are unchanged.
+
 ## v0.18.152 — 2026-11-17
 
 ### Changed
