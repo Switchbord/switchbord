@@ -7,6 +7,7 @@ import {
 import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { withConversationContactDisplayMedia } from "@/lib/contact-display";
 import { stripClientContextUnlessEnabled } from "@/lib/gb-travio-client-context";
 import {
 	getRequestAuth,
@@ -188,7 +189,13 @@ const listInboxConversations = async (request: Request) => {
 					...(hasAssigneeFilter ? { assigneeIds } : {}),
 				},
 			);
-			return NextResponse.json({ conversations, nextCursor });
+			// BORD-1128: contact avatars as authorized /api/media paths.
+			return NextResponse.json({
+				conversations: conversations.map((conversation) =>
+					withConversationContactDisplayMedia(conversation),
+				),
+				nextCursor,
+			});
 		}
 
 		const requestedConversations = await Promise.all(
@@ -205,7 +212,9 @@ const listInboxConversations = async (request: Request) => {
 		);
 
 		const conversations = filteredConversations.map((conversation) =>
-			stripClientContextUnlessEnabled(conversation, workspaceId),
+			withConversationContactDisplayMedia(
+				stripClientContextUnlessEnabled(conversation, workspaceId),
+			),
 		);
 
 		return NextResponse.json({
@@ -238,9 +247,15 @@ const startInboxConversation = async (request: Request) => {
 			payload.contactId,
 			payload.channelId,
 		);
-		return NextResponse.json(result, {
-			status: result.mode === "created" ? 201 : 200,
-		});
+		return NextResponse.json(
+			{
+				...result,
+				conversation: withConversationContactDisplayMedia(result.conversation),
+			},
+			{
+				status: result.mode === "created" ? 201 : 200,
+			},
+		);
 	} catch (error) {
 		return inboxErrorResponse(error);
 	}

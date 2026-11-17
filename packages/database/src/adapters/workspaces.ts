@@ -14,6 +14,7 @@ import {
 	WILDIX_CLICK_TO_CALL_INTEGRATION_NAME,
 	WILDIX_CLICK_TO_CALL_INTEGRATION_NOTES,
 } from "@repo/domain";
+import { resolveMediaDisplayUrl } from "@repo/storage/media-url";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "../../types";
 import {
@@ -616,10 +617,12 @@ export async function listUserWorkspaces(
 		};
 		// Extract logoUrl from metadata if present
 		const metadataRecord = extractPayloadRecord(ws.metadata) ?? {};
-		const logoUrl =
+		// BORD-1128: authorized /api/media path under STORAGE_PRIVATE_MEDIA.
+		const logoUrl = resolveMediaDisplayUrl(
 			typeof metadataRecord.logoUrl === "string"
 				? metadataRecord.logoUrl
-				: null;
+				: null,
+		);
 
 		return {
 			workspaceId: ws.id,
@@ -630,6 +633,32 @@ export async function listUserWorkspaces(
 		};
 	});
 }
+
+/**
+ * BORD-1128: workspaces.logo_url / logo_thumb_url hold the canonical storage
+ * URL, a private object under STORAGE_PRIVATE_MEDIA. They are mapped once
+ * here, the boundary that feeds the operator-access workspace, the app shell
+ * sidebar and the workspace switcher, to the authorized /api/media path.
+ * External URLs and flag off are unchanged; absent columns stay absent.
+ */
+const withWorkspaceLogoDisplayUrls = (workspace: unknown): WorkspaceContext => {
+	const row = workspace as
+		| (WorkspaceContext & {
+				readonly logo_url?: string | null;
+				readonly logo_thumb_url?: string | null;
+		  })
+		| null;
+	if (!row) return row as unknown as WorkspaceContext;
+	return {
+		...row,
+		...("logo_url" in row
+			? { logo_url: resolveMediaDisplayUrl(row.logo_url) }
+			: {}),
+		...("logo_thumb_url" in row
+			? { logo_thumb_url: resolveMediaDisplayUrl(row.logo_thumb_url) }
+			: {}),
+	};
+};
 
 export const getUserWorkspacesFromSupabase = async (
 	admin: SupabaseClient<Database>,
@@ -648,7 +677,7 @@ export const getUserWorkspacesFromSupabase = async (
 	if (result.error) throw result.error;
 
 	return (result.data ?? []).map((row) => ({
-		workspace: row.workspaces as unknown as WorkspaceContext,
+		workspace: withWorkspaceLogoDisplayUrls(row.workspaces),
 		role: row.role as WorkspaceMemberRole,
 	}));
 };

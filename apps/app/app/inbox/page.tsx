@@ -10,6 +10,7 @@ import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { AppShell } from "@/components/app-shell";
 import { InboxWorkspace } from "@/components/inbox-workspace";
+import { withConversationContactDisplayMedia } from "@/lib/contact-display";
 import { resolveGbAgentInboxAccess } from "@/lib/gb-agent-inbox-access";
 import {
 	isGbTravioClientContextEnabled,
@@ -143,17 +144,20 @@ const InboxPage = async ({
 		const gbTravioClientContextEnabled = isGbTravioClientContextEnabled(
 			access.workspace.id,
 		);
-		const conversations = deepLinkedConversation
-			? [
-					stripClientContextUnlessEnabled(
-						deepLinkedConversation,
-						access.workspace.id,
-					),
-					...conversationPage.filter(
-						(conversation) => conversation.id !== deepLinkedConversation.id,
-					),
-				]
-			: conversationPage;
+		// BORD-1128: contact avatars as authorized /api/media paths.
+		const conversations = (
+			deepLinkedConversation
+				? [
+						stripClientContextUnlessEnabled(
+							deepLinkedConversation,
+							access.workspace.id,
+						),
+						...conversationPage.filter(
+							(conversation) => conversation.id !== deepLinkedConversation.id,
+						),
+					]
+				: conversationPage
+		).map((conversation) => withConversationContactDisplayMedia(conversation));
 
 		if (
 			shouldShowGettingStartedFlow({

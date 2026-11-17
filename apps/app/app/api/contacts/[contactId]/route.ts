@@ -2,6 +2,7 @@ import { deleteContact, updateContact } from "@repo/database";
 import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { withContactDisplayMedia } from "@/lib/contact-display";
 import {
 	requireContactDeletionAccess,
 	requireContactManagementAccess,
@@ -65,7 +66,7 @@ export const PATCH = async (
 		const raw = await request.json().catch(() => ({}));
 		const payload = updateContactSchema.parse(raw);
 		const contact = await updateContact(workspaceId, contactId, payload);
-		return NextResponse.json({ contact });
+		return NextResponse.json({ contact: withContactDisplayMedia(contact) });
 	} catch (error) {
 		return errorResponse(error);
 	}
