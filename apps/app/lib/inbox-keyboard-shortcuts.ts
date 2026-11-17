@@ -151,6 +151,9 @@ export const resolveInboxShortcutAction = (
  * active element is **not** an `<input>`, `<textarea>`, or `[contenteditable]`.
  * Exceptions are Escape, tab traversal, Draft-with-me, and Ctrl/Cmd+E archive,
  * which are intentionally composer-safe.
+ *
+ * Key presses whose default was already prevented (an open overlay, menu or
+ * picker handled them) are ignored, so Escape dismisses only the topmost layer.
  */
 export function useInboxShortcuts({
 	onNavigateDown,
@@ -201,7 +204,12 @@ export function useInboxShortcuts({
 
 	const handleKeyDown = useCallback(
 		(event: KeyboardEvent) => {
-			if (!enabled) return;
+			// A key someone already handled is not ours (BORD-1129). Radix overlays
+			// (popover, dialog, ⌘K, menus) handle Escape/arrows/Enter in a
+			// `document` listener and call preventDefault() without
+			// stopPropagation(), so without this check one Escape closed the
+			// overlay *and* the open conversation.
+			if (!enabled || event.defaultPrevented) return;
 
 			const target = event.target as HTMLElement | null;
 			if (!target) return;
