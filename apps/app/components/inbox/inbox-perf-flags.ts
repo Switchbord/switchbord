@@ -15,6 +15,14 @@ const isOn = (value: string | undefined): boolean => {
  * the 250-row catch-up refetch while the socket is healthy and the tab was
  * hidden for less than a minute. A dead socket, a reported channel error or
  * a longer absence still recovers exactly as before.
+ *
+ * Roll out only after the always-on review fixes of PR #1616 (B1 drafts
+ * resync, note 1 broad/targeted sequencing) have been live, and accept the
+ * trade-offs of review note 4: a skipped wake also skips the wake drafts
+ * resync and the list catch-up for absences under 60 s, and the 15 s
+ * OWN_TEARDOWN_CLOSED_GRACE_MS also masks a genuine CLOSED that lands within
+ * 15 s of our own reconnect.
+ * Review: https://github.com/Switchbord/switchbord/pull/1616
  */
 export const isInboxWakeSkipWhenHealthyEnabled = (): boolean =>
 	isOn(process.env.NEXT_PUBLIC_INBOX_WAKE_SKIP_WHEN_HEALTHY);
@@ -24,6 +32,16 @@ export const isInboxWakeSkipWhenHealthyEnabled = (): boolean =>
  * carries a message row (or a message status) for a conversation that is
  * already loaded, the follow-up `?ids=…&envelopeOnly=1` refetch is skipped.
  * Events for conversations not loaded yet still refetch.
+ *
+ * DO NOT ENABLE until the skipped envelope fields are reconciled, e.g. by a
+ * coarse throttled envelope refresh or events that carry the envelope
+ * (PR #1616 review, note 2). Today the delta updates only messages, a
+ * client-side unreadCount +1, lastMessageAt and the order, so after an
+ * inbound message these stay stale: serviceWindowState /
+ * serviceWindowClosesAt (the "template only" badge), status / archive /
+ * reopen, auto-assignment, SLA deadline and first response, gbAgentDraft and
+ * review, and unreadCount (never reconciled with reads in another tab).
+ * Review: https://github.com/Switchbord/switchbord/pull/1616
  */
 export const isInboxRealtimeDeltaApplyEnabled = (): boolean =>
 	isOn(process.env.NEXT_PUBLIC_INBOX_REALTIME_DELTA_APPLY);
@@ -33,6 +51,12 @@ export const isInboxRealtimeDeltaApplyEnabled = (): boolean =>
  * during a continuous event storm and split the id set into requests of at
  * most 100 ids (the route rejects more with 400 `invalid_ids`, which the
  * client swallowed, leaving rows stale).
+ *
+ * Requires the note-1 sequencing fix in refreshConversations (PR #1616):
+ * each flush starts targeted refreshes, which used to discard any broad
+ * refresh in flight (review note 3). Do not enable on a build without it;
+ * more frequent flushes also mean more requests per storm.
+ * Review: https://github.com/Switchbord/switchbord/pull/1616
  */
 export const isInboxRefreshChunkingEnabled = (): boolean =>
 	isOn(process.env.NEXT_PUBLIC_INBOX_REFRESH_CHUNKING);

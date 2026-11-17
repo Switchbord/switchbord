@@ -226,6 +226,14 @@ const buildConversations = (count: number): Conversation[] => {
 
 const fetchCalls: string[] = [];
 const rejectedCalls: string[] = [];
+// Review B1: what GET /api/conversations/:id/drafts returns. Server-side
+// producers (response-AI agent.run, campaign responder) insert a row here
+// without any broadcast, and message_drafts is not in the realtime
+// publication, so the client only sees it on its next drafts fetch.
+const serverDrafts: Record<string, readonly unknown[]> = {};
+// Review note 1: latency of broad list refreshes (fake ms). The response is a
+// snapshot taken when the request arrives, like a server read.
+let broadRefreshDelayMs = 0;
 const jsonResponse = (body: unknown) =>
 	new Response(JSON.stringify(body), {
 		status: 200,
@@ -258,7 +266,22 @@ const installFetch = (conversations: Conversation[]) => {
 				const list = ids
 					? conversations.filter((c) => ids.split(",").includes(c.id))
 					: conversations.slice(0, limit);
-				return jsonResponse({ conversations: list, nextCursor: null });
+				const response = jsonResponse({
+					conversations: list,
+					nextCursor: null,
+				});
+				if (!ids && broadRefreshDelayMs > 0) {
+					await new Promise((resolve) =>
+						setTimeout(resolve, broadRefreshDelayMs),
+					);
+				}
+				return response;
+			}
+			const draftsMatch = parsed.pathname.match(
+				/^\/api\/conversations\/([^/]+)\/drafts$/,
+			);
+			if (draftsMatch?.[1]) {
+				return jsonResponse({ drafts: serverDrafts[draftsMatch[1]] ?? [] });
 			}
 			return jsonResponse({});
 		}),
@@ -424,6 +447,8 @@ beforeEach(() => {
 	hub.state.channelJoins = {};
 	fetchCalls.length = 0;
 	rejectedCalls.length = 0;
+	for (const key of Object.keys(serverDrafts)) delete serverDrafts[key];
+	broadRefreshDelayMs = 0;
 	window.localStorage.clear();
 	vi.stubGlobal(
 		"matchMedia",
@@ -623,7 +648,7 @@ describe("InboxWorkspace render/fetch budgets (BORD-1101)", {
 		expect(screen.queryByText("Other is typing…")).toBeNull();
 	});
 
-	it("FE-01: one MESSAGE_RECEIVED → ≤1 targeted refetch, no drafts refetch / channel re-join", async () => {
+	it("FE-01: one MESSAGE_RECEIVED → ≤1 targeted refetch, ≤1 throttled drafts resync, no channel re-join", async () => {
 		const { conversations } = await mountInbox();
 		const target = conversations[5];
 		if (!target) throw new Error("fixture");
@@ -633,11 +658,11 @@ describe("InboxWorkspace render/fetch budgets (BORD-1101)", {
 		});
 		expect(m.fetches.broad).toBe(0);
 		expect(m.fetches.targeted).toBeLessThanOrEqual(1);
-		expect(drafts(m)).toBe(0);
+		expect(drafts(m)).toBeLessThanOrEqual(1);
 		expect(m.extra?.draftChannelRejoins ?? 0).toBe(0);
 	});
 
-	it("FE-01 [delta flag]: MESSAGE_RECEIVED for a loaded conversation → 0 refetches", async () => {
+	it("FE-01 [delta flag]: MESSAGE_RECEIVED for a loaded conversation → 0 list refetches", async () => {
 		enableFlag("NEXT_PUBLIC_INBOX_REALTIME_DELTA_APPLY");
 		const { conversations } = await mountInbox();
 		const target = conversations[5];
@@ -646,7 +671,9 @@ describe("InboxWorkspace render/fetch budgets (BORD-1101)", {
 			emit("onMessageNew", inboundPayload(target.id));
 			await flush(1_000);
 		});
-		expect(m.fetches.total).toBe(0);
+		expect(m.fetches.broad + m.fetches.targeted).toBe(0);
+		// Drafts freshness does not depend on the flag (review B1).
+		expect(drafts(m)).toBeLessThanOrEqual(1);
 		// the row was still updated from the payload
 		expect(screen.getAllByText("hello 1").length).toBeGreaterThan(0);
 	});
@@ -664,7 +691,7 @@ describe("InboxWorkspace render/fetch budgets (BORD-1101)", {
 		expect(m.fetches.targeted).toBe(1);
 	});
 
-	it("FE-01: one message status update → no drafts refetch", async () => {
+	it("FE-01: one message status update → ≤1 throttled drafts resync", async () => {
 		const { conversations } = await mountInbox();
 		const target = conversations[0];
 		if (!target) throw new Error("fixture");
@@ -678,10 +705,10 @@ describe("InboxWorkspace render/fetch budgets (BORD-1101)", {
 			await flush(1_000);
 		});
 		expect(m.fetches.targeted).toBeLessThanOrEqual(1);
-		expect(drafts(m)).toBe(0);
+		expect(drafts(m)).toBeLessThanOrEqual(1);
 	});
 
-	it("FE-01 [delta flag]: status events never refetch", async () => {
+	it("FE-01 [delta flag]: status events never refetch the list", async () => {
 		enableFlag("NEXT_PUBLIC_INBOX_REALTIME_DELTA_APPLY");
 		const { conversations } = await mountInbox();
 		const target = conversations[0];
@@ -695,7 +722,8 @@ describe("InboxWorkspace render/fetch budgets (BORD-1101)", {
 			});
 			await flush(1_000);
 		});
-		expect(m.fetches.total).toBe(0);
+		expect(m.fetches.broad + m.fetches.targeted).toBe(0);
+		expect(drafts(m)).toBeLessThanOrEqual(1);
 	});
 
 	const storm = async (conversations: readonly Conversation[]) => {
@@ -708,12 +736,12 @@ describe("InboxWorkspace render/fetch budgets (BORD-1101)", {
 		await flush(2_000);
 	};
 
-	it("FE-02: storm of 150 events → no per-event drafts refetch", async () => {
+	it("FE-02: storm of 150 events → drafts resync collapses to ≤2 fetches, no channel re-join", async () => {
 		const { conversations } = await mountInbox();
 		const m = await measure("storm: 150 MESSAGE_RECEIVED in 1.5 s", () =>
 			storm(conversations),
 		);
-		expect(drafts(m)).toBe(0);
+		expect(drafts(m)).toBeLessThanOrEqual(2);
 		expect(m.extra?.draftChannelRejoins ?? 0).toBe(0);
 	});
 
@@ -763,7 +791,7 @@ describe("InboxWorkspace render/fetch budgets (BORD-1101)", {
 			},
 		);
 		expect(m.fetches.broad).toBe(1);
-		expect(drafts(m)).toBe(0);
+		expect(drafts(m)).toBeLessThanOrEqual(1);
 	});
 
 	it("FE-05: typing 20 characters → one root render per keystroke, no fetches", async () => {
@@ -866,5 +894,192 @@ describe("InboxWorkspace render/fetch budgets (BORD-1101)", {
 		});
 		expect(m.reconnects).toBe(1);
 		expect(m.fetches.broad).toBe(1);
+	});
+});
+
+// Review B1: message_drafts is not in the supabase_realtime publication and
+// agent.run / campaign-responder drafts are not broadcast, so the open
+// conversation's drafts must be resynced from the events the inbox does get.
+describe("drafts freshness without a drafts realtime feed (PR #1616 review B1)", {
+	timeout: 60_000,
+}, () => {
+	const DRAFT_ID = "dddddddd-0000-4000-8000-000000000001";
+	const pendingDraft = (conversationId: string, content: string) => ({
+		id: DRAFT_ID,
+		conversation_id: conversationId,
+		source: "agent",
+		agent_id: null,
+		content,
+		proposed_at: new Date().toISOString(),
+		status: "pending",
+		metadata: null,
+		inbound_message_id: null,
+	});
+	// The open conversation shows the draft: seeded into the composer or
+	// rendered by the drafts UI.
+	const composerHas = (text: string) =>
+		Array.from(document.querySelectorAll("textarea")).some((element) =>
+			(element as HTMLTextAreaElement).value.includes(text),
+		) ||
+		Array.from(document.querySelectorAll("[contenteditable]")).some((element) =>
+			(element.textContent ?? "").includes(text),
+		) ||
+		(document.body.textContent ?? "").includes(text);
+	// The composer draft store is module-global (earlier cases typed into
+	// this conversation): start empty, as the never-overwrite seeding needs.
+	const clearComposer = async () => {
+		const composer = document.querySelector(
+			"#inbox-message-composer",
+		) as HTMLTextAreaElement | null;
+		if (!composer) throw new Error("composer missing");
+		act(() => {
+			fireEvent.change(composer, { target: { value: "" } });
+		});
+		await flush(50);
+	};
+
+	it("B1: a server-side draft appears after the next event in ANOTHER conversation", async () => {
+		const { conversations } = await mountInbox();
+		await clearComposer();
+		const open = conversations[0];
+		const other = conversations[5];
+		if (!open || !other) throw new Error("fixture");
+		// The worker's agent.run inserted a draft: no broadcast.
+		serverDrafts[open.id] = [pendingDraft(open.id, "AI reply after event")];
+		const m = await measure(
+			"drafts: server draft, then MESSAGE_RECEIVED in another conversation",
+			async () => {
+				emit("onMessageNew", inboundPayload(other.id, 7));
+				await flush(2_500);
+			},
+		);
+		expect(drafts(m)).toBe(1);
+		expect(composerHas("AI reply after event")).toBe(true);
+	});
+
+	it("B1: a server-side draft appears after CONVERSATION_UPDATED for the open conversation", async () => {
+		const { conversations } = await mountInbox();
+		await clearComposer();
+		const open = conversations[0];
+		if (!open) throw new Error("fixture");
+		serverDrafts[open.id] = [pendingDraft(open.id, "AI reply after update")];
+		const m = await measure(
+			"drafts: server draft, then CONVERSATION_UPDATED for the open conversation",
+			async () => {
+				emit("onConversationUpdated", { conversationId: open.id });
+				await flush(2_500);
+			},
+		);
+		expect(drafts(m)).toBe(1);
+		expect(composerHas("AI reply after update")).toBe(true);
+	});
+
+	it("B1: a server-side draft appears after a wake (alt-tab) reconnect, fetched once", async () => {
+		const { conversations } = await mountInbox();
+		await clearComposer();
+		const open = conversations[0];
+		if (!open) throw new Error("fixture");
+		serverDrafts[open.id] = [pendingDraft(open.id, "AI reply after wake")];
+		const m = await measure("drafts: server draft, then alt-tab", altTab);
+		expect(m.reconnects).toBe(1);
+		expect(drafts(m)).toBe(1);
+		expect(composerHas("AI reply after wake")).toBe(true);
+	});
+
+	it("B1: a burst of 150 events → ≤2 drafts fetches, and the trailing fetch honours the last event", async () => {
+		const { conversations } = await mountInbox();
+		await clearComposer();
+		const open = conversations[0];
+		if (!open) throw new Error("fixture");
+		const m = await measure(
+			"drafts: 150-event burst, draft created before the last event",
+			async () => {
+				for (let index = 0; index < 150; index += 1) {
+					const target = conversations[index + 1];
+					if (!target) throw new Error("fixture");
+					if (index === 149) {
+						serverDrafts[open.id] = [
+							pendingDraft(open.id, "AI reply after burst"),
+						];
+					}
+					emit("onMessageNew", inboundPayload(target.id, 300 + index));
+					await flush(10);
+				}
+				await flush(2_000);
+			},
+		);
+		expect(drafts(m)).toBeGreaterThanOrEqual(1);
+		expect(drafts(m)).toBeLessThanOrEqual(2);
+		expect(m.extra?.draftChannelRejoins ?? 0).toBe(0);
+		expect(composerHas("AI reply after burst")).toBe(true);
+	});
+
+	it("B1: with no conversation open, events never fetch drafts", async () => {
+		await mountInbox({ count: 0 });
+		const m = await measure(
+			"drafts: events with no conversation open",
+			async () => {
+				for (let index = 0; index < 5; index += 1) {
+					emit(
+						"onMessageNew",
+						inboundPayload(convId(900 + index), 400 + index),
+					);
+					await flush(500);
+				}
+				emit("onConversationUpdated", { webhookEventId: "evt-none" });
+				await flush(2_500);
+			},
+		);
+		expect(drafts(m)).toBe(0);
+	});
+});
+
+// Review note 1 (pre-existing): every targeted refresh bumped the broad
+// sequence, so the wake catch-up (broad, then [selectedId]) was dropped
+// whenever a conversation was open.
+describe("wake catch-up with a conversation open (PR #1616 review note 1)", {
+	timeout: 60_000,
+}, () => {
+	it("note 1: a row changed server-side while away is applied by the alt-tab catch-up", async () => {
+		const { conversations } = await mountInbox();
+		const row = conversations[3];
+		if (!row) throw new Error("fixture");
+		conversations[3] = {
+			...row,
+			contact: { ...row.contact, name: "Renamed while away" },
+		} as Conversation;
+		const m = await measure(
+			"alt-tab catch-up applies a server-side change (thread open)",
+			altTab,
+		);
+		expect(m.fetches.broad).toBe(1);
+		expect(screen.queryAllByText("Renamed while away").length).toBeGreaterThan(
+			0,
+		);
+	});
+
+	it("note 1: an older broad response never overwrites a newer targeted refresh", async () => {
+		const { conversations } = await mountInbox();
+		const row = conversations[3];
+		if (!row) throw new Error("fixture");
+		broadRefreshDelayMs = 500;
+		// Broad refresh: the server reads the old row now, answers 500 ms later.
+		emit("onConversationUpdated", { webhookEventId: "evt-broad" });
+		await flush(150);
+		conversations[3] = {
+			...row,
+			contact: { ...row.contact, name: "Renamed after broad" },
+		} as Conversation;
+		emit("onConversationUpdated", { conversationId: row.id });
+		await flush(150);
+		expect(screen.queryAllByText("Renamed after broad").length).toBeGreaterThan(
+			0,
+		);
+		// The older broad snapshot lands last: the newer row must survive.
+		await flush(1_000);
+		expect(screen.queryAllByText("Renamed after broad").length).toBeGreaterThan(
+			0,
+		);
+		expect(screen.queryAllByText(contactName(3)).length).toBe(0);
 	});
 });

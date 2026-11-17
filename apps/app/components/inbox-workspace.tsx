@@ -166,6 +166,11 @@ import {
 	REALTIME_REFRESH_DEBOUNCE_MS,
 	resolveRefreshQueueDelay,
 } from "./inbox/inbox-perf-flags";
+import {
+	applyBroadRefreshKeepingNewerRows,
+	createDraftsResyncScheduler,
+	type DraftsResyncScheduler,
+} from "./inbox/inbox-refresh-sync";
 
 // BORD-FCP phase 1: code-split heavy, conditionally-visible leaves out of the
 // eager /inbox bundle. EmojiPicker drags in the full emoji-data table (~1.4k
@@ -371,7 +376,6 @@ import { resolveComposerKeyAction, useSendMode } from "./inbox/use-send-mode";
 import { InboxMobileLayout } from "./inbox-mobile-layout";
 import { InboxSidebar } from "./inbox-sidebar";
 import {
-	applyBroadRefreshPreservation,
 	applyRealtimeMessageToConversations,
 	applyRealtimeStatusToConversations,
 	buildInboxConversationTab,
@@ -944,6 +948,17 @@ export const InboxWorkspace = ({
 	const pendingConversationRefreshIdsRef = useRef<Set<string>>(new Set());
 	// BORD-1101: when the oldest id entered the refresh queue (chunking flag).
 	const refreshQueueFirstAtRef = useRef<number | null>(null);
+	// BORD-1101 (PR #1616 review B1): bounded resync of the open
+	// conversation's pending drafts from realtime events and wake. Server-side
+	// drafts are not broadcast and message_drafts is not in the realtime
+	// publication. Created once; reads everything through refs.
+	const draftsResyncRef = useRef<DraftsResyncScheduler | null>(null);
+	draftsResyncRef.current ??= createDraftsResyncScheduler({
+		getConversationId: () => selectedConversationIdRef.current || null,
+		fetchDrafts: (conversationId) => {
+			void fetchPendingDraftsRef.current(conversationId);
+		},
+	});
 	const refreshInFlightCountRef = useRef(0);
 	const latestRefreshRequestRef = useRef(0);
 	const targetedRefreshSequenceRef = useRef(0);
@@ -1964,8 +1979,19 @@ export const InboxWorkspace = ({
 	const refreshConversations = useCallback(
 		async (conversationIds?: readonly string[]) => {
 			const uniqueConversationIds = Array.from(new Set(conversationIds ?? []));
-			const requestId = latestRefreshRequestRef.current + 1;
-			latestRefreshRequestRef.current = requestId;
+			// BORD-1101 (PR #1616 review note 1): only a newer BROAD request
+			// supersedes a broad response. Targeted refreshes bumped this too,
+			// so the wake catch-up (broad, then [selectedId] right after) was
+			// always dropped while a conversation was open. Rows with a newer
+			// targeted refresh are protected when the broad response lands.
+			const isBroadRequest = uniqueConversationIds.length === 0;
+			const requestId = isBroadRequest
+				? latestRefreshRequestRef.current + 1
+				: latestRefreshRequestRef.current;
+			if (isBroadRequest) {
+				latestRefreshRequestRef.current = requestId;
+			}
+			const targetedSeqAtStart = targetedRefreshSequenceRef.current;
 			const targetedRequestSeq =
 				uniqueConversationIds.length > 0
 					? targetedRefreshSequenceRef.current + 1
@@ -2033,10 +2059,7 @@ export const InboxWorkspace = ({
 					return;
 				}
 
-				if (
-					uniqueConversationIds.length === 0 &&
-					latestRefreshRequestRef.current !== requestId
-				) {
+				if (isBroadRequest && latestRefreshRequestRef.current !== requestId) {
 					return;
 				}
 
@@ -2091,8 +2114,16 @@ export const InboxWorkspace = ({
 					// any open thread to only the server's latest-page slice whenever a
 					// realtime trigger or filter change fires — the "messages disappear
 					// after a few seconds" regression (BORD-564 era, introduced in #1039).
+					// A targeted refresh started after this request read its rows
+					// later: those keep the local row, not this older snapshot.
+					const startedSeqs = latestTargetedRefreshStartedSeqRef.current;
 					setLocalConversations((current) =>
-						applyBroadRefreshPreservation(current, refreshedConversations),
+						applyBroadRefreshKeepingNewerRows(
+							current,
+							refreshedConversations,
+							(conversationId) =>
+								(startedSeqs.get(conversationId) ?? 0) > targetedSeqAtStart,
+						),
 					);
 				}
 			} catch {
@@ -2906,6 +2937,8 @@ export const InboxWorkspace = ({
 			if (selectedId) {
 				void refreshConversationsRef.current([selectedId]);
 			}
+			// BORD-1101 (review B1): and its drafts (no replay for drafts).
+			draftsResyncRef.current?.request();
 		},
 	});
 	const noteRealtimeChannelDegradedRef = useRef(noteRealtimeChannelDegraded);
@@ -3121,6 +3154,9 @@ export const InboxWorkspace = ({
 					} else {
 						queueConversationRefresh(cid);
 					}
+					// BORD-1101 (review B1): any event may follow a server-side
+					// draft; resync the open conversation's drafts (throttled).
+					draftsResyncRef.current?.request();
 					const notification =
 						buildNotificationForRealtimePayloadRef.current(payload);
 					if (notification) {
@@ -3135,6 +3171,7 @@ export const InboxWorkspace = ({
 					const appliedAsDelta =
 						cid !== null && canApplyStatusAsDelta(payload, cid);
 					applyRealtimeStatus(payload);
+					draftsResyncRef.current?.request();
 					if (appliedAsDelta && cid) {
 						dispatchToCacheBridge(cid);
 						return;
@@ -3149,6 +3186,7 @@ export const InboxWorkspace = ({
 								? payload.id
 								: null,
 					);
+					draftsResyncRef.current?.request();
 				},
 				onConversationCreated: (payload) => {
 					queueConversationRefresh(
@@ -3359,6 +3397,7 @@ export const InboxWorkspace = ({
 			}
 			pendingConversationRefreshIdsRef.current.clear();
 			refreshQueueFirstAtRef.current = null;
+			draftsResyncRef.current?.cancel();
 			workspaceBroadcast.unsubscribe();
 			if (workspaceBroadcastRef.current === workspaceBroadcast) {
 				workspaceBroadcastRef.current = null;
@@ -4210,6 +4249,11 @@ export const InboxWorkspace = ({
 	const fetchPendingDrafts = useCallback(
 		async (conversationId: string) => {
 			if (!conversationId || draftsEndpointMissing) return;
+			// BORD-1101 (review B1): this fetch covers every earlier resync
+			// request for the open conversation (no double fetch).
+			if (conversationId === selectedConversationIdRef.current) {
+				draftsResyncRef.current?.noteFetchStarted();
+			}
 			try {
 				const response = await fetch(
 					`/api/conversations/${conversationId}/drafts`,
