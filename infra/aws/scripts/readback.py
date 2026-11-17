@@ -20,9 +20,35 @@ ACCOUNT = "311011099108"
 REGION = "eu-south-1"
 ENV = dict(os.environ, AWS_PROFILE=os.environ.get("AWS_PROFILE", "switchbord-lab"), AWS_REGION=REGION, AWS_PAGER="")
 STATE_BUCKET = f"sb12-tfstate-{ACCOUNT}-{REGION}"
+ADMIN_ROLE = f"arn:aws:iam::{ACCOUNT}:role/SwitchbordLabBootstrap"
 
 checks = []
 facts = {}
+
+
+def simulate(policy_doc, action, resource, principal_arn, principal_account, secure=True, caller_account=ACCOUNT):
+    """IAM policy simulation of the bucket policy for a caller whose identity policy allows s3:*.
+
+    Context keys are passed explicitly so the bucket policy's conditions are evaluated
+    deterministically. Returns the EvalDecision (allowed / explicitDeny / implicitDeny).
+    """
+    request = {
+        "PolicyInputList": [json.dumps({"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Action": "s3:*", "Resource": "*"}]})],
+        "ResourcePolicy": json.dumps(policy_doc),
+        "ResourceOwner": f"arn:aws:iam::{ACCOUNT}:root",
+        "CallerArn": f"arn:aws:iam::{caller_account}:user/sb12-simulated-caller",
+        "ActionNames": [action],
+        "ResourceArns": [resource],
+        "ContextEntries": [
+            {"ContextKeyName": "aws:PrincipalArn", "ContextKeyValues": [principal_arn], "ContextKeyType": "string"},
+            {"ContextKeyName": "aws:PrincipalAccount", "ContextKeyValues": [principal_account], "ContextKeyType": "string"},
+            {"ContextKeyName": "aws:SecureTransport", "ContextKeyValues": ["true" if secure else "false"], "ContextKeyType": "boolean"},
+            {"ContextKeyName": "aws:PrincipalIsAWSService", "ContextKeyValues": ["false"], "ContextKeyType": "boolean"},
+        ],
+    }
+    result = aws("iam", "simulate-custom-policy", "--cli-input-json", json.dumps(request))
+    evaluations = result.get("EvaluationResults", [])
+    return evaluations[0].get("EvalDecision") if evaluations else result.get("__error__", "no result")
 
 
 def aws(*args, ok_codes=(0,)) -> Any:
@@ -107,6 +133,35 @@ def main():
         and {"Days": 30, "StorageClass": "GLACIER_IR"} in r.get("Transitions", [])
         for r in backups_lc
     ), "supabase/ -> GLACIER_IR after 30d", backups_lc)
+    check("backups_bucket.noncurrent_expiry_30d", any(
+        r.get("Status") == "Enabled" and r.get("NoncurrentVersionExpiration", {}).get("NoncurrentDays") == 30 for r in backups_lc
+    ), 30, backups_lc)
+    backups_policy = facts["bucket.backups_bucket"]["policy"]
+    by_sid = {s.get("Sid"): s for s in backups_policy.get("Statement", [])}
+    outside = by_sid.get("DenyOutsideAccount", {})
+    check("backups_bucket.deny_outside_account", outside.get("Effect") == "Deny" and outside.get("Principal") == "*"
+          and outside.get("Action") == "s3:*"
+          and outside.get("Condition") == {"StringNotEquals": {"aws:PrincipalAccount": ACCOUNT}, "BoolIfExists": {"aws:PrincipalIsAWSService": "false"}},
+          "Deny s3:* unless aws:PrincipalAccount is this account (AWS services exempt)", outside)
+    deletion = by_sid.get("DenyObjectDeletionExceptAdmin", {})
+    exempt = deletion.get("Condition", {}).get("ArnNotEquals", {}).get("aws:PrincipalArn")
+    check("backups_bucket.deny_delete_except_admin", deletion.get("Effect") == "Deny" and deletion.get("Action") == "s3:DeleteObject*"
+          and deletion.get("Resource") == f"arn:aws:s3:::{backups}/*" and exempt in (ADMIN_ROLE, [ADMIN_ROLE]),
+          f"Deny s3:DeleteObject* unless aws:PrincipalArn = {ADMIN_ROLE}", deletion)
+    probe = f"arn:aws:s3:::{backups}/supabase/readback-probe"
+    other_role = f"arn:aws:iam::{ACCOUNT}:role/sb12-worker-task"
+    simulations = {
+        "admin_delete_allowed": (simulate(backups_policy, "s3:DeleteObject", probe, ADMIN_ROLE, ACCOUNT), "allowed"),
+        "admin_delete_version_allowed": (simulate(backups_policy, "s3:DeleteObjectVersion", probe, ADMIN_ROLE, ACCOUNT), "allowed"),
+        "other_role_delete_denied": (simulate(backups_policy, "s3:DeleteObject", probe, other_role, ACCOUNT), "explicitDeny"),
+        "other_role_delete_version_denied": (simulate(backups_policy, "s3:DeleteObjectVersion", probe, other_role, ACCOUNT), "explicitDeny"),
+        "other_role_get_allowed": (simulate(backups_policy, "s3:GetObject", probe, other_role, ACCOUNT), "allowed"),
+        "outside_account_get_denied": (simulate(backups_policy, "s3:GetObject", probe, "arn:aws:iam::123456789012:role/outsider", "123456789012", caller_account="123456789012"), "explicitDeny"),
+        "insecure_transport_denied": (simulate(backups_policy, "s3:GetObject", probe, ADMIN_ROLE, ACCOUNT, secure=False), "explicitDeny"),
+    }
+    facts["bucket.backups_bucket"]["policy_simulation"] = {name: {"decision": got, "expected": want} for name, (got, want) in simulations.items()}
+    check("backups_bucket.policy_simulation", all(got == want for got, want in simulations.values()),
+          {name: want for name, (_, want) in simulations.items()}, {name: got for name, (got, _) in simulations.items()})
 
     # --- Network
     vpc_id = outputs["vpc_id"]
@@ -186,7 +241,8 @@ def main():
     env_secret = aws("secretsmanager", "describe-secret", "--secret-id", outputs["worker_env_secret_arn"])
     versions = aws("secretsmanager", "list-secret-version-ids", "--secret-id", outputs["worker_env_secret_arn"], "--include-deprecated").get("Versions", [])
     facts["secret.worker_env"] = {"name": env_secret.get("Name"), "arn": env_secret.get("ARN"), "version_count": len(versions), "kms_key_id": env_secret.get("KmsKeyId")}
-    check("secret.worker_env_exists_empty", env_secret.get("Name") == "sb12/worker/env" and len(versions) == 0, "exists with 0 versions", facts["secret.worker_env"])
+    check("secret.worker_env_exists", env_secret.get("Name") == "sb12/worker/env",
+          "exists (values are set out of band; version count reported)", facts["secret.worker_env"])
 
     # --- Aurora
     db = aws("rds", "describe-db-clusters", "--db-cluster-identifier", "sb12-aurora").get("DBClusters", [{}])[0]
@@ -323,6 +379,25 @@ def main():
             facts["restore_host"]["bootstrap_check"] = {"status": invocation.get("Status"), "stdout": stdout.strip().splitlines()}
             check("restore.pg17_client_and_zstd", invocation.get("Status") == "Success" and "psql (PostgreSQL) 17" in stdout
                   and "zstandard cli" in stdout.lower() and "bootstrap-done" in stdout, "psql 17 + zstd installed", stdout.strip().splitlines())
+    else:
+        # restore_host_enabled = false: the host, its root volume, role and profile must be gone.
+        reservations = aws("ec2", "describe-instances", "--filters", "Name=tag:Name,Values=sb12-restore",
+                           "Name=instance-state-name,Values=pending,running,shutting-down,stopping,stopped").get("Reservations", [])
+        live = sorted(i["InstanceId"] for r in reservations for i in r.get("Instances", []))
+        volumes = [v["VolumeId"] for v in aws("ec2", "describe-volumes", "--filters", "Name=tag:Name,Values=sb12-restore-root").get("Volumes", [])]
+        role = aws("iam", "get-role", "--role-name", "sb12-restore")
+        profile = aws("iam", "get-instance-profile", "--instance-profile-name", "sb12-restore")
+        facts["restore_host"] = {
+            "enabled": False,
+            "live_instances": live,
+            "root_volumes": volumes,
+            "role": role.get("__error__", role.get("Role", {}).get("Arn")),
+            "instance_profile": profile.get("__error__", profile.get("InstanceProfile", {}).get("Arn")),
+        }
+        check("restore.instance_gone", live == [], [], live)
+        check("restore.root_volume_gone", volumes == [], [], volumes)
+        check("restore.role_gone", "NoSuchEntity" in role.get("__error__", ""), "NoSuchEntity", facts["restore_host"]["role"])
+        check("restore.instance_profile_gone", "NoSuchEntity" in profile.get("__error__", ""), "NoSuchEntity", facts["restore_host"]["instance_profile"])
 
     # --- Pre-existing stack is untouched (read-only presence check).
     sb2 = aws("rds", "describe-db-clusters", "--db-cluster-identifier", "sb2-staging").get("DBClusters", [{}])[0]

@@ -58,19 +58,63 @@ resource "aws_s3_bucket_policy" "this" {
   for_each = aws_s3_bucket.this
 
   bucket = each.value.bucket
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
+  policy = local.bucket_policies[each.key]
+
+  depends_on = [aws_s3_bucket_public_access_block.this]
+}
+
+locals {
+  tls_only_statement = {
+    for key, arn in local.bucket_arns : key => {
       Sid       = "DenyInsecureTransport"
       Effect    = "Deny"
       Principal = "*"
       Action    = "s3:*"
-      Resource  = [local.bucket_arns[each.key], "${local.bucket_arns[each.key]}/*"]
+      Resource  = [arn, "${arn}/*"]
       Condition = { Bool = { "aws:SecureTransport" = "false" } }
-    }]
-  })
+    }
+  }
 
-  depends_on = [aws_s3_bucket_public_access_block.this]
+  bucket_policies = {
+    media = jsonencode({
+      Version   = "2012-10-17"
+      Statement = [local.tls_only_statement["media"]]
+    })
+
+    # backups also holds the Supabase custody dumps (PII):
+    # - DenyOutsideAccount: no principal of another account, whatever a future grant says.
+    #   AWS service principals are exempt (BoolIfExists), so S3-internal features keep working;
+    #   anonymous requests carry neither key and are denied.
+    # - DenyObjectDeletionExceptAdmin: only backups_admin_role_arns may delete objects,
+    #   versions or their tags. Lifecycle expiry is run by S3 itself and is not affected.
+    #   Lock-out is impossible: the admin role keeps every right, and the account root user
+    #   can always delete or replace a bucket policy.
+    backups = jsonencode({
+      Version = "2012-10-17"
+      Statement = [
+        local.tls_only_statement["backups"],
+        {
+          Sid       = "DenyOutsideAccount"
+          Effect    = "Deny"
+          Principal = "*"
+          Action    = "s3:*"
+          Resource  = [local.bucket_arns["backups"], "${local.bucket_arns["backups"]}/*"]
+          Condition = {
+            StringNotEquals = { "aws:PrincipalAccount" = local.account_id }
+            BoolIfExists    = { "aws:PrincipalIsAWSService" = "false" }
+          }
+        },
+        {
+          Sid       = "DenyObjectDeletionExceptAdmin"
+          Effect    = "Deny"
+          Principal = "*"
+          Action    = "s3:DeleteObject*"
+          Resource  = "${local.bucket_arns["backups"]}/*"
+          Condition = { ArnNotEquals = { "aws:PrincipalArn" = var.backups_admin_role_arns } }
+        },
+      ]
+    })
+  }
 }
 
 # --- media: browser GET/PUT/HEAD (presigned URLs) from the app and local dev.
@@ -130,6 +174,23 @@ resource "aws_s3_bucket_lifecycle_configuration" "backups" {
 
     abort_incomplete_multipart_upload {
       days_after_initiation = 7
+    }
+  }
+
+  # A deleted or overwritten dump must not linger as a hidden noncurrent version forever.
+  # Note: GLACIER_IR bills at least 90 days (and 128 KB per object), so a version that
+  # expires earlier still pays the remainder.
+  rule {
+    id     = "expire-noncurrent-30d"
+    status = "Enabled"
+    filter {}
+
+    noncurrent_version_expiration {
+      noncurrent_days = 30
+    }
+
+    expiration {
+      expired_object_delete_marker = true
     }
   }
 

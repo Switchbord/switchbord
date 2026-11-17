@@ -2,18 +2,26 @@
 """Fail-closed review of a saved sb12 foundation plan.
 
 Reads `terraform show -json PLAN` output and refuses (exit 1) unless:
-  * the plan was made against account 311011099108 in eu-south-1, default workspace;
-  * every managed change is a pure create (or a no-op when --allow-noop), with no
-    update, delete or replace (unless --allow-update for reviewed in-place changes);
-  * every resource that carries a name/bucket/identifier/Name tag uses the sb12 prefix;
+  * the plan was made against account 311011099108 in eu-south-1;
+  * every managed change is allowed by the flags below. By default only pure creates pass:
+    no-ops need --allow-noop, in-place updates need --allow-update-address ADDR (one
+    address at a time) or --allow-update (any address, used by review_worker_plan.py),
+    and the only deletes that can ever pass are the restore host's (--allow-restore-host-delete).
+    Replacements never pass. Re-creating the restore host needs --allow-restore-host-create;
+  * every resource that carries a name/bucket/identifier/Name tag uses the sb12 prefix
+    (AWS-assigned names, such as the VPC default security group's "default", are skipped);
   * no forbidden resource types (NAT, EIP, secret versions, IAM users/keys, budgets,
-    Organizations, public RDS) and no secret-bearing attributes appear;
-  * every IAM/bucket policy that is known at plan time has no wildcard actions and
-    uses Resource "*" only for ecr:GetAuthorizationToken. Policies whose JSON is only
+    Organizations, public RDS), no secret-bearing attributes, no ingress from 0.0.0.0/0 or
+    ::/0, and managed-policy attachments only from ALLOWED_POLICY_ARNS;
+  * every IAM/bucket policy that is known at plan time has no wildcard Allow actions and
+    uses Resource "*" only for ecr:GetAuthorizationToken. An empty policy ("" or "{}", as the
+    provider stores "no resource policy") counts as absent. Policies whose JSON is only
     known after apply are listed for the post-apply read-back.
 
-Usage: python3 review_plan.py PLAN.json [--summary-out FILE] [--allow-noop] [--allow-update]
-                              [--allow-restore-host-delete]
+Usage: python3 review_plan.py PLAN.json [--summary-out FILE] [--allow-noop]
+           [--allow-update | --allow-update-address ADDR ...]
+           [--allow-restore-host-delete] [--allow-restore-host-create]
+Tests: python3 infra/aws/scripts/test_review_plan.py
 """
 
 import argparse
@@ -23,7 +31,20 @@ from collections import Counter
 
 EXPECTED_ACCOUNT = "311011099108"
 EXPECTED_REGION = "eu-south-1"
-NAME_KEYS = ("name", "bucket", "cluster_identifier", "identifier", "repository", "role", "final_snapshot_identifier")
+NAME_KEYS = (
+    "name",
+    "bucket",
+    "cluster_identifier",
+    "identifier",
+    "repository",
+    "role",
+    "final_snapshot_identifier",
+    "family",
+    "alarm_name",
+    "log_group_name",
+)
+# Names AWS assigns and Terraform only reads back: every VPC default security group is "default".
+AWS_ASSIGNED_NAMES = {("aws_default_security_group", "name")}
 FORBIDDEN_TYPES = {
     "aws_nat_gateway",
     "aws_eip",
@@ -41,8 +62,11 @@ FORBIDDEN_TYPES = {
 FORBIDDEN_TYPE_PREFIXES = ("aws_organizations_", "aws_account_", "aws_iam_account_")
 UNNAMED_CHILD_TYPES = {"aws_route", "aws_route_table_association", "terraform_data"}
 POLICY_KEYS = ("policy", "assume_role_policy")
+EMPTY_POLICIES = (None, "", "{}")
 SECRET_KEYS = ("master_password", "master_password_wo", "secret_string", "secret_binary", "password")
 WILDCARD_RESOURCE_ACTIONS = {"ecr:GetAuthorizationToken"}
+ALLOWED_POLICY_ARNS = {"arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"}
+OPEN_CIDRS = {"0.0.0.0/0", "::/0"}
 RESTORE_HOST_ADDRESSES = {
     "aws_instance.restore[0]",
     "aws_iam_instance_profile.restore[0]",
@@ -86,18 +110,50 @@ def review_policy(address, key, document, problems):
                 problems.append(f"{address}: {key} statement {sid} allows a public principal")
 
 
-def main() -> int:
+def open_ingress(rtype, after):
+    """Return the open CIDRs an ingress rule or inline security-group ingress block admits."""
+    found = []
+    if rtype == "aws_vpc_security_group_ingress_rule":
+        found += [after.get("cidr_ipv4"), after.get("cidr_ipv6")]
+    elif rtype == "aws_security_group_rule" and after.get("type") == "ingress":
+        found += as_list(after.get("cidr_blocks")) + as_list(after.get("ipv6_cidr_blocks"))
+    elif rtype in ("aws_security_group", "aws_default_security_group"):
+        for block in as_list(after.get("ingress")):
+            found += as_list(block.get("cidr_blocks")) + as_list(block.get("ipv6_cidr_blocks"))
+    return sorted({cidr for cidr in found if cidr in OPEN_CIDRS})
+
+
+def action_allowed(address, actions, args, allowed):
+    if actions in allowed:
+        return True
+    if actions == ("update",) and address in (args.allow_update_address or []):
+        return True
+    return args.allow_restore_host_delete and actions == ("delete",) and address in RESTORE_HOST_ADDRESSES
+
+
+def main(argv=None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("plan_json")
     parser.add_argument("--summary-out")
     parser.add_argument("--allow-noop", action="store_true")
-    parser.add_argument("--allow-update", action="store_true")
+    parser.add_argument("--allow-update", action="store_true", help="Permit in-place updates on any address.")
+    parser.add_argument(
+        "--allow-update-address",
+        action="append",
+        metavar="ADDR",
+        help="Permit an in-place update on exactly this resource address (repeatable).",
+    )
     parser.add_argument(
         "--allow-restore-host-delete",
         action="store_true",
-        help="Permit deleting ONLY the restore host and its IAM role/profile (restore_host_enabled=false).",
+        help="Permit deleting ONLY the restore host and its IAM role/profile (restore_host_enabled = false).",
     )
-    args = parser.parse_args()
+    parser.add_argument(
+        "--allow-restore-host-create",
+        action="store_true",
+        help="Permit (re-)creating the restore host (a reviewed change to restore_host_enabled = true).",
+    )
+    args = parser.parse_args(argv)
 
     with open(args.plan_json) as handle:
         plan = json.load(handle)
@@ -107,6 +163,7 @@ def main() -> int:
     checked_policies: list[str] = []
     counts: Counter = Counter()
     names: dict[str, list[str]] = {}
+    changes: dict[str, list[str]] = {}
 
     if plan.get("errored"):
         problems.append("plan errored")
@@ -136,11 +193,13 @@ def main() -> int:
         after = change["change"].get("after") or {}
         after_unknown = change["change"].get("after_unknown") or {}
         counts[actions[0] if len(actions) == 1 else "+".join(actions)] += 1
+        if actions != ("no-op",):
+            changes[address] = list(actions)
 
-        if actions not in allowed and not (
-            args.allow_restore_host_delete and actions == ("delete",) and address in RESTORE_HOST_ADDRESSES
-        ):
+        if not action_allowed(address, actions, args, allowed):
             problems.append(f"{address}: action {list(actions)} is not allowed")
+        if "create" in actions and address in RESTORE_HOST_ADDRESSES and not args.allow_restore_host_create:
+            problems.append(f"{address}: re-creating the restore host needs --allow-restore-host-create")
         if actions == ("delete",):
             continue
         if change.get("action_reason", "").startswith("replace"):
@@ -154,6 +213,8 @@ def main() -> int:
 
         found = []
         for key in NAME_KEYS:
+            if (rtype, key) in AWS_ASSIGNED_NAMES:
+                continue
             value = after.get(key)
             if isinstance(value, str) and value:
                 found.append(value)
@@ -170,6 +231,11 @@ def main() -> int:
         for key in SECRET_KEYS:
             if after.get(key) not in (None, "", False) or after_unknown.get(key) is True:
                 problems.append(f"{address}: secret-bearing attribute {key} is set")
+
+        for cidr in open_ingress(rtype, after):
+            problems.append(f"{address}: ingress from {cidr} is not allowed")
+        if rtype == "aws_iam_role_policy_attachment" and after.get("policy_arn") not in ALLOWED_POLICY_ARNS:
+            problems.append(f"{address}: managed policy {after.get('policy_arn')!r} is not in the allowlist")
 
         if rtype == "aws_rds_cluster_instance" and after.get("publicly_accessible") is not False:
             problems.append(f"{address}: publicly_accessible must be false")
@@ -189,6 +255,8 @@ def main() -> int:
         for key in POLICY_KEYS:
             if key not in after and key not in after_unknown:
                 continue
+            if after_unknown.get(key) is not True and after.get(key) in EMPTY_POLICIES:
+                continue  # no policy attached (the provider stores "" for "none", e.g. secretsmanager)
             if after_unknown.get(key) is True or not isinstance(after.get(key), str):
                 deferred_policies.append(f"{address}.{key}")
                 continue
@@ -200,6 +268,7 @@ def main() -> int:
         "region": region,
         "terraform_version": plan.get("terraform_version"),
         "actions": dict(counts),
+        "changes": changes,
         "resource_types": dict(
             Counter(c["type"] for c in plan.get("resource_changes", []) if c.get("mode") == "managed")
         ),
@@ -213,7 +282,7 @@ def main() -> int:
         with open(args.summary_out, "w") as handle:
             json.dump(summary, handle, indent=2, sort_keys=True)
     print(json.dumps({k: summary[k] for k in ("account", "region", "actions", "verdict")}, sort_keys=True))
-    print(f"resource types: {json.dumps(summary['resource_types'], sort_keys=True)}")
+    print(f"changes: {json.dumps(changes, sort_keys=True)}")
     print(f"policies checked at plan: {len(checked_policies)}; deferred to read-back: {deferred_policies}")
     for problem in problems:
         print(f"PROBLEM: {problem}", file=sys.stderr)

@@ -1,7 +1,20 @@
 variable "restore_host_enabled" {
-  description = "Create the sb12-restore EC2 host and its IAM role/instance profile. Set false and apply to remove them after the restore."
+  description = "Create the sb12-restore EC2 host and its IAM role/instance profile. Off since the Aurora restore rehearsal (2026-11-16). Turning it back on is a reviewed code change, and review_plan.py needs --allow-restore-host-create."
   type        = bool
-  default     = true
+  default     = false
+}
+
+variable "backups_admin_role_arns" {
+  description = "IAM roles exempt from the backups bucket's object-deletion deny. Default: the lab operator role. The account root user can always repair a bucket policy, so a wrong value cannot lock the account out."
+  type        = list(string)
+  default     = ["arn:aws:iam::311011099108:role/SwitchbordLabBootstrap"]
+
+  validation {
+    condition = length(var.backups_admin_role_arns) > 0 && alltrue([
+      for arn in var.backups_admin_role_arns : can(regex("^arn:aws:iam::311011099108:role/[A-Za-z0-9+=,.@_/-]+$", arn))
+    ])
+    error_message = "backups_admin_role_arns must be one or more IAM role ARNs in account 311011099108."
+  }
 }
 
 variable "aurora_engine_version" {

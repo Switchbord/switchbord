@@ -19,6 +19,7 @@ infra/aws/
   scripts/install_terraform.py   checksum-verified Terraform install
   scripts/bootstrap_state_bucket.sh  one-time CLI bootstrap of the state bucket
   scripts/review_plan.py         fail-closed review of `terraform show -json` plans
+  scripts/test_review_plan.py    fixture tests for review_plan.py
   scripts/readback.py            post-apply AWS CLI read-back against the spec
   scripts/price_inventory.py     monthly cost estimate from AWS public offer files
   foundation/                    the foundation root module (S3 backend)
@@ -66,7 +67,16 @@ python3 ../scripts/readback.py $E/outputs.json $E/foundation-readback.json
 Guards:
 - The backend and the provider both use `allowed_account_ids = ["311011099108"]`.
 - `terraform_data.boundary_guard` fails the plan if the account, the region (`eu-south-1`) or the workspace (`default`) is wrong.
-- `review_plan.py` accepts creates only by default. For later changes, pass `--allow-noop` / `--allow-update` explicitly.
+- `review_plan.py` accepts creates only by default:
+  - `--allow-noop` allows no-ops.
+  - `--allow-update-address ADDR` allows an in-place update, one address per flag.
+  - Deletes never pass, except the restore host's with `--allow-restore-host-delete`.
+  - Re-creating the host needs `--allow-restore-host-create`.
+  - Fixture tests: `python3 infra/aws/scripts/test_review_plan.py` (stdlib only).
+- **One state, several slices.**
+  - The state also holds the BORD-1108 worker service (`worker_service.tf`, `worker_monitoring.tf`, PR #1611).
+  - Plan only from a tree that contains every file of this root. A plan from an older branch would destroy the resources that tree lacks; `review_plan.py` rejects those deletes.
+  - Pass the running `worker_*` values (see that slice's notes).
 - `prevent_destroy` covers the Aurora cluster and both data buckets. Aurora also has `deletion_protection`, and the buckets have `force_destroy = false`.
 
 ### Resources (names are a contract; other slices rely on them)
@@ -78,13 +88,13 @@ Guards:
 | Routing | `sb12-igw`. Route table `sb12-public` sends 0.0.0.0/0 to the IGW. `sb12-private` has the local route only. **No NAT gateway.** |
 | Security groups | `sb12-worker`: no ingress, all egress. `sb12-restore`: no ingress, all egress. `sb12-aurora`: TCP 5432 from those two groups only, no egress. The VPC default SG has no rules. |
 | Media bucket | `sb12-media-311011099108-eu-south-1`: private, all BPA, SSE-S3, versioning, TLS-only policy. CORS allows GET/PUT/HEAD from `https://app.switchbord.ai` and `http://localhost:3000`. Noncurrent versions expire after 30 days; incomplete multipart uploads abort after 7 days. |
-| Backups bucket | `sb12-backups-311011099108-eu-south-1`: same baseline, never public. Objects under `supabase/` move to GLACIER_IR after 30 days. |
+| Backups bucket | `sb12-backups-311011099108-eu-south-1`: same baseline, never public. Objects under `supabase/` move to GLACIER_IR after 30 days. Noncurrent versions expire after 30 days, and expired delete markers are removed. The bucket policy also denies every principal outside the account, and denies object deletion (`s3:DeleteObject*`) to everyone except `backups_admin_role_arns` (default `SwitchbordLabBootstrap`). |
 | ECR | `sb12-worker`: immutable tags, scan on push, AES256, keeps the last 20 images. |
 | ECS | Cluster `sb12`, Container Insights off. Log group `/sb12/worker`, 30-day retention. |
 | Secret | `sb12/worker/env`: **created empty** (no version in Terraform). |
-| IAM | `sb12-worker-exec`: ECR pull on `sb12-worker`, logs on `/sb12/worker`, GetSecretValue on `sb12/worker/env`. `sb12-worker-task`: S3 Get/Put/Delete/List on the media bucket only. `sb12-restore` (with its instance profile): AmazonSSMManagedInstanceCore, read on the backups bucket, GetSecretValue on the Aurora master secret only. |
+| IAM | `sb12-worker-exec`: ECR pull on `sb12-worker`, logs on `/sb12/worker`, GetSecretValue on `sb12/worker/env`. `sb12-worker-task`: S3 Get/Put/Delete/List on the media bucket only. `sb12-restore` (with its instance profile, only while `restore_host_enabled`): AmazonSSMManagedInstanceCore, read on the backups bucket, GetSecretValue on the Aurora master secret only. |
 | Aurora | Cluster `sb12-aurora`, writer `sb12-aurora-writer` (db.serverless). Aurora PostgreSQL 17.11. 0–4 ACU, auto-pause after 600 s. Private subnets (`sb12-aurora` subnet group), encrypted, deletion protection, 7-day backups, tags copied to snapshots, RDS-managed master secret, Performance Insights off, Data API off. |
-| Restore host | `sb12-restore`: t4g.small, AL2023 arm64, public subnet a with a public IP, no ingress, IMDSv2 required, 150 GB gp3 encrypted root. The first boot installs `postgresql17` and `zstd`. Gated by `restore_host_enabled`. |
+| Restore host | `sb12-restore`: t4g.small, AL2023 arm64, public subnet a with a public IP, no ingress, IMDSv2 required, 150 GB gp3 encrypted root. The first boot installs `postgresql17` and `zstd`. Gated by `restore_host_enabled`, which defaults to **`false`** since the Aurora restore rehearsal. The host, its role and its instance profile were removed on 2026-11-16. |
 
 Decisions:
 - **Engine 17.11.** This is the latest PG 17 minor that `describe-db-engine-versions` returned in eu-south-1 on 2026-11-16. It supports Serverless v2 min 0 ACU (`ServerlessV2FeaturesSupport.MinCapacity = 0`). Supabase production runs 17.6: same major, so a dump restores without a major upgrade.
@@ -99,10 +109,27 @@ Decisions:
   - Open a shell with `aws ssm start-session --target <restore_host.instance_id>`. No SSH, no ingress.
   - On the host, read the master secret through the instance role (`aws secretsmanager get-secret-value --secret-id <aurora.master_user_secret_arn>`) straight into `PGPASSWORD`. Never print it.
   - Connect to `<aurora.endpoint>:5432` with `sslmode=require`.
-- **Remove the restore host after the restore.**
-  1. Plan with `terraform plan -var restore_host_enabled=false -out=...`.
-  2. Review with `review_plan.py --allow-noop --allow-restore-host-delete`. Only the host, its role, its policy and its instance profile may be deleted.
-  3. Apply that plan.
+- **Restore host lifecycle.** The switch is the committed default of `restore_host_enabled`, never a `-var`. A `-var` lasts for one plan, and the next routine plan would bring the host back.
+  - Bring it back for another restore:
+    1. In a PR, set `default = true`.
+    2. Plan with no `-var`.
+    3. Review with `review_plan.py … --allow-noop --allow-restore-host-create`.
+    4. Apply that plan.
+  - Remove it afterwards:
+    1. In a PR, set `default = false`.
+    2. `terraform plan -input=false -out=$E/remove-restore.tfplan`
+    3. Review with `review_plan.py … --allow-noop --allow-restore-host-delete`. Only the host, its role, its inline policy, its instance profile and the SSM attachment may be deleted.
+    4. Apply that plan, then merge the PR.
+- **Backups bucket deletes.**
+  - Only `backups_admin_role_arns` may delete objects, versions or object tags.
+  - Lifecycle expiry still runs, because S3 itself performs it.
+  - Nobody can be locked out:
+    - the deny covers object deletion only;
+    - the admin role keeps every right;
+    - the account root user can always delete or replace a bucket policy.
+  - Extend the exception list in code, through a reviewed plan.
+  - `readback.py` proves the policy with IAM policy simulations: admin delete allowed, other-role delete denied, other-role read allowed, outside-account and non-TLS requests denied.
+  - Glacier IR bills at least 90 days and 128 KB per object, so an object deleted or expired earlier still pays the remainder.
 - **Aurora and S3 import.** Private subnets have no route to S3. If Aurora must use `aws_s3` import/export, add a (free) S3 gateway endpoint first.
 
 ## 5. Cost (eu-south-1 list prices, public offer files, 2026-11-16)
@@ -113,6 +140,8 @@ Decisions:
 | Idle after the restore host is removed (dump in Glacier IR) | 4.23 |
 | Light use (120 ACU-h, 70 GB S3, 5 GB logs, restore host on) | 63.80 |
 | Aurora pinned at the 4 ACU maximum all month | 442.27 |
+
+The restore host was removed on 2026-11-16, so the current idle floor is the second row. The BORD-1108 alarms add about 0.20.
 
 Unit prices:
 - Aurora: 0.14 per ACU-hour, 0.116 per GB-month, 0.23 per million I/O.
