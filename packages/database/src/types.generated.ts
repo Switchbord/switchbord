@@ -2140,7 +2140,8 @@ export type Database = {
 				| "completed"
 				| "failed"
 				| "cancelled"
-				| "rate_limited";
+				| "rate_limited"
+				| "dead_letter";
 			service_window_state: "open" | "template_only";
 			tag_tone: "neutral" | "success" | "warning" | "danger" | "accent";
 			template_category: "marketing" | "utility" | "authentication";
@@ -2330,6 +2331,7 @@ export const Constants = {
 				"failed",
 				"cancelled",
 				"rate_limited",
+				"dead_letter",
 			],
 			service_window_state: ["open", "template_only"],
 			tag_tone: ["neutral", "success", "warning", "danger", "accent"],

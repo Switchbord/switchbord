@@ -11,13 +11,18 @@
 --     table rewrite, no backfill);
 --   * NEW function names only. claim_next_outbox_job,
 --     claim_next_realtime_outbox_job, release_stuck_outbox_jobs and the
---     PostgREST updates in packages/database/src/adapters/outbox.ts are left
---     untouched and simply ignore the new columns.
+--     PostgREST updates in packages/database/src/adapters/outbox.ts keep their
+--     definitions and their service_role grant (only anon/authenticated
+--     EXECUTE is revoked, see the end) and simply ignore the new columns.
 -- No new index: the leased pickers keep the predicates (and therefore the
 -- indexes) of the existing pickers, and the lease sweep only scans
 -- status = 'running' rows through idx_outbox_jobs_status_schedule.
 --
--- Requires 20261116120000_outbox_dead_letter_status.sql (enum value).
+-- Requires 20261116120000_outbox_dead_letter_status.sql (enum value); the
+-- precondition below aborts with a clear error otherwise.
+-- Also revokes anon/authenticated EXECUTE on the legacy queue functions
+-- (claim_next_outbox_job, claim_next_realtime_outbox_job,
+-- release_stuck_outbox_jobs); see the block at the end.
 -- Rollout: apply this migration before deploying a worker built from
 -- BORD-1089 or later. Rollback: redeploy the previous worker; the columns
 -- and functions are inert for it.
@@ -27,10 +32,49 @@ begin;
 -- Fail fast instead of queueing behind long transactions on the hot table.
 set local lock_timeout = '5s';
 
+-- Precondition: the enum value from 20261116120000 must exist, otherwise the
+-- lease sweep and the dead-letter path would fail at runtime.
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_enum
+    where enumtypid = 'public.outbox_job_status'::regtype
+      and enumlabel = 'dead_letter'
+  ) then
+    raise exception using
+      errcode = '55000',
+      message = 'outbox_job_status has no dead_letter value: apply 20261116120000_outbox_dead_letter_status.sql first';
+  end if;
+end $$;
+
 alter table public.outbox_jobs
   add column if not exists lease_token uuid,
   add column if not exists lease_expires_at timestamptz,
   add column if not exists retry_deadline_at timestamptz;
+
+-- Postcondition: `add column if not exists` silently keeps a drifted column,
+-- so check the types the functions below rely on.
+do $$
+declare
+  v_mismatch text;
+begin
+  select string_agg(format('%s is %s', column_name, data_type), ', ')
+  into v_mismatch
+  from information_schema.columns
+  where table_schema = 'public'
+    and table_name = 'outbox_jobs'
+    and (
+      (column_name = 'lease_token' and data_type <> 'uuid')
+      or (column_name in ('lease_expires_at', 'retry_deadline_at')
+          and data_type <> 'timestamp with time zone')
+    );
+  if v_mismatch is not null then
+    raise exception using
+      errcode = '42804',
+      message = format('outbox_jobs lease columns have unexpected types: %s', v_mismatch);
+  end if;
+end $$;
 
 comment on column public.outbox_jobs.lease_token is
   'BORD-1089: fencing token of the current lease, set by the *_leased claim functions. complete/fail/heartbeat succeed only with the matching token.';
@@ -431,5 +475,32 @@ grant execute on function public.heartbeat_outbox_job_lease(uuid, uuid, integer)
 grant execute on function public.complete_outbox_job_leased(uuid, uuid) to service_role;
 grant execute on function public.fail_outbox_job_leased(uuid, uuid, text, text, timestamptz, timestamptz) to service_role;
 grant execute on function public.release_expired_outbox_leases(interval) to service_role;
+
+-- Close the legacy queue functions too (review of #1607/#1608, B1). They
+-- predate the revoke convention and were callable with the public anon key:
+-- release_stuck_outbox_jobs('0 seconds') would push every live lease back to
+-- pending (double execution under the new heartbeats) and
+-- claim_next_outbox_job() returns full payloads. Only the worker (service
+-- role) calls them. BORD-1085 / #1607 applies the same revoke; repeating it
+-- here keeps this migration safe on its own (re-revoking is a no-op), and the
+-- loop covers any overload that drifted in production.
+do $$
+declare
+  f regprocedure;
+begin
+  for f in
+    select p.oid::regprocedure
+    from pg_proc p
+    where p.pronamespace = 'public'::regnamespace
+      and p.proname in (
+        'claim_next_outbox_job',
+        'claim_next_realtime_outbox_job',
+        'release_stuck_outbox_jobs'
+      )
+  loop
+    execute format('revoke all on function %s from public, anon, authenticated', f);
+    execute format('grant execute on function %s to service_role', f);
+  end loop;
+end $$;
 
 commit;

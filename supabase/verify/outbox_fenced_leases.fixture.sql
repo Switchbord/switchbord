@@ -18,6 +18,14 @@ end $$;
 
 create schema if not exists app;
 
+-- Mimic Supabase's default privileges (per database): functions and tables
+-- created in public are granted to anon/authenticated. Without this, a grant
+-- test on vanilla Postgres would pass without proving anything.
+alter default privileges in schema public
+  grant all on functions to anon, authenticated, service_role;
+alter default privileges in schema public
+  grant all on tables to anon, authenticated, service_role;
+
 create or replace function app.set_updated_at()
 returns trigger
 language plpgsql

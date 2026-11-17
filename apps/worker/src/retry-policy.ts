@@ -30,7 +30,36 @@ export type DeadLetterReason =
 	| "max_attempts"
 	| "rate_limit_cap"
 	| "retry_deadline"
-	| "non_retryable";
+	| "non_retryable"
+	| "stale_at_claim";
+
+/**
+ * Job types guarded by the optional WORKER_MAX_SEND_JOB_AGE_MS valve: sending
+ * these long after they were due would surprise customers.
+ */
+export const STALE_GUARDED_JOB_TYPES: ReadonlySet<string> = new Set([
+	"message.dispatch",
+	"message.reaction.dispatch",
+	"campaign.dispatch",
+]);
+
+/**
+ * Age of a job at claim time, measured from when it became due
+ * (max(created_at, scheduled_at)), so a send scheduled days ahead is not
+ * considered stale the moment it becomes due. null when timestamps are invalid.
+ */
+export const jobAgeAtClaimMs = (
+	job: { readonly createdAt: string; readonly scheduledAt: string },
+	nowMs: number,
+): number | null => {
+	const createdMs = Date.parse(job.createdAt);
+	const scheduledMs = Date.parse(job.scheduledAt);
+	const dueMs = Math.max(
+		Number.isFinite(createdMs) ? createdMs : Number.NEGATIVE_INFINITY,
+		Number.isFinite(scheduledMs) ? scheduledMs : Number.NEGATIVE_INFINITY,
+	);
+	return Number.isFinite(dueMs) ? Math.max(0, nowMs - dueMs) : null;
+};
 
 export type FailureDecision =
 	| {

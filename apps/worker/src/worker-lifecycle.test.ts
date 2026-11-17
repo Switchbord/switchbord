@@ -102,7 +102,7 @@ describe("drain loop", () => {
 		expect(fake().jobs.every((job) => job.completions === 1)).toBe(true);
 	}, 30_000);
 
-	test("an idle worker issues at most 0.2 claim RPCs per second", async () => {
+	test("an idle worker polls about once per WORKER_IDLE_BACKOFF_MAX_MS per lane, independent of concurrency", async () => {
 		vi.useFakeTimers();
 		const { startWorker } = await import("./worker");
 		const worker = startWorker(baseEnv({ WORKER_DISPATCH_CONCURRENCY: "4" }), {
@@ -115,8 +115,10 @@ describe("drain loop", () => {
 		await vi.advanceTimersByTimeAsync(1_000);
 		await done;
 
+		// Default cap 2 s → ~0.5 claims/s for the single idle poller. Four loops
+		// polling on their own would be ~2/s.
 		expect(claims).toBeGreaterThan(0);
-		expect(claims / 600).toBeLessThanOrEqual(0.2);
+		expect(claims / 600).toBeLessThanOrEqual(0.55);
 	});
 
 	test("new work wakes the parked loops so a burst drains in parallel", async () => {
@@ -537,6 +539,113 @@ describe("retry and dead-letter policy", () => {
 			lastError:
 				"unsupported outbox job type: integration.emarsys.custom_event",
 		});
+	});
+});
+
+describe("stale send valve (WORKER_MAX_SEND_JOB_AGE_MS)", () => {
+	const hoursAgo = (hours: number) =>
+		new Date(Date.now() - hours * 3_600_000).toISOString();
+
+	test("disabled by default: an old send still runs", async () => {
+		const job = fake().enqueue({
+			jobType: "message.dispatch",
+			createdAt: hoursAgo(48),
+			scheduledAt: hoursAgo(48),
+		});
+		const { runWorkerCycle } = await import("./worker");
+
+		await runWorkerCycle(undefined, silentLogger(), parseWorkerEnv(baseEnv()), {
+			config: await runtimeConfig(),
+		});
+
+		expect(mockExecuteOutboxJob).toHaveBeenCalledTimes(1);
+		expect(fake().byId(job.id).status).toBe("completed");
+	});
+
+	test("when set, sends and campaign dispatches older than the limit are dead-lettered without running", async () => {
+		const config = await runtimeConfig({ maxSendJobAgeMs: 3_600_000 });
+		const stale = [
+			fake().enqueue({
+				jobType: "message.dispatch",
+				createdAt: hoursAgo(2),
+				scheduledAt: hoursAgo(2),
+			}),
+			fake().enqueue({
+				jobType: "message.reaction.dispatch",
+				createdAt: hoursAgo(3),
+				scheduledAt: hoursAgo(3),
+			}),
+			fake().enqueue({
+				jobType: "campaign.dispatch",
+				createdAt: hoursAgo(5),
+				scheduledAt: hoursAgo(5),
+			}),
+		];
+		const logger = silentLogger();
+		const { runWorkerCycle } = await import("./worker");
+
+		for (let i = 0; i < stale.length; i++) {
+			await runWorkerCycle(undefined, logger, parseWorkerEnv(baseEnv()), {
+				config,
+			});
+		}
+
+		expect(mockExecuteOutboxJob).not.toHaveBeenCalled();
+		for (const job of stale) {
+			expect(fake().byId(job.id)).toMatchObject({
+				status: "dead_letter",
+				attemptCount: 1,
+				lastError: expect.stringContaining("stale_at_claim"),
+			});
+		}
+		expect(logger.warn).toHaveBeenCalledWith(
+			"Outbox job dead-lettered",
+			expect.objectContaining({
+				event: "outbox.job.dead_lettered",
+				reason: "stale_at_claim",
+				jobType: "campaign.dispatch",
+				workspaceId: "workspace-1",
+			}),
+		);
+	});
+
+	test("fresh sends, long-scheduled sends that just became due, and non-send jobs still run", async () => {
+		const config = await runtimeConfig({ maxSendJobAgeMs: 3_600_000 });
+		const runnable = [
+			fake().enqueue({
+				jobType: "message.dispatch",
+				createdAt: hoursAgo(0.1),
+				scheduledAt: hoursAgo(0.1),
+			}),
+			// created three days ago, due 12 minutes ago: measured from when due
+			fake().enqueue({
+				jobType: "message.dispatch",
+				createdAt: hoursAgo(72),
+				scheduledAt: hoursAgo(0.2),
+			}),
+			fake().enqueue({
+				jobType: "process_webhook_event",
+				createdAt: hoursAgo(72),
+				scheduledAt: hoursAgo(72),
+			}),
+		];
+		const { runWorkerCycle } = await import("./worker");
+
+		for (let i = 0; i < runnable.length; i++) {
+			await runWorkerCycle(
+				undefined,
+				silentLogger(),
+				parseWorkerEnv(baseEnv()),
+				{
+					config,
+				},
+			);
+		}
+
+		expect(mockExecuteOutboxJob).toHaveBeenCalledTimes(3);
+		for (const job of runnable) {
+			expect(fake().byId(job.id).status).toBe("completed");
+		}
 	});
 });
 

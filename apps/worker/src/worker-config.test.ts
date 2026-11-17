@@ -3,11 +3,11 @@ import { classifyJobError, decideFailure } from "./retry-policy";
 import { parseWorkerRuntimeConfig } from "./worker-config";
 
 describe("worker runtime config", () => {
-	test("defaults: drain on, 1 s -> 10 s idle backoff, 90 s shutdown grace, 2 min lease, health on 8080", () => {
+	test("defaults: drain on, 1 s -> 2 s idle backoff, 90 s shutdown grace, 2 min lease, health on 8080, stale-send valve off", () => {
 		expect(parseWorkerRuntimeConfig({})).toEqual({
 			drainEnabled: true,
 			idleBackoffMinMs: 1_000,
-			idleBackoffMaxMs: 10_000,
+			idleBackoffMaxMs: 2_000,
 			shutdownGraceMs: 90_000,
 			leaseMs: 120_000,
 			leaseHeartbeatMs: 30_000,
@@ -17,7 +17,22 @@ describe("worker runtime config", () => {
 			maxRateLimitRetries: 30,
 			retryDeadlineMs: 172_800_000,
 			sendRetryDeadlineMs: 86_400_000,
+			maxSendJobAgeMs: null,
 		});
+	});
+
+	test("WORKER_MAX_SEND_JOB_AGE_MS is off unless set", () => {
+		expect(
+			parseWorkerRuntimeConfig({ WORKER_MAX_SEND_JOB_AGE_MS: "" })
+				.maxSendJobAgeMs,
+		).toBeNull();
+		expect(
+			parseWorkerRuntimeConfig({ WORKER_MAX_SEND_JOB_AGE_MS: "21600000" })
+				.maxSendJobAgeMs,
+		).toBe(21_600_000);
+		expect(() =>
+			parseWorkerRuntimeConfig({ WORKER_MAX_SEND_JOB_AGE_MS: "6h" }),
+		).toThrow(/WORKER_MAX_SEND_JOB_AGE_MS/);
 	});
 
 	test("reads overrides and keeps the heartbeat inside the lease", () => {

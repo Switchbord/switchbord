@@ -3,10 +3,12 @@
  *
  * On SIGTERM/SIGINT: stop schedulers and claiming, wait for in-flight jobs up
  * to WORKER_SHUTDOWN_GRACE_MS, then exit. Jobs still running at the deadline
- * keep their lease and are re-queued by the lease sweep after it expires; this
- * process never completes them after giving them up, and nothing is released
- * early, so no job is run twice by design. Re-entrant: later signals are
- * logged and ignored.
+ * keep their lease (their heartbeats stop) and the process exits right after,
+ * so the lease expires and the sweep re-queues them; nothing is released
+ * early. If such a handler still finishes before exit, its outcome write is
+ * fenced by the lease token, so it is never recorded twice. A job cut off
+ * mid-run is executed again after expiry (at-least-once). Re-entrant: later
+ * signals are logged and ignored.
  */
 import type { Logger } from "@repo/observability";
 

@@ -30,7 +30,12 @@ import {
 	parseResponseAiAgentJobPayload,
 	runResponseAiAgentJob,
 } from "./response-ai-runtime";
-import { classifyJobError, decideFailure } from "./retry-policy";
+import {
+	classifyJobError,
+	decideFailure,
+	jobAgeAtClaimMs,
+	STALE_GUARDED_JOB_TYPES,
+} from "./retry-policy";
 import { Sentry } from "./sentry";
 import type { DrainResult } from "./shutdown";
 import {
@@ -443,6 +448,43 @@ export const runWorkerCycle = async (
 		rateLimitCount: lease.rateLimitCount,
 	});
 
+	// Optional safety valve (WORKER_MAX_SEND_JOB_AGE_MS, off by default): do not
+	// send messages or start campaign batches long after they were due, e.g.
+	// a backlog left by a worker outage. The handler is not run.
+	if (
+		config.maxSendJobAgeMs !== null &&
+		STALE_GUARDED_JOB_TYPES.has(job.jobType)
+	) {
+		const ageMs = jobAgeAtClaimMs(job, Date.now());
+		if (ageMs !== null && ageMs > config.maxSendJobAgeMs) {
+			const written = await failOutboxJobLease({
+				jobId: job.id,
+				leaseToken: lease.leaseToken,
+				outcome: "dead_letter",
+				errorMessage: `stale_at_claim: due ${ageMs} ms ago, limit WORKER_MAX_SEND_JOB_AGE_MS=${config.maxSendJobAgeMs}`,
+			});
+			if (written) {
+				logger.warn("Outbox job dead-lettered", {
+					event: "outbox.job.dead_lettered",
+					...metrics,
+					reason: "stale_at_claim",
+					ageMs,
+					maxSendJobAgeMs: config.maxSendJobAgeMs,
+				});
+			} else {
+				logger.warn(
+					"Outbox job failure update skipped because the lease was lost",
+					{
+						event: "outbox.job.lease_lost",
+						...metrics,
+						outcome: "dead_letter",
+					},
+				);
+			}
+			return "processed";
+		}
+	}
+
 	const heartbeat = startLeaseHeartbeat({
 		lease,
 		config,
@@ -609,6 +651,7 @@ export const startWorker = (
 		leaseMs: config.leaseMs,
 		leaseHeartbeatMs: config.leaseHeartbeatMs,
 		shutdownGraceMs: config.shutdownGraceMs,
+		maxSendJobAgeMs: config.maxSendJobAgeMs,
 	});
 
 	let stopping = false;

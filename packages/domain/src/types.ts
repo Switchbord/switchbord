@@ -47,7 +47,9 @@ export type OutboxJobStatus =
 	| "completed"
 	| "failed"
 	| "cancelled"
-	| "rate_limited";
+	| "rate_limited"
+	// BORD-1089: terminal state for exhausted / non-retryable jobs.
+	| "dead_letter";
 export type AccountAlertSeverity =
 	| "critical"
 	| "high"

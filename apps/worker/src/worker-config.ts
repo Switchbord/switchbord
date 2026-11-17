@@ -25,6 +25,12 @@ export type WorkerRuntimeConfig = {
 	readonly retryDeadlineMs: number;
 	/** Retry window for customer-visible sends (message / reaction dispatch). */
 	readonly sendRetryDeadlineMs: number;
+	/**
+	 * Optional safety valve (off when null): send and campaign-dispatch jobs
+	 * whose age at claim, measured from max(created_at, scheduled_at), exceeds
+	 * this are dead-lettered ('stale_at_claim') instead of executed.
+	 */
+	readonly maxSendJobAgeMs: number | null;
 };
 
 type RawEnv = Readonly<Record<string, string | undefined>>;
@@ -82,7 +88,9 @@ export const parseWorkerRuntimeConfig = (
 		idleBackoffMinMs,
 		idleBackoffMaxMs: Math.max(
 			idleBackoffMinMs,
-			readInt(raw, "WORKER_IDLE_BACKOFF_MAX_MS", 10_000, {
+			// 2 s cap: inbox/send pickup latency matters more than idle claim
+			// rate (~0.5 claims/s per lane when idle).
+			readInt(raw, "WORKER_IDLE_BACKOFF_MAX_MS", 2_000, {
 				min: 10,
 				max: 5 * 60_000,
 			}),
@@ -123,5 +131,11 @@ export const parseWorkerRuntimeConfig = (
 			min: 60_000,
 			max: 30 * DAY_MS,
 		}),
+		maxSendJobAgeMs: raw.WORKER_MAX_SEND_JOB_AGE_MS?.trim()
+			? readInt(raw, "WORKER_MAX_SEND_JOB_AGE_MS", 0, {
+					min: 60_000,
+					max: 30 * DAY_MS,
+				})
+			: null,
 	};
 };

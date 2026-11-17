@@ -307,6 +307,36 @@ begin
     and has_function_privilege('service_role', 'public.claim_next_realtime_outbox_job_leased(uuid, integer)', 'execute'),
     'service_role can execute lease functions'
   );
+
+  -- B1: the legacy queue functions are closed to the browser roles too.
+  perform pg_temp.check(
+    not has_function_privilege('anon', 'public.claim_next_outbox_job(uuid, text[], text[])', 'execute')
+    and not has_function_privilege('authenticated', 'public.claim_next_outbox_job(uuid, text[], text[])', 'execute')
+    and not has_function_privilege('anon', 'public.claim_next_realtime_outbox_job(uuid)', 'execute')
+    and not has_function_privilege('authenticated', 'public.claim_next_realtime_outbox_job(uuid)', 'execute')
+    and not has_function_privilege('anon', 'public.release_stuck_outbox_jobs(interval)', 'execute')
+    and not has_function_privilege('authenticated', 'public.release_stuck_outbox_jobs(interval)', 'execute'),
+    'anon/authenticated cannot execute the legacy queue functions'
+  );
+  perform pg_temp.check(
+    has_function_privilege('service_role', 'public.claim_next_outbox_job(uuid, text[], text[])', 'execute')
+    and has_function_privilege('service_role', 'public.claim_next_realtime_outbox_job(uuid)', 'execute')
+    and has_function_privilege('service_role', 'public.release_stuck_outbox_jobs(interval)', 'execute'),
+    'service_role keeps the legacy queue functions'
+  );
+
+  -- All twelve role/function pairs for the new functions.
+  perform pg_temp.check(
+    not has_function_privilege('anon', 'public.claim_next_realtime_outbox_job_leased(uuid, integer)', 'execute')
+    and not has_function_privilege('authenticated', 'public.claim_next_realtime_outbox_job_leased(uuid, integer)', 'execute')
+    and not has_function_privilege('anon', 'public.heartbeat_outbox_job_lease(uuid, uuid, integer)', 'execute')
+    and not has_function_privilege('authenticated', 'public.heartbeat_outbox_job_lease(uuid, uuid, integer)', 'execute')
+    and not has_function_privilege('authenticated', 'public.complete_outbox_job_leased(uuid, uuid)', 'execute')
+    and not has_function_privilege('anon', 'public.fail_outbox_job_leased(uuid, uuid, text, text, timestamptz, timestamptz)', 'execute')
+    and not has_function_privilege('authenticated', 'public.claim_next_outbox_job_leased(uuid, text[], text[], integer)', 'execute')
+    and not has_function_privilege('anon', 'public.release_expired_outbox_leases(interval)', 'execute'),
+    'anon/authenticated cannot execute any new lease function'
+  );
 end $$;
 
 select 'all outbox fenced-lease assertions passed' as result;
