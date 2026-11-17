@@ -269,7 +269,7 @@ role session (`sts:AssumeRoleWithWebIdentity`). IAM only: global, free, nothing 
 
 - Remove `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_ENDPOINT` and `STORAGE_PUBLIC_URL` (the MinIO values,
   set on app today; api has no `STORAGE_*` variable at all). The role wins over static keys anyway, but stale keys
-  must not linger.
+  must not linger. This replaces the "IAM user keys" row of the PR #1605 env table: no IAM user is created or needed.
 - Never scope `STORAGE_AWS_ROLE_ARN` to Preview or Development: the trust refuses those subjects, so every storage call
   there would fail.
 - `STORAGE_PRIVATE_MEDIA` and `STORAGE_LEGACY_PUBLIC_URLS` follow the PR #1605 switch sequence. The role does not
