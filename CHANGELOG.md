@@ -2,6 +2,17 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.156 — 2026-11-17
+
+### Changed
+- **Media links for Meta are minted at send time (BORD-1109).** Right before each media, template-header or interactive-header send, the worker turns a stored private media URL into a short-lived presigned link and sends only that to Meta. The link is never saved: stored payloads and events keep the stored URL.
+  - With `STORAGE_PRIVATE_MEDIA` off (production today), the request to Meta is byte-identical to before. The one exception is `/api/media` links on the app's own origin, and none are stored.
+  - If minting fails, nothing is sent to Meta. The message fails with `media_link_presign_failed` and is retried within the worker's normal limits.
+  - It never overwrites a message another attempt has already claimed or sent.
+- **The realtime inbound broadcast carries the same media URL as the HTTP API**, so both paths agree after the private-media switch-over.
+
+This is a prerequisite for the private-media switch-over. It changes nothing for users until `STORAGE_PRIVATE_MEDIA` is turned on.
+
 ## v0.18.155 — 2026-11-17
 
 ### Added

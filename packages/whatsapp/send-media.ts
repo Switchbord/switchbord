@@ -16,6 +16,10 @@
 // ---------------------------------------------------------------------------
 
 import { resolveProviderApiVersion } from "./index";
+import {
+	type ProviderMediaLinkResolver,
+	resolveProviderMediaLinks,
+} from "./media-links";
 
 export type OutboundMediaType = "image" | "video" | "audio" | "document";
 
@@ -29,6 +33,13 @@ export interface SendMediaMessageInput {
 	readonly accessToken: string;
 	readonly apiVersion?: string;
 	readonly fetchImpl?: typeof fetch;
+	/**
+	 * BORD-1109: mints the provider-fetchable link right before the POST
+	 * (e.g. a presigned GET for a stored private-S3 or /api/media URL).
+	 * Callers that send stored media must pass one; a failure throws
+	 * MediaLinkResolutionError and nothing is sent.
+	 */
+	readonly resolveMediaLink?: ProviderMediaLinkResolver;
 }
 
 export interface SendMediaMessageResult {
@@ -103,6 +114,10 @@ export const sendMediaMessage = async (
 		caption: input.caption,
 		filename: input.filename,
 	});
+	// BORD-1109: minted at dispatch, sent only (never returned or persisted).
+	const wirePayload = input.resolveMediaLink
+		? await resolveProviderMediaLinks(payload, input.resolveMediaLink)
+		: payload;
 
 	const response = await fetchImpl(url, {
 		method: "POST",
@@ -110,7 +125,7 @@ export const sendMediaMessage = async (
 			Authorization: `Bearer ${input.accessToken}`,
 			"Content-Type": "application/json",
 		},
-		body: JSON.stringify(payload),
+		body: JSON.stringify(wirePayload),
 	});
 
 	if (!response.ok) {
