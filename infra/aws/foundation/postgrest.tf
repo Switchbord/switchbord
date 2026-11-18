@@ -4,8 +4,8 @@
 # namespace: `proxy` (nginx, :8080, infra/aws/postgrest/Dockerfile.proxy) in front of `postgrest`
 # (127.0.0.1:3000, admin :3001, infra/aws/postgrest/Dockerfile). Two ways in, no load balancer:
 #   * Vercel app/api -> API Gateway HTTP API sb12-postgrest (stage sb12, AWS-managed execute-api TLS)
-#     -> VPC link sb12-postgrest (private subnets) -> Cloud Map postgrest.sb12.internal -> task :8080;
-#   * the worker, inside the VPC -> http://postgrest.sb12.internal:8080 (Cloud Map private DNS).
+#     -> VPC link sb12-postgrest (private subnets) -> Cloud Map sb12-postgrest.sb12-vpc.internal -> task :8080;
+#   * the worker, inside the VPC -> http://sb12-postgrest.sb12-vpc.internal:8080 (Cloud Map private DNS).
 # Tasks run in the public subnets with a public IP (no NAT) to reach ECR, Secrets Manager and
 # CloudWatch Logs; security group sb12-postgrest admits only the VPC link and the worker.
 # postgrest_desired_count defaults to 0: applying creates everything and starts no task (no image
@@ -82,8 +82,8 @@ variable "postgrest_log_level" {
 
 locals {
   postgrest_name           = "sb12-postgrest"
-  postgrest_namespace      = "sb12.internal"
-  postgrest_discovery_name = "postgrest"
+  postgrest_namespace      = "sb12-vpc.internal"
+  postgrest_discovery_name = "sb12-postgrest"
   postgrest_internal_url   = "http://${local.postgrest_discovery_name}.${local.postgrest_namespace}:8080"
   postgrest_port           = 8080
 
@@ -327,7 +327,7 @@ resource "aws_vpc_security_group_ingress_rule" "postgrest_from_vpclink" {
 
 resource "aws_vpc_security_group_ingress_rule" "postgrest_from_worker" {
   security_group_id            = aws_security_group.postgrest.id
-  description                  = "Bridge proxy from sb12-worker (http://postgrest.sb12.internal:8080)"
+  description                  = "Bridge proxy from sb12-worker (http://sb12-postgrest.sb12-vpc.internal:8080)"
   referenced_security_group_id = aws_security_group.worker.id
   ip_protocol                  = "tcp"
   from_port                    = local.postgrest_port
@@ -366,14 +366,14 @@ resource "aws_vpc_security_group_ingress_rule" "aurora_from_postgrest" {
   tags                         = { Name = "sb12-aurora-from-postgrest" }
 }
 
-# --- Service discovery: postgrest.sb12.internal (A + SRV, TTL 10). API Gateway resolves the
+# --- Service discovery: sb12-postgrest.sb12-vpc.internal (A + SRV, TTL 10). API Gateway resolves the
 # service with DiscoverInstances and needs the port that the SRV registration records.
 
 resource "aws_service_discovery_private_dns_namespace" "sb12" {
   name        = local.postgrest_namespace
   description = "sb12 private service discovery (PostgREST bridge)"
   vpc         = aws_vpc.main.id
-  tags        = { Name = "sb12-internal", Issue = "BORD-1108" }
+  tags        = { Name = "sb12-vpc-internal", Issue = "BORD-1108" }
 
   depends_on = [terraform_data.boundary_guard]
 }
@@ -497,7 +497,7 @@ resource "aws_apigatewayv2_vpc_link" "postgrest" {
 
 resource "aws_apigatewayv2_integration" "postgrest" {
   api_id                 = aws_apigatewayv2_api.postgrest.id
-  description            = "Cloud Map service postgrest.sb12.internal over the sb12-postgrest VPC link"
+  description            = "Cloud Map service sb12-postgrest.sb12-vpc.internal over the sb12-postgrest VPC link"
   integration_type       = "HTTP_PROXY"
   integration_method     = "ANY"
   connection_type        = "VPC_LINK"
