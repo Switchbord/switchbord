@@ -320,11 +320,13 @@ export type FlushWorkspaceOptions = {
 	readonly batchLimit?: number;
 	readonly maxRounds?: number;
 	/**
-	 * Aborted when the caller's budget expired: the flush claims, publishes
-	 * and completes nothing more and leaves the lease alone (a newer flush of
-	 * this process may hold it under the same owner by then; it expires on
-	 * its own). The caller counts the timeout, so the abort is not counted
-	 * again as an error.
+	 * Aborted when the caller's budget expired: the flush claims, publishes,
+	 * completes and releases nothing more, whatever the step in flight at the
+	 * deadline returns, and leaves the lease alone (a newer flush of this
+	 * process may hold it under the same owner by then; it expires on its
+	 * own). Only a complete or release RPC already in flight at the deadline
+	 * still lands. The caller counts the timeout, so the abandoned flush is
+	 * not counted again as an error.
 	 */
 	readonly signal?: AbortSignal;
 };
@@ -587,6 +589,10 @@ export const flushWorkspaceChanges = async (
 			}
 			rounds += 1;
 			if (batch.changes.length === 0) {
+				// A claim in flight at the budget can return empty after a newer
+				// flight of this process re-entered the shared-owner lease: this
+				// release would clear that lease.
+				stopIfAborted();
 				await releaseLease(db, workspaceId, owner);
 				if (rounds > 1) return done(false);
 				stats.idle += 1;
@@ -638,9 +644,11 @@ export const flushWorkspaceChanges = async (
 			error instanceof RelayStepError ? error.reason : "unexpected";
 		const detail =
 			error instanceof RelayStepError ? (error.detail ?? error) : error;
-		// Aborted: a newer flight may hold the shared-owner lease, and the
-		// flight's timeout is already counted (runFlight).
-		if (reason !== "aborted") {
+		// Aborted, whatever the step in flight at the budget returned (a late
+		// publish_failed, claim_failed, …): a newer flight may hold the
+		// shared-owner lease, and the flight's timeout is its one error
+		// (runFlight). That step's reason is still logged.
+		if (!options.signal?.aborted) {
 			await releaseLease(db, workspaceId, owner);
 			stats.errors += 1;
 		}
@@ -730,8 +738,8 @@ const flightPasses = async (
  * Runs a registered flight under the flush budget: the pass results, or null
  * when it failed or ran out of time (logged and counted). At the budget the
  * slot is freed and the flight's signal aborted, so the abandoned work stops
- * before its next claim, publish or complete instead of publishing alongside
- * (or clearing the lease of) the next flight of the workspace.
+ * before its next claim, publish, complete or release instead of publishing
+ * alongside (or clearing the lease of) the next flight of the workspace.
  */
 const runFlight = async (
 	workspaceId: string,
