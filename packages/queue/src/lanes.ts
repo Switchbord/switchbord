@@ -31,10 +31,13 @@ const STATUS_JOB_TYPES: ReadonlySet<string> = new Set([
 	"process_webhook_event",
 	"webhook.replay",
 ]);
-const REALTIME_WEBHOOK_TOPICS: ReadonlySet<string> = new Set([
+/** `process_webhook_event` topics the realtime picker claims (its SQL `in (...)` list). */
+export const REALTIME_WEBHOOK_TOPICS = [
 	"messages",
 	"user_preferences",
-]);
+] as const;
+
+const REALTIME_TOPICS: ReadonlySet<string> = new Set(REALTIME_WEBHOOK_TOPICS);
 const CAMPAIGN_MARKER_KEYS = [
 	"campaignId",
 	"campaignRecipientId",
@@ -110,7 +113,7 @@ const isRealtimeJob = (jobType: string, payload: unknown): boolean => {
 			case "process_webhook_event": {
 				const object = storedObject(payload);
 				const topic = object ? storedText(object, "topic") : null;
-				return topic !== null && REALTIME_WEBHOOK_TOPICS.has(topic);
+				return topic !== null && REALTIME_TOPICS.has(topic);
 			}
 			case "message.dispatch": {
 				const object = storedObject(payload);
@@ -120,8 +123,11 @@ const isRealtimeJob = (jobType: string, payload: unknown): boolean => {
 				if (sendMode !== "template") return true;
 				const campaignMarked =
 					CAMPAIGN_MARKER_KEYS.some((key) => hasStoredKey(object, key)) ||
-					// lower(): ASCII case folding; macroTag values are set by our code.
-					(storedText(object, "macroTag") ?? "").toLowerCase() === "campaign";
+					// lower() in en_US.utf8 folds U+0130 (İ) to a plain i; JS gives
+					// i + U+0307, so map it first. macroTag values are set by our code.
+					(storedText(object, "macroTag") ?? "")
+						.replaceAll("\u0130", "i")
+						.toLowerCase() === "campaign";
 				return !campaignMarked;
 			}
 			case "message.reaction.dispatch":

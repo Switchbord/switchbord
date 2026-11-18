@@ -37,13 +37,15 @@ export const parseSqsQueueUrl = (url: string): SqsQueueUrlParts => {
 
 const templateError = () =>
 	new QueueConfigError(
-		`OUTBOX_DOORBELL_QUEUE_URL_TEMPLATE must look like https://sqs.<region>.amazonaws.com/<12-digit account>/<queue name containing ${DOORBELL_LANE_PLACEHOLDER}>, valid for every lane (${DOORBELL_LANES.join(", ")}).`,
+		`OUTBOX_DOORBELL_QUEUE_URL_TEMPLATE must look like https://sqs.<region>.amazonaws.com/<12-digit account>/<queue name containing ${DOORBELL_LANE_PLACEHOLDER}>, valid for every lane (${DOORBELL_LANES.join(", ")}), and name standard queues (no .fifo).`,
 	);
 
 /**
  * The lane's queue URL from OUTBOX_DOORBELL_QUEUE_URL_TEMPLATE
  * (`…/sb12-doorbell-{lane}`). The template must give a valid queue URL for
  * every lane, so a bad template fails on the first use whatever the lane.
+ * Doorbell queues are standard queues: a `.fifo` name is rejected, because
+ * sends carry no MessageGroupId and SQS would refuse every one of them.
  */
 export const resolveDoorbellQueueUrl = (
 	template: string,
@@ -56,7 +58,9 @@ export const resolveDoorbellQueueUrl = (
 	}
 	const trimmed = typeof template === "string" ? template.trim() : "";
 	const name = QUEUE_URL.exec(trimmed)?.[3] ?? "";
-	if (!name.includes(DOORBELL_LANE_PLACEHOLDER)) throw templateError();
+	if (!name.includes(DOORBELL_LANE_PLACEHOLDER) || name.endsWith(".fifo")) {
+		throw templateError();
+	}
 	for (const candidate of DOORBELL_LANES) {
 		try {
 			parseSqsQueueUrl(

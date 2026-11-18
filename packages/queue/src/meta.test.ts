@@ -1,4 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	extractTemplateLifecycleWabaId,
@@ -387,6 +390,23 @@ describe("verifyMetaSignature", () => {
 		).toBe(false);
 	});
 
+	it("is false, never an exception, for hostile bodies", () => {
+		const trap = new Proxy(new Uint8Array(bytes), {
+			getPrototypeOf() {
+				throw new Error("trap");
+			},
+		});
+		const transparent = new Proxy(new Uint8Array(bytes), {});
+		for (const body of [trap, transparent]) {
+			expect(() =>
+				verifyMetaSignature(body as never, sign(BODY), SECRET),
+			).not.toThrow();
+			expect(verifyMetaSignature(body as never, sign(BODY), SECRET)).toBe(
+				false,
+			);
+		}
+	});
+
 	it("rejects malformed headers before any comparison", () => {
 		verifyMetaSignature(bytes, sign(BODY).slice(0, -2), SECRET);
 		verifyMetaSignature(bytes, "sha256=zz", SECRET);
@@ -411,4 +431,62 @@ describe("verifyMetaSignature", () => {
 			}
 		}
 	});
+});
+
+describe("drift guard: apps/api/lib/meta-webhook.ts helpers", () => {
+	const here = dirname(fileURLToPath(import.meta.url));
+	const apiFile = join(here, "../../../apps/api/lib/meta-webhook.ts");
+	const HELPERS = [
+		"MetaWebhookChange",
+		"MetaWebhookEntry",
+		"extractWebhookEntries",
+		"uniqueStrings",
+		"extractUnambiguousPhoneNumberId",
+		"TEMPLATE_LIFECYCLE_FIELDS",
+		"extractTemplateLifecycleWabaId",
+	];
+
+	/** `const|type <name> = …;` up to its closing `;`, without `export`, whitespace collapsed. */
+	const declaration = (source: string, name: string): string | null => {
+		const start = source.search(
+			new RegExp(`^(?:export )?(?:const|type) ${name}\\b`, "m"),
+		);
+		if (start < 0) return null;
+		let depth = 0;
+		let quote: string | null = null;
+		for (let index = start; index < source.length; index += 1) {
+			const char = source.charAt(index);
+			if (quote) {
+				if (char === "\\") index += 1;
+				else if (char === quote) quote = null;
+			} else if (char === '"' || char === "'" || char === "`") {
+				quote = char;
+			} else if ("([{".includes(char)) {
+				depth += 1;
+			} else if (")]}".includes(char)) {
+				depth -= 1;
+			} else if (char === ";" && depth === 0) {
+				return source
+					.slice(start, index + 1)
+					.replace(/^export /, "")
+					.replace(/\s+/g, " ");
+			}
+		}
+		return null;
+	};
+
+	it.skipIf(!existsSync(apiFile))(
+		"@repo/queue/meta keeps the api helpers' exact source text",
+		() => {
+			const api = readFileSync(apiFile, "utf8");
+			const queue = readFileSync(join(here, "meta.ts"), "utf8");
+			for (const name of HELPERS) {
+				const expected = declaration(api, name);
+				expect(expected, `${name} in apps/api`).not.toBeNull();
+				// On failure: port the api change to meta.ts (and the verbatim
+				// copy above), or retire the api helper at R2 and delete this guard.
+				expect(declaration(queue, name), name).toBe(expected);
+			}
+		},
+	);
 });

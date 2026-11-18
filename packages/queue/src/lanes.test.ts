@@ -7,6 +7,7 @@ import {
 	DOORBELL_LANES,
 	type DoorbellLane,
 	doorbellLaneFor,
+	REALTIME_WEBHOOK_TOPICS,
 } from "./index";
 
 // Generated ids, no real data.
@@ -148,6 +149,9 @@ const PREDICATE_CASES: readonly Case[] = [
 	],
 	["sendMode empty string", "message.dispatch", { sendMode: "" }, "realtime"],
 	["sendMode number", "message.dispatch", { sendMode: 1 }, "realtime"],
+	// `->>` of a JSON object/array is its text ('{}', '[]'), not null.
+	["sendMode JSON object", "message.dispatch", { sendMode: {} }, "realtime"],
+	["sendMode JSON array", "message.dispatch", { sendMode: [] }, "realtime"],
 	["sendMode missing", "message.dispatch", { messageId: ID }, "bulk"],
 	["sendMode JSON null", "message.dispatch", { sendMode: null }, "bulk"],
 	[
@@ -244,6 +248,18 @@ const PREDICATE_CASES: readonly Case[] = [
 		"template + macroTag not a string",
 		"message.dispatch",
 		{ sendMode: "template", macroTag: ["campaign"] },
+		"realtime",
+	],
+	[
+		"template + macroTag with U+0130 (Postgres lower() gives campaign)",
+		"message.dispatch",
+		{ sendMode: "template", macroTag: "CAMPA\u0130GN" },
+		"bulk",
+	],
+	[
+		"template + macroTag with i + U+0307 (Postgres keeps the dot)",
+		"message.dispatch",
+		{ sendMode: "template", macroTag: "campai\u0307gn" },
 		"realtime",
 	],
 	[
@@ -378,6 +394,13 @@ describe("drift guards (fail when the SQL or the worker changes without the clas
 					"or job_type = 'message.reaction.dispatch' )",
 				].join(" "),
 			);
+			// The classifier's topic set is exactly the SQL list (no extra topic).
+			const sqlTopics = [
+				...(
+					predicate.match(/payload->>'topic' in \(([^)]*)\)/)?.[1] ?? ""
+				).matchAll(/'([^']*)'/g),
+			].map((entry) => entry[1]);
+			expect([...REALTIME_WEBHOOK_TOPICS].sort()).toEqual(sqlTopics.sort());
 		},
 	);
 

@@ -68,6 +68,10 @@ describe("resolveDoorbellQueueUrl", () => {
 			"https://sqs.eu-south-1.amazonaws.com/123456789012/sb12-{lane}-{env}",
 		],
 		[
+			"FIFO queue name (sends carry no MessageGroupId)",
+			"https://sqs.eu-south-1.amazonaws.com/123456789012/sb12-doorbell-{lane}.fifo",
+		],
+		[
 			"name over 80 characters",
 			`https://sqs.eu-south-1.amazonaws.com/123456789012/${"q".repeat(72)}-{lane}`,
 		],

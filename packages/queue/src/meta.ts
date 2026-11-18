@@ -7,7 +7,8 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
  * extractUnambiguousPhoneNumberId and extractTemplateLifecycleWabaId keep the
  * exact semantics of the private helpers in apps/api/lib/meta-webhook.ts
  * (145-208 at 5e9e6249). That file is not changed (it retires at R2);
- * meta.test.ts runs both on the same fixtures and asserts equal results.
+ * meta.test.ts runs both on the same fixtures and asserts equal results, and
+ * a drift guard there fails when the api's source text of a helper changes.
  */
 
 const SIGNATURE_PREFIX = "sha256=";
@@ -24,23 +25,24 @@ export const isWellFormedMetaSignature = (header: unknown): header is string =>
 /**
  * HMAC-SHA256 of the exact body bytes with the app secret, compared with
  * timingSafeEqual over two 32-byte digests. Malformed input (header shape,
- * empty secret, non-byte body) is `false`, never an exception. The header
- * shape is public, so rejecting it early leaks nothing.
+ * empty secret, non-byte body) is `false`, never an exception: every check
+ * runs inside the `try`, so even a Proxy whose traps throw is `false`. The
+ * header shape is public, so rejecting it early leaks nothing.
  */
 export const verifyMetaSignature = (
 	body: Uint8Array,
 	header: string,
 	secret: string,
 ): boolean => {
-	if (
-		!(body instanceof Uint8Array) ||
-		!isWellFormedMetaSignature(header) ||
-		typeof secret !== "string" ||
-		secret.length === 0
-	) {
-		return false;
-	}
 	try {
+		if (
+			!(body instanceof Uint8Array) ||
+			!isWellFormedMetaSignature(header) ||
+			typeof secret !== "string" ||
+			secret.length === 0
+		) {
+			return false;
+		}
 		const expected = createHmac("sha256", secret).update(body).digest();
 		const provided = Buffer.from(header.slice(SIGNATURE_PREFIX.length), "hex");
 		return (
