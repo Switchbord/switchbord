@@ -21,12 +21,30 @@
 -- whose trigger then waits on the counter). Deferral keeps the lock to the commit window,
 -- and seq order is still commit order (test: realtime-change-capture.pg-test.ts).
 --
--- DORMANT. Capture is OFF: realtime_capture_settings.enabled = false. Every trigger returns
--- at its first statement (no counter write, no change row), so production data stays
--- byte-identical until the controller runs
+-- DORMANT. Capture is OFF: realtime_capture_settings.enabled = false. Every capture trigger
+-- returns at its first statement (no counter write, no change row), so production data
+-- stays byte-identical until the controller runs
 --   update public.realtime_capture_settings set enabled = true, updated_at = now();
--- realtime_ensure_workspace_state() is the only writer that ignores the switch (the ticket
--- route needs a channel key; it is unreachable while REALTIME_BACKEND=supabase).
+-- Two writers ignore the switch, and both touch only realtime_workspace_state:
+-- realtime_ensure_workspace_state() (the ticket route needs a channel key; it is
+-- unreachable while REALTIME_BACKEND=supabase) and the channel key rotation on a member
+-- delete / user_id / workspace_id update. Revocation must not depend on the switch; it
+-- updates an existing state row only (none exist until a ticket is minted), and the
+-- channel.rotated change (with its seq) is recorded only while capture is on.
+--
+-- realtime_changes.created_at (the C2 `at`, the sweep's min-age and the prune order) is
+-- clock_timestamp() at capture, i.e. at COMMIT, not the writer's transaction start. It
+-- is taken under the counter-row lock, so created_at order is seq order per workspace.
+--
+-- CAVEAT for later migrations and hotfix SQL (independent of the switch): the deferred
+-- triggers queue an event for each captured row write (messages insert and status /
+-- error_code / body / payload update, every conversations and message_drafts write,
+-- workspace_members delete or user_id / workspace_id update), and the events stay
+-- pending until COMMIT. DDL on one of those tables
+-- (ALTER TABLE, CREATE INDEX, ...) after DML on it in the same transaction therefore fails
+-- with 55006 "cannot ALTER TABLE ... because it has pending trigger events". Run
+--   set constraints all immediate;
+-- before the DDL, or split the DML and the DDL into separate files.
 --
 -- ADDITIVE ONLY: four new tables, new functions, five new triggers. No existing table is
 -- altered, scanned or rewritten. CREATE TRIGGER and the new foreign keys take SHARE ROW
@@ -132,7 +150,7 @@ create table if not exists public.realtime_changes (
   conversation_id uuid,
   entity_id uuid,
   fields jsonb not null default '{}'::jsonb check (jsonb_typeof(fields) = 'object'),
-  created_at timestamptz not null default now(),
+  created_at timestamptz not null default clock_timestamp(),
   primary key (workspace_id, seq)
 );
 
@@ -204,13 +222,16 @@ begin
         updated_at = now()
   returning s.last_seq into v_seq;
 
-  insert into public.realtime_changes (workspace_id, seq, type, conversation_id, entity_id, fields)
-  values (p_workspace_id, v_seq, p_type, p_conversation_id, p_entity_id, coalesce(p_fields, '{}'::jsonb));
+  -- clock_timestamp(), not now(): the capture (commit) time, taken under the counter-row
+  -- lock, so created_at order is seq order within the workspace.
+  insert into public.realtime_changes (workspace_id, seq, type, conversation_id, entity_id, fields, created_at)
+  values (p_workspace_id, v_seq, p_type, p_conversation_id, p_entity_id, coalesce(p_fields, '{}'::jsonb),
+          clock_timestamp());
 end;
 $$;
 
 comment on function app.realtime_record_change(uuid, text, uuid, uuid, jsonb) is
-  'BORD-1102: seq allocation (counter row upsert, locked until commit) + one realtime_changes row. Internal to the capture triggers.';
+  'BORD-1102: seq allocation (counter row upsert, locked until commit) + one realtime_changes row (created_at = clock_timestamp() at capture). Internal to the capture triggers.';
 
 create or replace function app.realtime_capture_message()
 returns trigger
@@ -236,7 +257,8 @@ begin
   end if;
 
   -- UPDATE: the trigger's WHEN clause already requires a distinct status, error_code, body
-  -- or payload. Status/error-code-only changes are message.status.
+  -- or payload. Status/error-code-only changes are message.status. errorCode is copied
+  -- only when it looks like a code: some writers store free-text reasons in error_code.
   perform app.realtime_record_change(
     new.workspace_id,
     case
@@ -245,7 +267,10 @@ begin
       else 'message.updated'
     end,
     new.conversation_id, new.id,
-    jsonb_build_object('status', new.status, 'errorCode', new.error_code)
+    jsonb_build_object(
+      'status', new.status,
+      'errorCode', case when new.error_code ~ '^[A-Za-z0-9_.:-]{1,64}$' then new.error_code end
+    )
   );
   return null;
 end;
@@ -342,6 +367,8 @@ $$;
 -- ADR RT 4.5: removing a member rotates the channel key in the same transaction, so the
 -- relay publishes later changes only to the new channel. Only workspaces that use realtime
 -- have a state row; the key update and the channel.rotated seq share one counter-row write.
+-- The rotation does not depend on the capture switch (a member removed while capture is
+-- off must not keep the channel); only the channel.rotated change and its seq do.
 create or replace function app.realtime_rotate_channel_key()
 returns trigger
 language plpgsql
@@ -349,12 +376,9 @@ security definer
 set search_path = ''
 as $$
 declare
+  v_capture boolean;
   v_seq bigint;
 begin
-  if not coalesce((select s.enabled from public.realtime_capture_settings as s where s.id), false) then
-    return null;
-  end if;
-
   if tg_op = 'UPDATE'
      and new.user_id is not distinct from old.user_id
      and new.workspace_id is not distinct from old.workspace_id then
@@ -366,20 +390,23 @@ begin
     return null;
   end if;
 
+  v_capture := coalesce((select s.enabled from public.realtime_capture_settings as s where s.id), false);
+
+  -- No state row (production until a ticket is minted): 0 rows, nothing changes.
   update public.realtime_workspace_state as s
      set previous_channel_key = s.channel_key,
          channel_key = encode(extensions.gen_random_bytes(8), 'hex'),
-         last_seq = s.last_seq + 1,
+         last_seq = s.last_seq + case when v_capture then 1 else 0 end,
          updated_at = now()
    where s.workspace_id = old.workspace_id
   returning s.last_seq into v_seq;
 
-  if v_seq is null then
+  if v_seq is null or not v_capture then
     return null;
   end if;
 
-  insert into public.realtime_changes (workspace_id, seq, type, conversation_id, entity_id, fields)
-  values (old.workspace_id, v_seq, 'channel.rotated', null, null, '{}'::jsonb);
+  insert into public.realtime_changes (workspace_id, seq, type, conversation_id, entity_id, fields, created_at)
+  values (old.workspace_id, v_seq, 'channel.rotated', null, null, '{}'::jsonb, clock_timestamp());
   return null;
 end;
 $$;
@@ -391,7 +418,7 @@ comment on function app.realtime_capture_conversation() is
 comment on function app.realtime_capture_draft() is
   'BORD-1102: draft.changed on message_drafts insert / update / delete. Gated by realtime_capture_settings.';
 comment on function app.realtime_rotate_channel_key() is
-  'BORD-1102: workspace member removed (or moved): new channel_key, previous_channel_key kept, one channel.rotated change. Gated by realtime_capture_settings.';
+  'BORD-1102: workspace member removed (or moved): new channel_key, previous_channel_key kept (whatever the capture switch says, existing state rows only); one channel.rotated change only while realtime_capture_settings.enabled.';
 
 revoke all on function app.realtime_record_change(uuid, text, uuid, uuid, jsonb) from public, anon, authenticated, service_role;
 revoke all on function app.realtime_capture_message() from public, anon, authenticated, service_role;
