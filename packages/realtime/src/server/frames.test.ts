@@ -154,41 +154,96 @@ describe("changes frames", () => {
 });
 
 describe("signal frames", () => {
+	const RUN_ID = "5d0c3a1e-2b4f-4c6d-8e9f-a0b1c2d3e4f5";
+
 	it("builds a frame the browser parser accepts", () => {
 		const frame = buildRealtimeSignalFrame(
 			WS_A,
 			"connector_draft_run_started",
-			{
-				conversationId: CONVERSATION,
-				attempt: 1,
-			},
+			{ runId: RUN_ID, conversationId: CONVERSATION, status: "started" },
 		);
 		expect(frame).toEqual({
 			v: 2,
 			kind: "signal",
 			workspaceId: WS_A,
 			signal: "connector_draft_run_started",
-			payload: { conversationId: CONVERSATION, attempt: 1 },
+			payload: {
+				runId: RUN_ID,
+				conversationId: CONVERSATION,
+				status: "started",
+			},
 		});
 		expect(parseRealtimeFrame(serializeRealtimeFrame(frame))).toEqual(frame);
 	});
 
-	it("rejects unknown signals, non-object or unserialisable payloads and oversized frames", () => {
+	it("bounds the payload: only the connector-draft-run envelope keys, scalar values, strings of at most 300 characters; everything else is dropped", () => {
+		const envelope = {
+			runId: RUN_ID,
+			conversationId: CONVERSATION,
+			status: "failed",
+			inboundMessageId: CONVERSATION,
+			reason: "r".repeat(300),
+			connectorStatus: "human_review",
+			route: "auto",
+			action: "draft_created",
+			noReplyReason: null,
+		};
+		const inherited = Object.create({ action: "inherited" }) as Record<
+			string,
+			unknown
+		>;
+		inherited.route = "auto";
+		const cases: [Record<string, unknown>, Record<string, unknown>][] = [
+			[envelope, envelope],
+			[
+				{
+					reason: "r".repeat(301),
+					status: { message: "nested" },
+					runId: ["a"],
+					route: 1.5,
+					action: true,
+					connectorStatus: Number.NaN,
+					noReplyReason: BigInt(1),
+					conversationId: undefined,
+					body: "synthetic body",
+					error: { message: "free text" },
+					phone: "+15550100",
+				},
+				{ route: 1.5, action: true },
+			],
+			[inherited, { route: "auto" }],
+			[
+				JSON.parse('{"__proto__":{"runId":"x"},"runId":"own"}'),
+				{ runId: "own" },
+			],
+		];
+		for (const [payload, expected] of cases) {
+			const frame = buildRealtimeSignalFrame(
+				WS_A,
+				"connector_draft_run_failed",
+				payload,
+			);
+			expect(frame.payload).toEqual(expected);
+			expect(Object.getPrototypeOf(frame.payload)).toBe(Object.prototype);
+			expect(parseRealtimeFrame(serializeRealtimeFrame(frame))).toEqual(frame);
+		}
+	});
+
+	it("rejects unknown signals, non-object or unreadable payloads and a non-canonical workspace id", () => {
 		expect(() => buildRealtimeSignalFrame(WS_A, "typing" as never, {})).toThrow(
 			RealtimeFrameError,
 		);
 		expect(() =>
 			buildRealtimeSignalFrame(WS_A, "connector_draft_run_failed", [] as never),
 		).toThrow(RealtimeFrameError);
+		const unreadable = Object.defineProperty({}, "runId", {
+			enumerable: true,
+			get: () => {
+				throw new Error("getter exploded");
+			},
+		});
 		expect(() =>
-			buildRealtimeSignalFrame(WS_A, "connector_draft_run_failed", {
-				n: BigInt(1),
-			}),
-		).toThrow(RealtimeFrameError);
-		expect(() =>
-			buildRealtimeSignalFrame(WS_A, "connector_draft_run_failed", {
-				pad: "z".repeat(REALTIME_FRAME_TARGET_BYTES),
-			}),
+			buildRealtimeSignalFrame(WS_A, "connector_draft_run_failed", unreadable),
 		).toThrow(RealtimeFrameError);
 		expect(() =>
 			buildRealtimeSignalFrame("not-a-uuid", "connector_draft_run_failed", {}),

@@ -109,7 +109,52 @@ export const buildRealtimeChangesFrames = (
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
 	typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** Unsequenced best-effort signal (connector-draft-run lifecycle). */
+/**
+ * Keys a signal payload may carry: the connector-draft-run outcome envelope
+ * (apps/worker connector-draft-run-runtime.ts). Every member tab of the
+ * workspace receives a signal, so anything else is dropped.
+ */
+const REALTIME_SIGNAL_PAYLOAD_KEYS = [
+	"runId",
+	"conversationId",
+	"status",
+	"inboundMessageId",
+	"reason",
+	"connectorStatus",
+	"route",
+	"action",
+	"noReplyReason",
+] as const;
+
+/** The producer already cuts `reason` at 300 characters; longer strings are dropped. */
+const REALTIME_SIGNAL_STRING_MAX_LENGTH = 300;
+
+type SignalPayloadValue = string | number | boolean | null;
+
+const isSignalPayloadValue = (value: unknown): value is SignalPayloadValue =>
+	value === null ||
+	typeof value === "boolean" ||
+	(typeof value === "number" && Number.isFinite(value)) ||
+	(typeof value === "string" &&
+		value.length <= REALTIME_SIGNAL_STRING_MAX_LENGTH);
+
+/** The payload's own known keys with scalar values (≤ 9 × 300 characters). */
+const boundSignalPayload = (
+	payload: Readonly<Record<string, unknown>>,
+): Record<string, SignalPayloadValue> => {
+	const bounded: Record<string, SignalPayloadValue> = {};
+	for (const key of REALTIME_SIGNAL_PAYLOAD_KEYS) {
+		if (!Object.hasOwn(payload, key)) continue;
+		const value = payload[key];
+		if (isSignalPayloadValue(value)) bounded[key] = value;
+	}
+	return bounded;
+};
+
+/**
+ * Unsequenced best-effort signal (connector-draft-run lifecycle). The payload
+ * is bounded: only the envelope keys, scalar values, strings ≤ 300 characters.
+ */
 export const buildRealtimeSignalFrame = (
 	workspaceId: string,
 	signal: RealtimeSignal,
@@ -122,22 +167,20 @@ export const buildRealtimeSignalFrame = (
 	if (!isPlainObject(payload)) {
 		throw new RealtimeFrameError("signal payload must be a plain object");
 	}
-	let normalized: unknown;
+	let bounded: Record<string, SignalPayloadValue>;
 	try {
-		normalized = JSON.parse(JSON.stringify(payload));
+		bounded = boundSignalPayload(payload);
 	} catch {
-		throw new RealtimeFrameError("signal payload must be JSON-serialisable");
-	}
-	if (!isPlainObject(normalized)) {
-		throw new RealtimeFrameError("signal payload must be a plain object");
+		throw new RealtimeFrameError("signal payload could not be read");
 	}
 	const frame: RealtimeSignalFrame = {
 		v: REALTIME_EVENT_VERSION,
 		kind: "signal",
 		workspaceId,
 		signal,
-		payload: normalized,
+		payload: bounded,
 	};
+	// Backstop only: the bound above keeps a signal far below the target.
 	if (
 		utf8ByteLength(serializeRealtimeFrame(frame)) > REALTIME_FRAME_TARGET_BYTES
 	) {

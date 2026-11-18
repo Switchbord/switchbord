@@ -218,6 +218,21 @@ describe("flushWorkspaceChanges (claim → publish in seq order → complete)", 
 		expect(bounded.names().filter((n) => n === CLAIM)).toHaveLength(2);
 	});
 
+	it("batchLimit is capped at RT-1's 500: a larger value still loops over full 500-row batches", async () => {
+		const changes = Array.from({ length: 600 }, (_, i) => makeChange(i + 1));
+		const fake = createFakeRelayDb({ [WS_A]: { changes } });
+		await expect(flush(fake.db, { batchLimit: 1000 })).resolves.toMatchObject({
+			status: "published",
+			publishedSeq: 600,
+			changes: 600,
+			rounds: 2,
+			more: false,
+		});
+		expect(
+			fake.calls.filter((c) => c.fn === CLAIM).map((c) => c.args.p_limit),
+		).toEqual([500, 500]);
+	});
+
 	it("an invalid change publishes nothing and releases (fail closed)", async () => {
 		const fake = createFakeRelayDb({ [WS_A]: { changes: [makeChange(1)] } });
 		fake.state(WS_A).changes.push({
@@ -434,6 +449,38 @@ describe("scheduleRealtimeFlush (flag on)", () => {
 		expect(fresh.state(WS_A).publishedSeq).toBe(1);
 	});
 
+	it("a flight cut at its budget never publishes afterwards: the next flight is the only publisher of the workspace", async () => {
+		setRealtimeRelayRuntimeForTests({ flushBudgetMs: 20 });
+		const fake = createFakeRelayDb({
+			[WS_A]: { changes: [1, 2].map((s) => makeChange(s)) },
+		});
+		const hungClaim = deferred();
+		let claims = 0;
+		fake.hooks.beforeClaim = () => {
+			claims += 1;
+			return claims === 1 ? hungClaim.promise : undefined;
+		};
+		scheduleRealtimeFlush(WS_A, () => fake.db, ON);
+		await realtimeRelayIdle();
+		expect(getRealtimeRelayStats().timeouts).toBe(1);
+		// The slot is free again: a new flight (normal budget) starts and is publishing.
+		setRealtimeRelayRuntimeForTests({ flushBudgetMs: 10_000 });
+		const gate = deferred();
+		fakePublisher.control.gate = gate.promise;
+		scheduleRealtimeFlush(WS_A, () => fake.db, ON);
+		await vi.waitFor(() => expect(fakePublisher.published).toHaveLength(1));
+		// The abandoned flush's claim returns only now (same owner: lease re-entered).
+		hungClaim.resolve();
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		fakePublisher.control.gate = undefined;
+		gate.resolve();
+		await realtimeRelayIdle();
+		expect(fakePublisher.published.map((p) => frameSeqs(p.events))).toEqual([
+			[[1, 2]],
+		]);
+		expect(fake.state(WS_A).publishedSeq).toBe(2);
+	});
+
 	it("a non-canonical workspace id or a misconfigured domain never reaches the DB", async () => {
 		const getDb = vi.fn();
 		scheduleRealtimeFlush(WS_A.toUpperCase(), getDb, ON);
@@ -448,38 +495,29 @@ describe("scheduleRealtimeFlush (flag on)", () => {
 });
 
 describe("publishRealtimeSignal", () => {
-	it("one signal frame on the workspace channel; the channel key is cached for 30 s", async () => {
+	it("one signal frame per call on the workspace channel, with the bounded payload; the channel key is looked up for every signal", async () => {
 		const fake = createFakeRelayDb({ [WS_A]: {} });
-		const payload = { conversationId: CONVERSATION };
-		publishRealtimeSignal(
-			WS_A,
+		const payload = {
+			conversationId: CONVERSATION,
+			status: "started",
+			body: "synthetic body",
+			error: { message: "free text" },
+		};
+		const signals = [
 			"connector_draft_run_started",
-			payload,
-			() => fake.db,
-			ON,
-		);
-		await realtimeRelayIdle();
-		publishRealtimeSignal(
-			WS_A,
 			"connector_draft_run_completed",
-			payload,
-			() => fake.db,
-			ON,
-		);
-		await realtimeRelayIdle();
-		expect(fake.calls).toEqual([
-			{ fn: "realtime_ensure_workspace_state", args: { p_workspace_id: WS_A } },
-		]);
-		now += 30_001;
-		publishRealtimeSignal(
-			WS_A,
 			"connector_draft_run_failed",
-			payload,
-			() => fake.db,
-			ON,
+		] as const;
+		for (const signal of signals) {
+			publishRealtimeSignal(WS_A, signal, payload, () => fake.db, ON);
+			await realtimeRelayIdle();
+		}
+		expect(fake.calls).toEqual(
+			signals.map(() => ({
+				fn: "realtime_ensure_workspace_state",
+				args: { p_workspace_id: WS_A },
+			})),
 		);
-		await realtimeRelayIdle();
-		expect(fake.names()).toHaveLength(2);
 		expect(fakePublisher.published.map((p) => p.channel)).toEqual([
 			current,
 			current,
@@ -493,11 +531,11 @@ describe("publishRealtimeSignal", () => {
 			kind: "signal",
 			workspaceId: WS_A,
 			signal: "connector_draft_run_started",
-			payload,
+			payload: { conversationId: CONVERSATION, status: "started" },
 		});
 	});
 
-	it("a flush refreshes the cached channel key (rotation reaches signals without waiting 30 s)", async () => {
+	it("a rotation reaches the very next signal: no channel-key cache, no flush needed (N2)", async () => {
 		const fake = createFakeRelayDb({ [WS_A]: {} });
 		publishRealtimeSignal(
 			WS_A,
@@ -507,11 +545,11 @@ describe("publishRealtimeSignal", () => {
 			ON,
 		);
 		await realtimeRelayIdle();
+		// A member is removed: the DB rotates the key. No flush runs in this
+		// process, and far less than 30 s pass.
 		fake.state(WS_A).previousChannelKey = CURRENT_CHANNEL;
 		fake.state(WS_A).channelKey = "c".repeat(16);
-		fake.state(WS_A).changes.push(makeChange(1, "channel.rotated"));
-		scheduleRealtimeFlush(WS_A, () => fake.db, ON);
-		await realtimeRelayIdle();
+		now += 1;
 		publishRealtimeSignal(
 			WS_A,
 			"connector_draft_run_completed",
@@ -520,12 +558,10 @@ describe("publishRealtimeSignal", () => {
 			ON,
 		);
 		await realtimeRelayIdle();
-		expect(fakePublisher.published.at(-1)?.channel).toBe(
+		expect(fakePublisher.published.map((p) => p.channel)).toEqual([
+			current,
 			workspaceChannelPath(WS_A, "c".repeat(16)),
-		);
-		expect(
-			fake.names().filter((n) => n === "realtime_ensure_workspace_state"),
-		).toHaveLength(1);
+		]);
 	});
 
 	it("an unknown signal or a non-object payload never touches the DB; failures are swallowed", async () => {
@@ -594,6 +630,75 @@ describe("runRealtimeRelaySweep", () => {
 				publisher: fakePublisher.publisher,
 			}),
 		).resolves.toMatchObject({ ok: false, pending: 0 });
+	});
+
+	it("shares the single-flight registry: a producer flush during a sweep flush coalesces into it, so each change is published exactly once (N1)", async () => {
+		const fake = createFakeRelayDb({
+			[WS_A]: { changes: [1, 2, 3].map((s) => makeChange(s)) },
+		});
+		const gate = deferred();
+		fakePublisher.control.gate = gate.promise;
+		// Same process: the sweep and the producer use the same owner.
+		const sweep = runRealtimeRelaySweep({
+			db: fake.db,
+			publisher: fakePublisher.publisher,
+		});
+		await vi.waitFor(() => expect(fakePublisher.published).toHaveLength(1));
+		// A write commits while the sweep is publishing; its producer calls the hook.
+		fake.state(WS_A).changes.push(makeChange(4));
+		scheduleRealtimeFlush(WS_A, () => fake.db, ON);
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		fakePublisher.control.gate = undefined;
+		gate.resolve();
+		await expect(sweep).resolves.toMatchObject({
+			ok: true,
+			published: 1,
+			errors: 0,
+			changes: 4,
+		});
+		await realtimeRelayIdle();
+		expect(
+			fakePublisher.published.flatMap((p) => frameSeqs(p.events).flat()),
+		).toEqual([1, 2, 3, 4]);
+		expect(fake.state(WS_A).publishedSeq).toBe(4);
+		expect(getRealtimeRelayStats()).toMatchObject({
+			coalesced: 1,
+			errors: 0,
+		});
+	});
+
+	it("each sweep flush has a time budget: a hung workspace is cut and the sweep moves on", async () => {
+		setRealtimeRelayRuntimeForTests({ flushBudgetMs: 20 });
+		const fake = createFakeRelayDb({
+			[WS_A]: { changes: [makeChange(1)] },
+			[WS_B]: { changes: [makeChange(1)] },
+		});
+		fake.hooks.beforeClaim = (call) =>
+			call.args.p_workspace_id === WS_A
+				? new Promise<void>(() => {})
+				: undefined;
+		const outcome = await Promise.race([
+			runRealtimeRelaySweep({
+				db: fake.db,
+				publisher: fakePublisher.publisher,
+				owner: OWNER,
+			}),
+			new Promise((resolve) => {
+				setTimeout(() => resolve("sweep still running after 1 s"), 1000);
+			}),
+		]);
+		expect(outcome).toEqual({
+			ok: true,
+			pending: 2,
+			published: 1,
+			idle: 0,
+			busy: 0,
+			errors: 1,
+			changes: 1,
+			skipped: 0,
+		});
+		expect(fake.state(WS_B).publishedSeq).toBe(1);
+		expect(getRealtimeRelayStats().timeouts).toBe(1);
 	});
 });
 
