@@ -70,6 +70,7 @@ export type RealtimeRelayDb = {
 // ---------------------------------------------------------------------------
 
 export const REALTIME_RELAY_LEASE_SECONDS = 15;
+/** RT-1 clamps the claim's p_limit to 1..500, so the relay never asks for more. */
 export const REALTIME_RELAY_BATCH_LIMIT = 500;
 export const REALTIME_RELAY_MAX_ROUNDS = 4;
 /** One flush plus at most three trailing flushes per scheduled flight. */
@@ -77,9 +78,9 @@ export const REALTIME_FLUSH_MAX_PASSES = 4;
 export const REALTIME_FLUSH_BUSY_RETRIES = 2;
 /** Busy retry delay: 250 ms ± 50 ms jitter. */
 export const REALTIME_FLUSH_BUSY_DELAY_MS = 250;
-/** A whole flight (all passes and retries) or one signal never runs longer. */
+/** A whole flight (all passes and retries; producer or sweep) or one signal never runs longer. */
 export const REALTIME_FLUSH_BUDGET_MS = 10_000;
-export const REALTIME_SIGNAL_CHANNEL_TTL_MS = 30_000;
+/** The sweep starts no new flush after this long (each flush has its own budget). */
 export const REALTIME_SWEEP_BUDGET_MS = 25_000;
 
 // ---------------------------------------------------------------------------
@@ -180,14 +181,21 @@ export class RealtimeRelayTimeoutError extends Error {
 	override readonly name = "TimeoutError";
 }
 
-const withBudget = <T>(work: Promise<T>, ms: number): Promise<T> => {
+/**
+ * Races `work` against a deadline. At the deadline it also aborts
+ * `controller`, so the abandoned work stops at its next step.
+ */
+const withBudget = <T>(
+	work: Promise<T>,
+	ms: number,
+	controller?: AbortController,
+): Promise<T> => {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const deadline = new Promise<never>((_resolve, reject) => {
-		timer = setTimeout(
-			() =>
-				reject(new RealtimeRelayTimeoutError(`exceeded its ${ms} ms budget`)),
-			ms,
-		);
+		timer = setTimeout(() => {
+			controller?.abort();
+			reject(new RealtimeRelayTimeoutError(`exceeded its ${ms} ms budget`));
+		}, ms);
 		(timer as { unref?: () => void }).unref?.();
 	});
 	return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
@@ -249,23 +257,8 @@ export const getRealtimeRelayOwner = (): string => {
 };
 
 // ---------------------------------------------------------------------------
-// Channel keys (30 s cache; refreshed by every claim)
+// RPC helpers
 // ---------------------------------------------------------------------------
-
-const channelKeys = new Map<
-	string,
-	{ readonly key: string; readonly expiresAt: number }
->();
-const pendingChannelKeys = new Map<string, Promise<string>>();
-
-const rememberChannelKey = (workspaceId: string, key: string | null) => {
-	if (key && REALTIME_CHANNEL_KEY_PATTERN.test(key)) {
-		channelKeys.set(workspaceId, {
-			key,
-			expiresAt: runtime.now() + REALTIME_SIGNAL_CHANNEL_TTL_MS,
-		});
-	}
-};
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
 	typeof value === "object" && value !== null && !Array.isArray(value);
@@ -279,37 +272,27 @@ const rpcFailure = (fn: string, error: RealtimeRpcError): Error =>
 		{ name: "RealtimeRpcError" },
 	);
 
-const resolveChannelKey = (
+/**
+ * The workspace's current channel key, read for every signal: a cached key
+ * would outlive a rotation (ADR RT §4.5) in every process that did not run
+ * the flush, and signals are rare (a few per connector draft run).
+ */
+const lookupChannelKey = async (
 	workspaceId: string,
-	getDb: () => RealtimeRelayDb,
+	db: RealtimeRelayDb,
 ): Promise<string> => {
-	const cached = channelKeys.get(workspaceId);
-	if (cached && cached.expiresAt > runtime.now()) {
-		return Promise.resolve(cached.key);
+	const { data, error } = await db.rpc("realtime_ensure_workspace_state", {
+		p_workspace_id: workspaceId,
+	});
+	if (error) throw rpcFailure("realtime_ensure_workspace_state", error);
+	const row = firstRow(data);
+	const key = isPlainObject(row) ? row.channel_key : undefined;
+	if (typeof key !== "string" || !REALTIME_CHANNEL_KEY_PATTERN.test(key)) {
+		throw new Error(
+			"realtime_ensure_workspace_state returned no valid channel_key",
+		);
 	}
-	let pending = pendingChannelKeys.get(workspaceId);
-	if (!pending) {
-		pending = (async () => {
-			const { data, error } = await getDb().rpc(
-				"realtime_ensure_workspace_state",
-				{ p_workspace_id: workspaceId },
-			);
-			if (error) throw rpcFailure("realtime_ensure_workspace_state", error);
-			const row = firstRow(data);
-			const key = isPlainObject(row) ? row.channel_key : undefined;
-			if (typeof key !== "string" || !REALTIME_CHANNEL_KEY_PATTERN.test(key)) {
-				throw new Error(
-					"realtime_ensure_workspace_state returned no valid channel_key",
-				);
-			}
-			rememberChannelKey(workspaceId, key);
-			return key;
-		})().finally(() => {
-			pendingChannelKeys.delete(workspaceId);
-		});
-		pendingChannelKeys.set(workspaceId, pending);
-	}
-	return pending;
+	return key;
 };
 
 // ---------------------------------------------------------------------------
@@ -324,6 +307,8 @@ export type RealtimeRelayErrorReason =
 	| "publish_failed"
 	| "complete_failed"
 	| "lease_lost"
+	/** The caller's budget expired (FlushWorkspaceOptions.signal). */
+	| "aborted"
 	| "unexpected";
 
 export type FlushWorkspaceOptions = {
@@ -334,6 +319,12 @@ export type FlushWorkspaceOptions = {
 	readonly leaseSeconds?: number;
 	readonly batchLimit?: number;
 	readonly maxRounds?: number;
+	/**
+	 * Aborted when the caller's budget expired: the flush claims and publishes
+	 * nothing more and leaves the lease alone (a newer flush of this process
+	 * may hold it under the same owner by then; it expires on its own).
+	 */
+	readonly signal?: AbortSignal;
 };
 
 export type FlushWorkspaceResult =
@@ -531,7 +522,7 @@ export const flushWorkspaceChanges = async (
 		options.batchLimit,
 		REALTIME_RELAY_BATCH_LIMIT,
 		1,
-		1000,
+		REALTIME_RELAY_BATCH_LIMIT,
 	);
 	const maxRounds = clampInt(
 		options.maxRounds,
@@ -562,8 +553,12 @@ export const flushWorkspaceChanges = async (
 		logRelay("relay.flush_failed", { reason: "invalid_workspace" });
 		return { status: "error", reason: "invalid_workspace", changes: 0 };
 	}
+	const stopIfAborted = () => {
+		if (options.signal?.aborted) throw new RelayStepError("aborted");
+	};
 	try {
 		while (rounds < maxRounds) {
+			stopIfAborted();
 			const claim = await db.rpc("realtime_claim_publish_batch", {
 				p_workspace_id: workspaceId,
 				p_owner: owner,
@@ -589,7 +584,6 @@ export const flushWorkspaceChanges = async (
 				return { status: "busy" };
 			}
 			rounds += 1;
-			rememberChannelKey(workspaceId, batch.channelKey);
 			if (batch.changes.length === 0) {
 				await releaseLease(db, workspaceId, owner);
 				if (rounds > 1) return done(false);
@@ -598,12 +592,15 @@ export const flushWorkspaceChanges = async (
 			}
 			const changes = parseClaimedChanges(batch);
 			const lastSeq = changes[changes.length - 1].seq;
+			stopIfAborted();
 			const roundFrames = await publishBatch(
 				publisher,
 				workspaceId,
 				batch,
 				changes,
 			);
+			// A publish that was already running at the deadline still completes
+			// (owner-checked), so its changes are not sent again.
 			const completed = await db.rpc("realtime_complete_publish", {
 				p_workspace_id: workspaceId,
 				p_owner: owner,
@@ -634,7 +631,7 @@ export const flushWorkspaceChanges = async (
 			error instanceof RelayStepError ? error.reason : "unexpected";
 		const detail =
 			error instanceof RelayStepError ? (error.detail ?? error) : error;
-		await releaseLease(db, workspaceId, owner);
+		if (reason !== "aborted") await releaseLease(db, workspaceId, owner);
 		stats.errors += 1;
 		stats.changes += published;
 		logRelay("relay.flush_failed", {
@@ -648,12 +645,26 @@ export const flushWorkspaceChanges = async (
 };
 
 // ---------------------------------------------------------------------------
-// scheduleRealtimeFlush (producers, after their write resolved)
+// Flights (one flush per workspace per process) and scheduleRealtimeFlush
 // ---------------------------------------------------------------------------
 
 type Flight = { dirty: boolean; done: Promise<void> };
 
+/**
+ * One entry per workspace with a flush running in this process, whoever
+ * started it (a producer or the sweep), so one process never runs two flushes
+ * of a workspace at once. An entry is deleted when its flight settles or at
+ * its budget: the map only holds workspaces that are flushing right now.
+ */
 const flights = new Map<string, Flight>();
+
+type FlightTarget = {
+	readonly db: RealtimeRelayDb;
+	readonly publisher: AppSyncPublisher;
+	readonly owner: string;
+	/** Producers retry a lease held elsewhere; the sweep moves on. */
+	readonly retryBusy: boolean;
+};
 
 const flushWithBusyRetries = async (
 	options: FlushWorkspaceOptions,
@@ -671,41 +682,56 @@ const flushWithBusyRetries = async (
 	return result;
 };
 
+/** One flush, then a trailing flush per dirty mark, ≤ REALTIME_FLUSH_MAX_PASSES. */
 const flightPasses = async (
 	workspaceId: string,
-	getDb: () => RealtimeRelayDb,
-	env: RealtimeEnvSource,
+	target: FlightTarget,
 	flight: Flight,
-): Promise<void> => {
-	const publisher = runtime.createPublisher(readRealtimeServerEnv(env));
-	const db = getDb();
-	const owner = getRealtimeRelayOwner();
-	for (let pass = 1; pass <= REALTIME_FLUSH_MAX_PASSES; pass += 1) {
+	signal: AbortSignal,
+): Promise<FlushWorkspaceResult[]> => {
+	const results: FlushWorkspaceResult[] = [];
+	for (
+		let pass = 1;
+		pass <= REALTIME_FLUSH_MAX_PASSES && !signal.aborted;
+		pass += 1
+	) {
 		flight.dirty = false;
-		const result = await flushWithBusyRetries({
-			db,
-			publisher,
+		const options: FlushWorkspaceOptions = {
+			db: target.db,
+			publisher: target.publisher,
 			workspaceId,
-			owner,
-		});
+			owner: target.owner,
+			signal,
+		};
+		const result = target.retryBusy
+			? await flushWithBusyRetries(options)
+			: await flushWorkspaceChanges(options);
+		results.push(result);
 		// Errors and a persistent lease holder are left to the worker sweep.
-		if (result.status === "error" || result.status === "busy") return;
+		if (result.status === "error" || result.status === "busy") break;
 		if (result.status === "published" && result.more) flight.dirty = true;
-		if (!flight.dirty) return;
+		if (!flight.dirty) break;
 	}
+	return results;
 };
 
+/**
+ * Runs a registered flight under the flush budget: the pass results, or null
+ * when it failed or ran out of time (logged and counted). At the budget the
+ * slot is freed and the flight's signal aborted, so the abandoned work stops
+ * before its next claim or publish instead of publishing alongside the next
+ * flight of the workspace.
+ */
 const runFlight = async (
 	workspaceId: string,
-	getDb: () => RealtimeRelayDb,
-	env: RealtimeEnvSource,
 	flight: Flight,
-): Promise<void> => {
+	resolveTarget: () => FlightTarget,
+): Promise<FlushWorkspaceResult[] | null> => {
+	const controller = new AbortController();
 	try {
-		await withBudget(
-			flightPasses(workspaceId, getDb, env, flight),
-			runtime.flushBudgetMs,
-		);
+		const work = (async () =>
+			flightPasses(workspaceId, resolveTarget(), flight, controller.signal))();
+		return await withBudget(work, runtime.flushBudgetMs, controller);
 	} catch (error) {
 		stats.errors += 1;
 		if (error instanceof RealtimeRelayTimeoutError) stats.timeouts += 1;
@@ -713,9 +739,23 @@ const runFlight = async (
 			workspaceId,
 			error: describeError(error),
 		});
+		return null;
 	} finally {
 		if (flights.get(workspaceId) === flight) flights.delete(workspaceId);
 	}
+};
+
+/** Registers and starts a flight; the caller checked that none is running. */
+const startFlight = (
+	workspaceId: string,
+	resolveTarget: () => FlightTarget,
+): { flight: Flight; outcome: Promise<FlushWorkspaceResult[] | null> } => {
+	const flight: Flight = { dirty: false, done: Promise.resolve() };
+	flights.set(workspaceId, flight);
+	const outcome = runFlight(workspaceId, flight, resolveTarget);
+	flight.done = outcome.then(() => undefined);
+	track(flight.done);
+	return { flight, outcome };
 };
 
 /**
@@ -751,10 +791,15 @@ export const scheduleRealtimeFlush = (
 			registerWithWaitUntil(inFlight.done);
 			return;
 		}
-		const flight: Flight = { dirty: false, done: Promise.resolve() };
-		flights.set(workspaceId, flight);
-		flight.done = runFlight(workspaceId, getDb, env, flight);
-		track(flight.done);
+		const { flight } = startFlight(workspaceId, () => {
+			const publisher = runtime.createPublisher(readRealtimeServerEnv(env));
+			return {
+				publisher,
+				db: getDb(),
+				owner: getRealtimeRelayOwner(),
+				retryBusy: true,
+			};
+		});
 		registerWithWaitUntil(flight.done);
 	} catch (error) {
 		stats.errors += 1;
@@ -780,7 +825,7 @@ const sendSignal = async (
 		const work = async () => {
 			const frame = buildRealtimeSignalFrame(workspaceId, signal, payload);
 			const publisher = runtime.createPublisher(readRealtimeServerEnv(env));
-			const channelKey = await resolveChannelKey(workspaceId, getDb);
+			const channelKey = await lookupChannelKey(workspaceId, getDb());
 			await publisher.publish(workspaceChannelPath(workspaceId, channelKey), [
 				serializeRealtimeFrame(frame),
 			]);
@@ -797,9 +842,11 @@ const sendSignal = async (
 
 /**
  * Ephemeral signal (connector-draft-run lifecycle) on the workspace channel.
- * `payload` carries ids, enums and counters only (never bodies, names or
- * phone numbers): every member tab of the workspace receives it. Off ⇒ no-op. On ⇒ channel key from `realtime_ensure_workspace_state`
- * (cached 30 s), then one signal frame. Never throws.
+ * Every member tab of the workspace receives it, so the payload is bounded
+ * to the connector-draft-run envelope (known keys, scalar values, strings
+ * ≤ 300 characters; frames.ts drops the rest). Off ⇒ no-op. On ⇒ the
+ * channel key from `realtime_ensure_workspace_state`, looked up for every
+ * signal (a rotation applies at once), then one signal frame. Never throws.
  */
 export const publishRealtimeSignal = (
 	workspaceId: string,
@@ -885,6 +932,7 @@ export const runRealtimeRelaySweep = async (
 			}
 			publisher = runtime.createPublisher(readRealtimeServerEnv(env));
 		}
+		const sweepPublisher: AppSyncPublisher = publisher;
 		const { data, error } = await options.db.rpc(
 			"realtime_pending_workspaces",
 			{
@@ -910,25 +958,37 @@ export const runRealtimeRelaySweep = async (
 			}
 			const inFlight = flights.get(workspaceId);
 			if (inFlight) {
-				// A producer flight of this process is on it: buy it a trailing pass.
+				// A flush of this process is on it: buy it a trailing pass.
 				inFlight.dirty = true;
 				result.busy += 1;
 				continue;
 			}
-			const flushed = await flushWorkspaceChanges({
+			// Registered like a producer flight: a producer call during this flush
+			// marks it dirty (one trailing pass) instead of starting a second,
+			// concurrent flush of the workspace. Bounded by the flush budget.
+			const passes = await startFlight(workspaceId, () => ({
 				db: options.db,
-				publisher,
-				workspaceId,
+				publisher: sweepPublisher,
 				owner,
-			});
-			if (flushed.status === "published") {
-				result.published += 1;
-				result.changes += flushed.changes;
-			} else if (flushed.status === "error") {
+				retryBusy: false,
+			})).outcome;
+			if (passes === null) {
 				result.errors += 1;
-				result.changes += flushed.changes;
+				continue;
+			}
+			for (const pass of passes) {
+				if (pass.status === "published" || pass.status === "error") {
+					result.changes += pass.changes;
+				}
+			}
+			if (passes.some((pass) => pass.status === "error")) {
+				result.errors += 1;
+			} else if (passes.some((pass) => pass.status === "published")) {
+				result.published += 1;
+			} else if (passes[0]?.status === "busy") {
+				result.busy += 1;
 			} else {
-				result[flushed.status] += 1;
+				result.idle += 1;
 			}
 		}
 	} catch (error) {
@@ -948,12 +1008,10 @@ export const setRealtimeRelayRuntimeForTests = (
 	runtime = { ...runtime, ...overrides };
 };
 
-/** Forgets flights, caches, counters, runtime overrides and shared clients. */
+/** Forgets flights, counters, runtime overrides and shared clients. */
 export const resetRealtimeRelayForTests = (): void => {
 	flights.clear();
 	background.clear();
-	channelKeys.clear();
-	pendingChannelKeys.clear();
 	Object.assign(stats, zeroStats());
 	runtime = defaultRuntime;
 	sharedPublisher = undefined;
