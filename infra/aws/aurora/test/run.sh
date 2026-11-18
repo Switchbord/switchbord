@@ -176,7 +176,9 @@ restore() { # db toc-list log [user]
 		--jobs "${AURORA_COMPAT_RESTORE_JOBS:-1}" -L "/w/$2" /w/t1-schema.dump 2>"$work/$3"
 	local r=$?
 	set -e
-	python3 "$here/restore_log.py" "$work/$3" "$work/toc-full.list" --json "$work/$3.json" | tee -a "$summary"
+	# restore_log.py exits 1 on any failed TOC entry (the R1 runbook's gate); the RED runs fail on purpose, so the
+	# harness asserts the counts from the JSON itself.
+	python3 "$here/restore_log.py" "$work/$3" "$work/toc-full.list" --json "$work/$3.json" | tee -a "$summary" || true
 	return $r
 }
 json_get() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(eval(sys.argv[2], {}, {"d": d}))' "$1" "$2"; }
@@ -268,6 +270,46 @@ tamper "service_role member of pg_read_all_data" "grant pg_read_all_data to serv
 tamper "authenticated statement_timeout 0" "alter role authenticated set statement_timeout = 0" "alter role authenticated set statement_timeout = '8s'" "role_settings_as_measured"
 tamper "authenticator member of rds_superuser" "grant rds_superuser to authenticator" "revoke rds_superuser from authenticator" "authenticator_member_of_exactly_api_roles"
 tamper "auth.uid() body changed" "create or replace function auth.uid() returns uuid language sql stable as \$\$ select null::uuid \$\$" "$(sed -n '/^CREATE OR REPLACE FUNCTION auth.uid()/,/\$\$;/p' "$aurora/01-auth-shim.sql")" "auth_function_bodies_match_gotrue"
+# A policy counts as the 03 fallback only by its exact shape (PERMISSIVE FOR ALL TO service_role USING (true)
+# WITH CHECK (true)), never by its name; in bypassrls mode no fallback policy may be left at all.
+tamper "policy named sb12_service_role_all for anon" \
+	"create policy sb12_service_role_all on public.contacts for all to anon using (true) with check (true)" \
+	"drop policy sb12_service_role_all on public.contacts" "fallback_policies_exact_shape_bypassrls"
+tamper "stale exact-shape fallback policy while service_role has BYPASSRLS" \
+	"create policy sb12_service_role_all on public.contacts for all to service_role using (true) with check (true)" \
+	"drop policy sb12_service_role_all on public.contacts" "fallback_policies_exact_shape_bypassrls"
+
+# RT change capture (BORD-1102; ADR rt.md section 11): public realtime_* objects are server-only. The probes are
+# created and dropped again; RT's own objects (present when the dump has RT's migration) are touched only by a
+# GRANT/REVOKE pair that restores their ACL, and a stand-in is created (and dropped) only when they are absent.
+tamper "public.realtime_probe table through postgres's default privileges" \
+	"set role postgres; create table public.realtime_probe (id int)" \
+	"drop table public.realtime_probe" "no_client_privileges_on_realtime_relations"
+tamper "column SELECT on public.realtime_probe for authenticated" \
+	"create table public.realtime_probe (id int, note text); grant select (note) on public.realtime_probe to authenticated" \
+	"drop table public.realtime_probe" "no_client_privileges_on_realtime_relations"
+tamper "EXECUTE on public.realtime_probe_fn() for anon" \
+	"create function public.realtime_probe_fn() returns int language sql as 'select 1'; revoke all on function public.realtime_probe_fn() from public; grant execute on function public.realtime_probe_fn() to anon" \
+	"drop function public.realtime_probe_fn()" "no_client_execute_on_realtime_functions"
+rt_tbl=public.realtime_capture_settings
+rt_fn='public.realtime_release_publish(uuid, text)'
+rt_standin='sb12 verify tamper stand-in'
+tamper "service_role gains UPDATE on $rt_tbl" \
+	"do \$\$ begin if to_regclass('$rt_tbl') is null then create table $rt_tbl (id boolean primary key); comment on table $rt_tbl is '$rt_standin'; grant select on $rt_tbl to service_role; end if; end \$\$; grant update on $rt_tbl to service_role" \
+	"revoke update on $rt_tbl from service_role; do \$\$ begin if obj_description('$rt_tbl'::regclass, 'pg_class') = '$rt_standin' then drop table $rt_tbl; end if; end \$\$" \
+	"realtime_service_role_privileges_as_migration"
+tamper "service_role loses EXECUTE on $rt_fn" \
+	"do \$\$ begin if to_regprocedure('$rt_fn') is null then create function $rt_fn returns void language plpgsql as \$f\$ begin end \$f\$; comment on function $rt_fn is '$rt_standin'; end if; end \$\$; revoke all on function $rt_fn from public, service_role" \
+	"do \$\$ begin if obj_description('$rt_fn'::regprocedure, 'pg_proc') = '$rt_standin' then drop function $rt_fn; else grant execute on function $rt_fn to service_role; end if; end \$\$" \
+	"realtime_service_role_privileges_as_migration"
+# authenticator holds no direct privilege (a role=authenticator token gets them), and postgres's default ACLs are
+# exactly Supabase's in both directions.
+tamper "direct SELECT grant to authenticator" "grant select on public.workspaces to authenticator" \
+	"revoke select on public.workspaces from authenticator" "authenticator_holds_no_direct_privileges"
+tamper "extra default ACL of postgres in app_private for anon/authenticated" \
+	"alter default privileges for role postgres in schema app_private grant all on tables to anon, authenticated" \
+	"alter default privileges for role postgres in schema app_private revoke all on tables from anon, authenticated" \
+	"default_privileges_of_postgres_as_supabase"
 
 log "idempotence: 00, 01, 02 again, then verify.sql"
 sim_pg -d postgres -f - <"$aurora/00-roles.sql"

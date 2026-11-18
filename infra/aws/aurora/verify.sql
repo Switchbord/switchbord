@@ -133,13 +133,113 @@ def_expected AS (
     ) p
    WHERE to_regnamespace(s.nspname) IS NOT NULL
 ),
+-- Every default ACL entry of postgres (global ones as schema '-', PUBLIC as 'PUBLIC'), except postgres's own
+-- privileges on the objects it creates: check 160 compares this with def_expected in both directions.
 def_have AS (
-  SELECT n.nspname, d.defaclobjtype AS objtype, r.rolname, x.privilege_type
+  SELECT coalesce(n.nspname, '-') AS nspname, d.defaclobjtype AS objtype, coalesce(r.rolname, 'PUBLIC') AS rolname,
+         x.privilege_type
     FROM pg_default_acl d
-    JOIN pg_namespace n ON n.oid = d.defaclnamespace
+    LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace
     CROSS JOIN LATERAL aclexplode(d.defaclacl) x
-    JOIN pg_roles r ON r.oid = x.grantee
-   WHERE d.defaclrole = (SELECT oid FROM pg_roles WHERE rolname = 'postgres')
+    LEFT JOIN pg_roles r ON r.oid = x.grantee
+   WHERE d.defaclrole = (SELECT oid FROM pg_roles WHERE rolname = 'postgres') AND x.grantee <> d.defaclrole
+),
+-- Direct ACL entries for authenticator in the schemas PostgREST can reach (it must hold none: SET ROLE to
+-- itself always works, so a role=authenticator token would get them).
+authn_direct(obj, priv) AS (
+  SELECT c.oid::regclass::text, x.privilege_type
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace CROSS JOIN LATERAL aclexplode(c.relacl) x
+   WHERE n.nspname IN ('public', 'app_private') AND x.grantee = (SELECT oid FROM pg_roles WHERE rolname = 'authenticator')
+  UNION ALL
+  SELECT c.oid::regclass::text || '.' || a.attname, x.privilege_type
+    FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+    CROSS JOIN LATERAL aclexplode(a.attacl) x
+   WHERE n.nspname IN ('public', 'app_private') AND x.grantee = (SELECT oid FROM pg_roles WHERE rolname = 'authenticator')
+  UNION ALL
+  SELECT p.oid::regprocedure::text, x.privilege_type
+    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace CROSS JOIN LATERAL aclexplode(p.proacl) x
+   WHERE n.nspname IN ('public', 'app_private') AND x.grantee = (SELECT oid FROM pg_roles WHERE rolname = 'authenticator')
+  UNION ALL
+  SELECT 'schema ' || n.nspname, x.privilege_type
+    FROM pg_namespace n CROSS JOIN LATERAL aclexplode(n.nspacl) x
+   WHERE n.nspname IN ('public', 'app_private') AND x.grantee = (SELECT oid FROM pg_roles WHERE rolname = 'authenticator')
+),
+-- RT change capture (BORD-1102, supabase/migrations/20261118200500_realtime_change_capture.sql): the public
+-- realtime_* tables and RPCs are server-only. Supabase's default privileges (kept by 02) give every new public
+-- table to anon/authenticated, so only RT's explicit REVOKEs keep clients out; checks 186-188 pin that.
+rt_rels AS (
+  SELECT c.oid, c.oid::regclass::text AS rel, c.relkind
+    FROM pg_class c
+   WHERE c.relnamespace = 'public'::regnamespace AND c.relname LIKE 'realtime\_%' AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S')
+),
+rt_client_privs(rel, rolname, priv) AS (
+  SELECT r.rel, a.rolname, p.priv
+    FROM rt_rels r
+    CROSS JOIN (VALUES ('anon'::name), ('authenticated')) a(rolname)
+    CROSS JOIN LATERAL (
+      SELECT t.priv
+        FROM unnest(CASE WHEN r.relkind = 'S' THEN ARRAY['USAGE', 'SELECT', 'UPDATE']
+                         ELSE ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN'] END) t(priv)
+       WHERE CASE WHEN r.relkind = 'S' THEN has_sequence_privilege(a.rolname, r.oid, t.priv)
+                  ELSE has_table_privilege(a.rolname, r.oid, t.priv) END
+      UNION ALL
+      SELECT 'column ' || t.priv
+        FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'REFERENCES']) t(priv)
+       WHERE r.relkind <> 'S' AND has_any_column_privilege(a.rolname, r.oid, t.priv)
+         AND NOT has_table_privilege(a.rolname, r.oid, t.priv)
+    ) p
+),
+rt_fns AS (
+  SELECT p.oid, p.oid::regprocedure::text AS sig, p.proacl, p.proowner
+    FROM pg_proc p
+   WHERE p.pronamespace = 'public'::regnamespace AND p.proname LIKE 'realtime\_%'
+),
+rt_client_exec(sig, grantee) AS (
+  SELECT f.sig, a.rolname::text FROM rt_fns f CROSS JOIN (VALUES ('anon'::name), ('authenticated')) a(rolname)
+   WHERE has_function_privilege(a.rolname, f.oid, 'EXECUTE')
+  UNION ALL
+  SELECT f.sig, 'PUBLIC' FROM rt_fns f
+   WHERE EXISTS (SELECT 1 FROM aclexplode(coalesce(f.proacl, acldefault('f', f.proowner))) x
+                  WHERE x.grantee = 0 AND x.privilege_type = 'EXECUTE')
+),
+-- Exactly what RT's migration grants service_role (lines 187-190 and 807-813 of that file).
+rt_service_role_expected(kind, obj, want) AS (
+  VALUES ('table', 'public.realtime_capture_settings', ARRAY['SELECT']),
+         ('table', 'public.realtime_workspace_state', ARRAY['INSERT', 'SELECT']),
+         ('table', 'public.realtime_changes', ARRAY['DELETE', 'SELECT']),
+         ('table', 'public.realtime_publish_cursors', ARRAY['INSERT', 'SELECT', 'UPDATE']),
+         ('function', 'public.realtime_claim_publish_batch(uuid, text, integer, integer)', ARRAY['EXECUTE']),
+         ('function', 'public.realtime_complete_publish(uuid, text, bigint)', ARRAY['EXECUTE']),
+         ('function', 'public.realtime_release_publish(uuid, text)', ARRAY['EXECUTE']),
+         ('function', 'public.realtime_pending_workspaces(integer, integer)', ARRAY['EXECUTE']),
+         ('function', 'public.realtime_changes_since(uuid, bigint, integer)', ARRAY['EXECUTE']),
+         ('function', 'public.realtime_ensure_workspace_state(uuid)', ARRAY['EXECUTE']),
+         ('function', 'public.realtime_prune_changes(interval, integer)', ARRAY['EXECUTE'])
+),
+-- Only the objects that exist (RT's migration ships separately); column-only privileges count as 'column X'.
+rt_service_role_state AS (
+  SELECT e.obj, e.want,
+         CASE e.kind
+           WHEN 'table' THEN
+             (SELECT coalesce(array_agg(t.priv ORDER BY t.priv), '{}') FROM (
+                SELECT u.priv FROM unnest(ARRAY['DELETE', 'INSERT', 'MAINTAIN', 'REFERENCES', 'SELECT', 'TRIGGER', 'TRUNCATE', 'UPDATE']) u(priv)
+                 WHERE has_table_privilege('service_role', to_regclass(e.obj)::oid, u.priv)
+                UNION ALL
+                SELECT 'column ' || u.priv FROM unnest(ARRAY['INSERT', 'REFERENCES', 'SELECT', 'UPDATE']) u(priv)
+                 WHERE has_any_column_privilege('service_role', to_regclass(e.obj)::oid, u.priv)
+                   AND NOT has_table_privilege('service_role', to_regclass(e.obj)::oid, u.priv)) t)
+           ELSE CASE WHEN has_function_privilege('service_role', to_regprocedure(e.obj)::oid, 'EXECUTE')
+                     THEN ARRAY['EXECUTE'] ELSE '{}'::text[] END
+         END AS have
+    FROM rt_service_role_expected e
+   WHERE CASE e.kind WHEN 'table' THEN to_regclass(e.obj) IS NOT NULL ELSE to_regprocedure(e.obj) IS NOT NULL END
+),
+-- Policies named like the 03 fallback that are not the fallback here: check 185.
+fallback_bad AS (
+  SELECT schemaname, tablename, permissive, cmd, roles FROM pg_policies
+   WHERE policyname = 'sb12_service_role_all'
+     AND ((SELECT sr_mode FROM params) = 'bypassrls'
+          OR NOT (permissive = 'PERMISSIVE' AND roles = '{service_role}' AND cmd = 'ALL' AND qual = 'true' AND with_check = 'true'))
 ),
 event_state AS (
   SELECT t.evtname, t.event, e.evtevent, e.evtenabled, e.evtfoid,
@@ -286,6 +386,10 @@ checks(ord, kind, name, ok, detail) AS (
             UNION ALL SELECT n.nspname::text FROM pg_namespace n WHERE n.nspowner IN (SELECT oid FROM pg_roles WHERE rolname IN (SELECT rolname FROM four))
             LIMIT 10) o)
   UNION ALL
+  SELECT 147, 'check', 'authenticator_holds_no_direct_privileges',
+         NOT EXISTS (SELECT 1 FROM authn_direct),
+         (SELECT string_agg(obj || ' ' || priv, ', ') FROM (SELECT * FROM authn_direct ORDER BY 1, 2 LIMIT 10) x)
+  UNION ALL
   SELECT 150, 'check', 'api_schema_usage_without_create',
          NOT EXISTS (SELECT 1 FROM api_schemas s CROSS JOIN api a
                       WHERE to_regnamespace(s.nspname) IS NULL
@@ -299,9 +403,14 @@ checks(ord, kind, name, ok, detail) AS (
   UNION ALL
   SELECT 160, 'check', 'default_privileges_of_postgres_as_supabase',
          NOT EXISTS (SELECT * FROM def_expected EXCEPT SELECT * FROM def_have)
+         AND NOT EXISTS (SELECT * FROM def_have EXCEPT SELECT * FROM def_expected)
          AND EXISTS (SELECT 1 FROM def_expected),
-         (SELECT string_agg(DISTINCT nspname || '/' || objtype::text || '/' || rolname, ', ')
-            FROM (SELECT * FROM def_expected EXCEPT SELECT * FROM def_have) x)
+         concat_ws('; ',
+           'missing: ' || (SELECT string_agg(DISTINCT nspname || '/' || objtype::text || '/' || rolname, ', ')
+                             FROM (SELECT * FROM def_expected EXCEPT SELECT * FROM def_have) x),
+           'unexpected: ' || (SELECT string_agg(k || ' ' || privs, ', ') FROM (
+                                SELECT nspname || '/' || objtype::text || '/' || rolname AS k, string_agg(privilege_type, ',' ORDER BY privilege_type) AS privs
+                                  FROM (SELECT * FROM def_have EXCEPT SELECT * FROM def_expected) x GROUP BY 1 ORDER BY 1) y))
   UNION ALL
   SELECT 170, 'check', 'postgrest_ddl_watch_event_triggers',
          NOT EXISTS (SELECT 1 FROM event_state
@@ -315,9 +424,35 @@ checks(ord, kind, name, ok, detail) AS (
   UNION ALL
   SELECT 180, 'check', 'public_policy_count',
          (SELECT count(*) FROM pg_policies WHERE schemaname = 'public'
-             AND policyname <> 'sb12_service_role_all') = (SELECT expected_policies FROM params),
-         (SELECT count(*) FROM pg_policies WHERE schemaname = 'public' AND policyname <> 'sb12_service_role_all')
+             AND NOT (policyname = 'sb12_service_role_all' AND roles = '{service_role}' AND cmd = 'ALL' AND qual = 'true' AND with_check = 'true'))
+           = (SELECT expected_policies FROM params),
+         (SELECT count(*) FROM pg_policies WHERE schemaname = 'public'
+             AND NOT (policyname = 'sb12_service_role_all' AND roles = '{service_role}' AND cmd = 'ALL' AND qual = 'true' AND with_check = 'true'))
            || ' (expected ' || (SELECT expected_policies FROM params) || ')'
+  UNION ALL
+  -- The 03 fallback policy is recognised by its exact shape, never by its name alone, and in bypassrls mode none
+  -- may be left (a forgotten revert, or a same-named policy that opens a table to anon/authenticated).
+  SELECT 185, 'check', 'fallback_policies_exact_shape_' || (SELECT sr_mode FROM params),
+         NOT EXISTS (SELECT 1 FROM fallback_bad),
+         (SELECT count(*) FROM fallback_bad) || ' policies: '
+           || (SELECT string_agg(schemaname || '.' || tablename || ' ' || permissive || ' ' || cmd || ' roles=' || roles::text, ', ')
+                 FROM (SELECT * FROM fallback_bad ORDER BY schemaname, tablename LIMIT 10) p)
+  UNION ALL
+  SELECT 186, 'check', 'no_client_privileges_on_realtime_relations',
+         NOT EXISTS (SELECT 1 FROM rt_client_privs),
+         (SELECT string_agg(rel || ' ' || rolname || ' ' || privs, ', ') FROM (
+            SELECT rel, rolname, string_agg(priv, ',' ORDER BY priv) AS privs FROM rt_client_privs GROUP BY 1, 2 ORDER BY 1, 2 LIMIT 10) x)
+  UNION ALL
+  SELECT 187, 'check', 'no_client_execute_on_realtime_functions',
+         NOT EXISTS (SELECT 1 FROM rt_client_exec),
+         (SELECT string_agg(sig || ' to ' || grantee, ', ') FROM (SELECT * FROM rt_client_exec ORDER BY 1, 2 LIMIT 10) x)
+  UNION ALL
+  SELECT 188, 'check', 'realtime_service_role_privileges_as_migration',
+         NOT EXISTS (SELECT 1 FROM rt_service_role_state WHERE NOT (have @> want AND have <@ want)),
+         (SELECT count(*) || ' of the RT objects present; differing: ' || coalesce(string_agg(obj || ' has ' || coalesce(nullif(array_to_string(have, ','), ''), 'nothing')
+                                                                                        || ' want ' || array_to_string(want, ','), ', ')
+                                                                               FILTER (WHERE NOT (have @> want AND have <@ want)), 'none')
+            FROM rt_service_role_state)
   UNION ALL
   SELECT 190, 'info', 'policies_using_auth_functions',
          NULL,
@@ -335,6 +470,11 @@ checks(ord, kind, name, ok, detail) AS (
          NULL, (SELECT string_agg(a.rolname || '=' || (SELECT count(*) FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace
                                                          AND c.relkind IN ('r', 'p', 'v', 'm') AND has_table_privilege(a.rolname, c.oid, 'SELECT')), ', ')
                   FROM api a)
+  UNION ALL
+  SELECT 215, 'info', 'realtime_objects_in_public',
+         NULL, 'relations=' || (SELECT count(*) FROM rt_rels) || ' functions=' || (SELECT count(*) FROM rt_fns)
+               || ' (RT migration objects present: ' || (SELECT count(*) FROM rt_service_role_state)
+               || '/' || (SELECT count(*) FROM rt_service_role_expected) || ')'
   UNION ALL
   SELECT 220, 'info', 'login_roles',
          NULL, (SELECT string_agg(rolname, ', ' ORDER BY rolname) FROM pg_roles WHERE rolcanlogin)

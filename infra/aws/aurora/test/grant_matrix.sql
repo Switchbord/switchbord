@@ -1,12 +1,13 @@
--- TEST ONLY (BORD-1107): effective privileges of anon/authenticated/service_role, one JSON object per
--- line, for the grant-matrix diff between the T1 replay and the Aurora simulator. Read-only.
+-- TEST ONLY (BORD-1107): effective privileges of anon/authenticated/service_role and of authenticator (NOINHERIT:
+-- its direct grants plus PUBLIC's), one JSON object per line, for the grant-matrix diff between the T1 replay and
+-- the Aurora simulator. Read-only.
 -- search_path is empty so every name and expression comes out schema-qualified (comparable).
 \pset tuples_only on
 \pset format unaligned
 SET search_path = '';
 BEGIN TRANSACTION READ ONLY;
 WITH
-roles(r) AS (VALUES ('anon'), ('authenticated'), ('service_role')),
+roles(r) AS (VALUES ('anon'), ('authenticated'), ('service_role'), ('authenticator')),
 nsp AS (
   SELECT oid, nspname FROM pg_catalog.pg_namespace
    WHERE nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast') AND nspname !~ '^pg_(temp|toast_temp)'

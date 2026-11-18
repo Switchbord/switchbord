@@ -7,6 +7,7 @@ import base64
 import hashlib
 import hmac
 import io
+import json
 import os
 import re
 import subprocess
@@ -161,6 +162,39 @@ class ScramTest(unittest.TestCase):
         self.assertNotEqual(self.run_cli(["--check"], b"short\n").returncode, 0)
         self.assertNotEqual(self.run_cli(["--check"], b'{"user": "x"}').returncode, 0)
         self.assertNotEqual(self.run_cli(["--emit-sql", "Bad;Role"], b"0123456789abcdef0123").returncode, 0)
+
+
+class RestoreLogTest(unittest.TestCase):
+    """restore_log.py fails closed: the R1 runbook expects 0 failed TOC entries (README step 4)."""
+
+    LOG_FAILED = ("pg_restore: creating POLICY \"public.t p\"\n"
+                  "pg_restore: from TOC entry 6871; 3256 35837 POLICY public t p postgres\n"
+                  "pg_restore: error: could not execute query: ERROR:  function auth.uid() does not exist\n"
+                  "pg_restore: warning: errors ignored on restore: 1\n")
+    LOG_CLEAN = "pg_restore: creating POLICY \"public.t p\"\n"
+
+    def run_log(self, text):
+        with tempfile.TemporaryDirectory() as d:
+            log, toc, out = (os.path.join(d, n) for n in ("restore.log", "toc.list", "summary.json"))
+            with open(log, "w", encoding="utf-8") as fh:
+                fh.write(text)
+            with open(toc, "w", encoding="utf-8") as fh:
+                fh.write("6871; 3256 35837 POLICY public t p postgres\n")
+            res = subprocess.run([sys.executable, "-B", os.path.join(HERE, "restore_log.py"), log, toc, "--json", out],
+                                 capture_output=True, text=True, check=False)
+            with open(out, encoding="utf-8") as fh:
+                return res, json.load(fh)
+
+    def test_exit_1_on_failed_entries(self):
+        res, summary = self.run_log(self.LOG_FAILED)
+        self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+        self.assertEqual(summary["failed_toc_entries"], 1)
+        self.assertEqual(summary["by_class"], {"auth_function_missing": 1})
+
+    def test_exit_0_without_failures(self):
+        res, summary = self.run_log(self.LOG_CLEAN)
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(summary["failed_toc_entries"], 0)
 
 
 class PasswordScriptTest(unittest.TestCase):

@@ -34,7 +34,7 @@ psql -X -v ON_ERROR_STOP=1 -d "$DB"    -f 01-auth-shim.sql
 pg_restore -l dump.fc > toc.list                              # pg_restore 17.12 from the postgres:17 image (zstd)
 python3 filter_toc.py toc.list toc.filtered --excluded toc.excluded.tsv
 pg_restore --no-owner --jobs 4 --verbose -d "$DB" -L toc.filtered dump.fc 2> pg_restore.log
-python3 test/restore_log.py pg_restore.log toc.list           # expect 0 failed TOC entries
+python3 test/restore_log.py pg_restore.log toc.list           # exits 1 unless 0 failed TOC entries
 psql -X -v ON_ERROR_STOP=1 -d "$DB" -f 02-post-restore.sql
 psql -X -v ON_ERROR_STOP=1 -d "$DB" -v expected_public_policies=<source count> -f verify.sql
 PGDATABASE="$DB" ./set-authenticator-password.sh             # dry run: validates the secret, prints the target
@@ -97,8 +97,12 @@ python3 -B -m unittest discover -s infra/aws/aurora/test -p 'test_offline.py' -v
    of 2026-11-16 (55 POLICY on `auth.uid()`, 18 DEFAULT ACL, 5 vault ACL, 1 `pg_reload_conf` ACL); with the new
    filter but no shim, exactly the 55 policies fail (78/133 restored).
    **GREEN**: 00 → 01 → filtered `pg_restore --no-owner` → 02: 0 failed entries, 133/133 policies, `verify.sql`
-   0 FAIL; four tamper runs (role membership, timeout, `authenticator` in `rds_superuser`, `auth.uid()` body) must
-   each FAIL; 00/01/02 re-run cleanly (idempotence).
+   0 FAIL; 13 tamper runs must each FAIL their check: role membership, timeout, `authenticator` in `rds_superuser`,
+   `auth.uid()` body; a policy named `sb12_service_role_all` that is not the exact 03 shape (for anon), and a stale
+   exact-shape one under BYPASSRLS; a `public.realtime_*` table reached through postgres's default privileges, a
+   column grant on one, EXECUTE on a `public.realtime_*` function for anon, and service_role's privileges on RT's
+   objects (BORD-1102) widened or narrowed; a direct grant to `authenticator`; an extra default ACL of postgres.
+   Then 00/01/02 re-run cleanly (idempotence).
 5. `set-authenticator-password.sh --secret-stdin` with a random injected secret: the dry run changes nothing;
    `--execute` stores a SCRAM verifier; `authenticator` logs in over TCP; a wrong password is rejected.
 6. PostgREST v14.4 (the bridge image) with the bridge settings (anon role unset, `aud=sb12-bridge`, schemas

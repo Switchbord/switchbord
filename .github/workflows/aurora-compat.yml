@@ -30,7 +30,9 @@ concurrency:
 env:
   PG_HARNESS_IMAGE: public.ecr.aws/supabase/postgres:17.6.1.063
   AURORA_COMPAT_REST_IMAGE: public.ecr.aws/supabase/postgrest:v14.4
-  AURORA_COMPAT_PG_IMAGE: postgres:17
+  # postgres:17 pinned by its multi-arch index digest (PostgreSQL 17.12, pushed 2026-11-12): the pg_dump/pg_restore
+  # client and the Aurora simulator. The image cache key below contains the digest, so a bump re-seeds the cache.
+  AURORA_COMPAT_PG_IMAGE: postgres:17@sha256:0d938e975177bef9f1f61f3f9dbcf2e0aa0a139568f66d3415ed8892eb97f6ac
   AURORA_COMPAT_PREFIX: ci-aurora-compat
   IMAGE_CACHE_DIR: /tmp/aurora-compat-images
 
@@ -57,11 +59,11 @@ jobs:
         run: |
           if [ -f "$IMAGE_CACHE_DIR/images.tar.zst" ]; then
             zstd -dc "$IMAGE_CACHE_DIR/images.tar.zst" | docker load
-          else
-            docker pull -q "$PG_HARNESS_IMAGE"
-            docker pull -q "$AURORA_COMPAT_REST_IMAGE"
-            docker pull -q "$AURORA_COMPAT_PG_IMAGE"
           fi
+          # A digest reference may not survive docker save/load: pull whatever is not present by its exact reference.
+          for image in "$PG_HARNESS_IMAGE" "$AURORA_COMPAT_REST_IMAGE" "$AURORA_COMPAT_PG_IMAGE"; do
+            docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image"
+          done
 
       - name: Restore rehearsal and PostgREST parity
         run: |
@@ -81,7 +83,9 @@ jobs:
         if: steps.image-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
         run: |
           mkdir -p "$IMAGE_CACHE_DIR"
-          docker save "$PG_HARNESS_IMAGE" "$AURORA_COMPAT_REST_IMAGE" "$AURORA_COMPAT_PG_IMAGE" | zstd -T0 -3 -q -o "$IMAGE_CACHE_DIR/images.tar.zst"
+          # The digest-pinned image is saved by its image ID (a digest reference is not a tag); after a load the
+          # step above re-pulls it by digest, which then fetches only the manifest because the layers are local.
+          docker save "$PG_HARNESS_IMAGE" "$AURORA_COMPAT_REST_IMAGE" "$(docker image inspect -f '{{.Id}}' "$AURORA_COMPAT_PG_IMAGE")" | zstd -T0 -3 -q -o "$IMAGE_CACHE_DIR/images.tar.zst"
 
       - name: Save image cache
         if: steps.image-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'

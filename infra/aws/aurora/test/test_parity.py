@@ -5,8 +5,8 @@ Called by test/run.sh after both PostgRESTs are up. Python 3 stdlib only. Checks
   1. request matrix (service_role reads/writes, authenticated member vs non-member through auth.uid(),
      RPCs that use auth.uid(), JWT and role-escalation negatives): status, body and Content-Range must be
      identical on both sides, except the listed, justified platform-only differences;
-  2. grant matrix of anon/authenticated/service_role (tables, sequences, functions, schemas, RLS flags,
-     policies, default ACLs of postgres): 0 unexplained differences;
+  2. grant matrix of anon/authenticated/service_role and authenticator (tables, sequences, functions, schemas,
+     RLS flags, policies, default ACLs of postgres): 0 unexplained differences;
   3. per-role timeouts through PostgREST (anon 3 s and authenticated 8 s -> SQLSTATE 57014; service_role
      60 s checked by value);
   4. PostgREST DDL watch on the simulator (RED: triggers disabled -> new table invisible; GREEN: visible
@@ -320,7 +320,9 @@ class Harness:
             else:
                 assert a and b
                 why = None
-                if kind == "schema" and name in EXTENSION_SCHEMAS:
+                # A schema of an extension Aurora lacks may only lose privileges (pg_dump writes no ACL that equals
+                # pg_init_privs); any privilege the simulator has and T1 has not is unexplained.
+                if kind == "schema" and name in EXTENSION_SCHEMAS and set(b["privs"] or []) <= set(a["privs"] or []):
                     why = f"schema {name} of an extension Aurora lacks is empty there; no grants needed"
                 diff["changed"].append({"key": key, "t1": a["privs"], "sim": b["privs"], "justified": why})
         unexplained = [d for part in diff.values() for d in part if not d["justified"]]

@@ -6,6 +6,7 @@ usage: restore_log.py PG_RESTORE_STDERR TOC_LIST [--json OUT]
 pg_restore prints "from TOC entry <id>; ..." before each failed statement. One TOC entry can fail more
 than once, and under --jobs the final "errors ignored on restore" counter can double-count, so the
 failures are counted as distinct TOC ids (the method used for the 2026-11-16 rehearsal report).
+Exit status: 0 when no TOC entry failed, 1 when at least one did (the R1 runbook expects 0), 2 on bad usage.
 """
 import json
 import re
@@ -94,7 +95,7 @@ def main(argv):
             json.dump(summary, fh, indent=2)
     print(f"failed TOC entries: {len(failed)}; by type {summary['by_type']}; by class {summary['by_class']}; "
           f"pg_restore counter: {ignored}; errors outside a TOC entry: {len(other_errors)}")
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
