@@ -17,6 +17,7 @@
 		"@repo/database": "workspace:*",
 		"@repo/domain": "workspace:*",
 		"@repo/observability": "workspace:*",
+		"@repo/queue": "workspace:*",
 		"@repo/storage": "workspace:*",
 		"@repo/whatsapp": "workspace:*",
 		"@sentry/node": "^10.50.0",
