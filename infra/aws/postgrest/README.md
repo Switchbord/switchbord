@@ -15,7 +15,7 @@ Both Dockerfiles are COPY/ADD only (no `RUN`), so linux/arm64 builds on any host
 
 - **Wire:** `${BRIDGE_URL}/rest/v1/<postgrest path>` with `Authorization: Bearer <bridge JWT>` and no `apikey`.
   supabase-js 2.104 keeps a base path, so `BRIDGE_URL=https://<api-id>.execute-api.eu-south-1.amazonaws.com/sb12`
-  works unchanged. The worker uses `http://postgrest.sb12.internal:8080` inside the VPC.
+  works unchanged. The worker uses `http://sb12-postgrest.sb12-vpc.internal:8080` inside the VPC.
 - **Bridge JWT** (minted by `@repo/database/bridge`, PR P3): HS256 with the secret `sb12/postgrest/jwt-secret`,
   claims `iss=sb12-app`, `aud=sb12-bridge`, `role` ∈ {`service_role`, `authenticated`, `anon`}, `sub` = the
   `auth.users.id` UUID for `authenticated`, `iat`, `exp` (TTL 300 s by default). `auth.uid()` keeps reading
