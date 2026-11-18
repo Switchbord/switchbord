@@ -448,30 +448,28 @@ const ATTACKS: readonly Attack[] = [
 ];
 
 describe("RT-5a attack checklist: every case fails closed", () => {
-	it.each(ATTACKS)("$name → deny ($reason)", async ({
-		event,
-		reason,
-		keys,
-	}) => {
-		const input = event();
-		const { response, lines } = await authorizeOnce(input, { keys });
-		expect(response.isAuthorized).toBe(false);
-		expect(response).toEqual({ isAuthorized: false, ttlOverride: 0 });
-		expect(lines).toHaveLength(1);
-		const line = JSON.parse(lines[0]);
-		expect(Object.keys(line).sort()).toEqual([
-			"decision",
-			"operation",
-			"reason",
-			"requestId",
-		]);
-		expect(line).toMatchObject({ decision: "deny", reason });
-		expect(lines[0]).not.toContain(UID);
-		const token = (input as { authorizationToken?: unknown } | null)
-			?.authorizationToken;
-		if (typeof token === "string" && token.length > 8)
-			expect(lines[0]).not.toContain(token);
-	});
+	for (const { name, event, reason, keys } of ATTACKS) {
+		it(`${name} → deny (${reason})`, async () => {
+			const input = event();
+			const { response, lines } = await authorizeOnce(input, { keys });
+			expect(response.isAuthorized).toBe(false);
+			expect(response).toEqual({ isAuthorized: false, ttlOverride: 0 });
+			expect(lines).toHaveLength(1);
+			const line = JSON.parse(lines[0]);
+			expect(Object.keys(line).sort()).toEqual([
+				"decision",
+				"operation",
+				"reason",
+				"requestId",
+			]);
+			expect(line).toMatchObject({ decision: "deny", reason });
+			expect(lines[0]).not.toContain(UID);
+			const token = (input as { authorizationToken?: unknown } | null)
+				?.authorizationToken;
+			if (typeof token === "string" && token.length > 8)
+				expect(lines[0]).not.toContain(token);
+		});
+	}
 });
 
 describe("RT-5a allow paths", () => {
