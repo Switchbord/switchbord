@@ -1,0 +1,91 @@
+name: Aurora compat rehearsal
+
+# BORD-1107 (A2): restore the migration replay's schema into a simulated Aurora (plain postgres:17 with a
+# non-superuser master), apply infra/aws/aurora/*.sql, run verify.sql, and compare PostgREST v14.4 in front
+# of both databases (request matrix, grant matrix, per-role timeouts, DDL watch, BYPASSRLS fallback).
+# CI-only, local containers only, no runtime change.
+
+on:
+  pull_request:
+    paths:
+      - "infra/aws/aurora/**"
+      - "supabase/migrations/**"
+      - ".github/workflows/aurora-compat.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "infra/aws/aurora/**"
+      - "supabase/migrations/**"
+      - ".github/workflows/aurora-compat.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aurora-compat-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PG_HARNESS_IMAGE: public.ecr.aws/supabase/postgres:17.6.1.063
+  AURORA_COMPAT_REST_IMAGE: public.ecr.aws/supabase/postgrest:v14.4
+  AURORA_COMPAT_PG_IMAGE: postgres:17
+  AURORA_COMPAT_PREFIX: ci-aurora-compat
+  IMAGE_CACHE_DIR: /tmp/aurora-compat-images
+
+jobs:
+  aurora-compat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Offline tests (filter_toc.py, scram_verifier.py, set-authenticator-password.sh guards)
+        run: python3 -B -m unittest discover -s infra/aws/aurora/test -p 'test_offline.py' -v
+
+      - name: Restore image cache
+        id: image-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.IMAGE_CACHE_DIR }}
+          key: aurora-compat-images-${{ env.PG_HARNESS_IMAGE }}-${{ env.AURORA_COMPAT_REST_IMAGE }}-${{ env.AURORA_COMPAT_PG_IMAGE }}
+
+      - name: Load or pull images
+        run: |
+          if [ -f "$IMAGE_CACHE_DIR/images.tar.zst" ]; then
+            zstd -dc "$IMAGE_CACHE_DIR/images.tar.zst" | docker load
+          else
+            docker pull -q "$PG_HARNESS_IMAGE"
+            docker pull -q "$AURORA_COMPAT_REST_IMAGE"
+            docker pull -q "$AURORA_COMPAT_PG_IMAGE"
+          fi
+
+      - name: Restore rehearsal and PostgREST parity
+        run: |
+          command -v psql >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q postgresql-client; }
+          export AURORA_COMPAT_WORKDIR="$RUNNER_TEMP/aurora-compat"
+          bash infra/aws/aurora/test/run.sh
+
+      - name: Evidence on failure
+        if: failure()
+        run: |
+          ls -la "$RUNNER_TEMP/aurora-compat" || true
+          tail -n 60 "$RUNNER_TEMP"/aurora-compat/*.log 2>/dev/null || true
+          docker logs --tail 40 "$AURORA_COMPAT_PREFIX-aurora-rest" || true
+          docker logs --tail 40 "$AURORA_COMPAT_PREFIX-rest" || true
+
+      - name: Export images for the cache
+        if: steps.image-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p "$IMAGE_CACHE_DIR"
+          docker save "$PG_HARNESS_IMAGE" "$AURORA_COMPAT_REST_IMAGE" "$AURORA_COMPAT_PG_IMAGE" | zstd -T0 -3 -q -o "$IMAGE_CACHE_DIR/images.tar.zst"
+
+      - name: Save image cache
+        if: steps.image-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.IMAGE_CACHE_DIR }}
+          key: aurora-compat-images-${{ env.PG_HARNESS_IMAGE }}-${{ env.AURORA_COMPAT_REST_IMAGE }}-${{ env.AURORA_COMPAT_PG_IMAGE }}
