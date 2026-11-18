@@ -748,6 +748,9 @@ importers:
       '@repo/email':
         specifier: workspace:*
         version: link:../email
+      '@repo/realtime':
+        specifier: workspace:*
+        version: link:../realtime
       '@repo/storage':
         specifier: workspace:*
         version: link:../storage

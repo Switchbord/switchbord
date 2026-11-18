@@ -6,6 +6,15 @@
  * REALTIME_BACKEND unset (`supabase`) nothing is published at all.
  * Design: impl/adr/rt.md §4.3. The ticket signer lands in a follow-up PR.
  */
+
+export {
+	type MintRealtimeTicketInput,
+	mintRealtimeTicket,
+	REALTIME_TICKET_KID_PATTERN,
+	type RealtimeTicketPublicKeys,
+	type RealtimeTicketVerification,
+	verifyRealtimeTicket,
+} from "../ticket/ticket";
 export {
 	type RealtimeBackend,
 	realtimePublishesToAppSync,
