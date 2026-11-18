@@ -8,12 +8,19 @@
  * Source: MIGRATION_SOURCE_DATABASE_URL (vault.decrypted_secrets joined with
  * app_private.workspace_secret_bindings). Target: MIGRATION_TARGET_DATABASE_URL, or the
  * source database when unset (app_private.tenant_secret_envelopes, migration
- * 20261118201300). Remote URLs must use TLS (sslmode=require|verify-ca|verify-full).
+ * 20261118201300). Remote URLs must use sslmode=verify-full (add sslrootcert=<CA bundle> for
+ * a private CA such as RDS or Supabase); no URL may carry host/hostaddr query parameters or
+ * more than one sslmode (node-postgres honours a host= parameter and the last sslmode).
  *
  * --dry-run   counts per kind only; no decryption, no KMS call, no write.
  * --execute   one transaction per workspace; an envelope is written when it is missing or
  *             older than the binding's rotated_at (a Vault-side rotation), otherwise left
- *             alone, so re-runs are idempotent and never overwrite a kms-mode write.
+ *             alone. Each envelope is stamped updated_at = the rotated_at of the Vault value
+ *             it encodes, and an existing envelope is replaced only by a strictly newer
+ *             rotation (ON CONFLICT ... WHERE). So a rotation that commits after the
+ *             snapshot is repaired by a re-run, re-runs are idempotent, and a kms-mode write
+ *             (stamped now(), even one that lands between the check and the write) is never
+ *             overwritten.
  *             Requires an explicit --kms-key-id. KMS: GenerateDataKey only (migrator role
  *             via the SDK default credential chain), region TENANT_SECRETS_AWS_REGION
  *             (default eu-south-1).
@@ -72,9 +79,14 @@ const USAGE =
 	"usage: migrate-vault-to-kms.ts [--dry-run | --execute --kms-key-id <id>] [--verify-local] [--workspace-id <uuid> ...]";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
-const TLS_MODES = new Set(["require", "verify-ca", "verify-full"]);
+// node-postgres (pg-connection-string) lets a host= query parameter replace the URL host
+// and applies the LAST sslmode, so both would bypass a check on the URL alone.
+const HOST_OVERRIDE_PARAMS = ["host", "hostaddr"] as const;
 
-/** Refuses anything but a postgres URL that is local or uses TLS. Never echoes the URL. */
+/**
+ * Refuses anything but a postgres URL that is local, or remote with sslmode=verify-full
+ * (certificate and host name checked). Never echoes the URL.
+ */
 export const assertSafeDatabaseUrl = (raw: string, label: string): string => {
 	let url: URL;
 	try {
@@ -85,13 +97,21 @@ export const assertSafeDatabaseUrl = (raw: string, label: string): string => {
 	if (url.protocol !== "postgres:" && url.protocol !== "postgresql:") {
 		throw new Error(`${label} must be a postgres:// URL`);
 	}
+	if (HOST_OVERRIDE_PARAMS.some((key) => url.searchParams.has(key))) {
+		throw new Error(
+			`${label} must not carry host/hostaddr query parameters: put the host in the URL authority`,
+		);
+	}
+	const sslmodes = url.searchParams.getAll("sslmode");
+	if (sslmodes.length > 1) {
+		throw new Error(`${label} must not repeat sslmode`);
+	}
 	if (LOCAL_HOSTS.has(url.hostname)) {
 		return raw;
 	}
-	const sslmode = url.searchParams.get("sslmode") ?? "";
-	if (!TLS_MODES.has(sslmode)) {
+	if (sslmodes[0] !== "verify-full") {
 		throw new Error(
-			`${label} points at a non-local host without TLS: add sslmode=verify-full (or require/verify-ca)`,
+			`${label} points at a non-local host without sslmode=verify-full: add it (with sslrootcert=<CA bundle> for a private CA)`,
 		);
 	}
 	return raw;
@@ -202,17 +222,22 @@ const sourceQuery = (decrypt: boolean) => `
 	   and (cardinality($1::uuid[]) = 0 or b.workspace_id = any($1::uuid[]))
 	 order by b.workspace_id, b.secret_kind`;
 
-// up_to_date when the envelope was written at or after the binding's last rotation.
+// up_to_date when the envelope encodes the binding's last rotation or a newer write:
+// migrated envelopes carry the source rotated_at, kms-mode writes stamp now() on both rows.
 const ENVELOPE_STATE_SQL = `
 	select (e.updated_at >= $3::timestamptz) as up_to_date
 	  from app_private.tenant_secret_envelopes e
 	 where e.workspace_id = $1 and e.secret_kind = $2`;
 
+// updated_at = $10 = the source binding's rotated_at (the Vault value this envelope
+// encodes, not the run's clock). The WHERE makes the overwrite conditional: only a strictly
+// newer rotation replaces an envelope, which also closes the check-then-write race (the
+// FOR UPDATE freshness check locks nothing while the envelope is missing).
 const UPSERT_SQL = `
 	insert into app_private.tenant_secret_envelopes (
 	  workspace_id, secret_kind, kms_key_arn, encrypted_data_key, iv, ciphertext, auth_tag,
-	  context_version, lookup_sha256
-	) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+	  context_version, lookup_sha256, updated_at
+	) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::timestamptz)
 	on conflict (workspace_id, secret_kind) do update
 	  set kms_key_arn = excluded.kms_key_arn,
 	      encrypted_data_key = excluded.encrypted_data_key,
@@ -222,7 +247,8 @@ const UPSERT_SQL = `
 	      context_version = excluded.context_version,
 	      lookup_sha256 = excluded.lookup_sha256,
 	      updated_by = null,
-	      updated_at = timezone('utc', now())`;
+	      updated_at = excluded.updated_at
+	  where app_private.tenant_secret_envelopes.updated_at < excluded.updated_at`;
 
 export type MigrationDeps = {
 	/** Defaults to the AWS adapter (SDK default chain = the migrator role). */
@@ -348,7 +374,7 @@ export const runVaultToKmsMigration = async (
 							}
 							c.verified_local += 1;
 						}
-						await target.query(UPSERT_SQL, [
+						const upserted = await target.query(UPSERT_SQL, [
 							workspaceId,
 							row.secret_kind,
 							dataKey.keyId,
@@ -360,8 +386,12 @@ export const runVaultToKmsMigration = async (
 							row.secret_kind === "meta-verify-token"
 								? verifyTokenLookupHash(plaintext)
 								: null,
+							row.rotated_at,
 						]);
-						c.written += 1;
+						// 0 rows: an envelope at least as new landed after the check (a
+						// kms-mode write) and was kept.
+						if (upserted.rowCount === 1) c.written += 1;
+						else c.up_to_date += 1;
 					} finally {
 						dataKey.plaintext.fill(0);
 					}

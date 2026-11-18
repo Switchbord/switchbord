@@ -266,6 +266,93 @@ describe("migrate-vault-to-kms on the T1 harness (real supabase_vault, fake KMS)
 		).resolves.toBe(kmsWritten);
 	});
 
+	// Review #1636 BLOCKER 1 (reviewer's RED test): the up-front snapshot holds the old
+	// plaintext; a rotation that commits before that workspace's transaction must not be
+	// counted up_to_date by later runs.
+	it("a Vault rotation between the snapshot and the per-workspace write is caught by a re-run", async () => {
+		const [w1, w2] = [
+			(await seedWorkspace(pool)).workspaceId,
+			(await seedWorkspace(pool)).workspaceId,
+		].sort();
+		workspaces.push(w1, w2);
+		await createVaultBinding(w1, "openai-api-key", fixture("w1"));
+		const oldValue = fixture("w2-old");
+		const newValue = fixture("w2-new");
+		const w2Vault = await createVaultBinding(w2, "groq-api-key", oldValue);
+		const base = createFakeTenantSecretsKms();
+		let rotated = false;
+		const kms = {
+			...base,
+			async generateDataKey(input: Parameters<typeof base.generateDataKey>[0]) {
+				if (!rotated) {
+					rotated = true; // what storeWorkspaceSecret (Vault path) does
+					await pool.query("select vault.update_secret($1::uuid, $2::text)", [
+						w2Vault,
+						newValue,
+					]);
+					await pool.query(
+						`update app_private.workspace_secret_bindings set rotated_at = timezone('utc', now())
+						  where workspace_id = $1 and secret_kind = 'groq-api-key'`,
+						[w2],
+					);
+				}
+				return base.generateDataKey(input);
+			},
+		};
+		await run(EXECUTE, [w1, w2], kms as never);
+		const second = await run(EXECUTE, [w1, w2], base);
+		expect(second.kinds["groq-api-key"]).toMatchObject({ written: 1 });
+		await expect(
+			backend(base).read({ workspaceId: w2, kind: "groq-api-key" }),
+		).resolves.toBe(newValue);
+	});
+
+	// The freshness check is check-then-write: FOR UPDATE on a missing envelope locks
+	// nothing, so a kms-mode write can commit between the check and the upsert.
+	it("a kms-mode write that lands between the freshness check and the upsert is never overwritten", async () => {
+		const w = (await seedWorkspace(pool)).workspaceId;
+		workspaces.push(w);
+		await createVaultBinding(w, "openai-api-key", fixture("openai-vault"));
+		const base = createFakeTenantSecretsKms();
+		const store = backend(base);
+		const kmsWritten = fixture("openai-kms");
+		let raced = false;
+		const kms = {
+			...base,
+			async generateDataKey(input: Parameters<typeof base.generateDataKey>[0]) {
+				if (!raced) {
+					raced = true; // the check already found no envelope for (w, openai-api-key)
+					await store.store({
+						workspaceId: w,
+						kind: "openai-api-key",
+						secret: kmsWritten,
+						maskedHint: "••••kms2",
+					});
+				}
+				return base.generateDataKey(input);
+			},
+		};
+		const report = await run(EXECUTE, [w], kms as never);
+		expect(report.kinds["openai-api-key"]).toMatchObject({
+			written: 0,
+			up_to_date: 1,
+		});
+		expect(report.kms_generate_data_key_calls).toBe(1);
+		await expect(
+			store.read({ workspaceId: w, kind: "openai-api-key" }),
+		).resolves.toBe(kmsWritten);
+
+		const again = await run(EXECUTE, [w], base);
+		expect(again.kinds["openai-api-key"]).toMatchObject({
+			written: 0,
+			up_to_date: 1,
+		});
+		expect(again.kms_generate_data_key_calls).toBe(0);
+		await expect(
+			store.read({ workspaceId: w, kind: "openai-api-key" }),
+		).resolves.toBe(kmsWritten);
+	});
+
 	it("the CLI prints counts only and refuses to write without --execute and --kms-key-id", async () => {
 		const { a, b, values } = await seedVault();
 		const kms = createFakeTenantSecretsKms();

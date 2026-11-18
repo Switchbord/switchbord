@@ -1,3 +1,4 @@
+import pg from "pg";
 import { describe, expect, it } from "vitest";
 import {
 	assertSafeDatabaseUrl,
@@ -75,13 +76,14 @@ describe("parseMigrationArgs", () => {
 });
 
 describe("assertSafeDatabaseUrl", () => {
-	it("accepts local URLs and remote URLs with TLS", () => {
+	it("accepts local URLs and remote URLs with sslmode=verify-full", () => {
 		for (const url of [
 			LOCAL,
 			"postgres://u@localhost/db",
+			"postgres://u@localhost/db?sslmode=disable",
 			"postgres://u@[::1]:5432/db",
 			"postgres://u@db.example.test:5432/db?sslmode=verify-full",
-			"postgres://u@db.example.test:5432/db?sslmode=require",
+			"postgres://u@db.example.test:5432/db?sslmode=verify-full&sslrootcert=/etc/ssl/ca.pem",
 		]) {
 			expect(assertSafeDatabaseUrl(url, "X")).toBe(url);
 		}
@@ -92,6 +94,10 @@ describe("assertSafeDatabaseUrl", () => {
 			"postgres://u:pw-not-real@db.example.test:5432/db",
 			"postgres://u@db.example.test:5432/db?sslmode=disable",
 			"postgres://u@db.example.test:5432/db?sslmode=prefer",
+			// TLS without certificate or host name checks
+			"postgres://u@db.example.test:5432/db?sslmode=require",
+			"postgres://u@db.example.test:5432/db?sslmode=verify-ca",
+			"postgres://u@db.example.test:5432/db?sslmode=no-verify",
 			"https://db.example.test",
 			"not a url",
 		]) {
@@ -105,6 +111,72 @@ describe("assertSafeDatabaseUrl", () => {
 			expect(message).not.toContain("db.example.test");
 			expect(message).not.toContain("pw-not-real");
 		}
+	});
+
+	// Review #1636 NOTE 1: node-postgres lets a host= query parameter replace the URL host
+	// and applies the LAST sslmode, so both bypassed a check on the URL alone.
+	const BYPASSES = [
+		"postgres://u@localhost/db?host=db.example.test",
+		"postgres://u@127.0.0.1/db?hostaddr=192.0.2.10",
+		"postgres://u@localhost/db?%68ost=db.example.test",
+		"postgres://u@db.example.test/db?sslmode=verify-full&host=other.example.test",
+		"postgres://u@db.example.test/db?sslmode=require&sslmode=disable",
+		"postgres://u@db.example.test/db?sslmode=verify-full&sslmode=no-verify",
+		"postgres://u@localhost/db?sslmode=disable&sslmode=disable",
+	];
+
+	it("refuses host/hostaddr query parameters and a repeated sslmode, without echoing the URL", () => {
+		for (const url of BYPASSES) {
+			let message = "";
+			try {
+				assertSafeDatabaseUrl(url, "MIGRATION_TARGET_DATABASE_URL");
+			} catch (error) {
+				message = (error as Error).message;
+			}
+			expect(message, url).toMatch(/^MIGRATION_TARGET_DATABASE_URL /);
+			expect(message).not.toContain("example.test");
+			expect(message).not.toContain("192.0.2.10");
+		}
+	});
+
+	it("every URL it accepts makes node-postgres connect locally or with verified TLS", () => {
+		const local = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+		const candidates = [
+			...BYPASSES,
+			LOCAL,
+			"postgres://u@localhost/db?sslmode=disable",
+			"postgres://u@db.example.test/db",
+			"postgres://u@db.example.test/db?sslmode=require",
+			"postgres://u@db.example.test/db?uselibpqcompat=true&sslmode=require",
+			"postgres://u@db.example.test/db?sslmode=verify-full",
+			"postgres://u@db.example.test/db?sslmode=verify-full&ssl=0",
+			"postgres://u@db.example.test/db?uselibpqcompat=true&sslmode=verify-full",
+		];
+		let accepted = 0;
+		for (const url of candidates) {
+			try {
+				assertSafeDatabaseUrl(url, "X");
+			} catch {
+				continue;
+			}
+			accepted += 1;
+			// pg parses the URL with pg-connection-string, exactly as connect() would
+			const parsed = new pg.Client({ connectionString: url }) as unknown as {
+				host: string;
+				ssl: unknown;
+			};
+			const ssl = parsed.ssl as {
+				rejectUnauthorized?: boolean;
+				checkServerIdentity?: unknown;
+			} | null;
+			const verifiedTls =
+				typeof ssl === "object" &&
+				ssl !== null &&
+				ssl.rejectUnauthorized !== false &&
+				ssl.checkServerIdentity === undefined;
+			expect(local.has(parsed.host) || verifiedTls, url).toBe(true);
+		}
+		expect(accepted).toBe(5);
 	});
 });
 
