@@ -1,0 +1,218 @@
+[
+	{
+		"method": "GET",
+		"table": "conversation_attributions",
+		"query": [
+			[
+				"select",
+				"id, workspace_id, channel_id, contact_id, conversation_id, ctwa_clid, wa_id, first_seen_at"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"contact_id",
+				"contact-1"
+			],
+			[
+				"eq",
+				"source_type",
+				"ad"
+			],
+			[
+				"eq",
+				"conversation_id",
+				"conv-1"
+			],
+			[
+				"order",
+				"first_seen_at",
+				{
+					"ascending": true
+				}
+			],
+			[
+				"limit",
+				1
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "GET",
+		"table": "conversation_attributions",
+		"query": [
+			[
+				"select",
+				"id, workspace_id, channel_id, contact_id, conversation_id, ctwa_clid, wa_id, first_seen_at"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"contact_id",
+				"contact-1"
+			],
+			[
+				"eq",
+				"source_type",
+				"ad"
+			],
+			[
+				"eq",
+				"conversation_id",
+				"conv-1"
+			],
+			[
+				"order",
+				"first_seen_at",
+				{
+					"ascending": true
+				}
+			],
+			[
+				"limit",
+				1
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "GET",
+		"table": "channel_meta_capi_bindings",
+		"query": [
+			[
+				"select",
+				"id, workspace_id, channel_id, provider_account_id, dataset_id, page_id, waba_id, phone_number_id, event_source_url, enabled, dry_run, test_event_code, allowed_event_names, health_status, last_verified_at, metadata"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"channel_id",
+				"ch-1"
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "GET",
+		"table": "contacts",
+		"query": [
+			[
+				"select",
+				"id, phone_e164, wa_id, subscriber_status, consent_state, deleted_at"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"id",
+				"contact-1"
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "POST",
+		"table": "meta_capi_events",
+		"query": [
+			[
+				"select",
+				"id"
+			]
+		],
+		"body": {
+			"workspace_id": "ws-1",
+			"channel_id": "ch-1",
+			"contact_id": "contact-1",
+			"conversation_id": "conv-1",
+			"attribution_id": "attr-1",
+			"dataset_id": "dataset-1",
+			"event_name": "QuoteRequested",
+			"event_time": "2026-06-09T10:00:00.000Z",
+			"event_id": "meta-capi:quote:ws-1:quote-1:attr-1",
+			"action_source": "business_messaging",
+			"messaging_channel": "whatsapp",
+			"user_data": {
+				"ctwa_clid": "click-1",
+				"page_id": "page-1",
+				"ph": "<hex-1>",
+				"external_id": "<hex-2>"
+			},
+			"custom_data": {
+				"currency": "EUR",
+				"value": 1234.56,
+				"content_name": "Sardegna",
+				"reservation_travio_id": "quote-1"
+			},
+			"payload_hash": "<hex-3>",
+			"status": "pending",
+			"attempt_count": 0,
+			"max_attempts": 5,
+			"last_error": null
+		},
+		"prefer": {
+			"resolution": "ignore-duplicates",
+			"onConflict": "workspace_id,event_id",
+			"return": "representation"
+		}
+	},
+	{
+		"method": "POST",
+		"table": "outbox_jobs",
+		"query": [
+			[
+				"select",
+				"id"
+			]
+		],
+		"body": {
+			"workspace_id": "ws-1",
+			"channel_id": "ch-1",
+			"job_type": "meta.capi.dispatch",
+			"status": "pending",
+			"priority": 25,
+			"scheduled_at": "2026-11-18T09:00:00.000Z",
+			"attempt_count": 0,
+			"max_attempts": 5,
+			"dedupe_key": "meta.capi.dispatch:meta-capi:quote:ws-1:quote-1:attr-1",
+			"payload": {
+				"eventId": "meta-capi:quote:ws-1:quote-1:attr-1"
+			}
+		},
+		"prefer": {
+			"resolution": "ignore-duplicates",
+			"onConflict": "workspace_id,dedupe_key",
+			"return": "representation"
+		}
+	}
+]

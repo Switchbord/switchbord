@@ -42,6 +42,10 @@ import {
 	cancelPendingProactiveDraftsInSupabase,
 	expirePendingConversationDraftsInSupabase,
 } from "./gb-agent-settings";
+import {
+	isOutboxDoorbellEnabled,
+	ringOutboxDoorbellsForRows,
+} from "./outbox-doorbell";
 import { resolveChannelAccessToken } from "./provider-accounts";
 import { mintProviderMediaLinks } from "./provider-media-links";
 import {
@@ -224,6 +228,11 @@ export const queueOutboxJobInSupabase = async (
 		throw new Error(
 			`queue outbox job: duplicate key value violates unique constraint "outbox_jobs_workspace_id_dedupe_key_key" (workspace_id=${workspaceId}, dedupe_key=${input.dedupeKey ?? "null"})`,
 		);
+	}
+
+	// BORD-1091: the row is committed; ring its doorbell (off unless OUTBOX_DOORBELL=sqs).
+	if (isOutboxDoorbellEnabled()) {
+		await ringOutboxDoorbellsForRows([inserted]);
 	}
 
 	await insertAuditLog(admin, {

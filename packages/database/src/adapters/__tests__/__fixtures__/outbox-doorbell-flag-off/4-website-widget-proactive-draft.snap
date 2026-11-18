@@ -1,0 +1,576 @@
+[
+	{
+		"method": "GET",
+		"table": "website_widget_visitors",
+		"query": [
+			[
+				"select",
+				"*"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"channel_id",
+				"channel-1"
+			],
+			[
+				"eq",
+				"anonymous_id",
+				"anon-1"
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "POST",
+		"table": "website_widget_visitors",
+		"query": [
+			[
+				"select",
+				"*"
+			],
+			[
+				"single"
+			]
+		],
+		"body": {
+			"workspace_id": "ws-1",
+			"channel_id": "channel-1",
+			"provider": "website_widget",
+			"external_visitor_id": null,
+			"anonymous_id": "anon-1",
+			"identity_state": "anonymous",
+			"display_name": null,
+			"email": null,
+			"metadata": {},
+			"attributes": {},
+			"last_seen_at": "2026-11-18T09:00:00.000Z"
+		},
+		"prefer": {
+			"return": "representation"
+		}
+	},
+	{
+		"method": "POST",
+		"table": "contacts",
+		"query": [
+			[
+				"select",
+				"id"
+			],
+			[
+				"single"
+			]
+		],
+		"body": {
+			"workspace_id": "ws-1",
+			"external_reference_id": "website_widget:website_widget_visitors-1",
+			"phone_e164": "widget:channel-1:website_widget_visitors-1",
+			"name": "Website visitor",
+			"email": null,
+			"locale": "en-US",
+			"subscriber_status": "subscribed",
+			"metadata": {
+				"source": "website_widget",
+				"websiteWidgetVisitorId": "website_widget_visitors-1",
+				"websiteWidgetChannelId": "channel-1"
+			},
+			"custom_fields": {},
+			"updated_at": "2026-11-18T09:00:00.000Z"
+		},
+		"prefer": {
+			"resolution": "merge-duplicates",
+			"onConflict": "workspace_id,external_reference_id",
+			"return": "representation"
+		}
+	},
+	{
+		"method": "PATCH",
+		"table": "website_widget_visitors",
+		"query": [
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"id",
+				"website_widget_visitors-1"
+			]
+		],
+		"body": {
+			"contact_id": "contacts-2"
+		},
+		"prefer": {
+			"return": "minimal"
+		}
+	},
+	{
+		"method": "GET",
+		"table": "conversations",
+		"query": [
+			[
+				"select",
+				"id"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"channel_id",
+				"channel-1"
+			],
+			[
+				"eq",
+				"contact_id",
+				"contacts-2"
+			],
+			[
+				"neq",
+				"status",
+				"resolved"
+			],
+			[
+				"order",
+				"last_message_at",
+				{
+					"ascending": false
+				}
+			],
+			[
+				"limit",
+				1
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "POST",
+		"table": "conversations",
+		"query": [
+			[
+				"select",
+				"id"
+			],
+			[
+				"single"
+			]
+		],
+		"body": {
+			"workspace_id": "ws-1",
+			"channel_id": "channel-1",
+			"contact_id": "contacts-2",
+			"subject": "Website chat",
+			"queue": "general",
+			"status": "open",
+			"unread_count": 0,
+			"tags": [],
+			"service_window_state": "open",
+			"last_message_at": "2026-11-18T09:00:00.000Z",
+			"metadata": {
+				"source": "website_widget",
+				"websiteWidgetVisitorId": "website_widget_visitors-1"
+			}
+		},
+		"prefer": {
+			"return": "representation"
+		}
+	},
+	{
+		"method": "POST",
+		"table": "website_widget_sessions",
+		"query": [
+			[
+				"select",
+				"*"
+			],
+			[
+				"single"
+			]
+		],
+		"body": {
+			"workspace_id": "ws-1",
+			"channel_id": "channel-1",
+			"provider": "website_widget",
+			"visitor_id": "website_widget_visitors-1",
+			"conversation_id": "conversations-3",
+			"session_token_hash": "<hex-2>",
+			"page_url": null,
+			"referrer": null,
+			"origin": null,
+			"user_agent": null,
+			"metadata": {},
+			"last_seen_at": "2026-11-18T09:00:00.000Z"
+		},
+		"prefer": {
+			"return": "representation"
+		}
+	},
+	{
+		"method": "GET",
+		"table": "website_widget_sessions",
+		"query": [
+			[
+				"select",
+				"*"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"channel_id",
+				"channel-1"
+			],
+			[
+				"eq",
+				"id",
+				"website_widget_sessions-4"
+			],
+			[
+				"eq",
+				"session_token_hash",
+				"<hex-2>"
+			],
+			[
+				"is",
+				"closed_at",
+				null
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "GET",
+		"table": "conversations",
+		"query": [
+			[
+				"select",
+				"contact_id"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"channel_id",
+				"channel-1"
+			],
+			[
+				"eq",
+				"id",
+				"conversations-3"
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "GET",
+		"table": "website_widget_visitors",
+		"query": [
+			[
+				"select",
+				"identity_state, verified_external_id"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"channel_id",
+				"channel-1"
+			],
+			[
+				"eq",
+				"id",
+				"website_widget_visitors-1"
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "GET",
+		"table": "messages",
+		"query": [
+			[
+				"select",
+				"*"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"conversation_id",
+				"conversations-3"
+			],
+			[
+				"eq",
+				"channel_id",
+				"channel-1"
+			],
+			[
+				"eq",
+				"client_message_id",
+				"widget:website_widget_sessions-4:cmid-1"
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "POST",
+		"table": "messages",
+		"query": [
+			[
+				"select",
+				"*"
+			],
+			[
+				"single"
+			]
+		],
+		"body": {
+			"workspace_id": "ws-1",
+			"conversation_id": "conversations-3",
+			"channel_id": "channel-1",
+			"contact_id": "contacts-2",
+			"provider_message_id": "website_widget:<uuid-1>",
+			"client_message_id": "widget:website_widget_sessions-4:cmid-1",
+			"direction": "inbound",
+			"status": "accepted",
+			"send_mode": "freeform",
+			"author_label": "Website visitor",
+			"body": "Hello from the widget",
+			"payload": {
+				"source": "website_widget",
+				"websiteWidgetSessionId": "website_widget_sessions-4",
+				"websiteWidgetVisitorId": "website_widget_visitors-1"
+			},
+			"created_at": "2026-11-18T09:00:00.000Z",
+			"updated_at": "2026-11-18T09:00:00.000Z"
+		},
+		"prefer": {
+			"return": "representation"
+		}
+	},
+	{
+		"method": "PATCH",
+		"table": "conversations",
+		"query": [
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"id",
+				"conversations-3"
+			]
+		],
+		"body": {
+			"last_message_at": "2026-11-18T09:00:00.000Z",
+			"unread_count": 1,
+			"updated_at": "2026-11-18T09:00:00.000Z"
+		},
+		"prefer": {
+			"return": "minimal"
+		}
+	},
+	{
+		"method": "PATCH",
+		"table": "website_widget_sessions",
+		"query": [
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"id",
+				"website_widget_sessions-4"
+			]
+		],
+		"body": {
+			"last_seen_at": "2026-11-18T09:00:00.000Z"
+		},
+		"prefer": {
+			"return": "minimal"
+		}
+	},
+	{
+		"method": "GET",
+		"table": "website_widget_channels",
+		"query": [
+			[
+				"select",
+				"settings"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"channel_id",
+				"channel-1"
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "GET",
+		"table": "gb_agent_workspace_settings",
+		"query": [
+			[
+				"select",
+				"workspace_id, enabled, mode_draft_reply_enabled, mode_draft_with_me_enabled, mode_human_review_preview_enabled, access_mode, proactive_draft_enabled, proactive_draft_delay_seconds, proactive_draft_label_filters, proactive_draft_trigger_mode, proactive_draft_trigger_keywords, proactive_draft_auto_send_first, proactive_draft_auto_send_max_depth, proactive_draft_auto_send_all_inbound, proactive_draft_suppress_after_human_reply_minutes, include_customer_travel_context, proactive_draft_generation_timeout_seconds, proactive_draft_generation_max_retries"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "GET",
+		"table": "gb_agent_user_access",
+		"query": [
+			[
+				"select",
+				"user_id"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"order",
+				"user_id",
+				{
+					"ascending": true
+				}
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "PATCH",
+		"table": "outbox_jobs",
+		"query": [
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"job_type",
+				"connector.proactive_draft"
+			],
+			[
+				"like",
+				"dedupe_key",
+				"gb-agent-proactive:conversations-3:%"
+			],
+			[
+				"eq",
+				"status",
+				"pending"
+			]
+		],
+		"body": {
+			"status": "cancelled"
+		},
+		"prefer": {
+			"return": "minimal"
+		}
+	},
+	{
+		"method": "POST",
+		"table": "outbox_jobs",
+		"query": [
+			[
+				"select",
+				"id"
+			],
+			[
+				"single"
+			]
+		],
+		"body": {
+			"workspace_id": "ws-1",
+			"job_type": "connector.proactive_draft",
+			"status": "pending",
+			"priority": 55,
+			"scheduled_at": "2026-11-18T09:00:05.000Z",
+			"attempt_count": 0,
+			"max_attempts": 3,
+			"dedupe_key": "gb-agent-proactive:conversations-3:messages-5",
+			"payload": {
+				"conversationId": "conversations-3",
+				"inboundMessageId": "messages-5",
+				"triggerReason": "website_widget"
+			}
+		},
+		"prefer": {
+			"resolution": "ignore-duplicates",
+			"onConflict": "workspace_id,dedupe_key",
+			"return": "representation"
+		}
+	}
+]

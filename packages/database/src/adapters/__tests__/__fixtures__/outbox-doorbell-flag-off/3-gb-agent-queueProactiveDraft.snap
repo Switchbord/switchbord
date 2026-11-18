@@ -1,0 +1,80 @@
+[
+	{
+		"method": "GET",
+		"table": "gb_agent_workspace_settings",
+		"query": [
+			[
+				"select",
+				"workspace_id, enabled, mode_draft_reply_enabled, mode_draft_with_me_enabled, mode_human_review_preview_enabled, access_mode, proactive_draft_enabled, proactive_draft_delay_seconds, proactive_draft_label_filters, proactive_draft_trigger_mode, proactive_draft_trigger_keywords, proactive_draft_auto_send_first, proactive_draft_auto_send_max_depth, proactive_draft_auto_send_all_inbound, proactive_draft_suppress_after_human_reply_minutes, include_customer_travel_context, proactive_draft_generation_timeout_seconds, proactive_draft_generation_max_retries"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "GET",
+		"table": "gb_agent_user_access",
+		"query": [
+			[
+				"select",
+				"user_id"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"order",
+				"user_id",
+				{
+					"ascending": true
+				}
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "POST",
+		"table": "outbox_jobs",
+		"query": [
+			[
+				"select",
+				"id"
+			],
+			[
+				"single"
+			]
+		],
+		"body": {
+			"workspace_id": "ws-1",
+			"job_type": "connector.proactive_draft",
+			"status": "pending",
+			"priority": 55,
+			"scheduled_at": "2026-11-18T09:05:00.000Z",
+			"attempt_count": 0,
+			"max_attempts": 4,
+			"dedupe_key": "gb-agent-proactive:conv-1:msg-1",
+			"payload": {
+				"conversationId": "conv-1",
+				"inboundMessageId": "msg-1",
+				"triggerReason": "all_inbound",
+				"generationTimeoutSeconds": 300
+			}
+		},
+		"prefer": {
+			"resolution": "ignore-duplicates",
+			"onConflict": "workspace_id,dedupe_key",
+			"return": "representation"
+		}
+	}
+]

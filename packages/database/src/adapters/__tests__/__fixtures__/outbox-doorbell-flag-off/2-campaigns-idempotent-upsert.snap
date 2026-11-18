@@ -1,0 +1,434 @@
+[
+	{
+		"method": "GET",
+		"table": "messages",
+		"query": [
+			[
+				"select",
+				"id, contact_id, payload"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"provider_message_id",
+				"wamid.outbound-1"
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "GET",
+		"table": "campaign_recipients",
+		"query": [
+			[
+				"select",
+				"*"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"id",
+				"recipient-1"
+			],
+			[
+				"eq",
+				"campaign_id",
+				"campaign-1"
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "GET",
+		"table": "campaigns",
+		"query": [
+			[
+				"select",
+				"*"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"id",
+				"campaign-1"
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "PATCH",
+		"table": "campaign_recipients",
+		"query": [
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"campaign_id",
+				"campaign-1"
+			],
+			[
+				"eq",
+				"id",
+				"recipient-1"
+			],
+			[
+				"is",
+				"responded_at",
+				null
+			],
+			[
+				"is",
+				"response_inbound_message_id",
+				null
+			],
+			[
+				"select",
+				"id"
+			]
+		],
+		"body": {
+			"metadata": {
+				"response": {
+					"buttonId": "futura_not_booked",
+					"buttonTitle": "Button title",
+					"inboundMessageId": "inbound-1",
+					"providerMessageId": "wamid.inbound-1",
+					"respondedAt": "2026-11-18T09:00:00.000Z",
+					"routeLabel": "Non ho prenotato",
+					"routeActionStatus": "pending"
+				},
+				"responses": [
+					{
+						"buttonId": "futura_not_booked",
+						"buttonTitle": "Button title",
+						"inboundMessageId": "inbound-1",
+						"providerMessageId": "wamid.inbound-1",
+						"respondedAt": "2026-11-18T09:00:00.000Z",
+						"routeLabel": "Non ho prenotato",
+						"routeActionStatus": "pending"
+					}
+				]
+			},
+			"responded_at": "2026-11-18T09:00:00.000Z",
+			"response_button_id": "futura_not_booked",
+			"response_button_title": "Button title",
+			"response_inbound_message_id": "inbound-1"
+		},
+		"prefer": {
+			"return": "representation"
+		}
+	},
+	{
+		"method": "POST",
+		"table": "tags",
+		"query": [],
+		"body": [
+			{
+				"workspace_id": "ws-1",
+				"label": "Futura interested/not booked",
+				"tone": "neutral"
+			}
+		],
+		"prefer": {
+			"resolution": "ignore-duplicates",
+			"onConflict": "workspace_id,label",
+			"return": "minimal"
+		}
+	},
+	{
+		"method": "GET",
+		"table": "tags",
+		"query": [
+			[
+				"select",
+				"id"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"label",
+				"Futura interested/not booked"
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "GET",
+		"table": "tags",
+		"query": [
+			[
+				"select",
+				"id, workspace_id"
+			],
+			[
+				"eq",
+				"id",
+				"tags-1"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "POST",
+		"table": "contact_tag_links",
+		"query": [],
+		"body": [
+			{
+				"contact_id": "contact-1",
+				"tag_id": "tags-1"
+			}
+		],
+		"prefer": {
+			"resolution": "ignore-duplicates",
+			"onConflict": "contact_id,tag_id",
+			"return": "minimal"
+		}
+	},
+	{
+		"method": "GET",
+		"table": "conversations",
+		"query": [
+			[
+				"select",
+				"metadata"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"id",
+				"conversation-1"
+			],
+			[
+				"eq",
+				"contact_id",
+				"contact-1"
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "PATCH",
+		"table": "conversations",
+		"query": [
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"id",
+				"conversation-1"
+			],
+			[
+				"eq",
+				"contact_id",
+				"contact-1"
+			]
+		],
+		"body": {
+			"status": "open",
+			"queue": "sales",
+			"metadata": {
+				"campaignResponseRoute": {
+					"buttonId": "futura_not_booked",
+					"buttonTitle": "Button title",
+					"inboundMessageId": "inbound-1",
+					"openedAt": "2026-11-18T09:00:00.000Z"
+				}
+			},
+			"updated_at": "2026-11-18T09:00:00.000Z"
+		},
+		"prefer": {
+			"return": "minimal"
+		}
+	},
+	{
+		"method": "GET",
+		"table": "outbox_jobs",
+		"query": [
+			[
+				"select",
+				"id"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"dedupe_key",
+				"campaign.responder.draft:campaign-1:recipient-1:inbound-1:futura-pilot:v1"
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "POST",
+		"table": "outbox_jobs",
+		"query": [],
+		"body": {
+			"workspace_id": "ws-1",
+			"channel_id": "channel-1",
+			"job_type": "campaign.responder.draft",
+			"status": "pending",
+			"priority": 25,
+			"scheduled_at": "2026-11-18T09:00:00.000Z",
+			"attempt_count": 0,
+			"max_attempts": 5,
+			"dedupe_key": "campaign.responder.draft:campaign-1:recipient-1:inbound-1:futura-pilot:v1",
+			"payload": {
+				"enabled": true,
+				"inboundMessageId": "inbound-1",
+				"campaignId": "campaign-1",
+				"campaignRecipientId": "recipient-1",
+				"agentId": "agent-1",
+				"agentVersion": "futura-pilot:v1",
+				"modelProvider": "anthropic",
+				"modelId": "model-1"
+			},
+			"trace_id": null
+		},
+		"prefer": {
+			"resolution": "ignore-duplicates",
+			"onConflict": "workspace_id,dedupe_key",
+			"return": "minimal"
+		}
+	},
+	{
+		"method": "PATCH",
+		"table": "campaign_recipients",
+		"query": [
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"campaign_id",
+				"campaign-1"
+			],
+			[
+				"eq",
+				"id",
+				"recipient-1"
+			]
+		],
+		"body": {
+			"metadata": {
+				"response": {
+					"buttonId": "futura_not_booked",
+					"buttonTitle": "Button title",
+					"inboundMessageId": "inbound-1",
+					"providerMessageId": "wamid.inbound-1",
+					"respondedAt": "2026-11-18T09:00:00.000Z",
+					"routeLabel": "Non ho prenotato",
+					"routeActionStatus": "succeeded",
+					"routeActions": [
+						"tagged",
+						"conversation_opened",
+						"responder_draft_queued"
+					],
+					"updatedAt": "2026-11-18T09:00:00.000Z"
+				},
+				"responses": [
+					{
+						"buttonId": "futura_not_booked",
+						"buttonTitle": "Button title",
+						"inboundMessageId": "inbound-1",
+						"providerMessageId": "wamid.inbound-1",
+						"respondedAt": "2026-11-18T09:00:00.000Z",
+						"routeLabel": "Non ho prenotato",
+						"routeActionStatus": "succeeded",
+						"routeActions": [
+							"tagged",
+							"conversation_opened",
+							"responder_draft_queued"
+						],
+						"updatedAt": "2026-11-18T09:00:00.000Z"
+					}
+				]
+			}
+		},
+		"prefer": {
+			"return": "minimal"
+		}
+	},
+	{
+		"method": "POST",
+		"table": "audit_logs",
+		"query": [],
+		"body": {
+			"workspace_id": "ws-1",
+			"actor_type": "system",
+			"action": "campaign.response.routed",
+			"entity_type": "campaign_recipient",
+			"entity_id": "recipient-1",
+			"trace_id": null,
+			"metadata": {
+				"summary": "Routed campaign response futura_not_booked for campaign campaign-1; actions=tagged,conversation_opened,responder_draft_queued."
+			}
+		},
+		"prefer": {
+			"return": "minimal"
+		}
+	}
+]

@@ -1,0 +1,34 @@
+[
+	{
+		"method": "POST",
+		"table": "outbox_jobs",
+		"query": [
+			[
+				"select",
+				"id"
+			]
+		],
+		"body": {
+			"workspace_id": "ws-1",
+			"job_type": "ctwa.attribution.enrich",
+			"status": "pending",
+			"priority": 20,
+			"scheduled_at": "2026-11-18T09:00:00.000Z",
+			"attempt_count": 0,
+			"max_attempts": 10,
+			"dedupe_key": "ctwa.attribution.enrich:attr-1",
+			"payload": {
+				"attributionId": "attr-1",
+				"workspaceId": "ws-1",
+				"conversationId": "conv-1",
+				"sourceId": "ad-1",
+				"reason": "ctwa-inbound"
+			}
+		},
+		"prefer": {
+			"resolution": "ignore-duplicates",
+			"onConflict": "workspace_id,dedupe_key",
+			"return": "representation"
+		}
+	}
+]

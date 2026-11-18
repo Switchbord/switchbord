@@ -31,6 +31,11 @@ import {
 	insertAuditLog,
 	queueOutboxJobInSupabase,
 } from "./messages";
+import {
+	isOutboxDoorbellEnabled,
+	OUTBOX_DOORBELL_JOB_COLUMNS,
+	ringOutboxDoorbellsForRows,
+} from "./outbox-doorbell";
 import { buildSegmentQuery } from "./segment-builder";
 import { expectData, extractPayloadRecord, nowIso } from "./shared";
 import { resolveTemplateVersionForTemplate } from "./template-send-attribution";
@@ -3038,7 +3043,8 @@ async function queueCampaignOutboxJobIdempotentlyInSupabase(
 	await resolveWorkspaceContext(admin, { workspaceId });
 	// Use an insert-ignore upsert for deduped jobs so webhook redelivery and
 	// concurrent workers do not surface unique dedupe-key conflicts in production.
-	const result = await admin.from("outbox_jobs").upsert(
+	const doorbell = isOutboxDoorbellEnabled();
+	const upsert = admin.from("outbox_jobs").upsert(
 		{
 			workspace_id: workspaceId,
 			channel_id: input.channelId ?? null,
@@ -3054,11 +3060,16 @@ async function queueCampaignOutboxJobIdempotentlyInSupabase(
 		} as unknown as TablesInsert<"outbox_jobs">,
 		{ onConflict: "workspace_id,dedupe_key", ignoreDuplicates: true },
 	);
+	// BORD-1091: return the row only while the doorbell is on (flag-off request unchanged).
+	const result = doorbell
+		? await upsert.select(OUTBOX_DOORBELL_JOB_COLUMNS)
+		: await upsert;
 	if (result.error) {
 		throw new Error(
 			`queue ${input.jobType} job idempotently: ${result.error.message}`,
 		);
 	}
+	if (doorbell) await ringOutboxDoorbellsForRows(result.data);
 }
 
 const countClaimedCampaignRecipientsWithoutMessage = async (

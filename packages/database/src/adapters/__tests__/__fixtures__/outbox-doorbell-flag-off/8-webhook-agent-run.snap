@@ -1,0 +1,657 @@
+[
+	{
+		"method": "GET",
+		"table": "webhook_events",
+		"query": [
+			[
+				"select",
+				"*"
+			],
+			[
+				"eq",
+				"id",
+				"wh-1"
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "GET",
+		"table": "workspaces",
+		"query": [
+			[
+				"select",
+				"metadata"
+			],
+			[
+				"eq",
+				"id",
+				"ws-1"
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "GET",
+		"table": "channels",
+		"query": [
+			[
+				"select",
+				"id, provider, provider_account_id, channel_type, display_name, phone_number_id, waba_id, phone_number_e164, quality_rating, throughput_tier, is_active, created_at, updated_at, auto_reply_mode, auto_reply_agent_id, marketing_send_mode, mm_api_tos_signed, mm_api_tos_signed_at, mm_api_message_activity_sharing"
+			],
+			[
+				"eq",
+				"id",
+				"ch-1"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"is_active",
+				true
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "GET",
+		"table": "channels",
+		"query": [
+			[
+				"select",
+				"id"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"phone_number_id",
+				"pn-1"
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "GET",
+		"table": "contacts",
+		"query": [
+			[
+				"select",
+				"*"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"wa_id",
+				"15550001111"
+			],
+			[
+				"order",
+				"created_at",
+				{
+					"ascending": true
+				}
+			],
+			[
+				"limit",
+				2
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "GET",
+		"table": "contacts",
+		"query": [
+			[
+				"select",
+				"*"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"phone_e164",
+				"+15550001111"
+			],
+			[
+				"order",
+				"created_at",
+				{
+					"ascending": true
+				}
+			],
+			[
+				"limit",
+				2
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "POST",
+		"table": "contacts",
+		"query": [
+			[
+				"select",
+				"*"
+			],
+			[
+				"single"
+			]
+		],
+		"body": {
+			"workspace_id": "ws-1",
+			"phone_e164": "+15550001111",
+			"wa_id": "15550001111",
+			"name": "Test",
+			"subscriber_status": "subscribed",
+			"last_inbound_at": "2025-11-16T10:00:00.000Z",
+			"last_seen_at": "2025-11-16T10:00:00.000Z"
+		},
+		"prefer": {
+			"return": "representation"
+		}
+	},
+	{
+		"method": "GET",
+		"table": "conversations",
+		"query": [
+			[
+				"select",
+				"*"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"channel_id",
+				"ch-1"
+			],
+			[
+				"eq",
+				"contact_id",
+				"contacts-1"
+			],
+			[
+				"order",
+				"last_message_at",
+				{
+					"ascending": false
+				}
+			],
+			[
+				"limit",
+				1
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "POST",
+		"table": "conversations",
+		"query": [
+			[
+				"select",
+				"*"
+			],
+			[
+				"single"
+			]
+		],
+		"body": {
+			"workspace_id": "ws-1",
+			"channel_id": "ch-1",
+			"contact_id": "contacts-1",
+			"subject": "",
+			"queue": "general",
+			"status": "open",
+			"unread_count": 1,
+			"tags": [],
+			"service_window_state": "open",
+			"service_window_closes_at": "2025-11-17T10:00:00.000Z",
+			"last_message_at": "2025-11-16T10:00:00.000Z"
+		},
+		"prefer": {
+			"return": "representation"
+		}
+	},
+	{
+		"method": "GET",
+		"table": "messages",
+		"query": [
+			[
+				"select",
+				"id"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"provider_message_id",
+				"wamid.in-1"
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "GET",
+		"table": "messages",
+		"query": [
+			[
+				"select",
+				"*"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"provider_message_id",
+				"wamid.in-1"
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "POST",
+		"table": "messages",
+		"query": [
+			[
+				"select",
+				"*"
+			],
+			[
+				"single"
+			]
+		],
+		"body": {
+			"workspace_id": "ws-1",
+			"conversation_id": "conversations-2",
+			"channel_id": "ch-1",
+			"contact_id": "contacts-1",
+			"provider_message_id": "wamid.in-1",
+			"direction": "inbound",
+			"status": "delivered",
+			"send_mode": "freeform",
+			"author_label": "Test",
+			"body": "Hello there",
+			"payload": {
+				"id": "wamid.in-1",
+				"from": "15550001111",
+				"timestamp": "1763287200",
+				"type": "text",
+				"text": {
+					"body": "Hello there"
+				},
+				"messageType": "text",
+				"webhookTimestamp": "2025-11-16T10:00:00.000Z"
+			},
+			"created_at": "2025-11-16T10:00:00.000Z"
+		},
+		"prefer": {
+			"return": "representation"
+		}
+	},
+	{
+		"method": "PATCH",
+		"table": "conversations",
+		"query": [
+			[
+				"eq",
+				"id",
+				"conversations-2"
+			]
+		],
+		"body": {
+			"service_window_state": "open",
+			"service_window_closes_at": "2025-11-17T10:00:00.000Z"
+		},
+		"prefer": {
+			"return": "minimal"
+		}
+	},
+	{
+		"method": "POST",
+		"table": "message_events",
+		"query": [],
+		"body": {
+			"workspace_id": "ws-1",
+			"message_id": "messages-3",
+			"event_type": "webhook.message.received",
+			"provider_event_id": "wh-1:message:wamid.in-1",
+			"payload": {
+				"id": "wamid.in-1",
+				"from": "15550001111",
+				"timestamp": "1763287200",
+				"type": "text",
+				"text": {
+					"body": "Hello there"
+				}
+			}
+		},
+		"prefer": {
+			"resolution": "merge-duplicates",
+			"onConflict": "workspace_id,provider_event_id",
+			"return": "minimal"
+		}
+	},
+	{
+		"method": "GET",
+		"table": "consent_events",
+		"query": [
+			[
+				"select",
+				"id"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"contact_id",
+				"contacts-1"
+			],
+			[
+				"eq",
+				"event_type",
+				"opted_in"
+			],
+			[
+				"eq",
+				"source",
+				"inbound_message"
+			],
+			[
+				"eq",
+				"metadata->>providerMessageId",
+				"wamid.in-1"
+			],
+			[
+				"limit",
+				1
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "POST",
+		"table": "consent_events",
+		"query": [
+			[
+				"select",
+				"*"
+			],
+			[
+				"single"
+			]
+		],
+		"body": {
+			"workspace_id": "ws-1",
+			"contact_id": "contacts-1",
+			"channel_id": "ch-1",
+			"event_type": "opted_in",
+			"source": "inbound_message",
+			"actor": "system",
+			"metadata": {
+				"reason": "contact_initiated_conversation",
+				"providerMessageId": "wamid.in-1"
+			}
+		},
+		"prefer": {
+			"return": "representation"
+		}
+	},
+	{
+		"method": "GET",
+		"table": "journeys",
+		"query": [
+			[
+				"select",
+				"id"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"status",
+				"active"
+			],
+			[
+				"eq",
+				"trigger",
+				"contact.created"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "GET",
+		"table": "journey_run_waits",
+		"query": [
+			[
+				"select",
+				"id, journey_run_id, workspace_id, contact_id, channel_id, wait_node_id, resume_node_id, expected_type, expires_at"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"eq",
+				"contact_id",
+				"contacts-1"
+			],
+			[
+				"gt",
+				"expires_at",
+				"2026-11-18T09:00:00.000Z"
+			],
+			[
+				"order",
+				"created_at",
+				{
+					"ascending": true
+				}
+			],
+			[
+				"limit",
+				1
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "GET",
+		"table": "channels",
+		"query": [
+			[
+				"select",
+				"auto_reply_mode, auto_reply_agent_id"
+			],
+			[
+				"eq",
+				"id",
+				"ch-1"
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "POST",
+		"table": "outbox_jobs",
+		"query": [],
+		"body": {
+			"workspace_id": "ws-1",
+			"job_type": "agent.run",
+			"status": "pending",
+			"priority": 60,
+			"scheduled_at": "2026-11-18T09:00:00.000Z",
+			"attempt_count": 0,
+			"max_attempts": 5,
+			"dedupe_key": "agent.run:conversations-2:messages-3",
+			"payload": {
+				"agentId": "agent-1",
+				"conversationId": "conversations-2",
+				"messageId": "messages-3",
+				"workspaceId": "ws-1",
+				"mode": "auto",
+				"triggerSource": "webhook.inbound"
+			}
+		},
+		"prefer": {
+			"return": "minimal"
+		}
+	},
+	{
+		"method": "GET",
+		"table": "gb_agent_workspace_settings",
+		"query": [
+			[
+				"select",
+				"workspace_id, enabled, mode_draft_reply_enabled, mode_draft_with_me_enabled, mode_human_review_preview_enabled, access_mode, proactive_draft_enabled, proactive_draft_delay_seconds, proactive_draft_label_filters, proactive_draft_trigger_mode, proactive_draft_trigger_keywords, proactive_draft_auto_send_first, proactive_draft_auto_send_max_depth, proactive_draft_auto_send_all_inbound, proactive_draft_suppress_after_human_reply_minutes, include_customer_travel_context, proactive_draft_generation_timeout_seconds, proactive_draft_generation_max_retries"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "GET",
+		"table": "gb_agent_user_access",
+		"query": [
+			[
+				"select",
+				"user_id"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"order",
+				"user_id",
+				{
+					"ascending": true
+				}
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "PATCH",
+		"table": "webhook_events",
+		"query": [
+			[
+				"eq",
+				"id",
+				"wh-1"
+			]
+		],
+		"body": {
+			"processing_status": "processed",
+			"last_error": null,
+			"processed_at": "2026-11-18T09:00:00.000Z",
+			"dead_letter_at": null
+		},
+		"prefer": {
+			"return": "minimal"
+		}
+	},
+	{
+		"method": "POST",
+		"table": "audit_logs",
+		"query": [],
+		"body": {
+			"workspace_id": "ws-1",
+			"actor_type": "system",
+			"action": "webhook.processed",
+			"entity_type": "webhook_event",
+			"entity_id": "wh-1",
+			"trace_id": null,
+			"metadata": {
+				"summary": "Processed webhook wh-1: 1 new messages, 0 duplicates, 0 status updates, 0 unmatched statuses, 0 account alerts, 0 domain events (0 critical), 0 template updates."
+			}
+		},
+		"prefer": {
+			"return": "minimal"
+		}
+	}
+]
