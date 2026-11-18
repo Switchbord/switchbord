@@ -26,14 +26,19 @@
 # App behaviour does not change. The app talks to this pool only with AUTH_BACKEND=cognito and the
 # COGNITO_* env (ADR section 5). The controller sets those out of band.
 #
+# The trigger package is pinned by hash (cognito_triggers_zip_sha256_base64), so no plan of this
+# root reads the zip and every workstream can plan it without building apps/cognito-triggers.
+# The provider reads the file at `filename` only at apply, when it uploads it.
+#
 # Plan and review (never apply an unreviewed plan):
-#   1. pnpm --filter cognito-triggers build. It prints the zip's sha256 and is deterministic.
-#   2. terraform plan -input=false -out=$E/cognito.tfplan, from infra/aws/foundation, with the
-#      running worker_* values pinned (worker.auto.tfvars).
-#   3. terraform show -json $E/cognito.tfplan > $E/cognito-plan.json
-#   4. python3 ../scripts/review_cognito_plan.py $E/cognito-plan.json --expect-zip-sha256 <sha256>
-# Apply from the same tree. Recheck `sha256sum` of the zip right before apply: the provider
-# uploads the file at `filename` at apply time.
+#   1. terraform plan -input=false -out=$E/cognito.tfplan, from infra/aws/foundation, with the
+#      running worker_* values pinned (worker.auto.tfvars). No zip is needed.
+#   2. terraform show -json $E/cognito.tfplan > $E/cognito-plan.json
+#   3. python3 ../scripts/review_cognito_plan.py $E/cognito-plan.json --expect-zip-sha256 <hex>
+# Apply from the same tree, right after `pnpm --filter cognito-triggers build` there and step 3
+# again with `--zip ../../../apps/cognito-triggers/dist/cognito-triggers.zip`: it fails unless
+# the built file's sha256 is the pin and the plan's source_code_hash. When apps/cognito-triggers
+# changes, re-pin in a reviewed commit (the build prints the sha256), never with -var.
 #
 # The client secret is in the Terraform state (the provider stores it as a sensitive attribute).
 # Once applied, `terraform show -json` prints it in plain text for every plan of this root. Keep
@@ -45,13 +50,24 @@
 # worker.auto.tfvars. A -var lasts one plan, and the next routine plan of this root reverts it.
 
 variable "cognito_triggers_zip_path" {
-  description = "Deployment package of sb12-cognito-triggers: the deterministic zip from `pnpm --filter cognito-triggers build`, built from the same commit as this tree. The path is relative to infra/aws/foundation (the working directory). Every plan of this root reads it."
+  description = "Deployment package of sb12-cognito-triggers: the deterministic zip from `pnpm --filter cognito-triggers build`, built from the commit pinned in cognito_triggers_zip_sha256_base64. The path is relative to infra/aws/foundation (the working directory). Plans do not read it; the provider uploads it at apply."
   type        = string
   default     = "../../../apps/cognito-triggers/dist/cognito-triggers.zip"
 
   validation {
     condition     = endswith(var.cognito_triggers_zip_path, ".zip")
     error_message = "cognito_triggers_zip_path must name a .zip file."
+  }
+}
+
+variable "cognito_triggers_zip_sha256_base64" {
+  description = "Pinned hash of the sb12-cognito-triggers package: base64 of the sha256 of the reviewed zip (the build prints the hex form). source_code_hash takes it from here, so plans read no file. Change it only in a reviewed commit, never with -var: review_cognito_plan.py fails a plan whose value is not this default. Pin: apps/cognito-triggers at 825d223d (PR C), hex e66b93522ed67c534ad93e8e459f4c5e0652294f8c16ad7c913628b66b412054."
+  type        = string
+  default     = "5muTUi7WfFNK2T6ORZ9MXgZSKU+MFq18kTYotmtBIFQ="
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9+/]{43}=$", var.cognito_triggers_zip_sha256_base64))
+    error_message = "cognito_triggers_zip_sha256_base64 must be a base64 sha256: 43 characters and \"=\"."
   }
 }
 
@@ -216,7 +232,7 @@ resource "aws_lambda_function" "cognito_triggers" {
   publish       = false
 
   filename         = var.cognito_triggers_zip_path
-  source_code_hash = filebase64sha256(var.cognito_triggers_zip_path)
+  source_code_hash = var.cognito_triggers_zip_sha256_base64 # pinned: plans read no file
 
   # Non-secret settings only. The HMAC secret is read at runtime from the secret below.
   environment {
@@ -233,13 +249,6 @@ resource "aws_lambda_function" "cognito_triggers" {
   }
 
   tags = { Name = local.cognito_triggers_name }
-
-  lifecycle {
-    precondition {
-      condition     = fileexists(var.cognito_triggers_zip_path)
-      error_message = "Build the trigger package first (pnpm --filter cognito-triggers build), or pass cognito_triggers_zip_path."
-    }
-  }
 
   # The role is passed by its known ARN, so wait for the role and its policy explicitly.
   depends_on = [aws_iam_role_policy.cognito_triggers]

@@ -10,9 +10,11 @@ Every unsafe variant must FAIL with a specific finding.
 import base64
 import copy
 import hashlib
+import atexit
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -20,10 +22,22 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.environ.get("REVIEW_COGNITO_PLAN_SCRIPT") or os.path.join(HERE, "review_cognito_plan.py")
+# REVIEW_PLAN_BASE=<another review_plan.py> runs the whole suite against that base gate, e.g. a
+# branch's version: git show <ref>:infra/aws/scripts/review_plan.py > $T/review_plan.py
+BASE_OVERRIDE = os.environ.get("REVIEW_PLAN_BASE")
+if BASE_OVERRIDE:
+    _BASE_DIR = tempfile.mkdtemp(prefix="review-cognito-base-")
+    atexit.register(shutil.rmtree, _BASE_DIR, True)
+    shutil.copy(SCRIPT, os.path.join(_BASE_DIR, "review_cognito_plan.py"))
+    shutil.copy(BASE_OVERRIDE, os.path.join(_BASE_DIR, "review_plan.py"))
+    SCRIPT = os.path.join(_BASE_DIR, "review_cognito_plan.py")
 COGNITO_TF = os.path.join(HERE, "..", "foundation", "cognito.tf")
 ACCOUNT = "311011099108"
 REGION = "eu-south-1"
-ZIP_SHA256 = hashlib.sha256(b"fixture deployment package").hexdigest()
+ZIP_BYTES = b"fixture deployment package"
+ZIP_SHA256 = hashlib.sha256(ZIP_BYTES).hexdigest()
+PIN_VARIABLE = "cognito_triggers_zip_sha256_base64"
+PIN_B64 = base64.b64encode(bytes.fromhex(ZIP_SHA256)).decode()
 ZIP_PATH = "../../../apps/cognito-triggers/dist/cognito-triggers.zip"
 FUNCTION_ARN = f"arn:aws:lambda:{REGION}:{ACCOUNT}:function:sb12-cognito-triggers"
 ROLE_ARN = f"arn:aws:iam::{ACCOUNT}:role/sb12-cognito-triggers"
@@ -37,6 +51,14 @@ API_SUBJECT = "owner:switchbord:project:switchbord-api:environment:production"
 ENDPOINT = "https://app.switchbord.ai/api/internal/cognito/identity"
 SITE = "https://app.switchbord.ai"
 FAKE_CLIENT_SECRET = "FIXTURE-NOT-A-REAL-CLIENT-SECRET"
+SENSITIVE_NAME = "FIXTURE-SENSITIVE-NAME-4f1c"
+SENSITIVE_TIER = "FIXTURE-SENSITIVE-TIER-9b2e"
+SENSITIVE_VARIABLE = "FIXTURE-SENSITIVE-VARIABLE-7d3a"
+# The two findings that main's review_plan.py reports for this slice. BORD-1110's version reports neither.
+BASE_FINDINGS = [f"aws_lambda_function.cognito_triggers: name '{ROLE_ARN}' lacks the sb12 prefix",
+                 "aws_lambda_permission.cognito_triggers: no sb12 name, bucket, identifier or Name tag known at plan time"]
+# A stand-in base gate: prints a fixed verdict and findings.
+STUB_BASE = "import sys\nprint({stdout!r})\nfor line in {stderr!r}:\n    print(line, file=sys.stderr)\nsys.exit({code})\n"
 ADMIN_ACTIONS = ["cognito-idp:AdminDeleteUser", "cognito-idp:AdminGetUser", "cognito-idp:AdminSetUserPassword", "cognito-idp:AdminUserGlobalSignOut"]
 ENV_REFS = ["var.cognito_identity_endpoint", "aws_secretsmanager_secret.cognito_identity.arn", "aws_secretsmanager_secret.cognito_identity", "var.cognito_site_url"]
 
@@ -56,11 +78,12 @@ def b64_hash(hex_digest):
     return base64.b64encode(bytes.fromhex(hex_digest)).decode()
 
 
-def change(address, actions, after, unknown=None, reason=None):
+def change(address, actions, after, unknown=None, reason=None, sensitive=None):
     parts = address.split("[")[0].split(".")
     mode, (rtype, name) = ("data", parts[1:3]) if parts[0] == "data" else ("managed", parts[0:2])
     entry = {"address": address, "mode": mode, "type": rtype, "name": name,
-             "change": {"actions": actions, "before": None, "after": after, "after_unknown": unknown or {}}}
+             "change": {"actions": actions, "before": None, "after": after, "after_unknown": unknown or {},
+                        "before_sensitive": False, "after_sensitive": sensitive or {}}}
     if reason:
         entry["action_reason"] = reason
     return entry
@@ -151,14 +174,18 @@ def configuration():
 
     return {"root_module": {"resources": [
         res(CLIENT, {"user_pool_id": {"references": [f"{POOL}.id", POOL]}}),
-        res(FUNCTION, {"environment": [{"variables": {"references": list(ENV_REFS)}}]}),
+        res(FUNCTION, {"environment": [{"variables": {"references": list(ENV_REFS)}}],
+                       "source_code_hash": {"references": [f"var.{PIN_VARIABLE}"]}}),
         res(PERMISSION, {"source_arn": {"references": [f"{POOL}.arn", POOL]}}),
         res(TRIGGERS_DOC, {"statement": [
             {"resources": {"references": ["local.cognito_triggers_log_streams"]}},
             {"resources": {"references": ["aws_secretsmanager_secret.cognito_identity.arn", "aws_secretsmanager_secret.cognito_identity"]}},
         ]}),
         res(ADMIN_DOC, {"statement": [{"resources": {"references": [f"{POOL}.arn", POOL]}}]}),
-    ]}}
+    ], "variables": {
+        PIN_VARIABLE: {"default": PIN_B64, "description": "pinned package hash"},
+        "cognito_triggers_zip_path": {"default": ZIP_PATH, "description": "package path"},
+    }}}
 
 
 def cognito_plan(mode="create"):
@@ -175,7 +202,8 @@ def cognito_plan(mode="create"):
             "tags": {"Name": "/sb12/lambda/cognito-triggers"}}, {"arn": True}),
         change(POOL, ["create"], pool_after(), {"arn": True, "id": True, "sign_in_policy": True, "sms_configuration": True,
                                                 "lambda_config": [{"pre_token_generation": True}]}),
-        change(CLIENT, ["create"], client_after(), {"client_secret": True, "default_redirect_uri": True, "id": True, "user_pool_id": True}),
+        change(CLIENT, ["create"], client_after(), {"client_secret": True, "default_redirect_uri": True, "id": True, "user_pool_id": True},
+               sensitive={"client_secret": True}),
         change(TRIGGERS_ROLE, ["create"], {"name": "sb12-cognito-triggers", "assume_role_policy": policy(lambda_trust()),
                                            "max_session_duration": 3600, "tags": {"Name": "sb12-cognito-triggers"}}, {"arn": True}),
         change(ADMIN_ROLE, ["create"], {"name": "sb12-vercel-cognito-admin", "assume_role_policy": policy(admin_trust()),
@@ -195,7 +223,7 @@ def cognito_plan(mode="create"):
             "url": f"https://{OIDC}", "client_id_list": ["https://vercel.com/switchbord"], "tags": {"Name": "sb12-vercel-oidc"}}),
     ]
     variables = {
-        "cognito_triggers_zip_path": ZIP_PATH, "cognito_site_url": SITE, "cognito_identity_endpoint": ENDPOINT,
+        "cognito_triggers_zip_path": ZIP_PATH, PIN_VARIABLE: PIN_B64, "cognito_site_url": SITE, "cognito_identity_endpoint": ENDPOINT,
         "cognito_ses_identity_domain": "", "cognito_ses_identity_arn": "", "cognito_email_from": "",
         "vercel_media_access_enabled": True,
     }
@@ -237,6 +265,11 @@ def to_noop(plan):
         if entry["address"] == POOL:
             entry["change"]["after"]["lambda_config"][0]["pre_token_generation"] = FUNCTION_ARN
         entry["change"]["before"] = copy.deepcopy(entry["change"]["after"])
+        entry["change"]["before_sensitive"] = copy.deepcopy(entry["change"]["after_sensitive"])
+    # The client secret is in plain text in prior_state too (terraform show -json prints sensitive values).
+    plan["prior_state"]["values"]["root_module"]["resources"].append(
+        {"address": CLIENT, "mode": "managed", "type": "aws_cognito_user_pool_client", "name": "app",
+         "values": copy.deepcopy(after(plan, CLIENT)), "sensitive_values": {"client_secret": True}})
     plan["output_changes"]["cognito"]["actions"] = ["no-op"]
     plan["applyable"] = False
 
@@ -267,13 +300,19 @@ def tf_list(text, name):
 
 
 class ReviewCognitoPlanTest(unittest.TestCase):
-    def run_review(self, plan, *flags, mode="create"):
+    def run_review(self, plan, *flags, mode="create", base_source=None):
         with tempfile.TemporaryDirectory() as tmp:
+            script = SCRIPT
+            if base_source is not None:  # the wrapper next to a stand-in review_plan.py
+                script = os.path.join(tmp, "review_cognito_plan.py")
+                shutil.copy(SCRIPT, script)
+                with open(os.path.join(tmp, "review_plan.py"), "w") as handle:
+                    handle.write(base_source)
             path = os.path.join(tmp, "plan.json")
             summary = os.path.join(tmp, "summary.json")
             with open(path, "w") as handle:
                 json.dump(plan, handle)
-            cmd = [sys.executable, SCRIPT, path, "--mode", mode, "--expect-zip-sha256", ZIP_SHA256, "--summary-out", summary, *flags]
+            cmd = [sys.executable, script, path, "--mode", mode, "--expect-zip-sha256", ZIP_SHA256, "--summary-out", summary, *flags]
             result = subprocess.run(cmd, capture_output=True, text=True)
             summary_text = open(summary).read() if os.path.exists(summary) else ""
         return result.returncode, result.stdout, result.stderr, summary_text
@@ -325,7 +364,12 @@ class ReviewCognitoPlanTest(unittest.TestCase):
     def test_lambda_role_finding_is_dropped_only_for_the_exact_role(self):
         plan = cognito_plan()
         after(plan, FUNCTION)["role"] = f"arn:aws:iam::{ACCOUNT}:role/sb12-other"
-        self.assert_fail(plan, expect=f"base gate: {FUNCTION}: name 'arn:aws:iam::{ACCOUNT}:role/sb12-other' lacks the sb12 prefix")
+        code, _, stderr, summary = self.run_review(plan)
+        self.assertEqual(code, 1, stderr)
+        self.assertIn(f"function role 'arn:aws:iam::{ACCOUNT}:role/sb12-other', expected", stderr)
+        # main's base gate reports this ARN as a name without the sb12 prefix; BORD-1110's checks the role
+        # name inside it and reports nothing. Either way the finding is never dropped.
+        self.assertNotIn("sb12-other", json.dumps(json.loads(summary)["base_findings_dropped"]))
 
     def test_unnamed_resource_finding_is_dropped_only_for_the_permission(self):
         plan = cognito_plan()
@@ -604,6 +648,115 @@ class ReviewCognitoPlanTest(unittest.TestCase):
         plan = cognito_plan("noop")
         after(plan, ADMIN_POLICY)["policy"] = policy({"Sid": "AdminOnSb12Users", "Effect": "Allow", "Action": list(ADMIN_ACTIONS), "Resource": "*"})
         self.assert_fail(plan, mode="noop", expect="admin role policy statements")
+
+    # Base gate versions: the expected findings are dropped if present, never required.
+    def test_expected_base_findings_are_dropped_only_if_present(self):
+        def stub(code, verdict, problems=(), stderr=()):
+            stdout = json.dumps({"verdict": verdict}) if verdict else "Traceback (most recent call last):"
+            return STUB_BASE.format(stdout=stdout, stderr=[f"PROBLEM: {p}" for p in problems] + list(stderr), code=code)
+
+        near_miss = BASE_FINDINGS[0].replace("sb12-cognito-triggers", "sb12-cognito-triggers2")
+        cases = [
+            ("main: both findings", stub(1, "FAIL", BASE_FINDINGS), 0, sorted(BASE_FINDINGS), None),
+            ("BORD-1110: no findings", stub(0, "PASS"), 0, [], None),
+            ("one finding", stub(1, "FAIL", BASE_FINDINGS[1:]), 0, BASE_FINDINGS[1:], None),
+            ("an extra finding", stub(1, "FAIL", BASE_FINDINGS + ["aws_vpc.main: extra"]), 1, sorted(BASE_FINDINGS), "base gate: aws_vpc.main: extra"),
+            ("a near miss is kept", stub(1, "FAIL", [near_miss]), 1, [], f"base gate: {near_miss}"),
+            ("crash", stub(1, None, (), ["KeyError: 'tags'"]), 1, [], "base gate did not run cleanly"),
+            ("FAIL without findings", stub(1, "FAIL"), 1, [], "base gate did not run cleanly"),
+            ("PASS with stderr", stub(0, "PASS", (), ["warning: x"]), 1, [], "base gate did not run cleanly"),
+        ]
+        for name, source, want_code, want_dropped, want_problem in cases:
+            for mode in ("create", "noop"):
+                with self.subTest(case=name, mode=mode):
+                    code, _, stderr, summary = self.run_review(cognito_plan(mode), mode=mode, base_source=source)
+                    self.assertEqual(code, want_code, stderr)
+                    self.assertEqual(json.loads(summary)["base_findings_dropped"], want_dropped)
+                    if want_problem:
+                        self.assertIn(want_problem, stderr)
+
+    # The package hash is the committed pin: no plan reads the zip; --zip re-hashes it before apply.
+    def test_package_hash_is_the_committed_pin(self):
+        other_hex = hashlib.sha256(b"other package").hexdigest()
+        other = b64_hash(other_hex)
+        plan = cognito_plan()
+        plan["variables"][PIN_VARIABLE]["value"] = other
+        after(plan, FUNCTION)["source_code_hash"] = other
+        self.assert_fail(plan, expect=f"variable {PIN_VARIABLE} is overridden")
+        plan = cognito_plan()
+        plan["configuration"]["root_module"]["variables"][PIN_VARIABLE]["default"] = other
+        plan["variables"][PIN_VARIABLE]["value"] = other
+        after(plan, FUNCTION)["source_code_hash"] = other
+        self.assert_fail(plan, expect=f"the committed pin {PIN_VARIABLE} is sha256 {other_hex}, expected {ZIP_SHA256}")
+        for default in (None, "", "not base64!", PIN_B64[:-4] + "===="):
+            with self.subTest(default=default):
+                plan = cognito_plan()
+                plan["configuration"]["root_module"]["variables"][PIN_VARIABLE]["default"] = default
+                self.assert_fail(plan, expect=f"the committed pin {PIN_VARIABLE} is missing or is not a base64 sha256")
+        plan = cognito_plan()
+        del plan["configuration"]["root_module"]["variables"][PIN_VARIABLE]
+        self.assert_fail(plan, expect=f"the committed pin {PIN_VARIABLE} is missing or is not a base64 sha256")
+        plan = cognito_plan()
+        config_resource(plan, FUNCTION)["expressions"]["source_code_hash"] = {"references": ["var.cognito_triggers_zip_path"]}
+        self.assert_fail(plan, expect=f"source_code_hash must be var.{PIN_VARIABLE}")
+        plan = cognito_plan("noop")
+        after(plan, FUNCTION)["source_code_hash"] = other
+        self.assert_fail(plan, mode="noop", expect=f"source_code_hash is sha256 {other_hex}, expected {ZIP_SHA256}")
+
+    def test_zip_is_rehashed_against_the_pin(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            good, bad = os.path.join(tmp, "good.zip"), os.path.join(tmp, "bad.zip")
+            with open(good, "wb") as handle:
+                handle.write(ZIP_BYTES)
+            with open(bad, "wb") as handle:
+                handle.write(b"rebuilt from another commit")
+            self.assert_pass(cognito_plan(), "--zip", good)
+            self.assert_pass(cognito_plan("noop"), "--zip", good, mode="noop")
+            code, stdout, stderr, summary = self.run_review(cognito_plan(), "--zip", good)
+            self.assertEqual(json.loads(summary)["zip"]["file_sha256"], ZIP_SHA256)
+            self.assert_fail(cognito_plan(), "--zip", bad,
+                             expect=f"--zip {bad}: sha256 {hashlib.sha256(b'rebuilt from another commit').hexdigest()}, expected the pin {ZIP_SHA256}")
+            self.assert_fail(cognito_plan(), "--zip", os.path.join(tmp, "absent.zip"), expect="cannot be read")
+            plan = cognito_plan()  # the file is the reviewed package, the plan uploads another one
+            other = b64_hash(hashlib.sha256(b"other package").hexdigest())
+            after(plan, FUNCTION)["source_code_hash"] = other
+            self.assert_fail(plan, "--zip", good, expect="the plan's source_code_hash is sha256")
+
+    def test_plans_read_no_package_file(self):
+        with open(COGNITO_TF) as handle:
+            text = handle.read()
+        code = "\n".join(line.split("#", 1)[0] for line in text.splitlines())
+        for function in ("filebase64sha256(", "filesha256(", "filebase64(", "fileexists(", "file(", "filemd5(", "fileset("):
+            self.assertNotIn(function, code)
+        self.assertRegex(code, rf"\n\s*source_code_hash\s*=\s*var\.{PIN_VARIABLE}\s*\n")
+        self.assertRegex(code, r"\n\s*filename\s*=\s*var\.cognito_triggers_zip_path\s*\n")
+        pin = re.search(rf'variable "{PIN_VARIABLE}" {{.*?default\s*=\s*"([^"]*)"', text, re.S).group(1)
+        self.assertEqual(len(base64.b64decode(pin, validate=True)), 32)
+
+    # Values at sensitive paths (after_sensitive, before_sensitive, sensitive_values, sensitive
+    # variables) never reach stdout, stderr or the summary, from this gate or from the base gate.
+    def test_sensitive_values_are_never_printed(self):
+        for mode in ("create", "noop"):
+            with self.subTest(mode=mode):
+                plan = cognito_plan(mode)
+                client = entry(plan, CLIENT)["change"]
+                client["after"]["name"] = SENSITIVE_NAME  # both gates report a wrong name
+                client["after_sensitive"]["name"] = True
+                if mode == "noop":
+                    client["before"]["name"] = SENSITIVE_NAME
+                    client["before_sensitive"]["name"] = True
+                pool = entry(plan, POOL)["change"]
+                pool["after"]["user_pool_tier"] = SENSITIVE_TIER
+                pool["after_sensitive"] = {"user_pool_tier": True}
+                plan["variables"]["cognito_fixture_token"] = {"value": SENSITIVE_VARIABLE}
+                plan["configuration"]["root_module"]["variables"]["cognito_fixture_token"] = {"sensitive": True}
+                code, stdout, stderr, summary = self.run_review(plan, mode=mode)
+                self.assertEqual(code, 1, stderr)
+                self.assertIn("client name '<sensitive>', expected 'sb12-app'", stderr)
+                self.assertIn("user_pool_tier '<sensitive>', expected 'ESSENTIALS'", stderr)
+                for text in (stdout, stderr, summary):
+                    for value in (FAKE_CLIENT_SECRET, SENSITIVE_NAME, SENSITIVE_TIER, SENSITIVE_VARIABLE):
+                        self.assertNotIn(value, text)
 
     # The contract lives in cognito.tf and in this gate: keep both in step.
     def test_cognito_tf_matches_the_gate(self):

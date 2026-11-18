@@ -3,10 +3,11 @@
 
 Reads `terraform show -json PLAN` and exits 1 unless:
   * the base gate (review_plan.py --allow-noop) ran cleanly and reports nothing beyond two
-    findings, which are dropped by exact string: the trigger function's `role` is the
-    sb12-cognito-triggers role ARN (the base gate reads every `role` value as a name), and
-    aws_lambda_permission has no name or tags (this gate checks it instead). A crashed or
-    otherwise unrecognised base run fails the review;
+    findings, which are dropped by exact string if present and never required: the trigger
+    function's `role` is the sb12-cognito-triggers role ARN (main's base gate reads every `role`
+    value as a name), and aws_lambda_permission has no name or tags (this gate checks it
+    instead). The BORD-1110 base gate reports neither. A crashed or otherwise unrecognised base
+    run fails the review;
   * the plan is complete and made with Terraform 1.11.4. Drift is allowed only in the benign
     refresh mirrors of unchanged resources (the review_worker_plan.py table), never on a
     Cognito address;
@@ -25,27 +26,33 @@ Reads `terraform show -json PLAN` and exits 1 unless:
     and the ADR's read and write attributes;
   * the function is nodejs22.x, arm64, 256 MB, 5 s, with no reserved concurrency. Its role is
     sb12-cognito-triggers and its logs go to /sb12/lambda/cognito-triggers. Its package hash
-    equals --expect-zip-sha256, and the package is the apps/cognito-triggers build output
-    unless --allow-other-zip-path is given. Its env is SB_IDENTITY_ENDPOINT,
-    SB_IDENTITY_SECRET_ARN and SITE_URL;
+    is the committed pin: source_code_hash is var.cognito_triggers_zip_sha256_base64 at its
+    default (never overridden), so no plan reads the zip. The pin equals --expect-zip-sha256.
+    With --zip FILE (run right before apply), FILE's sha256 must equal the pin and the plan's
+    source_code_hash. The package is the apps/cognito-triggers build output unless
+    --allow-other-zip-path is given. Its env is SB_IDENTITY_ENDPOINT, SB_IDENTITY_SECRET_ARN
+    and SITE_URL;
   * Cognito may invoke the function only for this account and the pool's ARN;
   * the trigger role trusts lambda.amazonaws.com and may write its logs and read
     sb12/cognito/identity, nothing else;
   * the admin role trusts switchbord-app Production only, and may call the four Admin*
     actions on the pool only.
 Values known only after apply (the pool, secret and client ARNs and ids) are checked through
-their configuration references in create mode, and by value in noop mode. Secret values (the
-client secret in a no-op plan) are never printed.
+their configuration references in create mode, and by value in noop mode.
+Sensitive values are never printed. `terraform show -json` prints them in plain text (after
+apply, the client secret is in every plan of this root), so every value at a sensitive path
+(after_sensitive, before_sensitive, sensitive_values, sensitive variables) is masked before the
+checks and redacted from stdout, stderr and the summary, the base gate's findings included.
 
 Usage: python3 review_cognito_plan.py PLAN.json --expect-zip-sha256 HEX [--mode create|noop]
-           [--allow-other-zip-path] [--allow-ses-identity] [--allow-developer-email]
+           [--zip FILE] [--allow-other-zip-path] [--allow-ses-identity] [--allow-developer-email]
            [--summary-out FILE]
 Tests: python3 infra/aws/scripts/test_review_cognito_plan.py
 """
 
 import argparse
 import base64
-import binascii
+import hashlib
 import json
 import os
 import re
@@ -82,6 +89,9 @@ LOG_STREAMS_ARN = f"arn:aws:logs:{REGION}:{ACCOUNT}:log-group:{LOG_GROUP_NAME}:l
 SECRET_NAME = "sb12/cognito/identity"
 ADMIN_ROLE_NAME = "sb12-vercel-cognito-admin"
 DEFAULT_ZIP_PATH = "../../../apps/cognito-triggers/dist/cognito-triggers.zip"
+PIN_VARIABLE = "cognito_triggers_zip_sha256_base64"  # committed package hash; plans read no file
+B64_SHA256_RE = re.compile(r"^[A-Za-z0-9+/]{43}=$")
+SENSITIVE = "<sensitive>"
 SECRET_ARN_RE = re.compile(rf"^arn:aws:secretsmanager:{REGION}:{ACCOUNT}:secret:sb12/cognito/identity-[A-Za-z0-9]{{6}}$")
 POOL_ID_RE = re.compile(rf"^{REGION}_[A-Za-z0-9]+$")
 POOL_ARN_RE = re.compile(rf"^arn:aws:cognito-idp:{REGION}:{ACCOUNT}:userpool/{REGION}_[A-Za-z0-9]+$")
@@ -90,6 +100,8 @@ HOST = r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+"
 ORIGIN_RE = re.compile(rf"^https://{HOST}$")
 ENDPOINT_RE = re.compile(rf"^https://{HOST}/api/internal/cognito/identity$")
 
+# Reported by main's review_plan.py. The BORD-1110 version checks the role name inside the ARN
+# and treats aws_lambda_permission as an unnamed child, so it reports neither. Dropped only if present.
 EXPECTED_BASE_FINDINGS = {
     f"{FUNCTION}: name '{TRIGGERS_ROLE_ARN}' lacks the sb12 prefix",
     f"{PERMISSION}: no sb12 name, bucket, identifier or Name tag known at plan time",
@@ -153,6 +165,88 @@ def same_modulo_empty(left, right) -> bool:
     if isinstance(left, list) and isinstance(right, list) and len(left) == len(right):
         return all(same_modulo_empty(a, b) for a, b in zip(left, right))
     return left == right
+
+
+def b64_sha256_hex(value):
+    """Hex form of a base64 sha256 (43 characters and "="), or None."""
+    if not isinstance(value, str) or not B64_SHA256_RE.match(value):
+        return None
+    return base64.b64decode(value).hex()
+
+
+def mask(value, flags):
+    """`value` with every leaf that `flags` (an after_sensitive / sensitive_values shape) marks replaced by SENSITIVE."""
+    if flags is True:
+        return SENSITIVE
+    if isinstance(flags, dict) and isinstance(value, dict):
+        return {k: mask(v, flags.get(k)) for k, v in value.items()}
+    if isinstance(flags, list) and isinstance(value, list):
+        return [mask(v, flags[i] if i < len(flags) else None) for i, v in enumerate(value)]
+    return value
+
+
+def sensitive_leaves(value, flags, out):
+    """Add the text of every leaf of `value` that `flags` marks sensitive to `out`."""
+    if flags is True:
+        items = list(value.values()) if isinstance(value, dict) else value
+        if isinstance(items, list):
+            for item in items:
+                sensitive_leaves(item, True, out)
+        elif items is not None and not isinstance(items, bool) and str(items):
+            out.add(str(items))
+    elif isinstance(flags, dict) and isinstance(value, dict):
+        for key, flag in flags.items():
+            sensitive_leaves(value.get(key), flag, out)
+    elif isinstance(flags, list) and isinstance(value, list):
+        for item, flag in zip(value, flags):
+            sensitive_leaves(item, flag, out)
+
+
+def plan_secrets(plan):
+    """Text of every value at a sensitive path of the plan JSON: changes, drift, outputs, state, variables."""
+    out = set()
+    for entry in (plan.get("resource_changes") or []) + (plan.get("resource_drift") or []) + list((plan.get("output_changes") or {}).values()):
+        change = entry.get("change", entry) if isinstance(entry, dict) else {}
+        for side in ("before", "after"):
+            sensitive_leaves(change.get(side), change.get(f"{side}_sensitive"), out)
+
+    def module(node):
+        for resource in node.get("resources") or []:
+            sensitive_leaves(resource.get("values"), resource.get("sensitive_values"), out)
+        for child in node.get("child_modules") or []:
+            module(child)
+
+    for key in ("prior_state", "planned_values"):
+        values = plan.get(key) or {}
+        values = values.get("values", values)  # prior_state wraps its values object
+        module(values.get("root_module") or {})
+        for output in (values.get("outputs") or {}).values():
+            if output.get("sensitive"):
+                sensitive_leaves(output.get("value"), True, out)
+    declared = plan.get("configuration", {}).get("root_module", {}).get("variables", {})
+    for name, variable in (plan.get("variables") or {}).items():
+        if (declared.get(name) or {}).get("sensitive"):
+            sensitive_leaves((variable or {}).get("value"), True, out)
+    return out
+
+
+def mask_plan(plan):
+    """Mask, in place, every sensitive value that the checks read."""
+    for entry in (plan.get("resource_changes") or []) + (plan.get("resource_drift") or []):
+        change = entry.get("change") or {}
+        for side in ("before", "after"):
+            change[side] = mask(change.get(side), change.get(f"{side}_sensitive"))
+    declared = plan.get("configuration", {}).get("root_module", {}).get("variables", {})
+    for name, variable in (plan.get("variables") or {}).items():
+        if (declared.get(name) or {}).get("sensitive") and isinstance(variable, dict):
+            variable["value"] = SENSITIVE
+
+
+def redact(text, secrets):
+    for secret in sorted(secrets, key=len, reverse=True):
+        for form in (secret, json.dumps(secret)[1:-1]):
+            text = text.replace(form, SENSITIVE)
+    return text
 
 
 def canonical(value):
@@ -232,6 +326,8 @@ def main(argv=None) -> int:
     parser.add_argument("plan_json")
     parser.add_argument("--mode", choices=("create", "noop"), default="create")
     parser.add_argument("--expect-zip-sha256", required=True, type=str.lower, help="sha256 (hex) of the trigger zip")
+    parser.add_argument("--zip", help="The trigger zip that apply uploads: its sha256 must equal the pin and the plan's "
+                        "source_code_hash. Run with it right before apply.")
     parser.add_argument("--allow-other-zip-path", action="store_true",
                         help="Accept a package outside apps/cognito-triggers/dist (provisional plans only).")
     parser.add_argument("--allow-ses-identity", action="store_true", help="Accept the optional SES domain identity.")
@@ -244,6 +340,8 @@ def main(argv=None) -> int:
     with open(args.plan_json) as handle:
         raw = handle.read()
     plan = json.loads(raw)
+    secrets = plan_secrets(plan)  # redacted from every line this gate prints
+    mask_plan(plan)
     problems: list[str] = []
     deferred: list[str] = []
 
@@ -268,7 +366,7 @@ def main(argv=None) -> int:
     if not ran_cleanly:
         problems.append(f"base gate did not run cleanly (exit {base.returncode}, verdict {base_verdict!r})")
     base_problems = [line[len("PROBLEM: "):] for line in stderr_lines if line.startswith("PROBLEM: ")]
-    dropped = sorted(p for p in base_problems if p in EXPECTED_BASE_FINDINGS)
+    dropped = sorted(p for p in base_problems if p in EXPECTED_BASE_FINDINGS)  # if present; never required
     problems += [f"base gate: {p}" for p in base_problems if p not in EXPECTED_BASE_FINDINGS]
 
     # 2. Plan-level facts.
@@ -280,6 +378,7 @@ def main(argv=None) -> int:
     config = {r.get("address"): r for r in plan.get("configuration", {}).get("root_module", {}).get("resources", [])}
     outputs = plan.get("output_changes", {})
     variables = {k: (v or {}).get("value") for k, v in plan.get("variables", {}).items()}
+    declared_variables = plan.get("configuration", {}).get("root_module", {}).get("variables", {})
     has_changes = any(a != ["no-op"] for a in actions.values()) or any(o.get("actions") != ["no-op"] for o in outputs.values())
     if plan.get("errored") or plan.get("complete") is False or (has_changes and plan.get("applyable") is False):
         problems.append("plan errored, is incomplete, or is not applyable")
@@ -447,12 +546,30 @@ def main(argv=None) -> int:
            "reserved concurrency must not be set (the lab account has 10 executions in total and cannot reserve any)")
     expect(not any(function.get(k) for k in ("layers", "vpc_config", "image_uri", "file_system_config")),
            "the function must not use layers, a VPC, a container image or a file system")
-    try:
-        zip_sha256 = base64.b64decode(function.get("source_code_hash") or "", validate=True).hex() or None
-    except (binascii.Error, ValueError):
-        zip_sha256 = None
-    expect(function_unknown.get("source_code_hash") is not True and zip_sha256 == args.expect_zip_sha256,
-           f"source_code_hash is sha256 {zip_sha256}, expected {args.expect_zip_sha256}")
+    # The package hash is the committed pin, so no plan reads the zip (every workstream plans this
+    # root). The provider reads `filename` at apply only: --zip re-hashes that file right before.
+    zip_sha256 = b64_sha256_hex(function.get("source_code_hash")) if function_unknown.get("source_code_hash") is not True else None
+    expect(zip_sha256 == args.expect_zip_sha256, f"source_code_hash is sha256 {zip_sha256}, expected {args.expect_zip_sha256}")
+    pin = (declared_variables.get(PIN_VARIABLE) or {}).get("default")
+    pin_sha256 = b64_sha256_hex(pin)
+    if pin_sha256 is None:
+        problems.append(f"the committed pin {PIN_VARIABLE} is missing or is not a base64 sha256")
+    else:
+        expect(pin_sha256 == args.expect_zip_sha256, f"the committed pin {PIN_VARIABLE} is sha256 {pin_sha256}, expected {args.expect_zip_sha256}")
+    expect(pin is not None and variables.get(PIN_VARIABLE) == pin,
+           f"variable {PIN_VARIABLE} is overridden (-var or a tfvars file): the package hash must be the committed default")
+    expect(refs(FUNCTION, "source_code_hash") == {f"var.{PIN_VARIABLE}"},
+           f"source_code_hash must be var.{PIN_VARIABLE} (no plan-time file read)")
+    file_sha256 = None
+    if args.zip:
+        try:
+            with open(args.zip, "rb") as handle:
+                file_sha256 = hashlib.sha256(handle.read()).hexdigest()
+        except OSError as error:
+            problems.append(f"--zip {args.zip}: cannot be read ({error.strerror or error})")
+        if file_sha256 is not None:
+            expect(file_sha256 == pin_sha256 == args.expect_zip_sha256, f"--zip {args.zip}: sha256 {file_sha256}, expected the pin {pin_sha256}")
+            expect(file_sha256 == zip_sha256, f"--zip {args.zip}: sha256 {file_sha256}, but the plan's source_code_hash is sha256 {zip_sha256}")
     filename = function.get("filename")
     expect(isinstance(filename, str) and filename.endswith(".zip"), f"filename {filename!r} is not a .zip package")
     if not args.allow_other_zip_path:
@@ -542,7 +659,11 @@ def main(argv=None) -> int:
     summary = {
         "mode": args.mode,
         "terraform_version": plan.get("terraform_version"),
-        "zip": {"filename": filename, "sha256": zip_sha256, "expected_sha256": args.expect_zip_sha256},
+        "zip": {"filename": filename, "sha256": zip_sha256, "expected_sha256": args.expect_zip_sha256, "pin_sha256": pin_sha256,
+                "file": args.zip, "file_sha256": file_sha256,
+                # Whether --zip is the file that apply uploads (filename, relative to infra/aws/foundation).
+                "file_is_plan_filename": bool(args.zip and isinstance(filename, str) and os.path.realpath(args.zip)
+                                              == os.path.realpath(os.path.join(here, "..", "foundation", filename)))},
         "variables": {k: v for k, v in sorted(variables.items()) if k.startswith("cognito_")},
         "cognito_actions": {a: actions.get(a) for a in sorted(cognito)},
         "other_actions": sorted({"+".join(v) for a, v in actions.items() if a not in cognito}),
@@ -552,16 +673,19 @@ def main(argv=None) -> int:
         "base_gate_exit": base.returncode,
         "base_gate_stdout": base.stdout.strip().splitlines(),
         "base_findings_dropped": dropped,
+        "base_findings_not_reported": sorted(EXPECTED_BASE_FINDINGS - set(base_problems)),
+        "sensitive_values_in_plan_json": len(secrets),
         "deferred_to_readback": sorted(set(deferred)),
         "problems": problems,
         "verdict": "PASS" if not problems else "FAIL",
     }
     if args.summary_out:
         with open(args.summary_out, "w") as handle:
-            json.dump(summary, handle, indent=2, sort_keys=True)
-    print(json.dumps({k: summary[k] for k in ("mode", "cognito_actions", "other_actions", "verdict")}, sort_keys=True))
+            handle.write(redact(json.dumps(summary, indent=2, sort_keys=True), secrets))
+    keys = ("mode", "cognito_actions", "other_actions", "zip", "sensitive_values_in_plan_json", "verdict")
+    print(redact(json.dumps({k: summary[k] for k in keys}, sort_keys=True), secrets))
     for problem in problems:
-        print(f"PROBLEM: {problem}", file=sys.stderr)
+        print(redact(f"PROBLEM: {problem}", secrets), file=sys.stderr)
     return 0 if not problems else 1
 
 
