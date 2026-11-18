@@ -66,7 +66,15 @@ export type RawWebhookStoreOptions = {
 	readonly bucket: string;
 	/** Omit for the SDK default chain (ECS task role, Lambda role). */
 	readonly credentials?: AwsCredentials;
+	/**
+	 * Bound for ONE attempt (default 5000 ms). The SDK retries, so a put or
+	 * get can take up to `maxAttempts × requestTimeoutMs` plus backoff; pass
+	 * `signal` (e.g. `AbortSignal.timeout(ms)`) for a hard deadline.
+	 */
 	readonly requestTimeoutMs?: number;
+	/** Attempts per call, a whole number from 1 to 5 (default 3, the SDK standard; 1 = no retry). */
+	readonly maxAttempts?: number;
+	/** A pre-built client: it brings its own timeouts and attempts. */
 	readonly client?: S3ClientLike;
 };
 
@@ -124,6 +132,7 @@ export const createRawWebhookStore = ({
 	bucket,
 	credentials,
 	requestTimeoutMs,
+	maxAttempts,
 	client,
 }: RawWebhookStoreOptions): RawWebhookStore => {
 	const bucketRegion = assertAwsRegion(region);
@@ -140,6 +149,7 @@ export const createRawWebhookStore = ({
 					region: bucketRegion,
 					credentials,
 					requestTimeoutMs,
+					maxAttempts,
 				}),
 			);
 			return {

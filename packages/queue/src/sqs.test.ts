@@ -386,7 +386,16 @@ describe("resolveQueueCredentials", () => {
 			roleArn: ROLE_ARN,
 			roleSessionName: OUTBOX_ROLE_SESSION_NAME,
 			durationSeconds: 3600,
-			clientConfig: { region: "eu-south-1" },
+			// Bounded like the queue clients (defaults 5000 ms × 3 attempts).
+			clientConfig: {
+				region: "eu-south-1",
+				maxAttempts: 3,
+				requestHandler: {
+					connectionTimeout: 3000,
+					requestTimeout: 5000,
+					throwOnRequestTimeout: true,
+				},
+			},
 		});
 		expect(OUTBOX_ROLE_SESSION_NAME).toBe("sb12-vercel-outbox");
 	});

@@ -149,9 +149,51 @@ export type EdgeKeySetClientOptions = {
 	readonly secretId: string;
 	/** Omit for the SDK default chain (Lambda role, operator profile). */
 	readonly credentials?: AwsCredentials;
+	/**
+	 * Bound for ONE attempt (default 5000 ms). The SDK retries, so a fetch or
+	 * write can take up to `maxAttempts × requestTimeoutMs` plus backoff; pass
+	 * `signal` (e.g. `AbortSignal.timeout(ms)`) for a hard deadline.
+	 */
 	readonly requestTimeoutMs?: number;
+	/** Attempts per call, a whole number from 1 to 5 (default 3, the SDK standard; 1 = no retry). */
+	readonly maxAttempts?: number;
+	/**
+	 * A pre-built client: it brings its own timeouts and attempts. Build a
+	 * long-lived one with createSecretsManagerClient to keep the bounds.
+	 */
 	readonly client?: SecretsManagerClientLike;
 	readonly signal?: AbortSignal;
+};
+
+export type SecretsManagerClientOptions = {
+	readonly region: string;
+	readonly credentials?: AwsCredentials;
+	/** Per attempt (default 5000 ms); see EdgeKeySetClientOptions. */
+	readonly requestTimeoutMs?: number;
+	/** Attempts per call, 1-5 (default 3). */
+	readonly maxAttempts?: number;
+};
+
+/**
+ * A Secrets Manager client with the shared bounds (buildAwsClientConfig).
+ * Create one per container and pass it as `client`, so a refetch reuses the
+ * connection instead of building a client per call.
+ */
+export const createSecretsManagerClient = ({
+	region,
+	credentials,
+	requestTimeoutMs,
+	maxAttempts,
+}: SecretsManagerClientOptions): SecretsManagerClientLike => {
+	const sdk = new SecretsManagerClient(
+		buildAwsClientConfig({
+			region: assertAwsRegion(region),
+			credentials,
+			requestTimeoutMs,
+			maxAttempts,
+		}),
+	);
+	return { send: (command, options) => sdk.send(command as never, options) };
 };
 
 const secretsClient = ({
@@ -159,6 +201,7 @@ const secretsClient = ({
 	secretId,
 	credentials,
 	requestTimeoutMs,
+	maxAttempts,
 	client,
 }: EdgeKeySetClientOptions): SecretsManagerClientLike => {
 	const secretsRegion = assertAwsRegion(region);
@@ -172,14 +215,12 @@ const secretsClient = ({
 		);
 	}
 	if (client) return client;
-	const sdk = new SecretsManagerClient(
-		buildAwsClientConfig({
-			region: secretsRegion,
-			credentials,
-			requestTimeoutMs,
-		}),
-	);
-	return { send: (command, options) => sdk.send(command as never, options) };
+	return createSecretsManagerClient({
+		region: secretsRegion,
+		credentials,
+		requestTimeoutMs,
+		maxAttempts,
+	});
 };
 
 const requestOptions = (

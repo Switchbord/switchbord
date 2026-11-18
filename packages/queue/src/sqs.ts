@@ -11,6 +11,7 @@ import {
 	type AwsCredentials,
 	assertAwsRegion,
 	buildAwsClientConfig,
+	resolveMaxAttempts,
 	resolveRequestTimeoutMs,
 } from "./aws-config";
 import { QueueConfigError } from "./errors";
@@ -89,8 +90,16 @@ export type SqsTransportOptions = {
 	readonly region: string;
 	/** Omit for the SDK default chain (ECS task role, Lambda role). */
 	readonly credentials?: AwsCredentials;
-	/** Bound for sends and deletes (default 5000 ms). */
+	/**
+	 * Bound for ONE attempt of a send or delete (default 5000 ms). The SDK
+	 * retries, so a call can take up to `maxAttempts × requestTimeoutMs` plus
+	 * backoff; pass `signal` (e.g. `AbortSignal.timeout(ms)`) for a hard
+	 * deadline. Receives raise the per-attempt bound to their wait + 5 s.
+	 */
 	readonly requestTimeoutMs?: number;
+	/** Attempts per call, a whole number from 1 to 5 (default 3, the SDK standard; 1 = no retry). */
+	readonly maxAttempts?: number;
+	/** A pre-built client: it brings its own timeouts and attempts. */
 	readonly client?: SqsClientLike;
 };
 
@@ -139,10 +148,12 @@ export const createSqsTransport = ({
 	region,
 	credentials,
 	requestTimeoutMs,
+	maxAttempts,
 	client,
 }: SqsTransportOptions): SqsTransport => {
 	const queueRegion = assertAwsRegion(region);
 	const timeoutMs = resolveRequestTimeoutMs(requestTimeoutMs);
+	const attempts = resolveMaxAttempts(maxAttempts);
 	const sqs: SqsClientLike =
 		client ??
 		(() => {
@@ -151,6 +162,7 @@ export const createSqsTransport = ({
 					region: queueRegion,
 					credentials,
 					requestTimeoutMs: timeoutMs,
+					maxAttempts: attempts,
 				}),
 			);
 			return {
@@ -294,6 +306,14 @@ export type QueueCredentialIdentity = {
 };
 export type QueueCredentialProvider = () => Promise<QueueCredentialIdentity>;
 
+/** Bounds for the STS exchange, which runs in its own client outside any per-call `signal`. */
+export type QueueCredentialOptions = {
+	/** Per STS attempt (default 5000 ms). */
+	readonly requestTimeoutMs?: number;
+	/** STS attempts, a whole number from 1 to 5 (default 3). */
+	readonly maxAttempts?: number;
+};
+
 /**
  * Credentials for the doorbell publisher, gated like packages/storage:
  * - on Vercel (VERCEL=1) with OUTBOX_DOORBELL_AWS_ROLE_ARN: a provider that
@@ -305,10 +325,16 @@ export type QueueCredentialProvider = () => Promise<QueueCredentialIdentity>;
  *   role). Outside Vercel a role ARN is ignored, so a stray env value can
  *   never move the worker off its task role.
  * An invalid ARN on Vercel is a QueueConfigError.
+ *
+ * The STS client gets the same per-attempt timeout and attempt count as the
+ * queue clients (`options`, defaults 5000 ms × 3), so the exchange costs at
+ * most `maxAttempts × requestTimeoutMs` plus backoff. A per-call `signal`
+ * does not reach it: race the call against your own deadline if needed.
  */
 export const resolveQueueCredentials = (
 	env: QueueCredentialEnv,
 	region: string,
+	options: QueueCredentialOptions = {},
 ): QueueCredentialProvider | undefined => {
 	if (env.VERCEL !== "1") return undefined;
 	const roleArn = env.OUTBOX_DOORBELL_AWS_ROLE_ARN?.trim() ?? "";
@@ -318,7 +344,11 @@ export const resolveQueueCredentials = (
 			"OUTBOX_DOORBELL_AWS_ROLE_ARN must be an IAM role ARN (arn:aws:iam::<12-digit account>:role/<name>).",
 		);
 	}
-	const stsRegion = assertAwsRegion(region);
+	const clientConfig = buildAwsClientConfig({
+		region,
+		requestTimeoutMs: options.requestTimeoutMs,
+		maxAttempts: options.maxAttempts,
+	});
 	return async () => {
 		try {
 			const { awsCredentialsProvider } = await import(
@@ -328,7 +358,7 @@ export const resolveQueueCredentials = (
 				roleArn,
 				roleSessionName: OUTBOX_ROLE_SESSION_NAME,
 				durationSeconds: OUTBOX_ROLE_SESSION_SECONDS,
-				clientConfig: { region: stsRegion },
+				clientConfig,
 			})();
 		} catch (error) {
 			// Fail closed but visibly: error name and message only, never a token.
