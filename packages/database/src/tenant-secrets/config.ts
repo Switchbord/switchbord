@@ -32,7 +32,9 @@ const configError = (message: string) =>
  * bridge) has no Supabase Vault, so it requires `VAULT_BACKEND=kms`.
  */
 export const resolveVaultBackend = (env: Env = process.env): VaultBackend => {
-	const raw = env.VAULT_BACKEND;
+	// Trimmed like DB_BACKEND: a dashboard value saved with a trailing newline
+	// (`kms\n`) must not throw on every secret operation.
+	const raw = env.VAULT_BACKEND?.trim();
 	let backend: VaultBackend;
 	if (raw === undefined || raw === "" || raw === "supabase") {
 		backend = "supabase";

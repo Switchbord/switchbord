@@ -271,6 +271,60 @@ describe("VAULT_BACKEND=kms through vault-store (real PostgREST, fake KMS, no SU
 		expect(readers.rows).toEqual([{ reader: "script" }]);
 	});
 
+	it("a read of a missing (workspace, kind) returns null and writes exactly one audit row; a hit writes exactly one", async () => {
+		const workspaceId = await newWorkspace();
+		const admin = createRestClient("service_role");
+		const readsOf = async (kind: string) =>
+			(
+				await pool.query<{ reader: string }>(
+					`select reader from app_private.tenant_secret_reads
+					  where workspace_id = $1 and secret_kind = $2`,
+					[workspaceId, kind],
+				)
+			).rows;
+		const readRpc = (kind: string) =>
+			admin.rpc(
+				"sb_tenant_secret_read" as never,
+				{
+					p_workspace_id: workspaceId,
+					p_secret_kind: kind,
+					p_reader: "worker",
+				} as never,
+			);
+
+		// Miss: nothing stored for (workspace, groq-api-key).
+		const miss = await readRpc("groq-api-key");
+		expect(miss.error).toBeNull();
+		expect(miss.data).toBeNull();
+		expect(await readsOf("groq-api-key")).toEqual([{ reader: "worker" }]);
+
+		// Hit: the store itself writes no read row; one RPC read writes one.
+		await storeWorkspaceSecret({
+			workspaceId,
+			kind: "meta-access-token",
+			secret: fixture("meta-token-pg-0003"),
+		});
+		expect(await readsOf("meta-access-token")).toEqual([]);
+		const hit = await readRpc("meta-access-token");
+		expect(hit.error).toBeNull();
+		expect(hit.data).toMatchObject({
+			kms_key_arn: kms.keyArn,
+			context_version: 1,
+		});
+		expect(await readsOf("meta-access-token")).toEqual([{ reader: "worker" }]);
+
+		// Through vault-store: an allowMissing miss resolves undefined, audited once.
+		await expect(
+			readWorkspaceSecret({
+				workspaceId,
+				kind: "openai-api-key",
+				allowMissing: true,
+			}),
+		).resolves.toBeUndefined();
+		expect(await readsOf("openai-api-key")).toEqual([{ reader: "script" }]);
+		expect(await auditCount(workspaceId)).toBe(3);
+	});
+
 	it("upsert is idempotent: one envelope and one binding per (workspace, kind); the last write wins", async () => {
 		const workspaceId = await newWorkspace();
 		for (const secret of [

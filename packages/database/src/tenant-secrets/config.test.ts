@@ -17,8 +17,34 @@ describe("resolveVaultBackend", () => {
 		expect(resolveVaultBackend({ VAULT_BACKEND: "kms" })).toBe("kms");
 	});
 
+	it("trims surrounding whitespace like DB_BACKEND (a Vercel value saved with a trailing newline)", () => {
+		for (const value of ["kms\n", " kms ", "\tkms\r\n"]) {
+			expect(resolveVaultBackend({ VAULT_BACKEND: value })).toBe("kms");
+		}
+		for (const value of ["supabase\n", " supabase ", "\n", "   "]) {
+			expect(resolveVaultBackend({ VAULT_BACKEND: value })).toBe("supabase");
+		}
+		expect(
+			resolveVaultBackend({ DB_BACKEND: "bridge\n", VAULT_BACKEND: "kms\n" }),
+		).toBe("kms");
+		expect(() =>
+			resolveVaultBackend({
+				DB_BACKEND: "bridge",
+				VAULT_BACKEND: "supabase\n",
+			}),
+		).toThrow(/^vault_backend_requires_kms/);
+	});
+
 	it("throws on any other value without echoing it", () => {
-		for (const value of ["KMS", "vault", "aws", "kms ", "off"]) {
+		for (const value of [
+			"KMS",
+			"vault",
+			"aws",
+			"off",
+			"k ms",
+			"kms\nkms",
+			"kms,supabase",
+		]) {
 			expect(() => resolveVaultBackend({ VAULT_BACKEND: value })).toThrow(
 				/^vault_backend_invalid/,
 			);
