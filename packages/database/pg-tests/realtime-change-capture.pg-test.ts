@@ -725,7 +725,7 @@ describe("seq allocation", () => {
 		}
 	});
 
-	it("crash injection: concurrent mixed transactions with rollbacks, failed statements and killed backends ⇒ exactly one row per committed change", async () => {
+	it("crash injection: concurrent message/status/assignment/draft transactions with rollbacks, failed statements and killed backends ⇒ exactly one row per committed change", async () => {
 		const workers = 4;
 		const transactionsPerWorker = 15;
 		const ws = await freshWorkspace(false);
@@ -736,12 +736,19 @@ describe("seq allocation", () => {
 				draftId: await insertDraft(pool, ws, "rejected"),
 			});
 		}
+		const assignee = await createUser();
 		await setCapture(true);
 
 		const random = prng(1102);
 		const expected: string[] = [];
 		const outcomes = { commit: 0, rollback: 0, error: 0, kill: 0 };
-		const kinds = ["message", "status", "conversation", "draft"] as const;
+		const kinds = [
+			"message",
+			"status",
+			"conversation",
+			"assignment",
+			"draft",
+		] as const;
 
 		const runWorker = async (w: number) => {
 			const fixture = fixtures[w];
@@ -770,8 +777,12 @@ describe("seq allocation", () => {
 								`message.created:${await insertMessage(client, ws)}`,
 							);
 						} else if (kind === "status") {
+							// Always a real status change (sent <-> delivered), whatever committed before.
 							await client.query(
-								"update public.messages set error_code = $2 where id = $1",
+								`update public.messages
+								 set status = (case when status = 'sent' then 'delivered' else 'sent' end)::public.message_status,
+								     error_code = $2
+								 where id = $1`,
 								[fixture.messageId, `e-${w}-${t}`],
 							);
 							produced.push(`message.status:${fixture.messageId}`);
@@ -779,6 +790,14 @@ describe("seq allocation", () => {
 							await client.query(
 								"update public.conversations set unread_count = unread_count + 1 where id = $1",
 								[ws.conversationId],
+							);
+							produced.push(`conversation.updated:${ws.conversationId}`);
+						} else if (kind === "assignment") {
+							await client.query(
+								`update public.conversations
+								 set assignee_user_id = case when assignee_user_id is null then $2::uuid end
+								 where id = $1`,
+								[ws.conversationId, assignee],
 							);
 							produced.push(`conversation.updated:${ws.conversationId}`);
 						} else {
