@@ -1,0 +1,94 @@
+# Switchbord PostgREST bridge: /rest/v1 prefix proxy (BORD-1108, ADR data §3.1).
+#
+# Rendered at container start by the nginx image entrypoint (envsubst, BRIDGE_* only):
+#   BRIDGE_LISTEN_PORT  8080            task port (API Gateway VPC link and the worker)
+#   BRIDGE_UPSTREAM     127.0.0.1:3000  PostgREST in the same task network namespace
+#
+# Wire contract: ${BRIDGE_URL}/rest/v1/<postgrest path>, Authorization: Bearer <HS256 bridge
+# JWT>, no apikey. Everything else answers 404. njs/sb12_bridge.js decides which requests
+# nginx answers before PostgREST sees them, with PostgREST's/Supabase's own bodies (measured
+# on the T1 harness, see README "Tests").
+
+js_import sb12 from /etc/nginx/njs/sb12_bridge.js;
+js_set $sb12_reject sb12.reject;
+js_set $sb12_reject_status sb12.rejectStatusClass;
+js_set $sb12_reject_body sb12.rejectBody;
+js_set $sb12_reject_www_authenticate sb12.rejectWwwAuthenticate;
+js_set $sb12_reject_proxy_status sb12.rejectProxyStatus;
+
+# One JSON line per request: path without the query string (filters can hold phone
+# numbers), never a header value. trace_id is API Gateway's X-Amzn-Trace-Id.
+log_format sb12_bridge escape=json '{"time":"$time_iso8601","method":"$request_method","path":"$uri","status":$status,"bytes":$body_bytes_sent,"request_time":$request_time,"upstream_time":"$upstream_response_time","upstream_status":"$upstream_status","reject":"$sb12_reject","trace_id":"$http_x_amzn_trace_id"}';
+
+upstream postgrest {
+    server ${BRIDGE_UPSTREAM};
+    keepalive 16;
+    keepalive_requests 10000;
+    keepalive_timeout 60s;
+}
+
+server {
+    listen ${BRIDGE_LISTEN_PORT} default_server;
+    server_name _;
+    access_log /dev/stdout sb12_bridge;
+
+    # API Gateway HTTP API caps payloads at 10 MB.
+    client_max_body_size 10m;
+    client_body_buffer_size 1m;
+
+    # Supabase responses are compressed today and API Gateway HTTP API does not compress.
+    gzip on;
+    gzip_min_length 1024;
+    gzip_comp_level 5;
+    gzip_proxied any;
+    gzip_vary on;
+    gzip_types application/json application/vnd.pgrst.object+json application/vnd.pgrst.array+json application/geo+json text/csv;
+
+    # Applies to the answers nginx writes itself; proxied responses keep PostgREST's type.
+    default_type "application/json; charset=utf-8";
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # OpenAPI root: no schema disclosure (PGRST_OPENAPI_MODE=disabled answers the same).
+    location = /rest/v1/ {
+        add_header Proxy-Status "PostgREST; error=PGRST126" always;
+        return 404 '{"code":"PGRST126","details":null,"hint":null,"message":"Root endpoint metadata is disabled"}';
+    }
+
+    # Without this, nginx would redirect /rest/v1 to /rest/v1/ (301).
+    location = /rest/v1 {
+        return 404 '{"code":"SB12404","details":null,"hint":null,"message":"Only /rest/v1/ is served"}';
+    }
+
+    location /rest/v1/ {
+        # add_header skips empty values, so a 400 carries no WWW-Authenticate.
+        if ($sb12_reject_status = 401) {
+            add_header WWW-Authenticate $sb12_reject_www_authenticate always;
+            add_header Proxy-Status $sb12_reject_proxy_status always;
+            return 401 $sb12_reject_body;
+        }
+        if ($sb12_reject_status = 400) {
+            add_header Proxy-Status $sb12_reject_proxy_status always;
+            return 400 $sb12_reject_body;
+        }
+
+        proxy_pass http://postgrest/;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        # Location headers stay byte-identical to PostgREST's, as behind Supabase's gateway.
+        proxy_redirect off;
+        proxy_connect_timeout 5s;
+        proxy_send_timeout 65s;
+        # service_role statement_timeout is 60 s.
+        proxy_read_timeout 65s;
+    }
+
+    location / {
+        return 404 '{"code":"SB12404","details":null,"hint":null,"message":"Only /rest/v1/ is served"}';
+    }
+}
