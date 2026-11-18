@@ -1,0 +1,683 @@
+/**
+ * BORD-1110 (ADR Q §3.5, §8 Q5, §9 items 2, 4, 8, 11): the worker ingest
+ * processor replays the api ingest (apps/api/lib/meta-webhook.ts
+ * ingestMetaWebhookInner) from the raw S3 body. `@repo/database` is faked at the
+ * module boundary with the adapter's dedupe and routing rules
+ * (test-support.ts); packages/database/pg-tests/webhook-ingest-dedupe.pg-test.ts
+ * proves the dedupe on real Postgres.
+ */
+import { randomBytes, randomUUID } from "node:crypto";
+import { QUEUE_LOG_EVENTS } from "@repo/queue";
+import { webhookEnvelopeSchema } from "@repo/whatsapp";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createIngestConsumer } from "./consumer";
+import { createIngestProcessor } from "./processor";
+import {
+	addTenant,
+	captureConsole,
+	createFakeRawStore,
+	createFakeSqs,
+	type Delivery,
+	deliver,
+	fakeDatabase,
+	messagesBody,
+	SYNTHETIC_DISPLAY_NUMBER,
+	SYNTHETIC_TEXT,
+	SYNTHETIC_WA_ID,
+	signBytes,
+	sqsMessage,
+	templateStatusBody,
+} from "./test-support";
+
+vi.mock(
+	"@repo/database",
+	async () => (await import("./test-support")).fakeDatabase.module,
+);
+
+const QUEUE_URL =
+	"https://sqs.eu-south-1.amazonaws.com/000000000000/sb12-ingest";
+const db = fakeDatabase.module;
+const { state } = fakeDatabase;
+const raw = createFakeRawStore();
+const logs = captureConsole();
+const processor = createIngestProcessor({ store: raw.store });
+const run = (body: string, receiveCount = 1) =>
+	processor(sqsMessage(body, receiveCount));
+
+// (i) Everything that must never reach a log line, collected across the file.
+const forbidden = new Set<string>([
+	SYNTHETIC_TEXT,
+	SYNTHETIC_DISPLAY_NUMBER,
+	SYNTHETIC_WA_ID,
+	"?w=",
+	"hub.",
+]);
+const tenant = (options?: { readonly withSecret?: boolean }) => {
+	const created = addTenant(options);
+	forbidden.add(created.secret);
+	forbidden.add(created.phoneNumberId);
+	forbidden.add(created.wabaId);
+	return created;
+};
+const delivery = (input: Parameters<typeof deliver>[1]): Delivery => {
+	const created = deliver(raw, input);
+	forbidden.add(created.sha256);
+	forbidden.add(created.bytes.toString("utf8"));
+	if (created.signature) {
+		forbidden.add(created.signature);
+		forbidden.add(created.signature.slice("sha256=".length));
+	}
+	return created;
+};
+const secret = () => {
+	const value = randomBytes(24).toString("hex");
+	forbidden.add(value);
+	return value;
+};
+const linesFor = (sha256: string) =>
+	logs.lines.filter((line) => line.includes(sha256.slice(0, 12)));
+const eventsFor = (sha256: string) =>
+	linesFor(sha256).map((line) => JSON.parse(line) as Record<string, unknown>);
+
+beforeEach(() => {
+	fakeDatabase.reset();
+	raw.objects.clear();
+	raw.failures.length = 0;
+	raw.store.get.mockClear();
+	delete process.env.SELF_HOSTED;
+	delete process.env.WEBHOOK_SIGNATURE_SECRET;
+});
+
+afterAll(() => {
+	logs.restore();
+	delete process.env.SELF_HOSTED;
+	delete process.env.WEBHOOK_SIGNATURE_SECRET;
+});
+
+describe("worker ingest processor (BORD-1110)", () => {
+	it("(a) S3 object + message → one webhook_events row and one process_webhook_event job in the api's shapes; deleted", async () => {
+		const a = tenant();
+		const body = messagesBody(a);
+		const d = delivery({
+			body,
+			signWith: a.secret,
+			edgeKey: `ws:${a.workspaceId}`,
+			phoneNumberId: a.phoneNumberId,
+		});
+
+		expect(await run(d.message)).toEqual({ outcome: "recorded", delete: true });
+
+		expect(db.resolveWorkspaceByPhoneNumberId).toHaveBeenCalledWith(
+			a.phoneNumberId,
+		);
+		expect(db.resolveWorkspaceSecret).toHaveBeenCalledWith(
+			"webhook-signing-secret",
+			a.workspaceId,
+		);
+		expect(state.events).toHaveLength(1);
+		const [event] = state.events;
+		expect(event.workspaceId).toBe(a.workspaceId);
+		const traceId = event.input.traceId;
+		expect(traceId).toMatch(/^[0-9a-f-]{36}$/);
+		// apps/api/lib/meta-webhook.ts:649-662 with deliveryId absent (Meta sends none).
+		expect(event.input).toEqual({
+			source: "meta",
+			topic: "messages",
+			dedupeKey: `meta:${d.sha256}`,
+			signatureHeader: d.signature,
+			signatureValid: true,
+			requestHeaders: { "x-hub-signature-256": d.signature },
+			rawBody: body,
+			payload: JSON.parse(body),
+			phoneNumberId: a.phoneNumberId,
+			wabaId: undefined,
+			traceId,
+		});
+		// meta-webhook.ts:697-712.
+		expect(state.jobs).toHaveLength(1);
+		expect(state.jobs[0].input).toEqual({
+			jobType: "process_webhook_event",
+			dedupeKey: `webhook:${event.id}`,
+			priority: 10,
+			workspaceId: a.workspaceId,
+			traceId,
+			payload: {
+				webhookEventId: event.id,
+				topic: "messages",
+				messageCount: 1,
+				statusCount: 0,
+			},
+		});
+		expect(eventsFor(d.sha256)).toEqual([
+			expect.objectContaining({
+				level: "info",
+				event: "ingest.recorded",
+				outcome: "recorded",
+				action: "delete",
+				source: "meta",
+				sha256Prefix: d.sha256.slice(0, 12),
+				receiveCount: 1,
+				latencyMs: expect.any(Number),
+				webhookEventId: event.id,
+				workspaceId: a.workspaceId,
+				edgeKey: `ws:${a.workspaceId}`,
+			}),
+		]);
+	});
+
+	it("(b) the same message twice and the same body under two messages → one row, one job, every message deleted (§9 item 4)", async () => {
+		const a = tenant();
+		const body = messagesBody(a);
+		const first = delivery({ body, signWith: a.secret });
+		const nextDay = delivery({
+			body,
+			signWith: a.secret,
+			receivedAt: new Date("2026-11-19T00:00:05.000Z"),
+		});
+		expect(nextDay.key).not.toBe(first.key);
+		expect(nextDay.sha256).toBe(first.sha256);
+
+		expect([
+			await run(first.message),
+			await run(first.message, 2),
+			await run(nextDay.message),
+		]).toEqual([
+			{ outcome: "recorded", delete: true },
+			{ outcome: "duplicate", delete: true },
+			{ outcome: "duplicate", delete: true },
+		]);
+		expect(state.events).toHaveLength(1);
+		expect(state.jobs).toHaveLength(1);
+		expect(
+			eventsFor(first.sha256).map((line) => [line.event, line.outcome]),
+		).toEqual([
+			["ingest.recorded", "recorded"],
+			["ingest.duplicate", "duplicate"],
+			["ingest.duplicate", "duplicate"],
+		]);
+	});
+
+	it("(b) through the SQS loop, concurrently: one row, one job, all three messages deleted", async () => {
+		const a = tenant();
+		const body = messagesBody(a);
+		const d = delivery({ body, signWith: a.secret });
+		const sqs = createFakeSqs();
+		const consumer = createIngestConsumer({
+			transport: sqs.transport,
+			queueUrl: QUEUE_URL,
+			concurrency: 4,
+			processMessage: processor,
+		});
+		const handles = [
+			sqs.send(d.message),
+			sqs.send(d.message),
+			sqs.send(d.message),
+		];
+		await vi.waitFor(() => expect(sqs.deleted).toHaveLength(3));
+		expect(await consumer.shutdown(1000)).toEqual({
+			drained: true,
+			inFlight: 0,
+		});
+		expect([...sqs.deleted].sort()).toEqual([...handles].sort());
+		expect(state.events).toHaveLength(1);
+		expect(state.jobs).toHaveLength(1);
+	});
+
+	it("(c) body hash mismatch and key-suffix mismatch → no row, message kept (§9 item 11)", async () => {
+		const a = tenant();
+		const body = messagesBody(a);
+		const tampered = delivery({
+			body,
+			signWith: a.secret,
+			storedBytes: Buffer.from(body.replace(SYNTHETIC_TEXT, "tampered")),
+		});
+		expect(await run(tampered.message)).toEqual({
+			outcome: "hash_mismatch",
+			delete: false,
+		});
+
+		const other = delivery({ body: messagesBody(a), signWith: a.secret });
+		const wrongSuffix = JSON.stringify({
+			...JSON.parse(other.message),
+			sha256: tampered.sha256,
+		});
+		raw.store.get.mockClear();
+		expect(await run(wrongSuffix)).toEqual({
+			outcome: "hash_mismatch",
+			delete: false,
+		});
+		expect(raw.store.get).not.toHaveBeenCalled();
+		expect(db.recordWebhookEvent).not.toHaveBeenCalled();
+		expect(db.queueOutboxJob).not.toHaveBeenCalled();
+		expect(
+			eventsFor(tampered.sha256).map((line) => [line.event, line.stage]),
+		).toEqual([
+			["ingest.failed", "verify_hash"],
+			["ingest.failed", "parse_message"],
+		]);
+	});
+
+	it("(d) missing object (null), AccessDenied, checksum error, S3 timeout → no row, message kept", async () => {
+		const a = tenant();
+		const gone = delivery({ body: messagesBody(a), signWith: a.secret });
+		raw.objects.delete(gone.key);
+		expect(await run(gone.message)).toEqual({
+			outcome: "missing_object",
+			delete: false,
+		});
+
+		const denied = delivery({ body: messagesBody(a), signWith: a.secret });
+		raw.failures.push(
+			Object.assign(new Error("Access Denied"), {
+				name: "AccessDenied",
+				$metadata: { httpStatusCode: 403 },
+			}),
+		);
+		expect(await run(denied.message)).toEqual({
+			outcome: "missing_object",
+			delete: false,
+		});
+		raw.failures.push(
+			new Error(
+				'Checksum mismatch: expected "a" but received "b" in response header',
+			),
+		);
+		expect(await run(denied.message, 2)).toEqual({
+			outcome: "hash_mismatch",
+			delete: false,
+		});
+		raw.failures.push(
+			Object.assign(new Error("socket timed out"), { name: "TimeoutError" }),
+		);
+		expect(await run(denied.message, 3)).toEqual({
+			outcome: "transient_error",
+			delete: false,
+		});
+		expect(db.recordWebhookEvent).not.toHaveBeenCalled();
+		expect(db.queueOutboxJob).not.toHaveBeenCalled();
+	});
+
+	it("(e) tenant A's valid signature on a body naming tenant B's phone number → no OLTP write, ingest.signature_mismatch, deleted (§9 item 2)", async () => {
+		const a = tenant();
+		const b = tenant();
+		const d = delivery({
+			body: messagesBody(b),
+			signWith: a.secret,
+			hint: a.workspaceId,
+			edgeKey: `ws:${a.workspaceId}`,
+		});
+
+		expect(await run(d.message)).toEqual({
+			outcome: "signature_mismatch",
+			delete: true,
+		});
+		// The phone number id overrides the ?w= hint, as in the api (meta-webhook.ts:518-521).
+		expect(db.resolveWorkspaceSecret).toHaveBeenCalledWith(
+			"webhook-signing-secret",
+			b.workspaceId,
+		);
+		expect(db.recordWebhookEvent).not.toHaveBeenCalled();
+		expect(db.queueOutboxJob).not.toHaveBeenCalled();
+		const lines = linesFor(d.sha256);
+		expect(lines).toHaveLength(1);
+		// The metric filter on /sb12/worker matches this literal (ADR Appendix B).
+		expect(lines[0]).toContain('"event":"ingest.signature_mismatch"');
+		expect(JSON.parse(lines[0])).toEqual({
+			level: "warn",
+			event: QUEUE_LOG_EVENTS.ingestSignatureMismatch,
+			outcome: "signature_mismatch",
+			action: "delete",
+			stage: "verify_signature",
+			reason: "signature_invalid",
+			source: "meta",
+			sha256Prefix: d.sha256.slice(0, 12),
+			bytes: d.bytes.length,
+			workspaceId: b.workspaceId,
+			edgeKey: `ws:${a.workspaceId}`,
+			receiveCount: 1,
+			traceId: expect.any(String),
+			latencyMs: expect.any(Number),
+		});
+	});
+
+	it("(e) a body with tenant A's phone number and a template change for tenant B's WABA, signed by A → routing_conflict mismatch, no row", async () => {
+		const a = tenant();
+		const b = tenant();
+		const messages = JSON.parse(messagesBody(a));
+		const template = JSON.parse(templateStatusBody(b.wabaId));
+		const body = JSON.stringify({
+			object: "whatsapp_business_account",
+			entry: [...template.entry, ...messages.entry],
+		});
+		const d = delivery({ body, signWith: a.secret });
+		expect(await run(d.message)).toEqual({
+			outcome: "signature_mismatch",
+			delete: true,
+		});
+		expect(db.recordWebhookEvent).not.toHaveBeenCalled();
+		expect(eventsFor(d.sha256)[0]).toMatchObject({
+			event: "ingest.signature_mismatch",
+			reason: "routing_conflict",
+			workspaceId: a.workspaceId,
+		});
+
+		// Same shape inside one tenant: recorded.
+		const own = JSON.stringify({
+			object: "whatsapp_business_account",
+			entry: [
+				...JSON.parse(templateStatusBody(a.wabaId)).entry,
+				...messages.entry,
+			],
+		});
+		const ownDelivery = delivery({ body: own, signWith: a.secret });
+		expect(await run(ownDelivery.message)).toEqual({
+			outcome: "recorded",
+			delete: true,
+		});
+		expect(state.events[0].input).toMatchObject({
+			phoneNumberId: a.phoneNumberId,
+			wabaId: a.wabaId,
+		});
+	});
+
+	it("(f) a workspace without its own secret (hosted) → mismatch, nothing written", async () => {
+		const c = tenant({ withSecret: false });
+		const d = delivery({
+			body: messagesBody(c),
+			signWith: secret(),
+			hint: c.workspaceId,
+		});
+		expect(await run(d.message)).toEqual({
+			outcome: "signature_mismatch",
+			delete: true,
+		});
+		expect(db.resolveWorkspaceSecret).toHaveBeenCalledWith(
+			"webhook-signing-secret",
+			c.workspaceId,
+		);
+		expect(db.recordWebhookEvent).not.toHaveBeenCalled();
+		expect(eventsFor(d.sha256)[0]).toMatchObject({
+			event: "ingest.signature_mismatch",
+			reason: "no_secret",
+			workspaceId: c.workspaceId,
+		});
+	});
+
+	it("(f) the platform secret is used only when no workspace resolves and SELF_HOSTED=true (api parity)", async () => {
+		tenant();
+		const platform = secret();
+		process.env.WEBHOOK_SIGNATURE_SECRET = platform;
+		const unknownPhone = `7${Date.now()}`;
+		forbidden.add(unknownPhone);
+		const body = messagesBody({
+			phoneNumberId: unknownPhone,
+			wabaId: "waba-synthetic",
+		});
+		const d = delivery({ body, signWith: platform });
+
+		expect(await run(d.message)).toEqual({
+			outcome: "signature_mismatch",
+			delete: true,
+		});
+		expect(db.resolveWorkspaceSecret).not.toHaveBeenCalled();
+		expect(eventsFor(d.sha256)[0]).toMatchObject({ reason: "no_secret" });
+
+		process.env.SELF_HOSTED = "true";
+		expect(await run(d.message, 2)).toEqual({
+			outcome: "recorded",
+			delete: true,
+		});
+		expect(state.events).toHaveLength(1);
+		expect(state.jobs).toHaveLength(1);
+	});
+
+	it("(g) invalid JSON / invalid payload with a tenant-valid signature → the api's rows (no job), deleted", async () => {
+		const a = tenant();
+		const notJson = `{"object": "whatsapp_business_account", ${SYNTHETIC_TEXT}`;
+		const d1 = delivery({
+			body: notJson,
+			signWith: a.secret,
+			hint: a.workspaceId,
+		});
+		expect(await run(d1.message)).toEqual({
+			outcome: "invalid_json",
+			delete: true,
+		});
+		const traceId = state.events[0]?.input.traceId;
+		// meta-webhook.ts:564-578, bound to the verified workspace (see processor.ts).
+		expect(state.events[0]?.input).toEqual({
+			source: "meta",
+			topic: "invalid_json",
+			dedupeKey: `meta:${d1.sha256}`,
+			signatureHeader: d1.signature,
+			signatureValid: true,
+			requestHeaders: { "x-hub-signature-256": d1.signature },
+			rawBody: notJson,
+			payload: { parseError: true, bodyHash: d1.sha256 },
+			traceId,
+			workspaceId: a.workspaceId,
+		});
+		expect(state.events[0]?.workspaceId).toBe(a.workspaceId);
+
+		const notEnvelope = JSON.stringify({
+			object: "whatsapp_business_account",
+			entry: [{ id: 42, changes: [] }],
+		});
+		const d2 = delivery({
+			body: notEnvelope,
+			source: "whatsapp",
+			signWith: a.secret,
+			hint: a.workspaceId,
+		});
+		expect(await run(d2.message)).toEqual({
+			outcome: "invalid_payload",
+			delete: true,
+		});
+		const issues = webhookEnvelopeSchema.safeParse(JSON.parse(notEnvelope));
+		expect(issues.success).toBe(false);
+		// meta-webhook.ts:606-620.
+		expect(state.events[1]?.input).toEqual({
+			source: "whatsapp",
+			topic: "invalid_payload",
+			dedupeKey: `whatsapp:${d2.sha256}`,
+			signatureHeader: d2.signature,
+			signatureValid: true,
+			requestHeaders: { "x-hub-signature-256": d2.signature },
+			rawBody: notEnvelope,
+			payload: {
+				validationIssues: issues.error?.flatten(),
+				bodyHash: d2.sha256,
+			},
+			traceId: expect.any(String),
+			workspaceId: a.workspaceId,
+		});
+		expect(state.jobs).toHaveLength(0);
+		expect(eventsFor(d2.sha256)[0]).toMatchObject({
+			event: "ingest.recorded",
+			outcome: "invalid_payload",
+			source: "whatsapp",
+		});
+
+		// Without a verified workspace the same body is a mismatch: nothing stored.
+		const unsigned = delivery({ body: `${notJson} `, signWith: a.secret });
+		expect(await run(unsigned.message)).toEqual({
+			outcome: "signature_mismatch",
+			delete: true,
+		});
+		expect(state.events).toHaveLength(2);
+	});
+
+	it("(h) transient DB errors → message kept; the redelivery records exactly once", async () => {
+		const a = tenant();
+		const d = delivery({ body: messagesBody(a), signWith: a.secret });
+
+		state.failures.recordWebhookEvent.push(new Error("fetch failed"));
+		expect(await run(d.message)).toEqual({
+			outcome: "transient_error",
+			delete: false,
+		});
+		expect(state.events).toHaveLength(0);
+
+		state.failures.queueOutboxJob.push(
+			new Error("queue outbox job: Connection terminated unexpectedly"),
+		);
+		expect(await run(d.message, 2)).toEqual({
+			outcome: "transient_error",
+			delete: false,
+		});
+		expect(state.events).toHaveLength(1);
+		expect(state.jobs).toHaveLength(0);
+
+		state.failures.resolveWorkspaceSecret.push(
+			new Error("canceling statement due to statement timeout"),
+		);
+		expect(await run(d.message, 3)).toEqual({
+			outcome: "transient_error",
+			delete: false,
+		});
+
+		expect(await run(d.message, 4)).toEqual({
+			outcome: "recorded",
+			delete: true,
+		});
+		expect(state.events).toHaveLength(1);
+		expect(state.jobs).toHaveLength(1);
+		expect(
+			eventsFor(d.sha256).map((line) => [line.outcome, line.stage]),
+		).toEqual([
+			["transient_error", "record_webhook_event"],
+			["transient_error", "queue_outbox_job"],
+			["transient_error", "resolve_signature_secret"],
+			["recorded", undefined],
+		]);
+	});
+
+	it("(h) an unrelated outbox unique conflict stays retryable (api test parity)", async () => {
+		const a = tenant();
+		const d = delivery({ body: messagesBody(a), signWith: a.secret });
+		state.failures.queueOutboxJob.push(
+			new Error(
+				'insert outbox job: duplicate key value violates unique constraint "some_other_unique_constraint" SQLSTATE 23505',
+			),
+		);
+		expect(await run(d.message)).toEqual({
+			outcome: "transient_error",
+			delete: false,
+		});
+	});
+
+	it("routes template lifecycle webhooks by WABA id, over a stale ?w= hint (api test parity)", async () => {
+		const a = tenant();
+		const d = delivery({
+			body: templateStatusBody(a.wabaId),
+			signWith: a.secret,
+			hint: randomUUID(),
+		});
+		expect(await run(d.message)).toEqual({ outcome: "recorded", delete: true });
+		expect(db.resolveWorkspaceByWabaId).toHaveBeenCalledWith(a.wabaId);
+		expect(state.events[0]?.input).toMatchObject({
+			topic: "message_template_status_update",
+			wabaId: a.wabaId,
+			phoneNumberId: undefined,
+		});
+		expect(state.events[0]?.workspaceId).toBe(a.workspaceId);
+	});
+
+	it("does not pre-resolve a batched multi-phone webhook; the unroutable row stays retryable (api parity)", async () => {
+		const a = tenant();
+		const b = tenant();
+		const body = JSON.stringify({
+			object: "whatsapp_business_account",
+			entry: [
+				{
+					id: a.wabaId,
+					changes: [
+						{
+							field: "messages",
+							value: {
+								metadata: { phone_number_id: a.phoneNumberId },
+								messages: [],
+							},
+						},
+						{
+							field: "messages",
+							value: {
+								metadata: { phone_number_id: b.phoneNumberId },
+								messages: [],
+							},
+						},
+					],
+				},
+			],
+		});
+		const d = delivery({ body, signWith: a.secret, hint: a.workspaceId });
+		expect(await run(d.message)).toEqual({
+			outcome: "transient_error",
+			delete: false,
+		});
+		expect(db.resolveWorkspaceByPhoneNumberId).not.toHaveBeenCalled();
+		expect(db.recordWebhookEvent).toHaveBeenCalledTimes(1);
+		expect(db.recordWebhookEvent.mock.calls[0]?.[0]).toMatchObject({
+			phoneNumberId: undefined,
+		});
+	});
+
+	it("non-canonical UTF-8 (BOM) signed over the bytes → mismatch, nothing stored", async () => {
+		const a = tenant();
+		const bytes = Buffer.concat([
+			Buffer.from([0xef, 0xbb, 0xbf]),
+			Buffer.from(messagesBody(a), "utf8"),
+		]);
+		const d = delivery({ body: bytes, signature: signBytes(bytes, a.secret) });
+		expect(await run(d.message)).toEqual({
+			outcome: "signature_mismatch",
+			delete: true,
+		});
+		expect(eventsFor(d.sha256)[0]).toMatchObject({
+			reason: "non_canonical_body",
+		});
+		expect(db.recordWebhookEvent).not.toHaveBeenCalled();
+	});
+
+	it("missing signature metadata → mismatch; bad source metadata → kept; an invalid message → deleted", async () => {
+		const a = tenant();
+		const unsigned = delivery({ body: messagesBody(a) });
+		expect(await run(unsigned.message)).toEqual({
+			outcome: "signature_mismatch",
+			delete: true,
+		});
+		expect(eventsFor(unsigned.sha256)[0]).toMatchObject({
+			reason: "missing_signature",
+		});
+
+		const badSource = delivery({
+			body: messagesBody(a),
+			signWith: a.secret,
+			source: "telegram",
+		});
+		expect(await run(badSource.message)).toEqual({
+			outcome: "invalid_metadata",
+			delete: false,
+		});
+
+		expect(await run("not a message")).toEqual({
+			outcome: "invalid_message",
+			delete: true,
+		});
+		expect(
+			await run(JSON.stringify({ s3Key: "elsewhere/x.json", sha256: "z" })),
+		).toEqual({ outcome: "invalid_message", delete: true });
+		expect(db.recordWebhookEvent).not.toHaveBeenCalled();
+	});
+
+	it("(i) log hygiene: no body, secret, signature, phone/WABA id or query string in any line of this file", () => {
+		expect(logs.lines.length).toBeGreaterThan(20);
+		for (const line of logs.lines) {
+			for (const token of forbidden) {
+				expect(line).not.toContain(token);
+			}
+			const parsed = JSON.parse(line) as { event?: string };
+			expect(Object.values(QUEUE_LOG_EVENTS)).toContain(parsed.event);
+		}
+	});
+});
