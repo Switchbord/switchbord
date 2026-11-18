@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { GENERIC_ERROR_MESSAGE, IDENTITY_TIMEOUT_MS } from "../src/handler";
 import { signIdentityRequest } from "../src/hmac";
 import { parseIdentitySecret } from "../src/secret";
-import { LEGACY_UID, migrationEvent } from "./events";
+import { LEGACY_UID, migrationEvent, NEW_UID, preSignUpEvent } from "./events";
 import {
 	createHarness,
 	GOLDEN_SECRET,
@@ -48,6 +48,26 @@ describe("HMAC signing", () => {
 			"x-sb-identity-signature": GOLDEN_HEADER,
 		});
 		expect(h.secretLoads).toEqual([SECRET_ARN]);
+	});
+
+	test("a sign-up check signs custom:uid into the body (C-only vector, openssl)", async () => {
+		const h = createHarness({
+			reply: () => jsonResponse({ ok: true, allowed: true }),
+		});
+		await h.handler(preSignUpEvent("PreSignUp_SignUp"));
+
+		expect(h.calls).toHaveLength(1);
+		const [call] = h.calls;
+		expect(call.body).toBe(
+			`{"op":"signup-check","email":"operator@example.test","uid":"${NEW_UID}"}`,
+		);
+		// printf '%s' "1700000000.<body>" | openssl dgst -sha256 -hmac <GOLDEN_SECRET>
+		expect(call.headers).toEqual({
+			"content-type": "application/json",
+			"x-sb-identity-timestamp": "1700000000",
+			"x-sb-identity-signature":
+				"v1=b44d584a1e279a13b59033101334c4f0c0076f66e30a79c1ee0c6eff2e6f5d1e",
+		});
 	});
 
 	test("adds x-vercel-protection-bypass only when the secret has one", async () => {

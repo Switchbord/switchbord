@@ -1,6 +1,10 @@
 // Trigger behaviour per Cognito trigger source (ADR impl/adr/auth.md §3.6).
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { GENERIC_ERROR_MESSAGE, PROVISION_BUDGET_MS } from "../src/handler";
+import {
+	GENERIC_ERROR_MESSAGE,
+	IDENTITY_TIMEOUT_MS,
+	PROVISION_BUDGET_MS,
+} from "../src/handler";
 import type { CognitoTriggerEvent } from "../src/types";
 import {
 	COGNITO_USERNAME,
@@ -15,7 +19,12 @@ import {
 	preSignUpEvent,
 	preTokenEvent,
 } from "./events";
-import { createHarness, hangUntilAborted, jsonResponse } from "./harness";
+import {
+	createHarness,
+	hangUntilAborted,
+	jsonResponse,
+	type RecordedCall,
+} from "./harness";
 
 type HarnessOptions = Parameters<typeof createHarness>[0];
 
@@ -157,7 +166,7 @@ describe("pre sign-up", () => {
 		const event = await h.handler(input);
 
 		expect(h.calls.map((call) => call.json)).toEqual([
-			{ op: "signup-check", email: EMAIL },
+			{ op: "signup-check", email: EMAIL, uid: NEW_UID },
 		]);
 		expect(event.response).toEqual({
 			autoConfirmUser: false,
@@ -167,20 +176,101 @@ describe("pre sign-up", () => {
 		expect(outcomes(h.logs)).toEqual(["allowed"]);
 	});
 
+	test("PreSignUp_SignUp sends custom:uid lowercased, the form provision and the uid claim use", async () => {
+		const h = createHarness({
+			reply: () => jsonResponse({ ok: true, allowed: true }),
+		});
+		await h.handler(
+			preSignUpEvent("PreSignUp_SignUp", {
+				"custom:uid": NEW_UID.toUpperCase(),
+			}),
+		);
+		expect(h.calls.map((call) => call.json)).toEqual([
+			{ op: "signup-check", email: EMAIL, uid: NEW_UID },
+		]);
+	});
+
+	// PR D's signup-check after the uid-claim fix (auth-tasks "Security fix
+	// addendum"): `uid` is required, and `allowed` holds only when no auth.users
+	// row has that email AND none has that id.
+	const LEGACY_EMAIL = "legacy@example.test";
+	const identityStore = (call: RecordedCall) => {
+		const { email, uid } = call.json;
+		if (typeof uid !== "string") return new Response("", { status: 400 });
+		const rows = [{ id: LEGACY_UID, email: LEGACY_EMAIL }];
+		return jsonResponse({
+			ok: true,
+			allowed: !rows.some((row) => row.id === uid || row.email === email),
+		});
+	};
+
+	test.each([
+		["a new email and a new uid", "allowed", {}, NEW_UID],
+		[
+			"the uid of an existing user (uid takeover)",
+			"rejected",
+			{ "custom:uid": LEGACY_UID },
+			LEGACY_UID,
+		],
+		[
+			"the email of an existing user",
+			"rejected",
+			{ email: LEGACY_EMAIL },
+			NEW_UID,
+		],
+	])("PreSignUp_SignUp against the identity store: %s → %s", async (_label, outcome, overrides, sentUid) => {
+		const h = createHarness({ reply: identityStore });
+		const settled = await h
+			.handler(preSignUpEvent("PreSignUp_SignUp", overrides))
+			.then(
+				() => "allowed",
+				(error: Error) => error.message,
+			);
+		expect(settled).toBe(
+			outcome === "allowed" ? "allowed" : GENERIC_ERROR_MESSAGE,
+		);
+		expect(h.calls.map((call) => call.json.uid)).toEqual([sentUid]);
+		expect(outcomes(h.logs)).toEqual([outcome]);
+	});
+
 	test.each([
 		["allowed:false", () => jsonResponse({ ok: true, allowed: false })],
 		["ok:false", () => jsonResponse({ ok: false })],
 		["allowed missing", () => jsonResponse({ ok: true })],
+		[
+			"allowed not a boolean",
+			() => jsonResponse({ ok: true, allowed: "true" }),
+		],
 		["identity unavailable", () => new Response("", { status: 500 })],
+		["uid refused (HTTP 400)", () => new Response("", { status: 400 })],
+		["HTTP 401", () => new Response("", { status: 401 })],
+		["network error", () => Promise.reject(new TypeError("fetch failed"))],
 	])("PreSignUp_SignUp rejects when %s", async (_label, reply) => {
 		const h = createHarness({ reply });
 		await expectGenericRejection(h.handler(preSignUpEvent("PreSignUp_SignUp")));
+		expect(h.calls).toHaveLength(1);
+	});
+
+	test(`PreSignUp_SignUp rejects when signup-check times out (${IDENTITY_TIMEOUT_MS} ms)`, async () => {
+		vi.useFakeTimers();
+		const h = createHarness({ reply: hangUntilAborted });
+		const settled = expectGenericRejection(
+			h.handler(preSignUpEvent("PreSignUp_SignUp")),
+		);
+		await vi.advanceTimersByTimeAsync(IDENTITY_TIMEOUT_MS);
+		await settled;
+		expect(h.calls[0].signal?.aborted).toBe(true);
+		expect(outcomes(h.logs)).toEqual(["timeout"]);
 	});
 
 	test.each([
 		[undefined],
 		[""],
 		["not-a-uuid"],
+		[` ${NEW_UID}`],
+		[`${NEW_UID}\n`],
+		[`{${NEW_UID}}`],
+		[NEW_UID.replaceAll("-", "")],
 	])("PreSignUp_SignUp without a UUID custom:uid (%j) is rejected before any call", async (uid) => {
 		const h = createHarness({
 			reply: () => jsonResponse({ ok: true, allowed: true }),
