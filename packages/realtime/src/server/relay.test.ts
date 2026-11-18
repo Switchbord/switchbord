@@ -481,6 +481,68 @@ describe("scheduleRealtimeFlush (flag on)", () => {
 		expect(fake.state(WS_A).publishedSeq).toBe(2);
 	});
 
+	it("a flight abandoned while its publish is in flight never completes or releases: the newer flight keeps the shared-owner lease, completes once and loses nothing (r2 note 1)", async () => {
+		vi.useFakeTimers();
+		try {
+			const fake = createFakeRelayDb({
+				[WS_A]: { changes: [1, 2].map((s) => makeChange(s)) },
+			});
+			// Each flight gets its own view of the db, so every RPC is attributed.
+			const rpcs: { flight: string; fn: string; data: unknown }[] = [];
+			const flightDb = (flight: string): RealtimeRelayDb => ({
+				rpc: async (fn, args) => {
+					const result = await fake.db.rpc(fn, args);
+					rpcs.push({ flight, fn, data: result.data });
+					return result;
+				},
+			});
+			const callsOf = (flight: string) =>
+				rpcs
+					.filter((call) => call.flight === flight)
+					.map((call) =>
+						call.fn === COMPLETE ? `${call.fn} -> ${call.data}` : call.fn,
+					);
+			const oldPublish = deferred();
+			fakePublisher.control.gate = oldPublish.promise;
+			scheduleRealtimeFlush(WS_A, () => flightDb("old"), ON);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(fakePublisher.published).toHaveLength(1);
+			// The 10 s flight budget runs out while that publish is in flight.
+			await vi.advanceTimersByTimeAsync(10_000);
+			expect(getRealtimeRelayStats().timeouts).toBe(1);
+			fake.state(WS_A).changes.push(makeChange(3));
+			const newPublish = deferred();
+			fakePublisher.control.gate = newPublish.promise;
+			scheduleRealtimeFlush(WS_A, () => flightDb("new"), ON);
+			await vi.advanceTimersByTimeAsync(1);
+			// The new flight re-entered the lease (same process owner) and publishes.
+			expect(callsOf("new")).toEqual([CLAIM]);
+			expect(fakePublisher.published).toHaveLength(2);
+			// Only now does the abandoned publish return.
+			oldPublish.resolve();
+			await vi.advanceTimersByTimeAsync(1);
+			fakePublisher.control.gate = undefined;
+			newPublish.resolve();
+			await vi.advanceTimersByTimeAsync(1);
+			await realtimeRelayIdle();
+			expect(callsOf("old")).toEqual([CLAIM]);
+			expect(callsOf("new")).toEqual([CLAIM, `${COMPLETE} -> 3`]);
+			expect(fakePublisher.published.map((p) => frameSeqs(p.events))).toEqual([
+				[[1, 2]], // the abandoned publish: duplicates at most
+				[[1, 2, 3]], // the new flight: every change exactly once
+			]);
+			expect(fake.state(WS_A)).toMatchObject({
+				publishedSeq: 3,
+				leaseOwner: null,
+			});
+			// One timed-out flight is one error (r2 note 2), and nothing lost a lease.
+			expect(getRealtimeRelayStats()).toMatchObject({ timeouts: 1, errors: 1 });
+			expect(String(errorLog.mock.calls)).not.toContain("lease_lost");
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("a non-canonical workspace id or a misconfigured domain never reaches the DB", async () => {
 		const getDb = vi.fn();
 		scheduleRealtimeFlush(WS_A.toUpperCase(), getDb, ON);

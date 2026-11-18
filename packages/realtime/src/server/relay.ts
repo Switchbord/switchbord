@@ -320,9 +320,11 @@ export type FlushWorkspaceOptions = {
 	readonly batchLimit?: number;
 	readonly maxRounds?: number;
 	/**
-	 * Aborted when the caller's budget expired: the flush claims and publishes
-	 * nothing more and leaves the lease alone (a newer flush of this process
-	 * may hold it under the same owner by then; it expires on its own).
+	 * Aborted when the caller's budget expired: the flush claims, publishes
+	 * and completes nothing more and leaves the lease alone (a newer flush of
+	 * this process may hold it under the same owner by then; it expires on
+	 * its own). The caller counts the timeout, so the abort is not counted
+	 * again as an error.
 	 */
 	readonly signal?: AbortSignal;
 };
@@ -599,8 +601,13 @@ export const flushWorkspaceChanges = async (
 				batch,
 				changes,
 			);
-			// A publish that was already running at the deadline still completes
-			// (owner-checked), so its changes are not sent again.
+			// Past the budget even a finished publish is not completed. The owner
+			// is per process, so a newer flight of this workspace may have
+			// re-entered the lease by now: this complete would clear that lease,
+			// and the newer flight would lose its own complete and re-send. The
+			// newer flight re-sends these changes instead (duplicates, which
+			// clients drop by seq; never a loss).
+			stopIfAborted();
 			const completed = await db.rpc("realtime_complete_publish", {
 				p_workspace_id: workspaceId,
 				p_owner: owner,
@@ -631,8 +638,12 @@ export const flushWorkspaceChanges = async (
 			error instanceof RelayStepError ? error.reason : "unexpected";
 		const detail =
 			error instanceof RelayStepError ? (error.detail ?? error) : error;
-		if (reason !== "aborted") await releaseLease(db, workspaceId, owner);
-		stats.errors += 1;
+		// Aborted: a newer flight may hold the shared-owner lease, and the
+		// flight's timeout is already counted (runFlight).
+		if (reason !== "aborted") {
+			await releaseLease(db, workspaceId, owner);
+			stats.errors += 1;
+		}
 		stats.changes += published;
 		logRelay("relay.flush_failed", {
 			workspaceId,
@@ -719,8 +730,8 @@ const flightPasses = async (
  * Runs a registered flight under the flush budget: the pass results, or null
  * when it failed or ran out of time (logged and counted). At the budget the
  * slot is freed and the flight's signal aborted, so the abandoned work stops
- * before its next claim or publish instead of publishing alongside the next
- * flight of the workspace.
+ * before its next claim, publish or complete instead of publishing alongside
+ * (or clearing the lease of) the next flight of the workspace.
  */
 const runFlight = async (
 	workspaceId: string,
