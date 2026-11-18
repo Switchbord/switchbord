@@ -54,6 +54,42 @@ const frameSeqs = (events: readonly string[]) =>
 		return frame.changes.map((change) => change.seq);
 	});
 
+/**
+ * Gives each flight its own view of the fake db, so every RPC is attributed
+ * (and rendered with what it returned). `hold` may delay the response of a
+ * call the fake already executed (the nth call of `fn` by `flight`).
+ */
+const attributeRpcs = (
+	fake: ReturnType<typeof createFakeRelayDb>,
+	hold?: (flight: string, fn: string, nth: number) => Promise<void> | undefined,
+) => {
+	const rpcs: { flight: string; fn: string; data: unknown }[] = [];
+	const counts = new Map<string, number>();
+	const flightDb = (flight: string): RealtimeRelayDb => ({
+		rpc: async (fn, args) => {
+			const nth = (counts.get(`${flight}:${fn}`) ?? 0) + 1;
+			counts.set(`${flight}:${fn}`, nth);
+			const result = await fake.db.rpc(fn, args);
+			rpcs.push({ flight, fn, data: result.data });
+			await hold?.(flight, fn, nth);
+			return result;
+		},
+	});
+	const claimed = (data: unknown) =>
+		((data as { changes?: { seq: number }[] } | null)?.changes ?? []).map(
+			(change) => change.seq,
+		);
+	const callsOf = (flight: string) =>
+		rpcs
+			.filter((call) => call.flight === flight)
+			.map((call) =>
+				call.fn === CLAIM
+					? `${CLAIM} -> [${claimed(call.data)}]`
+					: `${call.fn} -> ${call.data}`,
+			);
+	return { flightDb, callsOf };
+};
+
 beforeEach(() => {
 	resetRealtimeRelayForTests();
 	fakePublisher = createFakePublisher();
@@ -536,6 +572,128 @@ describe("scheduleRealtimeFlush (flag on)", () => {
 				leaseOwner: null,
 			});
 			// One timed-out flight is one error (r2 note 2), and nothing lost a lease.
+			expect(getRealtimeRelayStats()).toMatchObject({ timeouts: 1, errors: 1 });
+			expect(String(errorLog.mock.calls)).not.toContain("lease_lost");
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("a flight whose in-flight publish fails after its deadline never releases: the newer flight keeps the shared-owner lease and completes, and the timeout is the only error (r3 B1a)", async () => {
+		vi.useFakeTimers();
+		try {
+			const fake = createFakeRelayDb({
+				[WS_A]: { changes: [1, 2].map((s) => makeChange(s)) },
+			});
+			const { flightDb, callsOf } = attributeRpcs(fake);
+			const oldPublish = deferred();
+			fakePublisher.control.gate = oldPublish.promise;
+			scheduleRealtimeFlush(WS_A, () => flightDb("old"), ON);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(fakePublisher.published).toHaveLength(1);
+			// The 10 s flight budget runs out while that publish is in flight.
+			await vi.advanceTimersByTimeAsync(10_000);
+			expect(getRealtimeRelayStats()).toMatchObject({ timeouts: 1, errors: 1 });
+			const oldAtDeadline = callsOf("old").length;
+			fake.state(WS_A).changes.push(makeChange(3));
+			const newPublish = deferred();
+			fakePublisher.control.gate = newPublish.promise;
+			scheduleRealtimeFlush(WS_A, () => flightDb("new"), ON);
+			await vi.advanceTimersByTimeAsync(1);
+			// The new flight re-entered the lease (same process owner).
+			expect(callsOf("new")).toEqual([`${CLAIM} -> [1,2,3]`]);
+			// Only now does the abandoned publish return, and it fails (a slow
+			// AppSync publish usually ends in a timeout or a 5xx).
+			fakePublisher.control.failWith = new Error("AppSync 503 past the budget");
+			oldPublish.resolve();
+			await vi.advanceTimersByTimeAsync(1);
+			expect(String(errorLog.mock.calls)).toContain("publish_failed");
+			fakePublisher.control.failWith = undefined;
+			fakePublisher.control.gate = undefined;
+			newPublish.resolve();
+			await vi.advanceTimersByTimeAsync(1);
+			await realtimeRelayIdle();
+			// Past its deadline the old flight called nothing: no release, no complete.
+			expect(callsOf("old").slice(oldAtDeadline)).toEqual([]);
+			expect(callsOf("old")).toEqual([`${CLAIM} -> [1,2]`]);
+			expect(callsOf("new")).toEqual([
+				`${CLAIM} -> [1,2,3]`,
+				`${COMPLETE} -> 3`,
+			]);
+			expect(fakePublisher.published.map((p) => frameSeqs(p.events))).toEqual([
+				[[1, 2]], // the abandoned publish, which failed
+				[[1, 2, 3]], // the new flight: every change, once
+			]);
+			expect(fake.state(WS_A)).toMatchObject({
+				publishedSeq: 3,
+				leaseOwner: null,
+			});
+			// The abandoned flight is one error (its timeout), not two.
+			expect(getRealtimeRelayStats()).toMatchObject({ timeouts: 1, errors: 1 });
+			expect(String(errorLog.mock.calls)).not.toContain("lease_lost");
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("a flight whose trailing claim comes back empty after its deadline never releases: the newer flight keeps the shared-owner lease and completes (r3 B1b)", async () => {
+		vi.useFakeTimers();
+		try {
+			const fake = createFakeRelayDb({
+				[WS_A]: { changes: [1, 2].map((s) => makeChange(s)) },
+			});
+			// The old flight's second claim (its trailing pass) executes, but its
+			// response is held until a newer flight has claimed.
+			const trailingClaim = deferred();
+			const { flightDb, callsOf } = attributeRpcs(fake, (flight, fn, nth) =>
+				flight === "old" && fn === CLAIM && nth === 2
+					? trailingClaim.promise
+					: undefined,
+			);
+			const firstPublish = deferred();
+			fakePublisher.control.gate = firstPublish.promise;
+			scheduleRealtimeFlush(WS_A, () => flightDb("old"), ON);
+			await vi.advanceTimersByTimeAsync(1);
+			// A producer commits during pass 1, which buys one trailing pass.
+			scheduleRealtimeFlush(WS_A, () => flightDb("old"), ON);
+			await vi.advanceTimersByTimeAsync(9_000);
+			fakePublisher.control.gate = undefined;
+			firstPublish.resolve();
+			await vi.advanceTimersByTimeAsync(1);
+			// Pass 1 completed 2; the trailing claim ran empty, response outstanding.
+			expect(callsOf("old")).toEqual([
+				`${CLAIM} -> [1,2]`,
+				`${COMPLETE} -> 2`,
+				`${CLAIM} -> []`,
+			]);
+			// The 10 s flight budget runs out before that response arrives.
+			await vi.advanceTimersByTimeAsync(1_000);
+			expect(getRealtimeRelayStats()).toMatchObject({ timeouts: 1, errors: 1 });
+			const oldAtDeadline = callsOf("old").length;
+			fake.state(WS_A).changes.push(makeChange(3));
+			const newPublish = deferred();
+			fakePublisher.control.gate = newPublish.promise;
+			scheduleRealtimeFlush(WS_A, () => flightDb("new"), ON);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(callsOf("new")).toEqual([`${CLAIM} -> [3]`]);
+			// Only now does the old (empty) claim return.
+			trailingClaim.resolve();
+			await vi.advanceTimersByTimeAsync(1);
+			fakePublisher.control.gate = undefined;
+			newPublish.resolve();
+			await vi.advanceTimersByTimeAsync(1);
+			await realtimeRelayIdle();
+			// Past its deadline the old flight called nothing: no release, no complete.
+			expect(callsOf("old").slice(oldAtDeadline)).toEqual([]);
+			expect(callsOf("new")).toEqual([`${CLAIM} -> [3]`, `${COMPLETE} -> 3`]);
+			expect(fakePublisher.published.map((p) => frameSeqs(p.events))).toEqual([
+				[[1, 2]], // the old flight's pass 1, completed before its deadline
+				[[3]], // the new flight
+			]);
+			expect(fake.state(WS_A)).toMatchObject({
+				publishedSeq: 3,
+				leaseOwner: null,
+			});
 			expect(getRealtimeRelayStats()).toMatchObject({ timeouts: 1, errors: 1 });
 			expect(String(errorLog.mock.calls)).not.toContain("lease_lost");
 		} finally {
