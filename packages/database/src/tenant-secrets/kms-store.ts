@@ -5,7 +5,7 @@
  * client (no pg.Pool, no SUPABASE_DB_URL), so the same code runs against
  * Supabase and, with DB_BACKEND=bridge, against Aurora behind the PostgREST
  * bridge. The RPCs live in
- * supabase/migrations/20261118200000_tenant_secret_envelopes.sql:
+ * supabase/migrations/20261118201300_tenant_secret_envelopes.sql:
  * SECURITY DEFINER, empty search_path, EXECUTE for service_role only, plus an
  * in-function auth.role() = 'service_role' check. The read RPC writes one
  * app_private.tenant_secret_reads row per call in the same round trip; the

@@ -8,7 +8,7 @@ import { TENANT_SECRET_RPCS } from "./kms-store";
 // pg-tests/tenant-secrets-kms.pg-test.ts.
 const repoRoot = join(process.cwd(), "../..");
 const migrationPath =
-	"supabase/migrations/20261118200000_tenant_secret_envelopes.sql";
+	"supabase/migrations/20261118201300_tenant_secret_envelopes.sql";
 const migration = readFileSync(join(repoRoot, migrationPath), "utf8");
 const code = migration.replace(/--[^\n]*/g, "");
 

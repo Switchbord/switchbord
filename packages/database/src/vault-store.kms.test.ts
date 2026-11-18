@@ -50,7 +50,7 @@ const db = {
 const rpcCalls = (fn: string) =>
 	rpcMock.mock.calls.filter(([name]) => name === fn);
 
-// Mirrors the SQL contract of supabase/migrations/20261118200000_tenant_secret_envelopes.sql.
+// Mirrors the SQL contract of supabase/migrations/20261118201300_tenant_secret_envelopes.sql.
 const fakeRpc = async (fn: string, args: Row) => {
 	const key = `${args.p_workspace_id}/${args.p_secret_kind}`;
 	switch (fn) {
