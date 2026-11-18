@@ -5,6 +5,9 @@ import { parseWorkerRuntimeConfig } from "./worker-config";
 describe("worker runtime config", () => {
 	test("defaults: drain on, 1 s -> 2 s idle backoff, 90 s shutdown grace, 2 min lease, health on 8080, stale-send valve off", () => {
 		expect(parseWorkerRuntimeConfig({})).toEqual({
+			dispatch: "poll",
+			sweepIntervalMs: 60_000,
+			doorbellQueueUrlTemplate: null,
 			drainEnabled: true,
 			idleBackoffMinMs: 1_000,
 			idleBackoffMaxMs: 2_000,
@@ -77,6 +80,88 @@ describe("worker runtime config", () => {
 				RAILWAY_ENVIRONMENT_NAME: "production",
 			}),
 		).toEqual(parseWorkerRuntimeConfig({}));
+	});
+});
+
+describe("WORKER_DISPATCH (BORD-1091)", () => {
+	const template =
+		"https://sqs.eu-south-1.amazonaws.com/123456789012/sb12-doorbell-{lane}";
+
+	test("poll is the default and ignores the doorbell template", () => {
+		for (const value of [undefined, "", " poll ", "POLL"]) {
+			expect(
+				parseWorkerRuntimeConfig({
+					WORKER_DISPATCH: value,
+					OUTBOX_DOORBELL_QUEUE_URL_TEMPLATE: "not a url",
+				}),
+			).toMatchObject({ dispatch: "poll", doorbellQueueUrlTemplate: null });
+		}
+	});
+
+	test("sqs reads and validates the queue URL template and the sweep interval", () => {
+		expect(
+			parseWorkerRuntimeConfig({
+				WORKER_DISPATCH: "sqs",
+				OUTBOX_DOORBELL_QUEUE_URL_TEMPLATE: ` ${template} `,
+			}),
+		).toMatchObject({
+			dispatch: "sqs",
+			doorbellQueueUrlTemplate: template,
+			sweepIntervalMs: 60_000,
+			drainEnabled: true,
+		});
+		expect(
+			parseWorkerRuntimeConfig({
+				WORKER_DISPATCH: "sqs",
+				OUTBOX_DOORBELL_QUEUE_URL_TEMPLATE: template,
+				WORKER_SWEEP_INTERVAL_MS: "900000",
+			}).sweepIntervalMs,
+		).toBe(900_000);
+		expect(
+			parseWorkerRuntimeConfig({ WORKER_SWEEP_INTERVAL_MS: "30000" })
+				.sweepIntervalMs,
+		).toBe(30_000);
+	});
+
+	test("an unknown mode, a missing or bad template, sqs without drain, or a sweep outside 30 s..15 min fail startup", () => {
+		expect(() => parseWorkerRuntimeConfig({ WORKER_DISPATCH: "sns" })).toThrow(
+			/Invalid WORKER_DISPATCH: expected poll or sqs/,
+		);
+		expect(() => parseWorkerRuntimeConfig({ WORKER_DISPATCH: "sqs" })).toThrow(
+			/requires OUTBOX_DOORBELL_QUEUE_URL_TEMPLATE/,
+		);
+		const secretLooking = "https://example.com/queue/{lane}?token=s3cr3t";
+		let message = "";
+		try {
+			parseWorkerRuntimeConfig({
+				WORKER_DISPATCH: "sqs",
+				OUTBOX_DOORBELL_QUEUE_URL_TEMPLATE: secretLooking,
+			});
+		} catch (error) {
+			message = error instanceof Error ? error.message : String(error);
+		}
+		expect(message).toMatch(
+			/OUTBOX_DOORBELL_QUEUE_URL_TEMPLATE must look like/,
+		);
+		expect(message).not.toContain("s3cr3t");
+		expect(() =>
+			parseWorkerRuntimeConfig({
+				WORKER_DISPATCH: "sqs",
+				OUTBOX_DOORBELL_QUEUE_URL_TEMPLATE: template.replace("{lane}", "all"),
+			}),
+		).toThrow(/OUTBOX_DOORBELL_QUEUE_URL_TEMPLATE/);
+		expect(() =>
+			parseWorkerRuntimeConfig({
+				WORKER_DISPATCH: "sqs",
+				OUTBOX_DOORBELL_QUEUE_URL_TEMPLATE: template,
+				WORKER_DRAIN_ENABLED: "false",
+			}),
+		).toThrow(/WORKER_DISPATCH=sqs requires the drain loop/);
+		for (const value of ["29999", "900001", "1m"]) {
+			expect(() =>
+				parseWorkerRuntimeConfig({ WORKER_SWEEP_INTERVAL_MS: value }),
+			).toThrow(/WORKER_SWEEP_INTERVAL_MS/);
+		}
 	});
 });
 
