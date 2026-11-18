@@ -14,6 +14,9 @@ Reads `terraform show -json PLAN` and exits 1 unless:
     --mode create (the apply): exactly the ten realtime addresses are created, the publish policy
     document is the only deferred read, the five realtime outputs are added, all else is a no-op;
     --mode noop (any later plan): everything is a no-op and every value below is checked by value;
+    --mode remove (rollback PR: the committed default back to false): exactly the ten realtime
+    addresses are deleted and the five outputs removed, all else is a no-op. The base gate's
+    "action ['delete'] is not allowed" findings are dropped for exactly those ten addresses;
   * ADR impl/adr/rt.md 4.5 holds: the API has exactly the AWS_IAM and AWS_LAMBDA providers (no API
     key, Cognito or OIDC), the Lambda authorizer is sb12-realtime-authorizer with a 300 s cache and
     the compact-JWS identity expression, connect = AWS_LAMBDA, default publish = AWS_IAM, default
@@ -35,7 +38,7 @@ Reads `terraform show -json PLAN` and exits 1 unless:
     policy touches the slice.
 Every ARN, host and region is checked against eu-south-1. Prints no key material.
 
-Usage: python3 review_appsync_plan.py PLAN.json --mode off|create|noop
+Usage: python3 review_appsync_plan.py PLAN.json --mode off|create|noop|remove
            [--expect-zip-sha256-base64 B64] [--expect-handlers-sha256 HEX] [--summary-out FILE]
 Tests: python3 infra/aws/scripts/test_review_appsync_plan.py
 """
@@ -202,7 +205,7 @@ def run_base_gate(plan_json):
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("plan_json")
-    parser.add_argument("--mode", choices=("off", "create", "noop"), required=True)
+    parser.add_argument("--mode", choices=("off", "create", "noop", "remove"), required=True)
     parser.add_argument("--expect-zip-sha256-base64", help="source_code_hash the plan must carry (build script's base64sha256)")
     parser.add_argument("--expect-handlers-sha256", type=str.lower, help="sha256 (hex) of the ws namespace code_handlers")
     parser.add_argument("--summary-out")
@@ -218,8 +221,11 @@ def main(argv=None) -> int:
     # 1. Base gate.
     base, base_verdict, clean, findings = run_base_gate(args.plan_json)
     expect(clean, f"base gate did not run cleanly (exit {base.returncode}, verdict {base_verdict!r})")
-    dropped = sorted(f for f in findings if f in EXPECTED_BASE_FINDINGS)
-    problems += [f"base gate: {f}" for f in findings if f not in EXPECTED_BASE_FINDINGS]
+    expected = set(EXPECTED_BASE_FINDINGS)
+    if args.mode == "remove":
+        expected |= {f"{address}: action ['delete'] is not allowed" for address in REALTIME_ADDRESSES}
+    dropped = sorted(f for f in findings if f in expected)
+    problems += [f"base gate: {f}" for f in findings if f not in expected]
 
     # 2. Plan-level facts.
     managed = [c for c in plan.get("resource_changes", []) if c.get("mode") == "managed"]
@@ -237,7 +243,7 @@ def main(argv=None) -> int:
     expect(account == ACCOUNT and region == REGION, f"plan made against {account!r}/{region!r}, expected {ACCOUNT}/{REGION}")
     # A -var value is stored as given ("true"), a default as a JSON bool.
     enabled = (plan.get("variables", {}).get("realtime_appsync_enabled") or {}).get("value")
-    expect(enabled in ((True, "true") if args.mode != "off" else (False, "false")), f"realtime_appsync_enabled is {enabled!r} in {args.mode} mode")
+    expect(enabled in ((True, "true") if args.mode in ("create", "noop") else (False, "false")), f"realtime_appsync_enabled is {enabled!r} in {args.mode} mode")
     relevant = {(r["resource"], r["attribute"][0]) for r in plan.get("relevant_attributes", []) if r.get("attribute")}
     drift_summary = {}
     for drift in plan.get("resource_drift", []):
@@ -258,8 +264,9 @@ def main(argv=None) -> int:
         in_slice, appsync = address in REALTIME_ADDRESSES, types[address].startswith("aws_appsync_")
         if args.mode == "off" and (in_slice or appsync):
             problems.append(f"{address}: {act} planned with the slice off (off mode plans nothing of it)")
-        elif args.mode == "create" and in_slice:
-            expect(act == ["create"], f"{address}: {act}, expected create")
+        elif args.mode in ("create", "remove") and in_slice:
+            want = ["create"] if args.mode == "create" else ["delete"]
+            expect(act == want, f"{address}: {act}, expected {want[0]}")
         elif appsync and not in_slice:
             problems.append(f"{address}: {act}: no AppSync resource other than sb12-events and its ws namespace")
         else:
@@ -271,15 +278,16 @@ def main(argv=None) -> int:
         expect(args.mode == "create" and read["address"] == PUBLISH_DOC, f"{read['address']}: unexpected data read in {args.mode} mode")
     for name, change in sorted((plan.get("output_changes") or {}).items()):
         act = change.get("actions")
-        if name in REALTIME_OUTPUTS and args.mode == "create":
-            expect(act == ["create"], f"output {name}: {act}, expected create")
+        if name in REALTIME_OUTPUTS and args.mode in ("create", "remove"):
+            want = ["create"] if args.mode == "create" else ["delete"]
+            expect(act == want, f"output {name}: {act}, expected {want[0]}")
         else:
             expect(act == ["no-op"], f"output {name}: {act} not allowed in {args.mode} mode")
         if name in REALTIME_OUTPUTS and args.mode == "off":
             expect(change.get("after") is None, f"output {name} is not null with the slice off")
 
     # 4. Spec of the slice (create and noop).
-    if args.mode != "off":
+    if args.mode in ("create", "noop"):
         noop = args.mode == "noop"
         after = {a: (changes.get(a) or {}).get("after") or {} for a in REALTIME_ADDRESSES}
         unknown = {a: (changes.get(a) or {}).get("after_unknown") or {} for a in REALTIME_ADDRESSES}

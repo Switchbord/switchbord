@@ -212,6 +212,13 @@ def create_plan():
     return base_plan("true", changes, {name: {"actions": ["create"], "before": None, "after_unknown": True} for name in OUTPUTS})
 
 
+def remove_plan():
+    changes = [managed(a, rtype(a), ["delete"], None) for a in sorted(slice_values())]
+    for c in changes:
+        c["change"]["before"] = slice_values()[c["address"]]
+    return base_plan(False, changes, {name: {"actions": ["delete"], "before": "x", "after": None} for name in OUTPUTS})
+
+
 def change_of(plan, address):
     return next(c for c in plan["resource_changes"] if c["address"] == address)["change"]
 
@@ -254,6 +261,16 @@ class ReviewAppsyncPlanTest(unittest.TestCase):
         self.assertIn("deferred to read-back: []", out)
 
     # --- modes
+    def test_remove_plan_passes_and_only_slice_deletes_are_dropped(self):
+        out = self.passes(remove_plan(), "remove")
+        self.assertIn("action ['delete'] is not allowed", out)
+        plan = remove_plan()
+        plan["resource_changes"][1]["change"]["actions"] = ["delete"]
+        err = self.fails(plan, "remove", "base gate: aws_iam_role.worker_task: action ['delete'] is not allowed")
+        self.assertIn("aws_iam_role.worker_task: ['delete'] not allowed in remove mode", err)
+        self.fails(create_plan(), "remove", "aws_appsync_api.events[0]: ['create'], expected delete")
+        self.fails(remove_plan(), "noop", "base gate: aws_appsync_api.events[0]: action ['delete'] is not allowed")
+
     def test_off_mode_rejects_a_planned_slice(self):
         self.fails(create_plan(), "off", "aws_appsync_api.events[0]: ['create'] planned with the slice off")
 
