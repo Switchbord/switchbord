@@ -21,6 +21,8 @@ vi.mock("next/navigation", () => ({
 	useSearchParams: () => navigation.params,
 }));
 
+import { AuthBackendProvider, useAuthBackend } from "../../backend-context";
+import { AuthProvider } from "../../provider";
 import { ForgotPassword } from "../forgot-password";
 import { SignIn } from "../sign-in";
 import { SignUp } from "../sign-up";
@@ -87,5 +89,81 @@ describe.each(MARKUP_CASES)("$name", (markupCase) => {
 			writeFileSync(fixturePath(markupCase.name), markup);
 		}
 		expect(markup).toBe(readFixture(markupCase.name));
+	});
+
+	it("renders byte-identical markup under AuthBackendProvider value=cognito", () => {
+		expect(
+			renderCase(markupCase, (element) => (
+				<AuthBackendProvider value="cognito">{element}</AuthBackendProvider>
+			)),
+		).toBe(readFixture(markupCase.name));
+	});
+
+	it.each([
+		undefined,
+		"supabase",
+		"cognito",
+	])("renders byte-identical markup inside AuthProvider with AUTH_BACKEND=%s", (backend) => {
+		vi.stubEnv("AUTH_BACKEND", backend);
+		try {
+			expect(
+				renderCase(markupCase, (element) => (
+					<AuthProvider>{element}</AuthProvider>
+				)),
+			).toBe(readFixture(markupCase.name));
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+});
+
+describe("AuthProvider / useAuthBackend", () => {
+	const Probe = () => <i>{useAuthBackend()}</i>;
+
+	it.each([
+		[undefined, "supabase"],
+		["", "supabase"],
+		["supabase", "supabase"],
+		["cognitox", "supabase"],
+		["cognito", "cognito"],
+		[" Cognito ", "cognito"],
+	])("AUTH_BACKEND=%s → %s", (backend, expected) => {
+		vi.stubEnv("AUTH_BACKEND", backend);
+		try {
+			expect(
+				renderToStaticMarkup(
+					<AuthProvider>
+						<Probe />
+					</AuthProvider>,
+				),
+			).toBe(`<i>${expected}</i>`);
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
+	it("defaults to supabase outside any provider", () => {
+		expect(renderToStaticMarkup(<Probe />)).toBe("<i>supabase</i>");
+	});
+
+	it("never passes anything but the two known backends to the client", () => {
+		expect(
+			renderToStaticMarkup(
+				<AuthBackendProvider value={"other" as "cognito"}>
+					<Probe />
+				</AuthBackendProvider>,
+			),
+		).toBe("<i>supabase</i>");
+	});
+
+	it("renders no wrapper of its own in Supabase mode (children as before)", () => {
+		vi.stubEnv("AUTH_BACKEND", undefined);
+		try {
+			expect(renderToStaticMarkup(<AuthProvider>plain</AuthProvider>)).toBe(
+				"plain",
+			);
+		} finally {
+			vi.unstubAllEnvs();
+		}
 	});
 });
