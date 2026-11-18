@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.167 — 2026-11-18
+
+### Added
+- **Auth (Cognito, off by default):** the `apps/cognito-triggers` Lambda: user migration that checks existing bcrypt hashes so nobody has to reset a password, pre-sign-up, post-confirmation, pre-token-generation V2 (uid and role claims) and custom messages (BORD-1112). It is not deployed yet.
+
 ## v0.18.166 — 2026-11-18
 
 ### Added
