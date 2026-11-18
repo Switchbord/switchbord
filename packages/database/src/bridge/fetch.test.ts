@@ -1,0 +1,687 @@
+/**
+ * BORD-1108 (DATA P3): createDbBackendFetch. Supabase mode is the base fetch
+ * itself; bridge mode reroutes only `${NEXT_PUBLIC_SUPABASE_URL}/rest/v1/*`
+ * to BRIDGE_URL with a bridge JWT and no Supabase key, and passes every other
+ * URL through untouched (same objects).
+ */
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { createClient } from "@supabase/supabase-js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DbBackendConfigError } from "./config";
+import { createDbBackendFetch } from "./fetch";
+import { clearBridgeJwtCache } from "./jwt";
+
+const SECRET = "unit-test-bridge-hmac-key-not-used-anywhere-else";
+const SERVICE_KEY = "unit-test-supabase-service-key";
+const SUPABASE_URL = "https://abcdefghijklmnop.supabase.co";
+const BRIDGE_URL = "https://abc123.execute-api.eu-south-1.amazonaws.com/sb12";
+const BRIDGE_REST = `${BRIDGE_URL}/rest/v1`;
+const WS = "11111111-1111-4111-8111-111111111111";
+const USER = "22222222-2222-4222-8222-222222222222";
+const FICTIONAL_PHONE = "+15550100042";
+
+const bridgeEnv = (overrides: Record<string, string | undefined> = {}) => ({
+	DB_BACKEND: "bridge",
+	BRIDGE_URL,
+	BRIDGE_JWT_SECRET: SECRET,
+	NEXT_PUBLIC_SUPABASE_URL: SUPABASE_URL,
+	...overrides,
+});
+
+type Recorded = {
+	readonly input: unknown;
+	readonly init: RequestInit | undefined;
+	readonly url: string;
+	readonly method: string;
+	readonly headers: Record<string, string>;
+	readonly body: string | null;
+};
+
+const recordingFetch = (
+	respond: (url: string) => Response | Promise<Response> = () =>
+		new Response("[]", {
+			status: 200,
+			headers: { "content-type": "application/json" },
+		}),
+) => {
+	const calls: Recorded[] = [];
+	const fn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+		const request = new Request(input, init);
+		calls.push({
+			input,
+			init,
+			url: request.url,
+			method: request.method,
+			headers: Object.fromEntries(request.headers),
+			body: request.body ? await request.text() : null,
+		});
+		return respond(request.url);
+	});
+	return { fetch: fn as unknown as typeof fetch, mock: fn, calls };
+};
+
+const verifyBridgeBearer = (authorization: string | undefined) => {
+	expect(authorization).toMatch(
+		/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/,
+	);
+	const token = (authorization as string).slice("Bearer ".length);
+	const [header, payload, signature] = token.split(".");
+	const expected = createHmac("sha256", SECRET)
+		.update(`${header}.${payload}`)
+		.digest();
+	const actual = Buffer.from(signature, "base64url");
+	expect(
+		actual.length === expected.length && timingSafeEqual(actual, expected),
+	).toBe(true);
+	return {
+		token,
+		header: JSON.parse(Buffer.from(header, "base64url").toString("utf8")),
+		claims: JSON.parse(Buffer.from(payload, "base64url").toString("utf8")),
+	};
+};
+
+beforeEach(() => clearBridgeJwtCache());
+
+afterEach(() => {
+	vi.restoreAllMocks();
+	vi.useRealTimers();
+	clearBridgeJwtCache();
+});
+
+describe("supabase mode (default): the base fetch itself", () => {
+	it.each([
+		[{}],
+		[{ DB_BACKEND: "" }],
+		[{ DB_BACKEND: "supabase" }],
+		// Bridge settings alone never switch the backend.
+		[{ BRIDGE_URL: "http://example.com", BRIDGE_JWT_SECRET: "short" }],
+	])("%j", (env) => {
+		const base = recordingFetch().fetch;
+		expect(createDbBackendFetch(base, { role: "service_role" }, { env })).toBe(
+			base,
+		);
+		// The identity is not used (nor validated) when the flag is off.
+		expect(
+			createDbBackendFetch(base, { role: "authenticated" } as never, { env }),
+		).toBe(base);
+	});
+
+	it("an unknown DB_BACKEND throws at creation", () => {
+		const base = recordingFetch();
+		expect(() =>
+			createDbBackendFetch(
+				base.fetch,
+				{ role: "service_role" },
+				{ env: { DB_BACKEND: "aurora" } },
+			),
+		).toThrow(DbBackendConfigError);
+		expect(base.mock).not.toHaveBeenCalled();
+	});
+});
+
+describe("bridge mode: fail closed at creation", () => {
+	it.each([
+		[
+			"missing BRIDGE_URL",
+			bridgeEnv({ BRIDGE_URL: undefined }),
+			{ role: "service_role" },
+		],
+		[
+			"http to a public host",
+			bridgeEnv({ BRIDGE_URL: "http://bridge.example.com" }),
+			{ role: "service_role" },
+		],
+		[
+			"short secret",
+			bridgeEnv({ BRIDGE_JWT_SECRET: "too-short" }),
+			{ role: "service_role" },
+		],
+		[
+			"missing secret",
+			bridgeEnv({ BRIDGE_JWT_SECRET: undefined }),
+			{ role: "service_role" },
+		],
+		[
+			"bad TTL",
+			bridgeEnv({ BRIDGE_JWT_TTL_SECONDS: "soon" }),
+			{ role: "service_role" },
+		],
+		["authenticated without sub", bridgeEnv(), { role: "authenticated" }],
+		["non-UUID sub", bridgeEnv(), { role: "authenticated", sub: "user-1" }],
+		["role outside the allowlist", bridgeEnv(), { role: "postgres" }],
+	])("%s", (_label, env, identity) => {
+		const base = recordingFetch();
+		expect(() =>
+			createDbBackendFetch(base.fetch, identity as never, { env }),
+		).toThrow(DbBackendConfigError);
+		expect(base.mock).not.toHaveBeenCalled();
+	});
+});
+
+describe("bridge mode: /rest/v1 rewrite", () => {
+	const QUERY =
+		"select=id,status,contact:contacts(id,display_name)&workspace_id=eq.11111111-1111-4111-8111-111111111111" +
+		"&or=(status.eq.open,unread_count.gt.0)&display_name=ilike.*a%20b%2Cc*&order=last_message_at.desc.nullslast&limit=60&offset=0";
+
+	it("string input: URL, query (byte-exact), method, headers, body", async () => {
+		const base = recordingFetch();
+		const bridgeFetch = createDbBackendFetch(
+			base.fetch,
+			{ role: "service_role" },
+			{ env: bridgeEnv() },
+		);
+		const headers = new Headers({
+			apikey: SERVICE_KEY,
+			Authorization: `Bearer ${SERVICE_KEY}`,
+			"Accept-Profile": "public",
+			Prefer: "count=exact",
+			"X-Client-Info": "supabase-js-node/2.104.1",
+		});
+		await bridgeFetch(`${SUPABASE_URL}/rest/v1/conversations?${QUERY}`, {
+			method: "GET",
+			headers,
+		});
+		expect(base.calls).toHaveLength(1);
+		const [call] = base.calls;
+		expect(call.url).toBe(`${BRIDGE_REST}/conversations?${QUERY}`);
+		expect(call.input).toBe(`${BRIDGE_REST}/conversations?${QUERY}`);
+		expect(call.method).toBe("GET");
+		expect(call.headers.apikey).toBeUndefined();
+		const { header, claims } = verifyBridgeBearer(call.headers.authorization);
+		expect(header).toStrictEqual({ alg: "HS256", typ: "JWT" });
+		expect(claims).toMatchObject({
+			iss: "sb12-app",
+			aud: "sb12-bridge",
+			role: "service_role",
+		});
+		expect(claims.sub).toBeUndefined();
+		expect(call.headers).toStrictEqual({
+			"accept-profile": "public",
+			authorization: call.headers.authorization,
+			prefer: "count=exact",
+			"x-client-info": "supabase-js-node/2.104.1",
+		});
+		expect(call.body).toBeNull();
+		// The caller's headers object is not mutated.
+		expect(headers.get("apikey")).toBe(SERVICE_KEY);
+	});
+
+	it("POST with a JSON body, plain-object headers in any case", async () => {
+		const base = recordingFetch();
+		const bridgeFetch = createDbBackendFetch(
+			base.fetch,
+			{ role: "authenticated", sub: USER },
+			{ env: bridgeEnv() },
+		);
+		const body = JSON.stringify({
+			workspace_id: WS,
+			phone_e164: FICTIONAL_PHONE,
+		});
+		await bridgeFetch(
+			`${SUPABASE_URL}/rest/v1/contacts?on_conflict=workspace_id,phone_e164&select=id`,
+			{
+				method: "POST",
+				headers: {
+					APIKEY: SERVICE_KEY,
+					authorization: `Bearer ${SERVICE_KEY}`,
+					"content-type": "application/json",
+					prefer: "resolution=merge-duplicates,return=representation",
+				},
+				body,
+			},
+		);
+		const [call] = base.calls;
+		expect(call.url).toBe(
+			`${BRIDGE_REST}/contacts?on_conflict=workspace_id,phone_e164&select=id`,
+		);
+		expect(call.method).toBe("POST");
+		expect(call.body).toBe(body);
+		expect(call.headers.apikey).toBeUndefined();
+		expect(call.headers["content-type"]).toBe("application/json");
+		expect(call.headers.prefer).toBe(
+			"resolution=merge-duplicates,return=representation",
+		);
+		const { claims } = verifyBridgeBearer(call.headers.authorization);
+		expect(claims).toMatchObject({ role: "authenticated", sub: USER });
+	});
+
+	it("URL input and header tuples", async () => {
+		const base = recordingFetch();
+		const bridgeFetch = createDbBackendFetch(
+			base.fetch,
+			{ role: "service_role" },
+			{ env: bridgeEnv() },
+		);
+		await bridgeFetch(
+			new URL(`${SUPABASE_URL}/rest/v1/rpc/claim_next_outbox_job`),
+			{
+				method: "POST",
+				headers: [
+					["apikey", SERVICE_KEY],
+					["Authorization", `Bearer ${SERVICE_KEY}`],
+					["Content-Type", "application/json"],
+				],
+				body: JSON.stringify({ p_workspace_id: WS }),
+			},
+		);
+		const [call] = base.calls;
+		expect(call.url).toBe(`${BRIDGE_REST}/rpc/claim_next_outbox_job`);
+		expect(call.headers.apikey).toBeUndefined();
+		expect(call.body).toBe(JSON.stringify({ p_workspace_id: WS }));
+		verifyBridgeBearer(call.headers.authorization);
+	});
+
+	it("Request input: method, body and the Request's own headers", async () => {
+		const base = recordingFetch();
+		const bridgeFetch = createDbBackendFetch(
+			base.fetch,
+			{ role: "service_role" },
+			{ env: bridgeEnv() },
+		);
+		const request = new Request(
+			`${SUPABASE_URL}/rest/v1/messages?id=eq.${WS}`,
+			{
+				method: "PATCH",
+				headers: {
+					apikey: SERVICE_KEY,
+					Authorization: `Bearer ${SERVICE_KEY}`,
+					"content-type": "application/json",
+				},
+				body: JSON.stringify({ status: "read" }),
+			},
+		);
+		await bridgeFetch(request);
+		const [call] = base.calls;
+		expect(call.url).toBe(`${BRIDGE_REST}/messages?id=eq.${WS}`);
+		expect(call.method).toBe("PATCH");
+		expect(call.body).toBe(JSON.stringify({ status: "read" }));
+		expect(call.headers.apikey).toBeUndefined();
+		expect(call.headers["content-type"]).toBe("application/json");
+		verifyBridgeBearer(call.headers.authorization);
+	});
+
+	it("non-normalised spellings of the Supabase REST URL are rerouted too", async () => {
+		const base = recordingFetch();
+		const bridgeFetch = createDbBackendFetch(
+			base.fetch,
+			{ role: "service_role" },
+			{ env: bridgeEnv() },
+		);
+		await bridgeFetch(
+			"https://ABCDEFGHIJKLMNOP.supabase.co/rest/v1/workspaces?select=id",
+		);
+		await bridgeFetch(
+			"https://abcdefghijklmnop.supabase.co:443/rest/v1/workspaces?select=id",
+		);
+		await bridgeFetch(`${SUPABASE_URL}/rest/v1`);
+		await bridgeFetch(`${SUPABASE_URL}/rest/v1?select=id`);
+		expect(base.calls.map((call) => call.url)).toStrictEqual([
+			`${BRIDGE_REST}/workspaces?select=id`,
+			`${BRIDGE_REST}/workspaces?select=id`,
+			`${BRIDGE_REST}`,
+			`${BRIDGE_REST}?select=id`,
+		]);
+		for (const call of base.calls)
+			verifyBridgeBearer(call.headers.authorization);
+	});
+
+	it("a Supabase URL with a base path and a localhost/.internal bridge", async () => {
+		const base = recordingFetch();
+		const bridgeFetch = createDbBackendFetch(
+			base.fetch,
+			{ role: "service_role" },
+			{
+				env: bridgeEnv({ BRIDGE_URL: "http://postgrest.sb12.internal:8080/" }),
+				supabaseUrl: "http://kong.local:8000/base/",
+			},
+		);
+		await bridgeFetch(
+			"http://kong.local:8000/base/rest/v1/templates?select=id",
+		);
+		await bridgeFetch("http://kong.local:8000/rest/v1/templates?select=id");
+		expect(base.calls.map((call) => call.url)).toStrictEqual([
+			"http://postgrest.sb12.internal:8080/rest/v1/templates?select=id",
+			"http://kong.local:8000/rest/v1/templates?select=id",
+		]);
+	});
+
+	it("reuses one bearer across calls", async () => {
+		const base = recordingFetch();
+		const bridgeFetch = createDbBackendFetch(
+			base.fetch,
+			{ role: "service_role" },
+			{ env: bridgeEnv() },
+		);
+		await bridgeFetch(`${SUPABASE_URL}/rest/v1/a`);
+		await bridgeFetch(`${SUPABASE_URL}/rest/v1/b`);
+		expect(base.calls[0].headers.authorization).toBe(
+			base.calls[1].headers.authorization,
+		);
+	});
+});
+
+describe("bridge mode: every other URL passes through untouched", () => {
+	const passthrough = [
+		`${SUPABASE_URL}/auth/v1/admin/users/${USER}`,
+		`${SUPABASE_URL}/auth/v1/admin/logout?scope=global`,
+		`${SUPABASE_URL}/storage/v1/object/list/media`,
+		`${SUPABASE_URL}/storage/v1/object/media/rest/v1/file.png`,
+		`${SUPABASE_URL}/realtime/v1/api/broadcast`,
+		`${SUPABASE_URL}/functions/v1/hello`,
+		`${SUPABASE_URL}/rest/v10/workspaces`,
+		`${SUPABASE_URL}/rest/v1x/workspaces`,
+		"http://abcdefghijklmnop.supabase.co/rest/v1/workspaces",
+		"https://abcdefghijklmnop.supabase.co.evil.example/rest/v1/workspaces",
+		"https://graph.facebook.com/v23.0/me?fields=id",
+	];
+
+	it.each(
+		passthrough,
+	)("%s: same input and init objects, headers intact", async (url) => {
+		const base = recordingFetch();
+		const bridgeFetch = createDbBackendFetch(
+			base.fetch,
+			{ role: "service_role" },
+			{ env: bridgeEnv() },
+		);
+		const init = {
+			method: "POST",
+			headers: new Headers({
+				apikey: SERVICE_KEY,
+				Authorization: `Bearer ${SERVICE_KEY}`,
+			}),
+			body: "{}",
+		};
+		await bridgeFetch(url, init);
+		expect(base.mock).toHaveBeenCalledTimes(1);
+		expect(base.mock.mock.calls[0][0]).toBe(url);
+		expect(base.mock.mock.calls[0][1]).toBe(init);
+		expect(base.calls[0].headers.apikey).toBe(SERVICE_KEY);
+		expect(base.calls[0].headers.authorization).toBe(`Bearer ${SERVICE_KEY}`);
+	});
+
+	it("URL and Request inputs pass through as the same objects", async () => {
+		const base = recordingFetch();
+		const bridgeFetch = createDbBackendFetch(
+			base.fetch,
+			{ role: "service_role" },
+			{ env: bridgeEnv() },
+		);
+		const url = new URL(`${SUPABASE_URL}/storage/v1/object/list/media`);
+		const request = new Request(`${SUPABASE_URL}/auth/v1/admin/users/${USER}`, {
+			headers: { apikey: SERVICE_KEY },
+		});
+		await bridgeFetch(url);
+		await bridgeFetch(request);
+		expect(base.mock.mock.calls[0][0]).toBe(url);
+		expect(base.mock.mock.calls[0][1]).toBeUndefined();
+		expect(base.mock.mock.calls[1][0]).toBe(request);
+		expect(base.calls[1].headers.apikey).toBe(SERVICE_KEY);
+	});
+});
+
+describe("bridge mode through real supabase-js", () => {
+	const ops = async (fetchImpl: typeof fetch) => {
+		const client = createClient(SUPABASE_URL, SERVICE_KEY, {
+			global: { fetch: fetchImpl },
+		});
+		await client
+			.from("conversations")
+			.select("id, contact:contacts(id)")
+			.eq("workspace_id", WS)
+			.limit(5);
+		await client
+			.from("contacts")
+			.upsert(
+				{ workspace_id: WS, phone_e164: FICTIONAL_PHONE },
+				{ onConflict: "workspace_id,phone_e164" },
+			);
+		await client.rpc("claim_next_outbox_job", { p_workspace_id: WS });
+		await client.auth.admin.getUserById(USER);
+		await client.storage.from("media").list("synthetic");
+		await client.functions.invoke("hello", { body: { ping: 1 } });
+	};
+
+	it("REST goes to the bridge; auth, storage and functions requests are byte-identical to supabase mode", async () => {
+		const supabaseMode = recordingFetch();
+		await ops(
+			createDbBackendFetch(
+				supabaseMode.fetch,
+				{ role: "service_role" },
+				{ env: {} },
+			),
+		);
+		const bridgeMode = recordingFetch();
+		await ops(
+			createDbBackendFetch(
+				bridgeMode.fetch,
+				{ role: "service_role" },
+				{ env: bridgeEnv() },
+			),
+		);
+
+		expect(
+			bridgeMode.calls.map((call) => call.url.split("?")[0]),
+		).toStrictEqual([
+			`${BRIDGE_REST}/conversations`,
+			`${BRIDGE_REST}/contacts`,
+			`${BRIDGE_REST}/rpc/claim_next_outbox_job`,
+			`${SUPABASE_URL}/auth/v1/admin/users/${USER}`,
+			`${SUPABASE_URL}/storage/v1/object/list/media`,
+			`${SUPABASE_URL}/functions/v1/hello`,
+		]);
+		const strip = ({ input: _input, init: _init, ...rest }: Recorded) => rest;
+		for (const [index, call] of bridgeMode.calls.entries()) {
+			const before = supabaseMode.calls[index];
+			if (index < 3) {
+				expect(call.url).toBe(
+					before.url.replace(`${SUPABASE_URL}/rest/v1`, BRIDGE_REST),
+				);
+				expect(call.method).toBe(before.method);
+				expect(call.body).toBe(before.body);
+				expect(before.headers.apikey).toBe(SERVICE_KEY);
+				expect(call.headers.apikey).toBeUndefined();
+				const { authorization: _bridgeAuth, ...bridgeRest } = call.headers;
+				const {
+					authorization: _supabaseAuth,
+					apikey: _apikey,
+					...supabaseRest
+				} = before.headers;
+				expect(bridgeRest).toStrictEqual(supabaseRest);
+				expect(verifyBridgeBearer(call.headers.authorization).claims.role).toBe(
+					"service_role",
+				);
+			} else {
+				expect(strip(call)).toStrictEqual(strip(before));
+				expect(call.headers.apikey).toBe(SERVICE_KEY);
+				expect(call.headers.authorization).toBe(`Bearer ${SERVICE_KEY}`);
+			}
+		}
+	});
+});
+
+describe("DB_BRIDGE_TIMING=log", () => {
+	const lines = (spy: { mock: { calls: unknown[][] } }) =>
+		spy.mock.calls
+			.filter((args) => args[0] === "[db-bridge-timing]")
+			.map((args) => JSON.parse(String(args[1])));
+
+	it("one line per bridge call: method, path without query, status, client ms, Server-Timing total", async () => {
+		const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+		const base = recordingFetch((url) =>
+			url.includes("/conversations")
+				? new Response("[]", {
+						status: 200,
+						headers: {
+							"server-timing":
+								"jwt;dur=0.3, parse;dur=0.1, plan;dur=0.2, transaction;dur=2.4, response;dur=0.3",
+						},
+					})
+				: new Response(null, { status: 204 }),
+		);
+		const bridgeFetch = createDbBackendFetch(
+			base.fetch,
+			{ role: "service_role" },
+			{
+				env: bridgeEnv({ DB_BRIDGE_TIMING: "log" }),
+			},
+		);
+		await bridgeFetch(
+			`${SUPABASE_URL}/rest/v1/conversations?phone_e164=eq.${encodeURIComponent(FICTIONAL_PHONE)}`,
+		);
+		await bridgeFetch(`${SUPABASE_URL}/rest/v1/messages?id=eq.${WS}`, {
+			method: "delete",
+		});
+		await bridgeFetch(`${SUPABASE_URL}/auth/v1/admin/users/${USER}`);
+		const logged = lines(info);
+		expect(logged).toHaveLength(2);
+		expect(logged[0]).toMatchObject({
+			method: "GET",
+			path: "/rest/v1/conversations",
+			status: 200,
+			server_ms: 3.3,
+		});
+		expect(logged[1]).toMatchObject({
+			method: "DELETE",
+			path: "/rest/v1/messages",
+			status: 204,
+			server_ms: null,
+		});
+		for (const line of logged) {
+			expect(Object.keys(line).sort()).toStrictEqual([
+				"client_ms",
+				"method",
+				"path",
+				"server_ms",
+				"status",
+			]);
+			expect(typeof line.client_ms).toBe("number");
+			expect(line.client_ms).toBeGreaterThanOrEqual(0);
+		}
+		const output = JSON.stringify(info.mock.calls);
+		expect(output).not.toContain("5550100042");
+		expect(output).not.toContain(WS);
+		expect(output).not.toContain("?");
+	});
+
+	it("a failing call logs status error and rethrows the same error", async () => {
+		const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+		const failure = new TypeError("fetch failed");
+		const base = vi.fn(async () => {
+			throw failure;
+		}) as unknown as typeof fetch;
+		const bridgeFetch = createDbBackendFetch(
+			base,
+			{ role: "service_role" },
+			{
+				env: bridgeEnv({ DB_BRIDGE_TIMING: "log" }),
+			},
+		);
+		await expect(
+			bridgeFetch(`${SUPABASE_URL}/rest/v1/workspaces?select=id`),
+		).rejects.toBe(failure);
+		expect(lines(info)).toMatchObject([
+			{
+				method: "GET",
+				path: "/rest/v1/workspaces",
+				status: "error",
+				server_ms: null,
+			},
+		]);
+	});
+
+	it("is off by default", async () => {
+		const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+		const base = recordingFetch();
+		const bridgeFetch = createDbBackendFetch(
+			base.fetch,
+			{ role: "service_role" },
+			{ env: bridgeEnv() },
+		);
+		await bridgeFetch(`${SUPABASE_URL}/rest/v1/workspaces?select=id`);
+		expect(info).not.toHaveBeenCalled();
+	});
+});
+
+describe("secrets never reach logs or error messages", () => {
+	it("config errors, bridge calls, passthrough calls and failures", async () => {
+		const methods = ["log", "info", "warn", "error", "debug", "trace"] as const;
+		const spies = methods.map((method) =>
+			vi.spyOn(console, method).mockImplementation(() => undefined),
+		);
+		const messages: string[] = [];
+		const capture = (fn: () => unknown) => {
+			try {
+				fn();
+			} catch (error) {
+				messages.push(
+					String((error as Error).message),
+					String((error as Error).stack),
+				);
+			}
+		};
+		capture(() =>
+			createDbBackendFetch(
+				fetch,
+				{ role: "service_role" },
+				{ env: bridgeEnv({ BRIDGE_JWT_SECRET: SECRET.slice(0, 20) }) },
+			),
+		);
+		capture(() =>
+			createDbBackendFetch(
+				fetch,
+				{ role: "service_role" },
+				{
+					env: bridgeEnv({
+						BRIDGE_URL: `https://ops:${SECRET}@bridge.example.com`,
+					}),
+				},
+			),
+		);
+		capture(() =>
+			createDbBackendFetch(
+				fetch,
+				{ role: "authenticated", sub: SECRET } as never,
+				{ env: bridgeEnv() },
+			),
+		);
+		capture(() =>
+			createDbBackendFetch(fetch, { role: SECRET } as never, {
+				env: bridgeEnv(),
+			}),
+		);
+		expect(messages).toHaveLength(8);
+
+		const base = recordingFetch((url) =>
+			url.includes("/fails")
+				? Promise.reject(new TypeError("fetch failed"))
+				: new Response("[]", { status: 200 }),
+		);
+		const bridgeFetch = createDbBackendFetch(
+			base.fetch,
+			{ role: "service_role" },
+			{
+				env: bridgeEnv({ DB_BRIDGE_TIMING: "log" }),
+			},
+		);
+		await bridgeFetch(`${SUPABASE_URL}/rest/v1/workspaces?select=id`, {
+			headers: { apikey: SERVICE_KEY },
+		});
+		await bridgeFetch(`${SUPABASE_URL}/auth/v1/admin/users/${USER}`, {
+			headers: { apikey: SERVICE_KEY },
+		});
+		await bridgeFetch(`${SUPABASE_URL}/rest/v1/fails`).catch((error: Error) => {
+			messages.push(error.message, String(error.stack));
+		});
+
+		const bearer = base.calls[0].headers.authorization.slice("Bearer ".length);
+		const printed = JSON.stringify(spies.map((spy) => spy.mock.calls));
+		for (const text of [printed, ...messages]) {
+			expect(text).not.toContain(SECRET);
+			expect(text).not.toContain(SECRET.slice(0, 20));
+			expect(text).not.toContain(SERVICE_KEY);
+			expect(text).not.toContain(bearer);
+			expect(text).not.toContain(bearer.split(".")[2]);
+		}
+	});
+});
