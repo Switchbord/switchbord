@@ -15,27 +15,38 @@
  *  4. S3 metadata (RAW_METADATA_KEYS, untrusted strings): `source` must be a
  *     WebhookSource (else `invalid_metadata`, keep); the signature counts only
  *     when well-formed; `w` only when it is a UUID.
- *  5. The bytes are decoded like `request.text()` (TextDecoder: UTF-8, BOM
- *     stripped, invalid sequences → U+FFFD) and the workspace is resolved
- *     exactly like the api: `w` hint, overridden by the unambiguous phone
- *     number id (resolveWorkspaceByPhoneNumberId), else by the template
- *     lifecycle WABA id (resolveWorkspaceByWabaId).
- *  6. Tenant-bound re-check, computed as the api computes signatureValid: the
- *     secret is resolveWorkspaceSecret("webhook-signing-secret", workspace)
- *     with the api's catch → undefined; with no workspace, the platform
- *     WEBHOOK_SIGNATURE_SECRET only when SELF_HOSTED=true. The HMAC is checked
- *     on the bytes (verifyMetaSignature, constant time) and only when the bytes
- *     are canonical UTF-8 (they re-encode to themselves). Then bytes = UTF-8 of
- *     the api's rawBody, so this equals the api's isMetaSignatureValid(rawBody)
- *     and sha256(bytes) equals the api's bodyHash. Not valid →
- *     `signature_mismatch`: NO OLTP row (stricter than the api, which records a
- *     signature_valid=false row; BORD-1110 AC, MSG-03), warn log
- *     `ingest.signature_mismatch` (metric filter), delete.
- *  7. Valid: the api's rows. invalid_json / invalid_payload rows (same payload
- *     shapes, no job) → delete; otherwise the topic row (phoneNumberId, wabaId)
- *     and the process_webhook_event job (same dedupe key, priority, workspace
- *     from the row, payload); the duplicate outbox conflict is success
- *     (`duplicate`). DB errors → `transient_error` (keep).
+ *  5. Verdicts that need no lookup (D-6: the only mismatches that delete):
+ *     no well-formed signature → `missing_signature`; bytes that are not
+ *     canonical UTF-8 (they must re-encode to themselves) →
+ *     `non_canonical_body`. Then bytes = UTF-8 of the api's rawBody (decoded
+ *     like `request.text()`: TextDecoder, BOM stripped, invalid → U+FFFD), so
+ *     the HMAC on the bytes is the api's isMetaSignatureValid(rawBody) and
+ *     sha256(bytes) is the api's bodyHash.
+ *  6. Workspace, as the api resolves it (`w` hint, overridden by the
+ *     unambiguous phone number id, else by the template lifecycle WABA id), but
+ *     failing closed (ADR D-6, review pr-1652 B2): the resolvers return
+ *     undefined for "not found" and for every DB error, so in hosted mode a
+ *     body that names such an id whose lookup returns nothing is
+ *     `transient_error` (keep), never a fallback to `?w=` or to "no workspace".
+ *     Self-hosted (single tenant) keeps the api's fallback.
+ *  7. Tenant-bound re-check: resolveWorkspaceSecret("webhook-signing-secret",
+ *     workspace); any throw (the TypeError of a failed workspace read,
+ *     vault_rpc_error, vault_secret_missing) is `transient_error` (keep). With
+ *     no workspace: the platform WEBHOOK_SIGNATURE_SECRET only when
+ *     SELF_HOSTED=true. HMAC via verifyMetaSignature (constant time). Not valid
+ *     → `signature_mismatch`: NO OLTP row (BORD-1110 AC, MSG-03), warn log
+ *     `ingest.signature_mismatch` on every receive (metric filter), and the
+ *     message is KEPT (→ DLQ after 5 receives, S3 keeps the body) whenever a
+ *     lookup took part (D-6, review B1); deleted only when no lookup did.
+ *  8. Valid: the api's rows with the api's inputs. invalid_json /
+ *     invalid_payload (no job) → delete once stored (in hosted mode the adapter
+ *     cannot place them, exactly as for the api: transient, kept). Otherwise
+ *     the topic row (phoneNumberId, wabaId); phone A + template WABA B →
+ *     `routing_conflict`; the row's workspace must equal the verified one
+ *     (the adapter routes the row itself and the dedupe key is global), else
+ *     no job + `routing_conflict` (kept); then the process_webhook_event job
+ *     (same dedupe key, priority, workspace, payload); the duplicate outbox
+ *     conflict is success (`duplicate`). DB errors → `transient_error` (keep).
  *
  * Dedupe key: `${source}:${msg.sha256}` — the api's `${source}:${deliveryId ??
  * bodyHash}` with deliveryId absent (Meta sends none, F3); see step 6 for
@@ -99,13 +110,17 @@ export const INGEST_OUTCOMES = [
 ] as const;
 export type IngestOutcome = (typeof INGEST_OUTCOMES)[number];
 
-/** Deleted outcomes; every other one is kept for redelivery (→ DLQ after 5). */
+/**
+ * Deleted outcomes; every other one is kept for redelivery (→ DLQ after 5).
+ * `signature_mismatch` decides per verdict: deleted only when no lookup took
+ * part (missing signature, non-canonical body, nothing to resolve), kept
+ * otherwise (ADR D-6).
+ */
 export const DELETING_OUTCOMES: ReadonlySet<IngestOutcome> = new Set([
 	"recorded",
 	"duplicate",
 	"invalid_json",
 	"invalid_payload",
-	"signature_mismatch",
 	"invalid_message",
 ]);
 
@@ -161,27 +176,6 @@ const errorHaystack = (error: unknown) =>
 	error instanceof Error
 		? `${error.name}\n${error.message}\n${error.stack ?? ""}`.toLowerCase()
 		: String(error).toLowerCase();
-
-/** apps/api/lib/meta-webhook.ts:345-365, verbatim patterns. */
-const isLikelyTransientDatabaseError = (error: unknown): boolean => {
-	const haystack = errorHaystack(error);
-	return (
-		haystack.includes("echeckouttimeout") ||
-		haystack.includes("edbhandlerexited") ||
-		haystack.includes("connection terminated") ||
-		haystack.includes("connection refused") ||
-		haystack.includes("connection reset") ||
-		haystack.includes("connection closed") ||
-		haystack.includes("connect etimedout") ||
-		haystack.includes("etimedout") ||
-		haystack.includes("econnreset") ||
-		haystack.includes("econnrefused") ||
-		haystack.includes("fetch failed") ||
-		haystack.includes("network request failed") ||
-		haystack.includes("timeout") ||
-		haystack.includes("pool")
-	);
-};
 
 /** apps/api/lib/meta-webhook.ts:367-370. */
 const isDuplicateWebhookOutboxJobError = (error: unknown): boolean =>
@@ -242,7 +236,8 @@ const readRawMetadata = (metadata: RawWebhookMetadata): RawMetadata => {
 				? (source as WebhookSource)
 				: null,
 		signature: isWellFormedMetaSignature(signature) ? signature : null,
-		workspaceHint: hint !== undefined && UUID.test(hint) ? hint : undefined,
+		workspaceHint:
+			hint !== undefined && UUID.test(hint) ? hint.toLowerCase() : undefined,
 		edgeKey:
 			edgeKey !== undefined && EDGE_KEY_ID.test(edgeKey) ? edgeKey : undefined,
 	};
@@ -262,8 +257,9 @@ export const createIngestProcessor = (deps: IngestProcessorDeps) => {
 		const finish = (
 			outcome: IngestOutcome,
 			extra: Record<string, unknown> = {},
+			deleteMessage: boolean = DELETING_OUTCOMES.has(outcome),
 		): IngestResult => {
-			const shouldDelete = DELETING_OUTCOMES.has(outcome);
+			const shouldDelete = deleteMessage;
 			const { event, level } = OUTCOME_LOG[outcome];
 			log(level, {
 				event,
@@ -325,79 +321,107 @@ export const createIngestProcessor = (deps: IngestProcessorDeps) => {
 			const bodyHash = parsed.sha256;
 			const dedupeKey = `${source}:${bodyHash}`;
 
-			// meta-webhook.ts:510-528.
+			// Step 5: verdicts that need no lookup.
+			stage = "verify_signature";
+			const signature = metadata.signature;
+			if (signature === null) {
+				return finish(
+					"signature_mismatch",
+					{ stage, reason: "missing_signature" },
+					true,
+				);
+			}
+			if (!Buffer.from(rawBody, "utf8").equals(bytes)) {
+				return finish(
+					"signature_mismatch",
+					{ stage, reason: "non_canonical_body" },
+					true,
+				);
+			}
+
+			// Step 6: meta-webhook.ts:510-528, failing closed in hosted mode.
 			stage = "resolve_workspace";
 			let resolvedWorkspaceId = metadata.workspaceHint;
 			let resolvedWabaId: string | undefined;
+			let lookupConsulted = false;
+			let quickParse: unknown;
+			let isJson = true;
 			try {
-				const quickParse = JSON.parse(rawBody) as unknown;
-				const earlyPhoneNumberId = extractUnambiguousPhoneNumberId(quickParse);
-				resolvedWabaId = extractTemplateLifecycleWabaId(quickParse);
-				if (earlyPhoneNumberId) {
-					resolvedWorkspaceId =
-						(await resolveWorkspaceByPhoneNumberId(earlyPhoneNumberId)) ??
-						resolvedWorkspaceId;
-				} else if (resolvedWabaId) {
-					resolvedWorkspaceId =
-						(await resolveWorkspaceByWabaId(resolvedWabaId)) ??
-						resolvedWorkspaceId;
-				}
+				quickParse = JSON.parse(rawBody) as unknown;
 			} catch {
 				// Non-JSON body: the workspace stays the hint (api behaviour).
+				isJson = false;
+			}
+			if (isJson) {
+				const earlyPhoneNumberId = extractUnambiguousPhoneNumberId(quickParse);
+				resolvedWabaId = extractTemplateLifecycleWabaId(quickParse);
+				let named = false;
+				let routed: string | undefined;
+				try {
+					if (earlyPhoneNumberId) {
+						named = true;
+						routed = await resolveWorkspaceByPhoneNumberId(earlyPhoneNumberId);
+					} else if (resolvedWabaId) {
+						named = true;
+						routed = await resolveWorkspaceByWabaId(resolvedWabaId);
+					}
+				} catch {
+					routed = undefined;
+				}
+				if (named) {
+					lookupConsulted = true;
+					if (routed) {
+						resolvedWorkspaceId = routed;
+					} else if (!isSelfHosted()) {
+						return finish("transient_error", {
+							stage,
+							reason: "unresolved_routing_id",
+						});
+					}
+				}
 			}
 
-			// meta-webhook.ts:529-548.
+			// Step 7: meta-webhook.ts:529-548; every throw is transient (D-6).
 			stage = "resolve_signature_secret";
 			let signatureSecret: string | undefined;
-			let secretLookupFailed = false;
 			if (resolvedWorkspaceId) {
+				lookupConsulted = true;
 				try {
 					signatureSecret = await resolveWorkspaceSecret(
 						"webhook-signing-secret",
 						resolvedWorkspaceId,
 					);
 				} catch (error) {
-					// A transient DB/Vault error is not a verdict: keep the message
-					// (the api would record an unprocessed invalid row instead).
-					if (isLikelyTransientDatabaseError(error)) {
-						return finish("transient_error", {
-							stage,
-							error: errorName(error),
-						});
-					}
-					signatureSecret = undefined;
-					secretLookupFailed = true;
+					return finish("transient_error", {
+						stage,
+						error: errorName(error),
+					});
 				}
 			} else if (isSelfHosted()) {
 				signatureSecret = process.env.WEBHOOK_SIGNATURE_SECRET;
 			}
 
 			stage = "verify_signature";
-			const signature = metadata.signature;
-			const canonicalUtf8 = Buffer.from(rawBody, "utf8").equals(bytes);
 			const signatureValid =
-				signature !== null &&
-				canonicalUtf8 &&
 				signatureSecret !== undefined &&
 				verifyMetaSignature(bytes, signature, signatureSecret);
-			const mismatch = (reason: string) =>
-				finish("signature_mismatch", {
-					stage,
-					reason,
-					...(resolvedWorkspaceId ? { workspaceId: resolvedWorkspaceId } : {}),
-				});
-			if (!signatureValid || signature === null) {
-				return mismatch(
-					signature === null
-						? "missing_signature"
-						: !signatureSecret
-							? secretLookupFailed
-								? "secret_lookup_failed"
-								: "no_secret"
-							: !canonicalUtf8
-								? "non_canonical_body"
-								: "signature_invalid",
+			// Kept whenever a lookup took part: the resolvers cannot tell "not
+			// found" from "DB down", and a redrive re-checks it (D-6).
+			const mismatch = (reason: string, extra: Record<string, unknown> = {}) =>
+				finish(
+					"signature_mismatch",
+					{
+						stage,
+						reason,
+						...(resolvedWorkspaceId
+							? { workspaceId: resolvedWorkspaceId }
+							: {}),
+						...extra,
+					},
+					!lookupConsulted && reason !== "routing_conflict",
 				);
+			if (!signatureValid) {
+				return mismatch(signatureSecret ? "signature_invalid" : "no_secret");
 			}
 
 			// The edge only stores headers, not the request: record the one we have,
@@ -412,13 +436,6 @@ export const createIngestProcessor = (deps: IngestProcessorDeps) => {
 				rawBody,
 				traceId,
 			};
-			// The api's invalid rows carry no routing input, so in hosted mode the
-			// adapter cannot place them (it throws, the api answers 503 forever).
-			// Here they are bound to the workspace whose secret verified them.
-			const verifiedWorkspace = resolvedWorkspaceId
-				? { workspaceId: resolvedWorkspaceId }
-				: {};
-
 			let parsedBody: unknown = null;
 			try {
 				parsedBody = JSON.parse(rawBody) as unknown;
@@ -427,7 +444,6 @@ export const createIngestProcessor = (deps: IngestProcessorDeps) => {
 				stage = "record_invalid_json";
 				const event = await recordWebhookEvent({
 					...common,
-					...verifiedWorkspace,
 					topic: "invalid_json",
 					payload: { parseError: true, bodyHash },
 				});
@@ -443,7 +459,6 @@ export const createIngestProcessor = (deps: IngestProcessorDeps) => {
 				stage = "record_invalid_payload";
 				const event = await recordWebhookEvent({
 					...common,
-					...verifiedWorkspace,
 					topic: "invalid_payload",
 					payload: {
 						validationIssues: payload.error.flatten(),
@@ -467,7 +482,10 @@ export const createIngestProcessor = (deps: IngestProcessorDeps) => {
 				// The api verified with the phone number's workspace, but the adapter
 				// routes the row by WABA first: require both to be the same tenant.
 				stage = "verify_routing";
-				if ((await resolveWorkspaceByWabaId(wabaId)) !== resolvedWorkspaceId) {
+				const routedByWaba = await resolveWorkspaceByWabaId(wabaId).catch(
+					() => undefined,
+				);
+				if (routedByWaba !== resolvedWorkspaceId) {
 					return mismatch("routing_conflict");
 				}
 			}
@@ -481,6 +499,17 @@ export const createIngestProcessor = (deps: IngestProcessorDeps) => {
 				wabaId,
 			});
 			fields.webhookEventId = webhookEvent.id;
+			// D-6: the adapter routes the row itself and the dedupe key is global, so
+			// queue nothing unless the row sits in the workspace that verified it.
+			if (
+				resolvedWorkspaceId &&
+				webhookEvent.workspace_id !== resolvedWorkspaceId
+			) {
+				stage = "verify_row_workspace";
+				return mismatch("routing_conflict", {
+					rowWorkspaceId: webhookEvent.workspace_id,
+				});
+			}
 			fields.workspaceId = webhookEvent.workspace_id;
 
 			// meta-webhook.ts:690-730.
