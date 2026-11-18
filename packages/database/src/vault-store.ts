@@ -6,6 +6,7 @@ import type {
 import { Pool } from "pg";
 import { keys } from "../keys";
 import { createAdminClient } from "./admin-client";
+import { getKmsTenantSecretStore, resolveVaultBackend } from "./tenant-secrets";
 
 type ValidationDetails = {
 	readonly endpoint?: string;
@@ -535,6 +536,9 @@ const toBinding = (row: SecretBindingRow): WorkspaceSecretBinding => ({
 export const listWorkspaceSecretBindings = async (
 	workspaceId: string,
 ): Promise<readonly WorkspaceSecretBinding[]> => {
+	if (resolveVaultBackend() === "kms") {
+		return listWorkspaceSecretBindingsFromKms(workspaceId);
+	}
 	if (!hasDatabaseUrl()) {
 		return [];
 	}
@@ -569,6 +573,9 @@ export const storeWorkspaceSecret = async (input: {
 	readonly kind: WorkspaceSecretKind;
 	readonly secret: string;
 }) => {
+	if (resolveVaultBackend() === "kms") {
+		return storeWorkspaceSecretInKms(input);
+	}
 	const client = await getPool().connect();
 	const secret = input.secret.trim();
 
@@ -747,6 +754,9 @@ const doReadWorkspaceSecret = async (
 	},
 	capturedGeneration: number,
 ): Promise<string | undefined> => {
+	if (resolveVaultBackend() === "kms") {
+		return doReadWorkspaceSecretFromKms(input, capturedGeneration);
+	}
 	if (!hasSupabaseConfig()) {
 		if (isSelfHosted()) {
 			const value = input.fallbackValue?.trim() ?? undefined;
@@ -895,6 +905,9 @@ export const updateWorkspaceSecretValidation = async (input: {
 	readonly errorMessage?: string;
 	readonly validationDetails?: ValidationDetails;
 }) => {
+	if (resolveVaultBackend() === "kms") {
+		return updateWorkspaceSecretValidationInKms(input);
+	}
 	if (!hasDatabaseUrl()) {
 		return;
 	}
@@ -942,6 +955,9 @@ export const updateWorkspaceSecretValidation = async (input: {
 export const resolveWorkspaceByVerifyToken = async (
 	verifyToken: string,
 ): Promise<string | undefined> => {
+	if (resolveVaultBackend() === "kms") {
+		return resolveWorkspaceByVerifyTokenFromKms(verifyToken);
+	}
 	if (!verifyToken || !hasSupabaseConfig()) {
 		return undefined;
 	}
@@ -963,6 +979,149 @@ export const resolveWorkspaceByVerifyToken = async (
 		}
 
 		return (data as string | null | undefined) ?? undefined;
+	} catch {
+		return undefined;
+	}
+};
+
+// ── VAULT_BACKEND=kms (BORD-1113, C4) ─────────────────────────────────────
+// Same contract as the Vault path above: the cache, negative cache,
+// singleflight and generation guard in readWorkspaceSecret wrap this backend
+// unchanged, `vault_*` errors are surfaced and never cached, missing secrets
+// follow the SELF_HOSTED / allowMissing fallbacks. Every database access is a
+// service-role RPC (tenant-secrets/kms-store.ts): no pg.Pool, no
+// SUPABASE_DB_URL, so it also works with DB_BACKEND=bridge on Aurora.
+const doReadWorkspaceSecretFromKms = async (
+	input: {
+		readonly workspaceId: string;
+		readonly kind: WorkspaceSecretKind;
+		readonly fallbackValue?: string;
+		readonly allowMissing?: boolean;
+	},
+	capturedGeneration: number,
+): Promise<string | undefined> => {
+	const fallback = (): string | undefined => {
+		const value = input.fallbackValue?.trim() ?? undefined;
+		maybeSetCachedSecret(
+			input.workspaceId,
+			input.kind,
+			value,
+			true,
+			capturedGeneration,
+		);
+		return value;
+	};
+	if (!hasSupabaseConfig()) {
+		if (isSelfHosted() || input.allowMissing) {
+			return fallback();
+		}
+		throw new Error(
+			`vault_unavailable: Cannot resolve workspace secret "${input.kind}" ` +
+				`— SUPABASE_URL and service role key are not configured. ` +
+				`Set SELF_HOSTED=true to enable env-var fallback, ` +
+				`or configure NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SECRET_KEY.`,
+		);
+	}
+	let secret: string | undefined;
+	try {
+		secret = await getKmsTenantSecretStore().read({
+			workspaceId: input.workspaceId,
+			kind: input.kind,
+		});
+	} catch (error) {
+		if (error instanceof Error && error.message.startsWith("vault_")) {
+			throw error;
+		}
+		if (isSelfHosted() || input.allowMissing) {
+			return fallback();
+		}
+		throw new Error(
+			`vault_read_error: Failed to read "${input.kind}" from vault for workspace ${input.workspaceId}. ` +
+				`Set SELF_HOSTED=true to enable env-var fallback.`,
+		);
+	}
+	if (secret) {
+		maybeSetCachedSecret(
+			input.workspaceId,
+			input.kind,
+			secret,
+			false,
+			capturedGeneration,
+		);
+		return secret;
+	}
+	if (isSelfHosted() || input.allowMissing) {
+		return fallback();
+	}
+	throw new Error(
+		`vault_secret_missing: No vault entry for "${input.kind}" in workspace ${input.workspaceId}. ` +
+			`Set SELF_HOSTED=true to enable env-var fallback, or store the secret via the workspace settings UI.`,
+	);
+};
+
+const storeWorkspaceSecretInKms = async (input: {
+	readonly workspaceId: string;
+	readonly actorUserId?: string;
+	readonly kind: WorkspaceSecretKind;
+	readonly secret: string;
+}) => {
+	const secret = input.secret.trim();
+	if (!secret) {
+		throw new Error("secret_value_required");
+	}
+	await getKmsTenantSecretStore().store({
+		workspaceId: input.workspaceId,
+		kind: input.kind,
+		secret,
+		maskedHint: maskSecret(secret),
+		actorUserId: input.actorUserId,
+	});
+	// The upsert RPC is one transaction: it returned, so the write committed.
+	invalidateWorkspaceSecret(input.workspaceId, input.kind);
+};
+
+const listWorkspaceSecretBindingsFromKms = async (
+	workspaceId: string,
+): Promise<readonly WorkspaceSecretBinding[]> => {
+	if (!hasSupabaseConfig()) {
+		return [];
+	}
+	try {
+		const rows = await getKmsTenantSecretStore().listBindings(workspaceId);
+		return rows.map(toBinding);
+	} catch {
+		return [];
+	}
+};
+
+const updateWorkspaceSecretValidationInKms = async (input: {
+	readonly workspaceId: string;
+	readonly kind: WorkspaceSecretKind;
+	readonly lastErrorCode?: string;
+	readonly validationStatus: CredentialValidationStatus;
+	readonly errorMessage?: string;
+	readonly validationDetails?: ValidationDetails;
+}) => {
+	if (!hasSupabaseConfig()) {
+		return;
+	}
+	try {
+		await getKmsTenantSecretStore().updateValidation(input);
+	} catch {
+		return;
+	}
+};
+
+const resolveWorkspaceByVerifyTokenFromKms = async (
+	verifyToken: string,
+): Promise<string | undefined> => {
+	if (!verifyToken || !hasSupabaseConfig()) {
+		return undefined;
+	}
+	try {
+		return await getKmsTenantSecretStore().resolveWorkspaceByVerifyToken(
+			verifyToken,
+		);
 	} catch {
 		return undefined;
 	}
