@@ -105,7 +105,8 @@ export const createFakeRelayDb = (
 				ws.leaseOwner = String(args.p_owner);
 				const changes = ws.changes
 					.filter((change) => change.seq > ws.publishedSeq)
-					.slice(0, Number(args.p_limit));
+					// RT-1 clamps p_limit to 1..500 (realtime_claim_publish_batch).
+					.slice(0, Math.min(Number(args.p_limit), 500));
 				return {
 					data: {
 						acquired: true,
