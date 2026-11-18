@@ -103,6 +103,35 @@ VERCEL_MEDIA_ADDRESSES = {
     "aws_iam_role.vercel_media[0]",
     "aws_iam_role_policy.vercel_media[0]",
 }
+# KMS (BORD-1113, kms.tf). In a key policy Resource "*" means "this key" (AWS KMS docs), so it passes
+# there and only there. A key policy is the key's whole access list, so every Allow statement must
+# name IAM roles of this account (no "*", service, federated or other-account principal, no
+# NotPrincipal) and explicit actions (no wildcard at all, not even "kms:Generate*"). The account root
+# lets IAM policies grant access, so it may hold administrative actions only: never a cryptographic
+# action, nor CreateGrant, PutKeyPolicy or ReplicateKey, which would let it hand those out.
+KMS_KEY_POLICY_KEYS = {("aws_kms_key", "policy"), ("aws_kms_key_policy", "policy")}
+KMS_CRYPTO_ACTIONS = {
+    "kms:decrypt",
+    "kms:encrypt",
+    "kms:reencryptfrom",
+    "kms:reencryptto",
+    "kms:generatedatakey",
+    "kms:generatedatakeywithoutplaintext",
+    "kms:generatedatakeypair",
+    "kms:generatedatakeypairwithoutplaintext",
+    "kms:generatemac",
+    "kms:verifymac",
+    "kms:sign",
+    "kms:verify",
+    "kms:derivesharedsecret",
+    "kms:creategrant",
+    "kms:putkeypolicy",
+    "kms:replicatekey",
+}
+KMS_ROLE_ARN_PREFIX = f"arn:aws:iam::{EXPECTED_ACCOUNT}:role/"
+KMS_ACCOUNT_ROOTS = {EXPECTED_ACCOUNT, f"arn:aws:iam::{EXPECTED_ACCOUNT}:root"}
+# aws_kms_alias names are "alias/<name>": the sb12 name rule reads <name>. AWS reserves "alias/aws/".
+KMS_ALIAS_PREFIX = "alias/"
 
 
 def is_sb12(value: str) -> bool:
@@ -115,7 +144,9 @@ def as_list(value):
     return value if isinstance(value, list) else [value]
 
 
-def review_policy(address, key, document, problems):
+def review_policy(address, key, document, problems, key_policy=False):
+    """Resource "*" passes only for WILDCARD_RESOURCE_ACTIONS, or in a KMS key policy (key_policy),
+    where it means the key itself; review_kms_key_policy then checks that policy's principals."""
     try:
         policy = json.loads(document)
     except (TypeError, json.JSONDecodeError):
@@ -132,11 +163,53 @@ def review_policy(address, key, document, problems):
                 if action == "*" or action.endswith(":*"):
                     problems.append(f"{address}: {key} statement {sid} allows wildcard action {action}")
             resources = as_list(statement.get("Resource"))
-            if "*" in resources and not set(actions) <= WILDCARD_RESOURCE_ACTIONS:
+            if "*" in resources and not key_policy and not set(actions) <= WILDCARD_RESOURCE_ACTIONS:
                 problems.append(f"{address}: {key} statement {sid} allows Resource '*' for {actions}")
             principal = statement.get("Principal")
             if principal == "*" or (isinstance(principal, dict) and "*" in as_list(principal.get("AWS"))):
                 problems.append(f"{address}: {key} statement {sid} allows a public principal")
+
+
+def review_kms_key_policy(address, key, document, problems):
+    """KMS key policy checks on top of review_policy (BORD-1113, see KMS_KEY_POLICY_KEYS)."""
+    try:
+        policy = json.loads(document)
+    except (TypeError, json.JSONDecodeError):
+        return  # review_policy already reported the invalid JSON
+    for statement in as_list(policy.get("Statement")):
+        if statement.get("Effect") != "Allow":
+            continue
+        sid = statement.get("Sid", "?")
+        actions = [str(action) for action in as_list(statement.get("Action"))]
+        for action in actions:
+            # "*" and "<service>:*" are already reported by review_policy.
+            if any(char in action for char in WILDCARD_CHARS) and not (action == "*" or action.endswith(":*")):
+                problems.append(f"{address}: {key} statement {sid} allows wildcard action {action}")
+        if "NotPrincipal" in statement:
+            problems.append(f"{address}: {key} statement {sid} uses NotPrincipal")
+        principal = statement.get("Principal")
+        if not isinstance(principal, dict) or set(principal) != {"AWS"} or not as_list(principal.get("AWS")):
+            problems.append(f"{address}: {key} statement {sid} must name IAM roles of account {EXPECTED_ACCOUNT} (Principal AWS only)")
+            continue
+        crypto = sorted(action for action in actions if action.lower() in KMS_CRYPTO_ACTIONS)
+        for value in as_list(principal.get("AWS")):
+            text = str(value)
+            if text in KMS_ACCOUNT_ROOTS:
+                if crypto:
+                    problems.append(f"{address}: {key} statement {sid} gives the account root {crypto}; IAM policies could then grant use of the key")
+            elif not text.startswith(KMS_ROLE_ARN_PREFIX) or text == KMS_ROLE_ARN_PREFIX or any(char in text for char in WILDCARD_CHARS):
+                problems.append(f"{address}: {key} statement {sid} allows principal {text!r}, not an IAM role of account {EXPECTED_ACCOUNT}")
+
+
+def kms_alias_name_view(rtype, after):
+    """Return `after` with an aws_kms_alias name "alias/<name>" reduced to <name> for the sb12 name rule.
+    Other types, "alias/aws/..." (AWS managed keys) and unknown names are returned unchanged."""
+    name = after.get("name")
+    if rtype != "aws_kms_alias" or not isinstance(name, str) or not name.startswith(KMS_ALIAS_PREFIX):
+        return after
+    if name.startswith(f"{KMS_ALIAS_PREFIX}aws/"):
+        return after
+    return {**after, "name": name[len(KMS_ALIAS_PREFIX):]}
 
 
 def review_web_identity_trust(address, document, problems):
@@ -290,6 +363,7 @@ def main(argv=None) -> int:
         actions = tuple(change["change"]["actions"])
         after = change["change"].get("after") or {}
         after_unknown = change["change"].get("after_unknown") or {}
+        after = kms_alias_name_view(rtype, after)  # BORD-1113: differs only for an aws_kms_alias name
         counts[actions[0] if len(actions) == 1 else "+".join(actions)] += 1
         if actions != ("no-op",):
             changes[address] = list(actions)
@@ -362,7 +436,10 @@ def main(argv=None) -> int:
                 deferred_policies.append(f"{address}.{key}")
                 continue
             checked_policies.append(f"{address}.{key}")
-            review_policy(address, key, after[key], problems)
+            key_policy = (rtype, key) in KMS_KEY_POLICY_KEYS
+            review_policy(address, key, after[key], problems, key_policy=key_policy)
+            if key_policy:
+                review_kms_key_policy(address, key, after[key], problems)
             if key == "assume_role_policy":
                 review_web_identity_trust(address, after[key], problems)
 
