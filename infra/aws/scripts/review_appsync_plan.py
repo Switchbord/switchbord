@@ -2,11 +2,14 @@
 """Fail-closed review of a saved foundation plan with the AppSync Events slice (BORD-1111, PR RT-5b).
 
 Reads `terraform show -json PLAN` and exits 1 unless:
-  * the base gate (review_plan.py --allow-noop) ran cleanly and reports nothing beyond three
-    findings, dropped by exact string if present and never required: the namespace name "ws" (the
-    channel contract /ws/..., cannot carry the sb12 prefix), the authorizer permission without a
-    name or tags, and, once applied, the function's `role` = the sb12-realtime-authorizer role ARN
-    (main's base gate reads every `role` as a name). A crashed or unrecognised base run fails;
+  * the base gate (review_plan.py --allow-noop) ran cleanly and reports nothing beyond two
+    findings, dropped by exact string if present and never required: the authorizer permission
+    without a name or tags and, once applied, the function's `role` = the sb12-realtime-authorizer
+    role ARN. Main's base gate reports them; BORD-1110's (#1630) reports neither, so both merge
+    orders pass, and this gate checks both values itself. The namespace name "ws" is accepted by
+    the base gate (CONTRACT_NAMES: only with an "sb12-" Name tag) and is no longer dropped here:
+    that finding means the namespace lost its sb12 Name tag and fails, as does any other finding.
+    A crashed or unrecognised base run fails;
   * the plan is complete, made with Terraform 1.11.4 against 311011099108 / eu-south-1, and drifts
     only in the benign refresh mirrors of unchanged resources (review_worker_plan.py's table);
   * --mode off (a routine plan with the committed default realtime_appsync_enabled = false):
@@ -97,13 +100,17 @@ VERCEL_TRUST = {"Effect": "Allow", "Action": "sts:AssumeRoleWithWebIdentity",
                 "Condition": {"StringEquals": {f"{OIDC_HOST}:aud": "https://vercel.com/switchbord",
                                                f"{OIDC_HOST}:sub": VERCEL_SUBJECTS}}}
 AUTHORIZER_LOGS = {"Effect": "Allow", "Action": ["logs:CreateLogStream", "logs:PutLogEvents"], "Resource": LOG_STREAMS_ARN}
-# Reported by main's review_plan.py for this slice. Dropped only if present (BORD-1110's base gate
-# reads the role name inside the ARN and treats aws_lambda_permission as an unnamed child).
+# Reported by main's review_plan.py for this slice. Dropped only if present, never required: the
+# BORD-1110 base gate (#1630) reads the role name inside the ARN and treats aws_lambda_permission
+# as an unnamed child, so it reports neither, and both resources are checked by value below.
+# Not listed: "name 'ws' lacks the sb12 prefix". The base gate accepts the contract name "ws" on
+# this namespace only with an sb12- Name tag (review_plan.py CONTRACT_NAMES), so the finding now
+# means a lost tag and must fail rather than be dropped (review pr-1651 B1).
 EXPECTED_BASE_FINDINGS = {
-    f"{NAMESPACE}: name 'ws' lacks the sb12 prefix",
     f"{PERMISSION}: no sb12 name, bucket, identifier or Name tag known at plan time",
     f"{FUNCTION}: name '{AUTHORIZER_ROLE_ARN}' lacks the sb12 prefix",
 }
+NAMESPACE_TAG_NAME = "sb12-events-ws"
 # Computed mirrors that a refresh fills on unchanged resources (review_worker_plan.py's table).
 BENIGN_DRIFT = {
     "aws_iam_role": {"inline_policy", "managed_policy_arns"},
@@ -225,6 +232,7 @@ def main(argv=None) -> int:
     if args.mode == "remove":
         expected |= {f"{address}: action ['delete'] is not allowed" for address in REALTIME_ADDRESSES}
     dropped = sorted(f for f in findings if f in expected)
+    not_reported = sorted(EXPECTED_BASE_FINDINGS - set(findings))  # informational: depends on the base version
     problems += [f"base gate: {f}" for f in findings if f not in expected]
 
     # 2. Plan-level facts.
@@ -341,6 +349,8 @@ def main(argv=None) -> int:
         # Namespace.
         ns = after[NAMESPACE]
         expect(ns.get("name") == "ws", f"namespace name {ns.get('name')!r}, expected ws")
+        expect((ns.get("tags") or {}).get("Name") == NAMESPACE_TAG_NAME,
+               f"namespace ws Name tag {(ns.get('tags') or {}).get('Name')!r}, expected {NAMESPACE_TAG_NAME}")
         expect(auth_types(ns.get("publish_auth_mode")) == ["AWS_IAM"], f"namespace ws publish auth {auth_types(ns.get('publish_auth_mode'))}, expected AWS_IAM only")
         expect(auth_types(ns.get("subscribe_auth_mode")) == ["AWS_LAMBDA"], f"namespace ws subscribe auth {auth_types(ns.get('subscribe_auth_mode'))}, expected AWS_LAMBDA only")
         expect(not as_list(ns.get("handler_configs")), "namespace ws must not use data-source (DIRECT/integration) handlers")
@@ -469,6 +479,7 @@ def main(argv=None) -> int:
         "base_gate_exit": base.returncode,
         "base_gate_stdout": base.stdout.strip().splitlines(),
         "base_findings_dropped": dropped,
+        "base_findings_not_reported": not_reported,
         "deferred_to_readback": deferred,
         "facts": facts,
         "problems": problems,
@@ -479,6 +490,7 @@ def main(argv=None) -> int:
             json.dump(summary, handle, indent=2, sort_keys=True)
     print(json.dumps({k: summary[k] for k in ("mode", "realtime_actions", "other_actions", "data_reads", "verdict")}, sort_keys=True))
     print(f"base findings dropped: {dropped}")
+    print(f"expected base findings not reported: {not_reported}")
     print(f"deferred to read-back: {deferred}")
     for problem in problems:
         print(f"PROBLEM: {problem}", file=sys.stderr)

@@ -6,7 +6,10 @@ The fixtures mirror `terraform show -json` shapes of the BORD-1111 AppSync slice
 6.21.0 (taken from the real RT-5b plans): an off plan (committed defaults), a create plan (the
 apply) and a no-op plan (any re-plan after apply). Every unsafe variant must FAIL with a specific
 finding. REVIEW_PLAN_BASE=<another review_plan.py> runs the suite against that base gate, e.g. the
-BORD-1110 version: git show origin/infra/bord-1110-queue-ingress:infra/aws/scripts/review_plan.py.
+end state with #1630 merged (a merge of this branch and origin/infra/bord-1110-queue-ingress). A
+base gate without CONTRACT_NAMES (main's, or #1630's alone) fails the ws tests by design: there the
+wrapper no longer drops "name 'ws' lacks the sb12 prefix" (review pr-1651 B1).
+BaseGateContractNameTest runs review_plan.py itself on the namespace shapes.
 Fixture keys are built at run time from parts, so no PEM block appears in this file.
 """
 
@@ -229,6 +232,26 @@ def run(plan, mode, *extra, script=None):
         json.dump(plan, handle)
     result = subprocess.run([sys.executable, script or SCRIPT, path, "--mode", mode, *extra], capture_output=True, text=True)
     return result.returncode, result.stdout, result.stderr
+
+
+# The base gate itself (review pr-1651 B1): the same file the wrapper runs.
+BASE_GATE = os.environ.get("REVIEW_PLAN_BASE") or os.path.join(HERE, "review_plan.py")
+NS = "aws_appsync_channel_namespace.ws[0]"
+WS_FINDING = f"{NS}: name 'ws' lacks the sb12 prefix"
+# The two findings the wrapper may drop: main's base gate reports them, #1630's reports neither.
+ORDER_DEPENDENT_FINDINGS = [
+    f"aws_lambda_function.realtime_authorizer[0]: name '{ROLE_ARN}' lacks the sb12 prefix",
+    "aws_lambda_permission.realtime_authorizer_appsync[0]: no sb12 name, bucket, identifier or Name tag known at plan time",
+]
+
+
+def base_gate(changes):
+    """Exit code and PROBLEM findings of `review_plan.py --allow-noop` on base_plan + changes."""
+    path = os.path.join(TMP, "base-plan.json")
+    with open(path, "w") as handle:
+        json.dump(base_plan("true", changes, {}), handle)
+    result = subprocess.run([sys.executable, BASE_GATE, path, "--allow-noop"], capture_output=True, text=True)
+    return result.returncode, [line[len("PROBLEM: "):] for line in result.stderr.splitlines() if line.startswith("PROBLEM: ")]
 
 
 class ReviewAppsyncPlanTest(unittest.TestCase):
@@ -501,6 +524,71 @@ class ReviewAppsyncPlanTest(unittest.TestCase):
         self.fails(plan, "noop", "drift outside Terraform: aws_iam_role.vercel_realtime[0].max_session_duration")
         plan["resource_drift"][0]["change"]["after"] = dict(before, inline_policy=[{"name": "sb12-vercel-realtime"}])
         self.passes(plan, "noop")
+
+    # --- review pr-1651 B1: the base gate accepts ws, so the wrapper no longer drops it
+    def test_good_plans_drop_only_the_two_order_dependent_findings(self):
+        summary_path = os.path.join(TMP, "summary.json")
+        for plan_fn, mode in ((create_plan, "create"), (noop_plan, "noop")):
+            with self.subTest(mode=mode):
+                out = self.passes(plan_fn(), mode, "--summary-out", summary_path)
+                self.assertNotIn("name 'ws'", out)
+                with open(summary_path) as handle:
+                    summary = json.load(handle)
+                # Present (main's base gate) or not reported (#1630's): never required, never a third one.
+                self.assertEqual(sorted(summary["base_findings_dropped"] + summary["base_findings_not_reported"]), ORDER_DEPENDENT_FINDINGS)
+
+    def test_namespace_without_its_sb12_name_tag_fails(self):
+        for plan_fn, mode in ((noop_plan, "noop"), (create_plan, "create")):
+            with self.subTest(mode=mode):
+                err = self.fails(self.mutate(plan_fn, NS, tags={"Issue": "BORD-1111"}), mode, f"base gate: {WS_FINDING}")
+                self.assertIn("namespace ws Name tag None, expected sb12-events-ws", err)
+        err = self.fails(self.mutate(noop_plan, NS, tags=tags("sb12-other")), "noop", "namespace ws Name tag 'sb12-other', expected sb12-events-ws")
+        self.assertNotIn("base gate:", err)
+
+
+class BaseGateContractNameTest(unittest.TestCase):
+    """review_plan.py CONTRACT_NAMES: exactly the name "ws", only on aws_appsync_channel_namespace, only
+    under its `name` key and only with a Name tag "sb12-..." (tags, else tags_all). All else unchanged."""
+
+    def gate(self, after, rtype="aws_appsync_channel_namespace", address=NS, actions=("create",)):
+        return base_gate([managed(address, rtype, list(actions), dict({"region": REGION}, **after))])
+
+    def test_ws_with_an_sb12_name_tag_passes(self):
+        for label, after in (("tags", {"name": "ws", "tags": tags("sb12-events-ws")}),
+                             ("tags + tags_all (re-plan after apply)", {"name": "ws", "tags": tags("sb12-events-ws"),
+                                                                        "tags_all": dict(tags("sb12-events-ws"), Project="sb12")}),
+                             ("tags without Name, tags_all Name", {"name": "ws", "tags": {"Issue": "BORD-1111"}, "tags_all": tags("sb12-events-ws")})):
+            for actions in (("create",), ("no-op",)):
+                with self.subTest(label=label, actions=actions):
+                    self.assertEqual(self.gate(after, actions=actions), (0, []))
+
+    def test_ws_without_an_sb12_name_tag_still_fails(self):
+        for label, extra in (("no tags", {"tags": None}), ("empty tags", {"tags": {}}), ("no Name tag", {"tags": {"Issue": "BORD-1111"}}),
+                             ("Name not sb12", {"tags": tags("events-ws")}), ("Name 'sb12' (no dash)", {"tags": tags("sb12")}),
+                             ("Name sb12/ws", {"tags": tags("sb12/ws")}), ("Name /sb12/ws", {"tags": tags("/sb12/ws")}),
+                             ("Name null, tags_all sb12", {"tags": {"Name": None}, "tags_all": tags("sb12-events-ws")}),
+                             ("tags Name wins over tags_all", {"tags": tags("events-ws"), "tags_all": tags("sb12-events-ws")}),
+                             ("tags_all Name not sb12", {"tags": {}, "tags_all": tags("events-ws")})):
+            with self.subTest(label=label):
+                code, findings = self.gate(dict({"name": "ws"}, **extra))
+                self.assertEqual(code, 1)
+                self.assertIn(WS_FINDING, findings)
+
+    def test_only_the_exact_name_type_and_key_are_accepted(self):
+        for name in ("wss", "WS", "ws ", " ws", "w", "ws2", "default"):
+            with self.subTest(name=name):
+                self.assertEqual(self.gate({"name": name, "tags": tags("sb12-events-ws")}), (1, [f"{NS}: name {name!r} lacks the sb12 prefix"]))
+        for rtype in ("aws_appsync_api", "aws_iam_role", "aws_cloudwatch_log_group", "aws_sqs_queue", "aws_apigatewayv2_stage", "aws_ecs_cluster"):
+            with self.subTest(rtype=rtype):
+                address = f"{rtype}.ws[0]"
+                self.assertEqual(self.gate({"name": "ws", "tags": tags("sb12-events-ws")}, rtype, address), (1, [f"{address}: name 'ws' lacks the sb12 prefix"]))
+        # "ws" under another name key is no contract name, and then even the `name` "ws" is not accepted.
+        self.assertEqual(self.gate({"name": "ws", "family": "ws", "tags": tags("sb12-events-ws")}), (1, [WS_FINDING, WS_FINDING]))
+        self.assertEqual(self.gate({"name": "sb12-x", "log_group_name": "ws", "tags": tags("sb12-events-ws")}), (1, [WS_FINDING]))
+        # Accepting "ws" accepts nothing else on the namespace.
+        self.assertEqual(self.gate({"name": "ws", "family": "other", "tags": tags("sb12-events-ws")}), (1, [f"{NS}: name 'other' lacks the sb12 prefix"]))
+        # A deleted namespace is not name-checked at all (unchanged).
+        self.assertEqual(base_gate([managed(NS, "aws_appsync_channel_namespace", ["delete"], None)])[1], [f"{NS}: action ['delete'] is not allowed"])
 
 
 if __name__ == "__main__":
