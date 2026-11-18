@@ -8,7 +8,7 @@
  * Source: MIGRATION_SOURCE_DATABASE_URL (vault.decrypted_secrets joined with
  * app_private.workspace_secret_bindings). Target: MIGRATION_TARGET_DATABASE_URL, or the
  * source database when unset (app_private.tenant_secret_envelopes, migration
- * 20261118200000). Remote URLs must use TLS (sslmode=require|verify-ca|verify-full).
+ * 20261118201300). Remote URLs must use TLS (sslmode=require|verify-ca|verify-full).
  *
  * --dry-run   counts per kind only; no decryption, no KMS call, no write.
  * --execute   one transaction per workspace; an envelope is written when it is missing or
