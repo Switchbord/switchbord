@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createAuthIdentityStore } from "../src/adapters/auth-identity";
-import { createPool, createRestClient } from "./harness";
+import { createPool, createRestClient, waitForLockWaiter } from "./harness";
 
 const pool = createPool(5);
 
@@ -52,14 +52,19 @@ begin
   end if;
 end $$;`;
 
-const seedUser = async (input: {
-	email: string;
-	ssoUser?: boolean;
-	confirmed?: boolean;
-}): Promise<string> => {
-	const id = randomUUID();
+const seedUser = async (
+	input: {
+		email: string | null;
+		id?: string;
+		ssoUser?: boolean;
+		confirmed?: boolean;
+	},
+	exec: (sql: string, params: unknown[]) => Promise<unknown> = (sql, params) =>
+		admin.query(sql, params),
+): Promise<string> => {
+	const id = input.id ?? randomUUID();
 	created.push(id);
-	await admin.query(
+	await exec(
 		`insert into auth.users (instance_id, id, aud, role, email, encrypted_password,
 		   email_confirmed_at, raw_app_meta_data, raw_user_meta_data, is_sso_user, created_at, updated_at)
 		 values ('00000000-0000-0000-0000-000000000000', $1, 'authenticated', 'authenticated', $2, $3,
@@ -264,6 +269,152 @@ describe("sb12 auth identity RPCs: service_role through the adapter", () => {
 			[otherId],
 		);
 		expect(other.rows[0].n).toBe(0);
+	});
+
+	// Security fix (custom:uid claim): the id is the identity. An existing id is only 'exists'
+	// for the same email; otherwise provisioning would hand a new Cognito user the victim's uid.
+	it("provision: an existing id with another email → conflict, row untouched; same email in any case → exists", async () => {
+		const victimEmail = address("Victim.Mixed");
+		const victimId = await seedUser({ email: victimEmail });
+		const snapshot = async () =>
+			(
+				await admin.query(
+					`select email, encrypted_password, raw_user_meta_data, email_confirmed_at, updated_at
+					 from auth.users where id = $1`,
+					[victimId],
+				)
+			).rows;
+		const before = await snapshot();
+		expect(before).toHaveLength(1);
+		expect(
+			await store().provisionUser({
+				uid: victimId,
+				email: address("attacker"),
+				metadata: { first_name: "Mallory" },
+			}),
+		).toBe("conflict");
+		expect(await snapshot()).toEqual(before);
+		const attacker = await admin.query(
+			"select count(*)::int as n from auth.users where lower(email) = $1",
+			[address("attacker")],
+		);
+		expect(attacker.rows[0].n).toBe(0);
+
+		for (const email of [
+			victimEmail,
+			` ${victimEmail.toLowerCase()} `,
+			victimEmail.toUpperCase(),
+		]) {
+			expect(
+				await store().provisionUser({ uid: victimId, email, metadata: {} }),
+				email,
+			).toBe("exists");
+		}
+		expect(await snapshot()).toEqual(before);
+	});
+
+	it("provision: an id held by an SSO row or by a row without an email → conflict (fail closed)", async () => {
+		const ssoEmail = address("provision-sso");
+		const ssoId = await seedUser({ email: ssoEmail, ssoUser: true });
+		expect(
+			await store().provisionUser({
+				uid: ssoId,
+				email: ssoEmail,
+				metadata: {},
+			}),
+		).toBe("conflict");
+		const noEmailId = await seedUser({ email: null });
+		expect(
+			await store().provisionUser({
+				uid: noEmailId,
+				email: address("provision-no-email"),
+				metadata: {},
+			}),
+		).toBe("conflict");
+	});
+
+	/**
+	 * Runs provision while another transaction holds an uncommitted auth.users row, so the
+	 * provision's insert waits on a unique index and, once that row commits, takes the
+	 * unique_violation branch (two concurrent provisions or sign-ups).
+	 */
+	const provisionRacing = async (
+		held: { id: string; email: string },
+		input: { uid: string; email: string },
+	): Promise<string> => {
+		created.push(input.uid);
+		const holder = await admin.connect();
+		let pending: Promise<string> | null = null;
+		try {
+			await holder.query("begin");
+			await seedUser(held, (sql, params) => holder.query(sql, params));
+			pending = store().provisionUser({ ...input, metadata: {} });
+			await waitForLockWaiter(admin, "sb12_auth_provision_user");
+			await holder.query("commit");
+			return await pending;
+		} catch (error) {
+			await holder.query("rollback").catch(() => undefined);
+			await pending?.catch(() => undefined);
+			throw error;
+		} finally {
+			holder.release();
+		}
+	};
+
+	it("provision race (unique_violation branch): same id + other email → conflict; same id + same email → exists; other id + same email → conflict", async () => {
+		const sameIdOtherEmail = { id: randomUUID(), email: address("race-held") };
+		expect(
+			await provisionRacing(sameIdOtherEmail, {
+				uid: sameIdOtherEmail.id,
+				email: address("race-other"),
+			}),
+		).toBe("conflict");
+
+		const sameIdSameEmail = { id: randomUUID(), email: address("race-same") };
+		expect(
+			await provisionRacing(sameIdSameEmail, {
+				uid: sameIdSameEmail.id,
+				email: sameIdSameEmail.email.toUpperCase(),
+			}),
+		).toBe("exists");
+
+		const otherIdSameEmail = { id: randomUUID(), email: address("race-email") };
+		const otherId = randomUUID();
+		expect(
+			await provisionRacing(otherIdSameEmail, {
+				uid: otherId,
+				email: otherIdSameEmail.email,
+			}),
+		).toBe("conflict");
+
+		const rows = await admin.query(
+			"select id, email from auth.users where id = any($1::uuid[]) order by email",
+			[[sameIdOtherEmail.id, otherId]],
+		);
+		expect(rows.rows).toEqual([
+			{ id: sameIdOtherEmail.id, email: sameIdOtherEmail.email },
+		]);
+	});
+
+	it("signup-check's uid lookup (sb12_auth_user_profile) finds every kind of row with that id", async () => {
+		const ids = [
+			await seedUser({ email: address("signup-sso"), ssoUser: true }),
+			await seedUser({
+				email: address("signup-unconfirmed"),
+				confirmed: false,
+			}),
+			await seedUser({ email: null }),
+			await seedUser({ email: address("signup-deleted") }),
+		];
+		await admin.query(
+			"update auth.users set deleted_at = now() where id = $1",
+			[ids[3]],
+		);
+		for (const id of ids) {
+			expect((await store().getUserProfile(id))?.id, id).toBe(id);
+		}
+		expect(await store().getUserProfile(randomUUID())).toBeNull();
+		expect(await store().findUserByEmail(address("signup-fresh"))).toBeNull();
 	});
 
 	it("provision keeps only the three string name keys of p_meta", async () => {

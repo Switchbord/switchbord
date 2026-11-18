@@ -24,14 +24,18 @@
 --     Idempotent insert of a Cognito-native user (post-confirmation). No password; email
 --     lower-cased; email_confirmed_at = now(); aud and role 'authenticated';
 --     raw_app_meta_data {"provider":"email","providers":["email"]}; raw_user_meta_data keeps
---     only the string keys first_name, last_name and full_name of p_meta. 'exists': the id is
---     already present, and nothing is updated. 'conflict': the email belongs to another id.
+--     only the string keys first_name, last_name and full_name of p_meta. The id is the
+--     identity (the Cognito custom:uid claim): 'exists' means the id is already present with
+--     the same email (case-insensitive) on a non-SSO row, and nothing is updated; 'conflict'
+--     means the id is present with another email (or on an SSO row), or the email belongs
+--     to another id. The same rules apply after a unique_violation (concurrent insert).
 --     The token columns are written as '' and instance_id as the nil UUID, as GoTrue writes
 --     them, so a rollback to GoTrue can still read the row. confirmed_at is not written (it is
 --     a generated column in GoTrue's schema).
 --   sb12_auth_user_profile(p_id) -> 0 or 1 row (id, email, raw_user_meta_data,
---     email_confirmed_at, created_at), never the hash. For DATA's swap of
---     auth.admin.getUserById.
+--     email_confirmed_at, created_at), never the hash. Any row with that id (SSO,
+--     unconfirmed, deleted). The identity endpoint's signup-check uses it to reject a uid
+--     that already exists; DATA uses it to swap auth.admin.getUserById.
 --
 -- plpgsql so that the bodies are resolved at call time (the harness image's auth.users lacks
 -- the newer GoTrue columns until the pg suite aligns it). Rollback: drop the three functions;
@@ -93,13 +97,22 @@ as $$
 declare
   v_email text := lower(btrim(coalesce(p_email, '')));
   v_meta jsonb;
+  v_existing text;
 begin
   if p_id is null or v_email = '' or position('@' in v_email) = 0 then
     raise exception 'sb12_auth_provision_user: invalid input' using errcode = '22023';
   end if;
 
-  if exists (select 1 from auth.users u where u.id = p_id) then
-    return 'exists';
+  -- The id is the identity (it becomes the Cognito custom:uid claim). An existing id is
+  -- 'exists' only for the same email on a non-SSO row; any other row with that id is a
+  -- 'conflict', so a sign-up that claims an existing uid never gets that user's tokens.
+  select case when lower(u.email) = v_email and not coalesce(u.is_sso_user, false)
+              then 'exists' else 'conflict' end
+    into v_existing
+  from auth.users u
+  where u.id = p_id;
+  if found then
+    return v_existing;
   end if;
   if exists (
     select 1 from auth.users u
@@ -126,9 +139,14 @@ begin
       '', '', '', ''
     );
   exception when unique_violation then
-    -- a concurrent provision of the same id won the race, or the email was taken meanwhile
-    if exists (select 1 from auth.users u where u.id = p_id) then
-      return 'exists';
+    -- a concurrent insert won the race: the same id (judged as above) or the same email
+    select case when lower(u.email) = v_email and not coalesce(u.is_sso_user, false)
+                then 'exists' else 'conflict' end
+      into v_existing
+    from auth.users u
+    where u.id = p_id;
+    if found then
+      return v_existing;
     end if;
     return 'conflict';
   end;

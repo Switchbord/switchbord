@@ -28,5 +28,6 @@ export type {
 	IdentityProvisionInput,
 	IdentityProvisionStatus,
 	IdentityStore,
+	IdentityUserProfile,
 	IdentityUserRow,
 } from "./types";

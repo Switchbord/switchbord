@@ -15,6 +15,11 @@ export type IdentityUserRow = {
 
 export type IdentityProvisionStatus = "created" | "exists" | "conflict";
 
+/** The auth.users row with an id. The handler only needs to know that it exists. */
+export type IdentityUserProfile = {
+	readonly id: string;
+};
+
 export type IdentityProvisionInput = {
 	readonly uid: string;
 	readonly email: string;
@@ -28,7 +33,16 @@ export type IdentityProvisionInput = {
 export interface IdentityStore {
 	/** The non-SSO auth.users row for this email (case-insensitive), or null. */
 	findUserByEmail(email: string): Promise<IdentityUserRow | null>;
-	/** Idempotent insert of a Cognito-native user. */
+	/**
+	 * The auth.users row with this id, of any kind (SSO, unconfirmed, deleted), or null.
+	 * signup-check uses it so that a sign-up never claims an existing uid.
+	 */
+	getUserProfile(id: string): Promise<IdentityUserProfile | null>;
+	/**
+	 * Idempotent insert of a Cognito-native user. "exists" only when the id is already
+	 * present with the same email; "conflict" when the id has another email or the email
+	 * belongs to another id.
+	 */
 	provisionUser(
 		input: IdentityProvisionInput,
 	): Promise<IdentityProvisionStatus>;

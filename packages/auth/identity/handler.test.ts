@@ -42,22 +42,31 @@ const legacyRow = (
 
 type FakeStore = IdentityStore & {
 	readonly lookups: string[];
+	readonly profileLookups: string[];
 	readonly provisions: IdentityProvisionInput[];
 };
 
 const fakeStore = (
 	row: IdentityUserRow | null | Error,
 	provision: Array<"created" | "exists" | "conflict" | Error> = ["created"],
+	profile: { readonly id: string } | null | Error = null,
 ): FakeStore => {
 	const lookups: string[] = [];
+	const profileLookups: string[] = [];
 	const provisions: IdentityProvisionInput[] = [];
 	return {
 		lookups,
+		profileLookups,
 		provisions,
 		findUserByEmail: async (email) => {
 			lookups.push(email);
 			if (row instanceof Error) throw row;
 			return row;
+		},
+		getUserProfile: async (id) => {
+			profileLookups.push(id);
+			if (profile instanceof Error) throw profile;
+			return profile;
 		},
 		provisionUser: async (input) => {
 			provisions.push(input);
@@ -423,34 +432,78 @@ describe("op=lookup (forgot-password migration): same eligibility, no password",
 	});
 });
 
-describe("op=signup-check", () => {
-	it("allowed only when no auth.users row has the email", async () => {
+describe("op=signup-check {email, uid}", () => {
+	it("allowed only when no auth.users row has the email AND no row has the uid", async () => {
+		const uid = randomUUID();
+		const free = fakeStore(null);
 		expect(
-			(await call({ op: "signup-check", email: EMAIL }, fakeStore(null))).body,
-		).toEqual({
-			ok: true,
-			allowed: true,
-		});
+			(await call({ op: "signup-check", email: EMAIL, uid }, free)).body,
+		).toEqual({ ok: true, allowed: true });
+		expect(free.lookups).toEqual([EMAIL]);
+		expect(free.profileLookups).toEqual([uid]);
 		for (const row of [
 			legacyRow(),
 			legacyRow({ emailConfirmedAt: null, encryptedPassword: "" }),
 		]) {
 			expect(
-				(await call({ op: "signup-check", email: EMAIL }, fakeStore(row))).body,
-			).toEqual({
-				ok: true,
-				allowed: false,
-			});
+				(await call({ op: "signup-check", email: EMAIL, uid }, fakeStore(row)))
+					.body,
+			).toEqual({ ok: true, allowed: false });
 		}
 	});
 
-	it("store error → {ok:false} (the trigger then rejects the sign-up: fail closed)", async () => {
+	it("an existing uid is never allowed, whatever the email (custom:uid claim takeover)", async () => {
+		const victim = randomUUID();
+		for (const row of [null, legacyRow()]) {
+			const store = fakeStore(row, ["created"], { id: victim });
+			const response = await call(
+				{ op: "signup-check", email: "new.user@example.test", uid: victim },
+				store,
+			);
+			expect(response.status).toBe(200);
+			expect(response.body).toEqual({ ok: true, allowed: false });
+			expect(store.profileLookups).toEqual([victim]);
+		}
 		const response = await call(
-			{ op: "signup-check", email: EMAIL },
-			fakeStore(new Error("down")),
+			{ op: "signup-check", email: EMAIL, uid: victim },
+			fakeStore(null, ["created"], { id: victim }),
 		);
-		expect(response.status).toBe(200);
-		expect(response.body).toEqual({ ok: false });
+		expect(response.log.mock.calls).toEqual([
+			[{ op: "signup-check", outcome: "taken:uid" }],
+		]);
+	});
+
+	it("uid is required and must be a UUID → 400, store untouched", async () => {
+		for (const payload of [
+			{ op: "signup-check", email: EMAIL },
+			{ op: "signup-check", email: EMAIL, uid: "" },
+			{ op: "signup-check", email: EMAIL, uid: "not-a-uuid" },
+			{ op: "signup-check", email: EMAIL, uid: `${randomUUID()}x` },
+			{ op: "signup-check", email: EMAIL, uid: 7 },
+			{ op: "signup-check", email: EMAIL, uid: null },
+		]) {
+			const store = fakeStore(null);
+			const response = await call(payload, store);
+			expect(response.status, JSON.stringify(payload)).toBe(400);
+			expect(response.body).toEqual({ ok: false, error: "bad_request" });
+			expect(store.lookups).toEqual([]);
+			expect(store.profileLookups).toEqual([]);
+		}
+	});
+
+	it("a store error on either lookup → {ok:false} (the trigger then rejects the sign-up: fail closed)", async () => {
+		const uid = randomUUID();
+		for (const store of [
+			fakeStore(new Error("down")),
+			fakeStore(null, ["created"], new Error("down")),
+		]) {
+			const response = await call(
+				{ op: "signup-check", email: EMAIL, uid },
+				store,
+			);
+			expect(response.status).toBe(200);
+			expect(response.body).toEqual({ ok: false });
+		}
 	});
 });
 
@@ -510,6 +563,10 @@ describe("logging: op + outcome only", () => {
 			),
 			await call({ op: "lookup", email: EMAIL }, fakeStore(null)),
 			await call(
+				{ op: "signup-check", email: EMAIL, uid: row.id },
+				fakeStore(null, ["created"], { id: row.id }),
+			),
+			await call(
 				{ op: "provision", uid: row.id, email: EMAIL },
 				fakeStore(null),
 			),
@@ -542,6 +599,7 @@ describe("logging: op + outcome only", () => {
 			"migrate",
 			"migrate",
 			"lookup",
+			"signup-check",
 			"provision",
 			null,
 			null,

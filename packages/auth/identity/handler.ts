@@ -11,6 +11,9 @@
  * - Every negative outcome of an op is 200 `{ok:false}` (provision conflict adds
  *   `status:"conflict"`), so callers learn nothing extra. `migrate` runs exactly one bcrypt
  *   compare on every path.
+ * - The uid is the identity (custom:uid): `signup-check {email, uid}` refuses an existing
+ *   uid as well as an existing email, and `provision` answers "conflict" for an existing
+ *   uid with another email (the SQL decides).
  * - Logs one line per request: op + outcome. Never the body, email, password, hash or uid.
  */
 import { z } from "zod";
@@ -93,6 +96,7 @@ const emailSchema = z
 	.min(3)
 	.max(320)
 	.regex(/^[^\s@]+@[^\s@]+$/);
+const uidSchema = z.string().regex(UUID_RE);
 // Cognito caps passwords at 256 characters
 const passwordSchema = z.string().min(1).max(256);
 const nameSchema = z.string().max(256).optional();
@@ -104,10 +108,15 @@ const identityRequestSchema = z.discriminatedUnion("op", [
 		password: passwordSchema,
 	}),
 	z.object({ op: z.literal("lookup"), email: emailSchema }),
-	z.object({ op: z.literal("signup-check"), email: emailSchema }),
+	// uid: the custom:uid the sign-up claims (PR C sends it); required
+	z.object({
+		op: z.literal("signup-check"),
+		email: emailSchema,
+		uid: uidSchema,
+	}),
 	z.object({
 		op: z.literal("provision"),
-		uid: z.string().regex(UUID_RE),
+		uid: uidSchema,
 		email: emailSchema,
 		firstName: nameSchema,
 		lastName: nameSchema,
@@ -203,16 +212,27 @@ const lookup = async (
 	};
 };
 
+/**
+ * `allowed` only when no auth.users row has the email AND no row has the uid. The uid
+ * becomes the custom:uid claim (the identity), so a sign-up must never claim an existing
+ * one, whatever its email. Both lookups run; any store error fails closed.
+ */
 const signupCheck = async (
-	email: string,
+	input: Extract<IdentityOperation, { op: "signup-check" }>,
 	store: IdentityStore,
 ): Promise<OpResult> => {
 	try {
-		const row = await store.findUserByEmail(email);
-		return {
-			body: { ok: true, allowed: row === null },
-			outcome: row === null ? "allowed" : "taken",
-		};
+		const [row, profile] = await Promise.all([
+			store.findUserByEmail(input.email),
+			store.getUserProfile(input.uid),
+		]);
+		if (row !== null) {
+			return { body: { ok: true, allowed: false }, outcome: "taken:email" };
+		}
+		if (profile !== null) {
+			return { body: { ok: true, allowed: false }, outcome: "taken:uid" };
+		}
+		return { body: { ok: true, allowed: true }, outcome: "allowed" };
 	} catch {
 		return { body: FAILED, outcome: "store_error" };
 	}
@@ -262,7 +282,7 @@ const runOperation = (
 		case "lookup":
 			return lookup(operation.email, store, now);
 		case "signup-check":
-			return signupCheck(operation.email, store);
+			return signupCheck(operation, store);
 		case "provision":
 			return provision(operation, store);
 	}
