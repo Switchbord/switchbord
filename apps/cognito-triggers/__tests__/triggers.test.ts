@@ -255,6 +255,24 @@ describe("post confirmation", () => {
 		expect(h.calls).toHaveLength(0);
 	});
 
+	test("a name longer than the endpoint accepts (256) is omitted, not fatal", async () => {
+		const h = createHarness({
+			reply: () => jsonResponse({ ok: true, status: "created" }),
+		});
+		await h.handler(
+			postConfirmationEvent("PostConfirmation_ConfirmSignUp", {
+				given_name: "x".repeat(257),
+			}),
+		);
+		expect(h.calls[0].json).toEqual({
+			op: "provision",
+			uid: NEW_UID,
+			email: EMAIL,
+			lastName: "Operator",
+			fullName: "Fixture Operator",
+		});
+	});
+
 	test("PostConfirmation_ConfirmForgotPassword returns the event untouched", async () => {
 		const h = createHarness();
 		const input = postConfirmationEvent(
