@@ -55,6 +55,7 @@ describe("worker production runtime config", () => {
 			"packages/domain/package.json",
 			"packages/email/package.json",
 			"packages/observability/package.json",
+			"packages/queue/package.json",
 			"packages/storage/package.json",
 			"packages/typescript-config/package.json",
 			"packages/whatsapp/package.json",
