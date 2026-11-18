@@ -267,8 +267,13 @@ const dueMsOf = (value: unknown): number | null => {
  * min(earliest `scheduled_at` of a `pending` job, earliest
  * greatest(`scheduled_at`, `retry_after`) of a `rate_limited` job), the
  * eligibility rule of the claim_next_*_leased pickers. Two ordered `limit 1`
- * reads (idx_outbox_jobs_status_schedule / idx_outbox_jobs_retry_after); no
- * row is locked or claimed and no payload is read.
+ * reads; no row is locked or claimed and no payload is read. The pending read
+ * is an index-only scan of idx_outbox_jobs_status_schedule. The rate_limited
+ * read is not index-ordered (idx_outbox_jobs_retry_after is partial, `where
+ * retry_after is not null`, so it cannot serve `nulls first`): it reads every
+ * rate_limited row plus a top-1 sort, O(rate-limited backlog), still cheap
+ * (follow-up: split it into a null and a not-null read; review pr-1649 N3).
+ * `signal` aborts both requests (the sweep's probe timeout).
  *
  * Rate-limited rows are ordered by `retry_after` (nulls first: a null means
  * "eligible at scheduled_at"). fail_outbox_job_leased writes
@@ -279,21 +284,29 @@ const dueMsOf = (value: unknown): number | null => {
  */
 export const getNextOutboxDueAtFromSupabase = async (
 	admin: SupabaseClient<Database>,
+	options: { readonly signal?: AbortSignal } = {},
 ): Promise<string | null> => {
+	const pendingRead = admin
+		.from("outbox_jobs")
+		.select("scheduled_at")
+		.eq("status", "pending")
+		.order("scheduled_at", { ascending: true })
+		.limit(1);
+	const rateLimitedRead = admin
+		.from("outbox_jobs")
+		.select("scheduled_at, retry_after")
+		.eq("status", "rate_limited")
+		.order("retry_after", { ascending: true, nullsFirst: true })
+		.order("scheduled_at", { ascending: true })
+		.limit(1);
+	if (options.signal) {
+		// abortSignal() sets the builder's signal in place.
+		pendingRead.abortSignal(options.signal);
+		rateLimitedRead.abortSignal(options.signal);
+	}
 	const [pending, rateLimited] = await Promise.all([
-		admin
-			.from("outbox_jobs")
-			.select("scheduled_at")
-			.eq("status", "pending")
-			.order("scheduled_at", { ascending: true })
-			.limit(1),
-		admin
-			.from("outbox_jobs")
-			.select("scheduled_at, retry_after")
-			.eq("status", "rate_limited")
-			.order("retry_after", { ascending: true, nullsFirst: true })
-			.order("scheduled_at", { ascending: true })
-			.limit(1),
+		pendingRead,
+		rateLimitedRead,
 	]);
 	if (pending.error) {
 		throw new Error(`next due outbox job: ${pending.error.message}`);
@@ -323,8 +336,8 @@ export const getNextOutboxDueAtFromSupabase = async (
 
 // ─── Admin-client wrappers used by the worker ───────────────────────────────
 
-export const getNextOutboxDueAt = () =>
-	getNextOutboxDueAtFromSupabase(createAdminClient());
+export const getNextOutboxDueAt = (signal?: AbortSignal) =>
+	getNextOutboxDueAtFromSupabase(createAdminClient(), { signal });
 
 export const claimNextOutboxJobLease = (input: ClaimOutboxJobLeaseInput) =>
 	claimNextOutboxJobLeaseFromSupabase(createAdminClient(), input);

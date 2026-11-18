@@ -414,7 +414,7 @@ describe("BORD-1091 claims per hour harness (24 h, fake timers)", () => {
 		expect(probes).toBeLessThanOrEqual(61);
 	}, 60_000);
 
-	test("24 h: sqs claims <= jobs + doorbells + 3 per due wake, and 0 claims in idle hours", async () => {
+	test("24 h: sqs claims <= jobs + 2 x doorbells + 3 per due wake, and 0 claims in idle hours", async () => {
 		const results = await resultsOfTheDay();
 		for (const result of results.filter(
 			(entry) => entry.scenario.dispatch === "sqs",
@@ -431,7 +431,7 @@ describe("BORD-1091 claims per hour harness (24 h, fake timers)", () => {
 				claims,
 				`${label}: ${claims} claims for ${result.jobs} jobs, ${result.doorbells} doorbells, ${result.dueWakes} due wakes`,
 			).toBeLessThanOrEqual(
-				result.jobs + result.doorbells + 3 * result.dueWakes,
+				result.jobs + 2 * result.doorbells + 3 * result.dueWakes,
 			);
 			for (const hour of IDLE_HOURS) {
 				expect(result.claimsByHour[hour], `${label} hour ${hour}`).toBe(0);

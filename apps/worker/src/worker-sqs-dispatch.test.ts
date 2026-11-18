@@ -32,6 +32,7 @@ const state = vi.hoisted(() => ({
 		readonly at: number;
 	}>,
 	claimDelayMs: 0,
+	claimError: null as Error | null,
 	probeError: null as Error | null,
 	probes: 0,
 }));
@@ -56,6 +57,7 @@ vi.mock("@repo/database", () => ({
 			include: input.includeJobTypes,
 			at: Date.now(),
 		});
+		if (state.claimError) throw state.claimError;
 		// Decided now, answered later: a claim that saw the table before a
 		// concurrent commit.
 		return delayed(fake().claim(input));
@@ -64,6 +66,7 @@ vi.mock("@repo/database", () => ({
 		readonly leaseSeconds: number;
 	}) => {
 		state.pickers.push({ picker: "realtime", at: Date.now() });
+		if (state.claimError) throw state.claimError;
 		return delayed(fake().claim({ ...input, includeJobTypes: REALTIME_TYPES }));
 	},
 	completeOutboxJobLease: async (input: never) => fake().complete(input),
@@ -120,13 +123,13 @@ const sqsEnv = (overrides: Record<string, string> = {}) => ({
 
 const start = async (
 	env: Record<string, string>,
-	options: { readonly onTick?: () => void } = {},
+	options: { readonly onTick?: () => void; readonly logger?: Logger } = {},
 ) => {
 	const sqs = createFakeDoorbellQueues();
 	const createDoorbellTransport = vi.fn(() => sqs.transport);
 	const { startWorker } = await import("./worker");
 	const handle = startWorker(env, {
-		logger: silentLogger(),
+		logger: options.logger ?? silentLogger(),
 		onTick: options.onTick,
 		createDoorbellTransport,
 	});
@@ -164,6 +167,7 @@ beforeEach(() => {
 	state.store = createFakeLeaseStore();
 	state.pickers = [];
 	state.claimDelayMs = 0;
+	state.claimError = null;
 	state.probeError = null;
 	state.probes = 0;
 	durations.clear();
@@ -209,19 +213,121 @@ describe("WORKER_DISPATCH=sqs", () => {
 		await runUntilSettled(handle.shutdown(1_000));
 	});
 
-	test("one doorbell wakes exactly one of four parked loops", async () => {
+	test("one doorbell wakes one of four parked loops; its successful claim brings in one more (3 claims)", async () => {
 		const { handle, sqs } = await start(
 			sqsEnv({ WORKER_DISPATCH_CONCURRENCY: "4" }),
 		);
 		enqueue(sqs);
-		await runUntil(START + 60_000);
+		await runUntil(START + 59_000);
 		expect(fake().count("completed")).toBe(1);
-		// The claim that got the job and the one that found the queue empty.
+		// The claim that got the job, the chain-woken loop's empty claim, and
+		// the first loop's empty claim after the job.
 		expect(fake().claimLog.map((entry) => entry.jobId !== null)).toEqual([
 			true,
 			false,
+			false,
 		]);
 		await runUntilSettled(handle.shutdown(1_000));
+	});
+
+	test("review B1: one doorbell standing for a burst (Q1 merges rings per lane) drains at full concurrency: c4, 8 x 30 s jobs, last start ~31 s", async () => {
+		const { handle, sqs } = await start(
+			sqsEnv({ WORKER_DISPATCH_CONCURRENCY: "4" }),
+		);
+		await runUntil(START + 1_000);
+		const jobs = Array.from({ length: 8 }, () =>
+			enqueue(null, { durationMs: 30_000 }),
+		);
+		const head = jobs[0] as FakeJob;
+		// One SQS message for the whole group, carrying only the head's id.
+		sqs.ring({
+			id: head.id,
+			jobType: head.jobType,
+			workspaceId: head.workspaceId,
+			createdAt: head.createdAt,
+			lane: "bulk",
+		});
+		await runUntil(START + 1_100);
+		expect(fake().count("running")).toBe(4);
+		await runUntil(START + 40_000);
+		const starts = jobs.map(
+			(job) => Date.parse(fake().byId(job.id).startedAt ?? "") - START,
+		);
+		expect(Math.max(...starts)).toBeGreaterThanOrEqual(31_000);
+		expect(Math.max(...starts)).toBeLessThanOrEqual(31_500);
+		await runUntilSettled(handle.shutdown(40_000));
+	});
+
+	test("review B1: a doorbell whose head job already runs here still wakes a parked loop (the id stands for its group)", async () => {
+		const { handle, sqs } = await start(
+			sqsEnv({ WORKER_DISPATCH_CONCURRENCY: "4" }),
+		);
+		const head = enqueue(sqs, { durationMs: 30_000 });
+		await runUntil(START + 1_000);
+		expect(fake().byId(head.id).status).toBe("running");
+		const rest = [enqueue(null), enqueue(null)];
+		sqs.ring({
+			id: head.id,
+			jobType: head.jobType,
+			workspaceId: head.workspaceId,
+			createdAt: head.createdAt,
+			lane: "bulk",
+		});
+		await runUntil(START + 1_200);
+		for (const job of rest) {
+			expect(fake().byId(job.id).status).toBe("completed");
+		}
+		await runUntilSettled(handle.shutdown(40_000));
+	});
+
+	test("review N1: claims failing for longer than the staleness window turn /healthz stale while receives and probes succeed; recovery clears it", async () => {
+		const health = createWorkerHealth({ staleMs: 120_000 });
+		const { handle, sqs } = await start(sqsEnv(), { onTick: health.tick });
+		state.claimError = new Error(
+			"Could not find the function public.claim_next_outbox_job_leased",
+		);
+		for (let t = 10_000; t <= 600_000; t += 10_000) {
+			enqueue(sqs);
+			await runUntil(START + t);
+		}
+		expect(fake().count("completed")).toBe(0);
+		expect(state.probes).toBeGreaterThan(5);
+		expect(health.snapshot().status).toBe("stale");
+		state.claimError = null;
+		// Error backoff is at most 30 s + 20 % jitter.
+		await runUntil(Date.now() + 50_000);
+		expect(health.snapshot().status).toBe("ok");
+		expect(fake().count("completed")).toBe(60);
+		await runUntilSettled(handle.shutdown(1_000));
+	}, 30_000);
+
+	test("review N5: a one-time startup warning when the worker's own doorbell publisher is off", async () => {
+		const events = async (env: Record<string, string>) => {
+			const logger = silentLogger();
+			const { handle } = await start(env, { logger });
+			await runUntilSettled(handle.shutdown(1_000));
+			vi.resetModules();
+			return vi
+				.mocked(logger.warn)
+				.mock.calls.filter(
+					([, payload]) =>
+						(payload as Record<string, unknown> | undefined)?.event ===
+						"outbox.doorbell.publisher_off",
+				);
+		};
+		const off = await events(sqsEnv());
+		expect(off).toHaveLength(1);
+		expect(off[0]?.[1]).toMatchObject({
+			event: "outbox.doorbell.publisher_off",
+			dispatch: "sqs",
+		});
+		expect(await events(sqsEnv({ OUTBOX_DOORBELL: "sqs" }))).toHaveLength(0);
+		expect(
+			await events({
+				NODE_ENV: "test",
+				WORKER_OUTBOX_OBSERVABILITY_INTERVAL_MS: "3600000",
+			}),
+		).toHaveLength(0);
 	});
 
 	test("four doorbells run four long jobs in parallel", async () => {

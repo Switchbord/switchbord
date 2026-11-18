@@ -118,16 +118,56 @@ describe("next-due safety sweep", () => {
 		expect(sweep.nextWakeAt()).toBe(START + 6_000 + DUE_TIMER_SLACK_MS);
 		sweep.armAt(iso(1_000 + 2_000)); // earlier: replaces the armed timer
 		expect(sweep.nextWakeAt()).toBe(START + 3_000 + DUE_TIMER_SLACK_MS);
-		sweep.armAt(iso(1_000 + 2_100)); // within 250 ms: coalesced (later wins)
-		expect(sweep.nextWakeAt()).toBe(START + 3_100 + DUE_TIMER_SLACK_MS);
+		sweep.armAt(iso(1_000 + 1_900)); // just before: covered by the armed one
+		expect(sweep.nextWakeAt()).toBe(START + 3_000 + DUE_TIMER_SLACK_MS);
+		sweep.armAt(iso(1_000 + 2_100)); // just after: own entry, nothing postponed
+		expect(sweep.nextWakeAt()).toBe(START + 3_000 + DUE_TIMER_SLACK_MS);
 		sweep.armAt(iso(1_000 + 120_000)); // beyond the interval: ignored
 		expect(vi.getTimerCount()).toBe(2); // the interval + one one-shot timer
 		await runUntil(START + 30_000);
 		sweep.stop();
 		expect(wakes).toEqual([
+			3_000 + DUE_TIMER_SLACK_MS,
 			3_100 + DUE_TIMER_SLACK_MS,
 			6_000 + DUE_TIMER_SLACK_MS,
 		]);
+	});
+
+	test("review N4: coalescing never postpones an armed instant (20 instants 200 ms apart)", async () => {
+		const { sweep, wakes } = setup(async () => null);
+		await runUntil(START + 1_000);
+		sweep.armAt(iso(1_000 + 5_000));
+		for (let i = 1; i <= 20; i++) sweep.armAt(iso(1_000 + 5_000 + 200 * i));
+		await runUntil(START + 20_000);
+		sweep.stop();
+		expect(wakes[0]).toBe(6_000 + DUE_TIMER_SLACK_MS);
+		// Every instant fired no later than its own due + 250 ms slack + 250 ms.
+		expect(Math.max(...wakes)).toBeLessThanOrEqual(10_000 + 500);
+	});
+
+	test("review N2: a hung probe times out (min(10 s, interval / 2)) as a failure, is aborted, and the next interval probes again", async () => {
+		const signals: AbortSignal[] = [];
+		let calls = 0;
+		const probe = vi.fn((signal?: AbortSignal) => {
+			if (signal) signals.push(signal);
+			calls += 1;
+			return calls === 1
+				? new Promise<string | null>(() => undefined)
+				: Promise.resolve(iso(-1));
+		});
+		const { sweep, wakes, ticks, lines } = setup(probe);
+		await runUntil(START + 10_001);
+		expect(ticks).toEqual([]);
+		expect(
+			lines.find((line) => line.payload?.event === "outbox.sweep.probe_failed")
+				?.payload,
+		).toMatchObject({ errorName: "TimeoutError" });
+		expect(signals[0]?.aborted).toBe(true);
+		await runUntil(START + 61_000);
+		sweep.stop();
+		expect(probe).toHaveBeenCalledTimes(2);
+		expect(wakes).toEqual([60_000]);
+		expect(ticks).toEqual([60_000]);
 	});
 
 	test("a failed probe neither ticks nor wakes and is logged without throwing; the next one recovers", async () => {
@@ -154,21 +194,29 @@ describe("next-due safety sweep", () => {
 		expect(wakes).toEqual([30_000]);
 	});
 
-	test("a probe still in flight is not stacked by the next interval", async () => {
-		let release: (value: string | null) => void = () => undefined;
-		const probe = vi.fn(
-			() =>
-				new Promise<string | null>((resolve) => {
-					release = resolve;
-				}),
-		);
-		const { sweep } = setup(probe, 30_000);
+	test("probes never overlap: a slow probe (under the min(10 s, interval / 2) bound) finishes before the next interval", async () => {
+		let active = 0;
+		let maxActive = 0;
+		const probe = vi.fn(async () => {
+			active += 1;
+			maxActive = Math.max(maxActive, active);
+			await new Promise((resolve) => setTimeout(resolve, 9_000));
+			active -= 1;
+			return null;
+		});
+		const { sweep, ticks, lines } = setup(probe, 30_000);
 		await runUntil(START + 95_000);
-		expect(probe).toHaveBeenCalledTimes(1);
-		release(null);
-		await runUntil(START + 120_000);
 		sweep.stop();
-		expect(probe).toHaveBeenCalledTimes(2);
+		expect(probe).toHaveBeenCalledTimes(4);
+		expect(maxActive).toBe(1);
+		// Probes at 0, 30, 60 and 90 s, each done 9 s later (the last one is
+		// still in flight when the sweep stops at 95 s).
+		expect(ticks).toEqual([9_000, 39_000, 69_000]);
+		expect(
+			lines.filter(
+				(line) => line.payload?.event === "outbox.sweep.probe_failed",
+			),
+		).toEqual([]);
 	});
 
 	test("stop() clears the interval and the one-shot timer", async () => {

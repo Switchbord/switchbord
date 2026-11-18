@@ -11,7 +11,8 @@
  *
  * - receive: WaitTimeSeconds 20, up to 10 messages, visibility 30 s;
  * - each valid doorbell (schema + lane equal to the queue's lane) wakes one
- *   parked loop, unless its job is already running in this worker;
+ *   parked loop; one message may stand for several jobs (the publisher merges
+ *   concurrent rings per lane), and the woken loop's claims chain-wake more;
  * - a successful receive (empty included) is a health tick; receive errors
  *   back off 1 s -> 30 s jittered and do not tick;
  * - stop() aborts the in-flight long polls (AbortController).
@@ -71,7 +72,7 @@ export const receiveBackoffMs = (
 export type DoorbellDispatcherOptions = {
 	readonly template: string;
 	readonly wake: (lane: DoorbellLane, count?: number) => void;
-	/** True when the job is running in this worker right now (stale doorbell). */
+	/** True when the job runs in this worker right now (counted; still woken). */
 	readonly isRunning?: (jobId: string) => boolean;
 	readonly createTransport?: CreateDoorbellTransport;
 	readonly onTick?: () => void;
@@ -157,10 +158,10 @@ export const startDoorbellDispatcher = (
 			}
 			if (jobIds.has(doorbell.jobId)) continue;
 			jobIds.add(doorbell.jobId);
-			if (options.isRunning?.(doorbell.jobId)) {
-				running += 1;
-				continue;
-			}
+			// Still wake when the job already runs here: the Q1 publisher merges
+			// concurrent rings per lane, so the id is only the group's head
+			// (review pr-1649 B1). The count is for the log line.
+			if (options.isRunning?.(doorbell.jobId)) running += 1;
 			options.wake(lane, 1);
 		}
 		if (jobIds.size > 0) {

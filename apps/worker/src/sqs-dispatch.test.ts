@@ -156,7 +156,7 @@ describe("SQS doorbell receiver", () => {
 		await runUntilSettled(dispatcher.stop());
 	});
 
-	test("a doorbell for a job already running in this worker wakes nobody", async () => {
+	test("review B1: a doorbell whose job already runs here still wakes a loop (a merged group's head) and is counted", async () => {
 		const { sqs, dispatcher, wakes, events } = setup({
 			isRunning: (jobId) => jobId === JOB_A,
 		});
@@ -164,7 +164,7 @@ describe("SQS doorbell receiver", () => {
 		sqs.ring(doorbell(JOB_A, "status"));
 		sqs.ring(doorbell(JOB_B, "status"));
 		await runUntil(START + 2_000);
-		expect(wakes.map((wake) => wake.lane)).toEqual(["status"]);
+		expect(wakes.map((wake) => wake.lane)).toEqual(["status", "status"]);
 		expect(sqs.stats.deleted).toBe(2);
 		expect(
 			events("outbox.doorbell.received").reduce(

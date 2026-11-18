@@ -16,7 +16,10 @@
  *
  * Only one timer is ever armed. It is replaced only by an earlier instant;
  * later instants inside the interval wait in a short queue and the timer is
- * re-armed for the next one after it fires (instants within 250 ms coalesce).
+ * re-armed for the next one after it fires. A new instant up to 250 ms before
+ * a queued one is covered by it; a queued instant is never moved later.
+ * A probe is bounded by min(10 s, interval / 2): a timeout aborts it and
+ * counts as a failed probe, so a hung request cannot stop the sweep.
  * A successful probe is a health tick. At the default 60 s: 60 probes/h
  * (120 reads/h) and 0 claims while idle.
  */
@@ -24,8 +27,11 @@ import type { Logger } from "@repo/observability";
 
 export type DispatchSweepOptions = {
 	readonly intervalMs: number;
-	/** Earliest due instant (ISO) of a pending / rate-limited job, or null. */
-	readonly probe: () => Promise<string | null>;
+	/**
+	 * Earliest due instant (ISO) of a pending / rate-limited job, or null. The
+	 * signal aborts when the probe times out or the sweep stops.
+	 */
+	readonly probe: (signal: AbortSignal) => Promise<string | null>;
 	/** Wake one parked loop per worker lane. */
 	readonly wakeAll: () => void;
 	readonly onTick?: () => void;
@@ -44,6 +50,16 @@ export type DispatchSweep = {
 export const DUE_TIMER_SLACK_MS = 250;
 const COALESCE_MS = 250;
 const MAX_QUEUED_INSTANTS = 1_024;
+const MAX_PROBE_TIMEOUT_MS = 10_000;
+
+/** min(10 s, interval / 2): a probe never outlives half a sweep period. */
+export const probeTimeoutMs = (intervalMs: number): number =>
+	Math.min(MAX_PROBE_TIMEOUT_MS, Math.floor(intervalMs / 2));
+
+const timeoutError = (ms: number) =>
+	Object.assign(new Error(`next-due probe timed out after ${ms} ms`), {
+		name: "TimeoutError",
+	});
 
 const errorSummary = (error: unknown) =>
 	error instanceof Error
@@ -60,6 +76,11 @@ export const startDispatchSweep = (
 	let timerAt: number | null = null;
 	/** Sorted fire instants (epoch ms); the first one is armed. */
 	const queued: number[] = [];
+	const timeoutMs = probeTimeoutMs(intervalMs);
+	let inFlight: {
+		readonly controller: AbortController;
+		readonly timer: ReturnType<typeof setTimeout>;
+	} | null = null;
 
 	const wake = (reason: "due" | "timer") => {
 		logger.debug("Outbox dispatch wake-up", {
@@ -101,26 +122,44 @@ export const startDispatchSweep = (
 		// Beyond the interval: a later probe arms it in time.
 		if (dueMs >= now + intervalMs) return;
 		const fireAt = Math.max(now, dueMs + DUE_TIMER_SLACK_MS);
-		const close = queued.findIndex(
-			(instant) => Math.abs(instant - fireAt) <= COALESCE_MS,
-		);
-		if (close >= 0) {
-			// Fire at the later of the two so both are due by then.
-			queued[close] = Math.max(queued[close] ?? fireAt, fireAt);
-			queued.sort((a, b) => a - b);
-		} else {
-			const at = queued.findIndex((instant) => instant > fireAt);
-			queued.splice(at < 0 ? queued.length : at, 0, fireAt);
-			if (queued.length > MAX_QUEUED_INSTANTS) queued.pop();
+		// Covered by a queued instant at most 250 ms later: nothing to add.
+		// Never move a queued instant later (review pr-1649 N4).
+		if (
+			queued.some(
+				(instant) => instant >= fireAt && instant - fireAt <= COALESCE_MS,
+			)
+		) {
+			return;
 		}
+		const at = queued.findIndex((instant) => instant > fireAt);
+		queued.splice(at < 0 ? queued.length : at, 0, fireAt);
+		if (queued.length > MAX_QUEUED_INSTANTS) queued.pop();
 		arm();
+	};
+
+	const probeOnce = (): Promise<string | null> => {
+		const controller = new AbortController();
+		return new Promise<string | null>((resolve, reject) => {
+			const timer = setTimeout(() => {
+				const error = timeoutError(timeoutMs);
+				controller.abort(error);
+				reject(error);
+			}, timeoutMs);
+			inFlight = { controller, timer };
+			Promise.resolve()
+				.then(() => options.probe(controller.signal))
+				.then(resolve, reject);
+		}).finally(() => {
+			if (inFlight) clearTimeout(inFlight.timer);
+			inFlight = null;
+		});
 	};
 
 	const sweep = async () => {
 		if (stopped || probing) return;
 		probing = true;
 		try {
-			const nextDue = await options.probe();
+			const nextDue = await probeOnce();
 			if (stopped) return;
 			options.onTick?.();
 			const now = Date.now();
@@ -155,6 +194,10 @@ export const startDispatchSweep = (
 		stop: () => {
 			stopped = true;
 			clearInterval(interval);
+			if (inFlight) {
+				clearTimeout(inFlight.timer);
+				inFlight.controller.abort(new Error("dispatch sweep stopped"));
+			}
 			if (timer) clearTimeout(timer);
 			timer = undefined;
 			timerAt = null;

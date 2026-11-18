@@ -137,6 +137,16 @@ describe("getNextOutboxDueAt (real Postgres + PostgREST)", () => {
 		expect(due).toBe(await sqlNextDue());
 	});
 
+	it("an aborted signal (the sweep's probe timeout) fails the probe instead of answering", async () => {
+		await insertJob({ status: "pending", scheduledInS: -1 });
+		const controller = new AbortController();
+		controller.abort(new Error("next-due probe timed out"));
+		await expect(
+			getNextOutboxDueAtFromSupabase(rest, { signal: controller.signal }),
+		).rejects.toThrow(/next due outbox job/);
+		expect(await getNextOutboxDueAtFromSupabase(rest)).not.toBeNull();
+	});
+
 	it("the probe claims nothing and locks nothing", async () => {
 		const job = await insertJob({ status: "pending", scheduledInS: -1 });
 		for (let i = 0; i < 3; i++) await getNextOutboxDueAtFromSupabase(rest);
