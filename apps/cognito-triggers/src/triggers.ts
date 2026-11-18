@@ -129,12 +129,13 @@ export const preSignUp = async (
 	if (event.triggerSource === "PreSignUp_AdminCreateUser") return "allowed";
 	const attributes = event.request?.userAttributes ?? {};
 	const email = emailOf(attributes.email);
+	const uid = uuidOf(attributes["custom:uid"]);
 	// Our server mints custom:uid in SignUp; without it the user never gets tokens.
-	if (!email || !uuidOf(attributes["custom:uid"])) {
-		throw new Rejection("invalid_event");
-	}
-	// Refuse emails of (unmigrated) legacy auth.users rows.
-	const result = await ctx.identity("signup-check", { email });
+	if (!email || !uid) throw new Rejection("invalid_event");
+	// custom:uid is the identity (C1): refuse the email of an (unmigrated) legacy
+	// auth.users row AND a uid that already exists, else a direct SignUp with a
+	// victim's uid would get tokens for that uid.
+	const result = await ctx.identity("signup-check", { email, uid });
 	if (result.ok !== true || result.allowed !== true) {
 		throw new Rejection("rejected");
 	}

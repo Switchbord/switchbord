@@ -7,9 +7,9 @@ One Lambda (`sb12-cognito-triggers`) for every trigger of the Cognito user pool 
 |---|---|
 | `UserMigration_Authentication` | identity `migrate` (bcrypt check on the server) → `CONFIRMED` user with `custom:uid` = legacy `auth.users.id` |
 | `UserMigration_ForgotPassword` | identity `lookup` → same attributes, reset code follows |
-| `PreSignUp_SignUp` | requires a UUID `custom:uid`; identity `signup-check` must allow the email; never auto-confirms |
+| `PreSignUp_SignUp` | requires a UUID `custom:uid`; identity `signup-check {email, uid}` must allow both (no `auth.users` row has that email or that id); never auto-confirms |
 | `PreSignUp_AdminCreateUser` / `_ExternalProvider` | allowed / rejected |
-| `PostConfirmation_ConfirmSignUp` | identity `provision` (creates the `auth.users` row) |
+| `PostConfirmation_ConfirmSignUp` | identity `provision` (creates the `auth.users` row); throws on `conflict` (the uid belongs to another email) |
 | `TokenGeneration_*` (V2_0) | `uid` + `role` on ID and access token, `sb_*` profile claims on the access token; `_Authentication` also repairs the row (best effort, 1.5 s) |
 | `CustomMessage_SignUp` / `_ResendCode` / `_ForgotPassword` | `supabase/templates/{confirmation,recovery}.html`, bundled at build time |
 
