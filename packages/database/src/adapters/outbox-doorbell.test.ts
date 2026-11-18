@@ -315,6 +315,15 @@ describe("single flight per lane", () => {
 		expect(sqs.sends[1]?.delaySeconds).toBe(10);
 	});
 
+	it("concurrent first rings on two lanes create one transport", async () => {
+		await Promise.all([
+			ringOutboxDoorbell(job()),
+			ringOutboxDoorbell(job({ jobType: "campaign.dispatch" })),
+		]);
+		expect(sqs.sends).toHaveLength(2);
+		expect(sqs.createSqsTransport).toHaveBeenCalledTimes(1);
+	});
+
 	it("different lanes send in parallel", async () => {
 		const realtime = deferred();
 		const bulk = deferred();
@@ -417,14 +426,17 @@ describe("config", () => {
 		await ringOutboxDoorbell(job());
 		await ringOutboxDoorbell(job({ jobType: "agent.run" }));
 		expect(sqs.createSqsTransport).toHaveBeenCalledTimes(1);
+		// One SQS attempt: the ring's deadline is the bound (no SDK retries behind it).
 		expect(sqs.createSqsTransport).toHaveBeenCalledWith({
 			region: "eu-south-1",
 			credentials: undefined,
 			requestTimeoutMs: 1000,
+			maxAttempts: 1,
 		});
 		expect(sqs.resolveQueueCredentials).toHaveBeenCalledWith(
 			{ OUTBOX_DOORBELL_AWS_ROLE_ARN: "", VERCEL: undefined },
 			"eu-south-1",
+			{ requestTimeoutMs: 1000, maxAttempts: 2 },
 		);
 
 		vi.stubEnv("VERCEL", "1");
@@ -442,24 +454,45 @@ describe("config", () => {
 				VERCEL: "1",
 			},
 			"eu-south-1",
+			// The Vercel OIDC STS exchange: ≤ 2 attempts of ≤ the ring timeout each.
+			{ requestTimeoutMs: 1000, maxAttempts: 2 },
 		);
-		expect(sqs.createSqsTransport.mock.calls[1]?.[0]).toMatchObject({
+		expect(sqs.createSqsTransport.mock.calls[1]?.[0]).toEqual({
 			region: "eu-south-1",
 			credentials: expect.any(Function),
+			requestTimeoutMs: 1000,
+			maxAttempts: 1,
 		});
 	});
 
-	it("OUTBOX_DOORBELL_TIMEOUT_MS bounds the SDK request too; invalid values use 1000", async () => {
+	it("OUTBOX_DOORBELL_TIMEOUT_MS bounds the SQS attempt and each STS attempt; invalid values use 1000", async () => {
 		vi.stubEnv("OUTBOX_DOORBELL_TIMEOUT_MS", "2500");
 		await ringOutboxDoorbell(job());
 		expect(sqs.createSqsTransport).toHaveBeenLastCalledWith(
-			expect.objectContaining({ requestTimeoutMs: 2500 }),
+			expect.objectContaining({ requestTimeoutMs: 2500, maxAttempts: 1 }),
+		);
+		expect(sqs.resolveQueueCredentials).toHaveBeenLastCalledWith(
+			expect.anything(),
+			"eu-south-1",
+			{ requestTimeoutMs: 2500, maxAttempts: 2 },
 		);
 		resetOutboxDoorbellForTests();
 		vi.stubEnv("OUTBOX_DOORBELL_TIMEOUT_MS", "-5");
 		await ringOutboxDoorbell(job());
 		expect(sqs.createSqsTransport).toHaveBeenLastCalledWith(
-			expect.objectContaining({ requestTimeoutMs: 1000 }),
+			expect.objectContaining({ requestTimeoutMs: 1000, maxAttempts: 1 }),
+		);
+		// Below the SDK's 100 ms floor the SDK bound is 100 ms; the ring keeps its own 60 ms.
+		resetOutboxDoorbellForTests();
+		vi.stubEnv("OUTBOX_DOORBELL_TIMEOUT_MS", "60");
+		await ringOutboxDoorbell(job());
+		expect(sqs.createSqsTransport).toHaveBeenLastCalledWith(
+			expect.objectContaining({ requestTimeoutMs: 100, maxAttempts: 1 }),
+		);
+		expect(sqs.resolveQueueCredentials).toHaveBeenLastCalledWith(
+			expect.anything(),
+			"eu-south-1",
+			{ requestTimeoutMs: 100, maxAttempts: 2 },
 		);
 	});
 });

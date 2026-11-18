@@ -13,7 +13,10 @@
  * - Never throws and never changes the caller's result. Failures are one JSON
  *   log line `{"event":"outbox.doorbell.failed",…}` (name + message, no
  *   payload); config errors are logged once per process.
- * - Each send is bounded by `OUTBOX_DOORBELL_TIMEOUT_MS` (default 1000).
+ * - Each send is bounded by `OUTBOX_DOORBELL_TIMEOUT_MS` (default 1000): the lazy
+ *   SDK load, the STS exchange and the SQS request all fit inside it (SQS 1
+ *   attempt, STS 2 attempts finishing in the background). A ring therefore waits
+ *   at most 1× the timeout, or 2× when it merges behind an in-flight send.
  * - Single-flight per lane: while a lane's send is in flight, further rings for
  *   that lane merge into one trailing send that starts when it completes; each
  *   caller resolves when the send covering its job finished (no timers).
@@ -164,8 +167,20 @@ const transports = new Map<string, SqsTransport>();
 type SendTarget = {
 	readonly url: string;
 	readonly transport: SqsTransport;
-	readonly timeoutMs: number;
 };
+
+/**
+ * SQS: one attempt per send. The ring's deadline is the bound, and a lost
+ * doorbell costs only latency (the worker's sweep finds the row).
+ */
+const SQS_MAX_ATTEMPTS = 1;
+/**
+ * STS (Vercel OIDC role exchange on the first send of a cold function): two
+ * attempts of at most the ring timeout each. The ring stops waiting at its
+ * deadline; a late exchange finishes in the background and the SDK caches the
+ * session for the next ring.
+ */
+const STS_MAX_ATTEMPTS = 2;
 
 class DoorbellConfigError extends Error {
 	override name = "DoorbellConfigError";
@@ -179,6 +194,7 @@ const isConfigError = (error: unknown) =>
 const resolveSendTarget = async (
 	lane: DoorbellLane,
 	env: Env,
+	timeoutMs: number,
 ): Promise<SendTarget> => {
 	const template = (env.OUTBOX_DOORBELL_QUEUE_URL_TEMPLATE ?? "").trim();
 	if (!template) {
@@ -188,7 +204,6 @@ const resolveSendTarget = async (
 	}
 	const url = resolveDoorbellQueueUrl(template, lane);
 	const { region } = parseSqsQueueUrl(url);
-	const timeoutMs = resolveTimeoutMs(env);
 	const roleArn = (env.OUTBOX_DOORBELL_AWS_ROLE_ARN ?? "").trim();
 	const onVercel = env.VERCEL === "1";
 	const source = onVercel && roleArn ? `oidc:${roleArn}` : "default-chain";
@@ -197,55 +212,88 @@ const resolveSendTarget = async (
 	if (!transport) {
 		const { createSqsTransport, resolveQueueCredentials } =
 			await loadSqsModule();
+		// Concurrent first rings (several lanes on a cold start) share one transport.
+		const cached = transports.get(key);
+		if (cached) return { url, transport: cached };
+		const sdkTimeoutMs = Math.max(MIN_SDK_TIMEOUT_MS, timeoutMs);
 		const credentials = resolveQueueCredentials(
 			{ OUTBOX_DOORBELL_AWS_ROLE_ARN: roleArn, VERCEL: env.VERCEL },
 			region,
+			{ requestTimeoutMs: sdkTimeoutMs, maxAttempts: STS_MAX_ATTEMPTS },
 		);
 		transport = createSqsTransport({
 			region,
 			credentials,
-			requestTimeoutMs: Math.max(MIN_SDK_TIMEOUT_MS, timeoutMs),
+			requestTimeoutMs: sdkTimeoutMs,
+			maxAttempts: SQS_MAX_ATTEMPTS,
 		});
 		transports.set(key, transport);
 	}
-	return { url, transport, timeoutMs };
+	return { url, transport };
 };
 
 class DoorbellTimeoutError extends Error {
 	override name = "TimeoutError";
 }
 
-/** Sends one doorbell; the AbortSignal and the race both bound it to timeoutMs. */
-const sendBounded = async (
-	target: SendTarget,
-	body: string,
-	delaySeconds: number,
-): Promise<void> => {
+type Deadline = {
+	readonly signal: AbortSignal;
+	/** Rejects with a DoorbellTimeoutError when the ring's time is up. */
+	readonly expired: Promise<never>;
+	readonly clear: () => void;
+};
+
+/** One deadline per send: covers the lazy SDK load, credentials and the send. */
+const startDeadline = (timeoutMs: number): Deadline => {
 	const controller = new AbortController();
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	const timedOut = new Promise<never>((_, reject) => {
+	const expired = new Promise<never>((_, reject) => {
 		timer = setTimeout(() => {
 			const error = new DoorbellTimeoutError(
-				`doorbell send exceeded ${target.timeoutMs} ms`,
+				`doorbell ring exceeded ${timeoutMs} ms`,
 			);
 			controller.abort(error);
 			reject(error);
-		}, target.timeoutMs);
+		}, timeoutMs);
 	});
-	const sending = target.transport.send(target.url, body, {
-		delaySeconds,
+	expired.catch(() => undefined);
+	return {
 		signal: controller.signal,
-	});
-	// A transport that ignores the signal may still settle later: never unhandled.
-	sending.catch(() => undefined);
-	try {
-		await Promise.race([sending, timedOut]);
-	} finally {
-		clearTimeout(timer);
-	}
+		expired,
+		clear: () => clearTimeout(timer),
+	};
 };
 
-/** One SQS message for a merged group: the earliest-due job represents the lane. */
+/** Waits for `work` until the deadline; work that settles later is never unhandled. */
+const withinDeadline = <T>(
+	work: Promise<T>,
+	deadline: Deadline,
+): Promise<T> => {
+	work.catch(() => undefined);
+	return Promise.race([work, deadline.expired]);
+};
+
+const logConfigErrorOnce = (
+	env: Env,
+	head: PreparedRing,
+	error: unknown,
+	merged: number,
+) => {
+	const fingerprint = [
+		env.OUTBOX_DOORBELL_QUEUE_URL_TEMPLATE ?? "",
+		env.OUTBOX_DOORBELL_AWS_ROLE_ARN ?? "",
+		env.VERCEL ?? "",
+	].join("\u0000");
+	if (loggedConfigErrors.has(fingerprint)) return;
+	loggedConfigErrors.add(fingerprint);
+	logFailure("config", head, error, merged);
+};
+
+/**
+ * One SQS message for a merged group: the earliest-due job represents the
+ * lane. Everything (lazy SDK load, STS exchange, send) is bounded by
+ * OUTBOX_DOORBELL_TIMEOUT_MS; the AbortSignal also cancels the SDK request.
+ */
 const sendGroup = async (
 	lane: DoorbellLane,
 	group: readonly PreparedRing[],
@@ -257,45 +305,48 @@ const sendGroup = async (
 	}
 	if (head === undefined) return;
 	const env = process.env;
-	let target: SendTarget;
-	try {
-		target = await resolveSendTarget(lane, env);
-	} catch (error) {
-		if (!isConfigError(error)) {
-			logFailure("send", head, error, group.length);
-			return;
-		}
-		const fingerprint = [
-			env.OUTBOX_DOORBELL_QUEUE_URL_TEMPLATE ?? "",
-			env.OUTBOX_DOORBELL_AWS_ROLE_ARN ?? "",
-			env.VERCEL ?? "",
-		].join("\u0000");
-		if (!loggedConfigErrors.has(fingerprint)) {
-			loggedConfigErrors.add(fingerprint);
-			logFailure("config", head, error, group.length);
-		}
-		return;
-	}
-	const message: DoorbellMessage = {
-		jobId: head.jobId,
-		kind: head.kind,
-		lane,
-		workspaceId: head.workspaceId,
-		enqueuedAt: head.enqueuedAt,
-	};
-	try {
-		await sendBounded(
-			target,
-			JSON.stringify(message),
-			delaySecondsFor(head.dueAtMs, nowMs),
-		);
-	} catch (error) {
+	const timeoutMs = resolveTimeoutMs(env);
+	const deadline = startDeadline(timeoutMs);
+	const failed = (error: unknown) =>
 		logFailure(
 			error instanceof DoorbellTimeoutError ? "timeout" : "send",
 			head,
 			error,
 			group.length,
 		);
+	try {
+		let target: SendTarget;
+		try {
+			target = await withinDeadline(
+				resolveSendTarget(lane, env, timeoutMs),
+				deadline,
+			);
+		} catch (error) {
+			if (isConfigError(error))
+				logConfigErrorOnce(env, head, error, group.length);
+			else failed(error);
+			return;
+		}
+		const message: DoorbellMessage = {
+			jobId: head.jobId,
+			kind: head.kind,
+			lane,
+			workspaceId: head.workspaceId,
+			enqueuedAt: head.enqueuedAt,
+		};
+		try {
+			await withinDeadline(
+				target.transport.send(target.url, JSON.stringify(message), {
+					delaySeconds: delaySecondsFor(head.dueAtMs, nowMs),
+					signal: deadline.signal,
+				}),
+				deadline,
+			);
+		} catch (error) {
+			failed(error);
+		}
+	} finally {
+		deadline.clear();
 	}
 };
 
