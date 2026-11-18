@@ -21,7 +21,11 @@
 export const APPSYNC_EVENTS_SUBPROTOCOL = "aws-appsync-event-ws" as const;
 /** Used until `connection_ack` announces the real value (documented: 5 min). */
 export const APPSYNC_DEFAULT_CONNECTION_TIMEOUT_MS = 300_000;
-/** Open + `connection_ack`, or a subscribe answer, must arrive within this. */
+/**
+ * Open + `connection_ack`, and the answer to a replacement subscribe
+ * (`resubscribe`), must arrive within this. A primary subscribe has no answer
+ * timer: it is re-sent on the next socket, or by `reconnect()` once rejected.
+ */
 export const APPSYNC_HANDSHAKE_TIMEOUT_MS = 15_000;
 export const APPSYNC_SUBSCRIPTION_ID_PATTERN = /^[a-zA-Z0-9-_+]{1,128}$/;
 export const RECONNECT_BASE_DELAY_MS = 1_000;
@@ -75,7 +79,8 @@ export const defaultRealtimeLogger = (message: string): void => {
 
 /**
  * Exponential backoff with "equal jitter": a delay in `[d/2, d]` where
- * `d = min(maxMs, baseMs * 2^attempt)` (1 s, 2 s, 4 s … capped at 30 s).
+ * `d = min(maxMs, baseMs * 2^attempt)` (1 s, 2 s, 4 s … capped at 30 s), so
+ * the first retry waits 0.5–1 s and none waits less than 0.5 s.
  */
 export const computeBackoffDelay = (
 	attempt: number,
@@ -142,7 +147,10 @@ export type AppSyncEventsTransport = {
 	 * Resolves false (never rejects) when that is not possible.
 	 */
 	readonly resubscribe: (id: string, authorization: string) => Promise<boolean>;
-	/** Healthy socket: re-sends unconfirmed subscribes only. Else (or `force`): new socket now. */
+	/**
+	 * Healthy socket: re-sends rejected subscribes (no wire id) only; one still
+	 * waiting for its answer is left alone. Else (or `force`): new socket now.
+	 */
 	readonly reconnect: (options?: { readonly force?: boolean }) => void;
 	readonly close: () => void;
 	/** Open, acked, and heard from within `connectionTimeoutMs`. */

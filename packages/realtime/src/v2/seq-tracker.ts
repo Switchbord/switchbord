@@ -10,9 +10,16 @@
  *   (`fetchChanges(c)`, paging while `hasMore`); every change is applied once,
  *   in seq order, then the buffered frames' still-new tails;
  * - frames that arrive during a catch-up are buffered (deduped, bounded);
- * - `expired` (HTTP 410) → `onResync(headSeq)` once and `c = headSeq`;
+ * - `expired` (HTTP 410) → `onResync(headSeq)` once and `c = max(c, headSeq)`;
+ * - `c` never moves backwards. An answer that cannot move it forward (an
+ *   `expired`, a page with a hole or a `hasMore` page without progress, each
+ *   with `headSeq <= c`) is inconsistent: it counts as a failure, not a resync;
  * - errors retry with backoff, bounded; then, like a buffer overflow, the
- *   tracker gives up: `onResync(newest seq seen)` once, buffer dropped.
+ *   tracker gives up: `onResync(newest seq seen)` once, buffer dropped;
+ * - a resync ends its catch-up. The broad refresh it asks for covers every
+ *   frame received before it, so a gap still left in the buffer is skipped
+ *   (cursor → newest buffered seq) instead of being fetched again: at most one
+ *   `onResync` per catch-up, never a fetch→resync loop.
  */
 import {
 	computeBackoffDelay,
@@ -44,7 +51,10 @@ export type SeqTrackerOptions = {
 	readonly fetchChanges: (after: number) => Promise<RealtimeCatchUpResult>;
 	/** Changes in seq order, each exactly once. */
 	readonly onChanges: (changes: readonly RealtimeChange[]) => void;
-	/** Changes were lost: refresh broadly; the cursor is now `headSeq`. */
+	/**
+	 * Changes were lost: refresh broadly. At most once per catch-up; `headSeq`
+	 * is the new cursor, which never moves backwards.
+	 */
 	readonly onResync: (headSeq: number) => void;
 	readonly timers?: RealtimeTimers;
 	readonly random?: () => number;
@@ -98,28 +108,41 @@ export const createSeqTracker = (options: SeqTrackerOptions): SeqTracker => {
 	const applyFrame = (frame: RealtimeChangesFrame) => {
 		const fresh = frame.changes.filter((item) => item.seq > cursor);
 		if (fresh.length === 0) return;
-		cursor = frame.toSeq;
+		cursor = Math.max(cursor, frame.toSeq);
 		deliver(fresh);
 	};
 
+	/** The newest seq seen so far: the cursor or a buffered frame. */
+	const newestSeen = () =>
+		buffer.reduce((max, frame) => Math.max(max, frame.toSeq), cursor);
+
+	/**
+	 * Changes were lost: one `onResync`, and the cursor only moves forward.
+	 * The host's broad refresh covers every frame received before this call,
+	 * so a gap still left in the buffer is skipped, not fetched again (a
+	 * second fetch would get the same answer and resync again, in a loop).
+	 */
 	const resync = (headSeq: number) => {
 		generation += 1;
-		cursor = toCursor(headSeq);
-		buffer = buffer.filter((frame) => frame.toSeq > cursor);
-		if (disposed) return;
-		try {
-			options.onResync(cursor);
-		} catch (error) {
-			log(`onResync threw (${errorName(error)})`);
+		rerun = false;
+		cursor = Math.max(cursor, toCursor(headSeq));
+		if (!disposed) {
+			try {
+				options.onResync(cursor);
+			} catch (error) {
+				log(`onResync threw (${errorName(error)})`);
+			}
+		}
+		if (drainBuffer()) {
+			log("resync skipped a gap before buffered frames");
+			cursor = newestSeen();
+			buffer = [];
 		}
 	};
 
 	/** Gives up on the missing range: resync to the newest seq seen so far. */
 	const giveUp = () => {
-		const newest = buffer.reduce(
-			(max, frame) => Math.max(max, frame.toSeq),
-			cursor,
-		);
+		const newest = newestSeen();
 		buffer = [];
 		resync(newest);
 	};
@@ -193,6 +216,9 @@ export const createSeqTracker = (options: SeqTrackerOptions): SeqTracker => {
 		}
 	};
 
+	/** A `headSeq` at or below the cursor cannot justify a resync. */
+	const advances = (headSeq: number) => toCursor(headSeq) > cursor;
+
 	/** One catch-up: pages until `!hasMore`, then drains the buffer. */
 	const round = async () => {
 		const startGeneration = generation;
@@ -203,28 +229,36 @@ export const createSeqTracker = (options: SeqTrackerOptions): SeqTracker => {
 			const result = await fetchSafely(after);
 			if (disposed || startGeneration !== generation) break;
 			if (result.kind === "expired") {
-				resync(result.headSeq);
-				break;
-			}
-			if (result.kind === "ok") {
-				if (!applyPage(result.body)) {
-					log("catch-up page has a hole; resyncing");
-					resync(result.body.headSeq);
+				if (advances(result.headSeq)) {
+					resync(result.headSeq);
 					break;
 				}
+				// e.g. an off-by-one retention bound or a stale head: retry
+				// with backoff; after maxRetries, give up (one resync).
+				log("catch-up expired with a stale headSeq; retrying");
+			} else if (result.kind === "ok") {
+				const { body } = result;
+				const intact = applyPage(body);
 				pages += 1;
-				if (result.body.hasMore) {
-					if (cursor > after && pages < maxPages) continue;
-					resync(result.body.headSeq);
+				if (intact && !body.hasMore && !drainBuffer()) break;
+				if (intact && cursor > after) {
+					// Progress: the next page, or closer to a buffered frame.
+					if (pages < maxPages) {
+						failures = 0;
+						continue;
+					}
+					log("catch-up backlog too long; resyncing");
+					resync(body.headSeq);
 					break;
 				}
-				if (!drainBuffer()) break;
-				if (cursor > after) {
-					failures = 0;
-					continue;
+				if ((!intact || body.hasMore) && advances(body.headSeq)) {
+					log("catch-up page is incomplete; resyncing");
+					resync(body.headSeq);
+					break;
 				}
-				// Nothing new although a buffered frame is still ahead (e.g. a
-				// lagging read): retry with backoff instead of spinning.
+				// Inconsistent or lagging: a hole or `hasMore` with a stale
+				// headSeq, or nothing new although a buffered frame is still
+				// ahead. Retry with backoff instead of resyncing or spinning.
 			}
 			failures += 1;
 			if (failures > maxRetries) {

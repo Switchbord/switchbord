@@ -85,8 +85,14 @@ export type WorkspaceSubscriptionV2 = {
 export const REALTIME_V2_STATUS_CHANNEL = "realtime:v2";
 /** Never re-ticket more often than this, even with a skewed client clock. */
 export const REALTIME_TICKET_MIN_REFRESH_DELAY_MS = 30_000;
-/** Ticket/subscribe failures retried (with backoff) before waiting for reconnect(). */
+/** Ticket/subscribe failures retried with backoff before the slow retry below. */
 export const REALTIME_TICKET_MAX_RETRIES = 6;
+/**
+ * After that, re-ticket at this pace instead of stopping: the transport keeps
+ * reconnecting with the last ticket, which expires, so only a new ticket can
+ * bring the connection back.
+ */
+export const REALTIME_TICKET_SLOW_RETRY_MS = 300_000;
 
 const SIGNAL_STATUS: Readonly<Record<RealtimeSignal, string>> = {
 	connector_draft_run_started: "started",
@@ -275,6 +281,8 @@ export const subscribeToWorkspaceV2 = (
 	let disposed = false;
 	let unavailable = false;
 	let ticket: RealtimeTicketResponse | null = null;
+	/** `now()` when the current ticket arrived. */
+	let ticketReceivedAt = 0;
 	let transport: AppSyncEventsTransport | null = null;
 	let tracker: SeqTracker | null = null;
 	let subscriptionId: string | null = null;
@@ -360,14 +368,14 @@ export const subscribeToWorkspaceV2 = (
 		}
 	};
 
-	/** Ticket fetch or subscribe failed: back off, bounded, then wait for reconnect(). */
+	/** Ticket fetch or subscribe failed: back off, bounded, then re-ticket slowly. */
 	const noteFailure = () => {
 		needsTicket = true;
 		failures += 1;
 		if (!subscribed) reportStatus("CHANNEL_ERROR");
 		if (failures > REALTIME_TICKET_MAX_RETRIES) {
-			log("realtime ticket/subscribe keeps failing; waiting for reconnect()");
-			clearTicketTimer();
+			log("realtime ticket/subscribe keeps failing; retrying slowly");
+			setTicketTimer(REALTIME_TICKET_SLOW_RETRY_MS);
 			return;
 		}
 		setTicketTimer(computeBackoffDelay(failures - 1, random));
@@ -503,6 +511,20 @@ export const subscribeToWorkspaceV2 = (
 			return;
 		}
 		reportStatus(status);
+		// The socket dropped; the transport reconnects with the current ticket.
+		// If that one has (nearly) expired, e.g. after a sleeping tab, the
+		// reconnect cannot succeed: fetch a new ticket first. A failing ticket
+		// flow keeps its own backoff, and a skewed clock (every ticket looks
+		// expired) gets at most one such re-ticket per min refresh delay.
+		if (
+			id === null &&
+			failures === 0 &&
+			!ticketTask &&
+			ticketExpiring() &&
+			now() - ticketReceivedAt >= REALTIME_TICKET_MIN_REFRESH_DELAY_MS
+		) {
+			requestTicket();
+		}
 	};
 
 	const guardedFetchChanges = async (
@@ -577,6 +599,7 @@ export const subscribeToWorkspaceV2 = (
 		const previous = ticket;
 		const next = result.ticket;
 		ticket = next;
+		ticketReceivedAt = now();
 		needsTicket = false;
 		scheduleRefresh();
 		if (!transport || !tracker) {
@@ -649,7 +672,14 @@ export const subscribeToWorkspaceV2 = (
 		disposed = true;
 	};
 
-	requestTicket();
+	if (REALTIME_UUID_PATTERN.test(workspaceId)) {
+		requestTicket();
+	} else {
+		// Tickets and frames carry the canonical id, so nothing would ever
+		// match: fall back to the legacy subscribe (after this call returns).
+		log("workspaceId is not a canonical uuid; realtime v2 unavailable");
+		void Promise.resolve().then(becomeUnavailable);
+	}
 
 	return { unsubscribe, reconnect, catchUp, isConnected };
 };

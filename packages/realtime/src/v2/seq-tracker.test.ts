@@ -3,6 +3,7 @@ import type { RealtimeChange, RealtimeChangesFrame } from "./contract";
 import {
 	createSeqTracker,
 	type RealtimeCatchUpResult,
+	SEQ_TRACKER_MAX_RETRIES,
 	type SeqTrackerOptions,
 } from "./seq-tracker";
 
@@ -286,5 +287,128 @@ describe("seq tracker", () => {
 		t.tracker.push(frame(8));
 		expect(calls).toBe(2);
 		expect(vi.getTimerCount()).toBe(0);
+	});
+});
+
+/** A catch-up server that answers after a fake 100 ms round trip. */
+const latentServer = (answer: (after: number) => RealtimeCatchUpResult) => {
+	const afters: number[] = [];
+	const fetchChanges = (after: number) =>
+		new Promise<RealtimeCatchUpResult>((resolve) => {
+			afters.push(after);
+			setTimeout(() => resolve(answer(after)), 100);
+		});
+	return { afters, fetchChanges };
+};
+
+const inconsistentServers: readonly {
+	readonly name: string;
+	readonly answer: (after: number) => RealtimeCatchUpResult;
+}[] = [
+	{
+		name: "410 with headSeq 0",
+		answer: () => ({ kind: "expired", headSeq: 0 }),
+	},
+	{
+		name: "410 with headSeq = after",
+		answer: (after) => ({ kind: "expired", headSeq: after }),
+	},
+	{
+		name: "a page with a hole and a stale headSeq",
+		answer: (after) => page(after, [after + 2], false, 2),
+	},
+	{
+		name: "a hasMore page of stale rows and a stale headSeq",
+		answer: (after) => page(after, [after - 1, after], true, 2),
+	},
+];
+
+describe("seq tracker: monotonic cursor, bounded resync (review B1)", () => {
+	it("pins M4: a stale frame never moves the cursor, before or during a catch-up", async () => {
+		const t = setup();
+		t.tracker.push(frame(6, 7));
+		t.tracker.push(frame(3));
+		t.tracker.push(frame(2, 4));
+		expect(t.tracker.cursor()).toBe(7);
+		t.tracker.push(frame(8));
+		expect(t.seqs()).toEqual([6, 7, 8]);
+		expect(t.fetches).toHaveLength(0);
+		t.tracker.push(frame(12));
+		t.tracker.push(frame(4, 5));
+		t.resolveFetch(0, page(8, [9, 10, 11]));
+		await flush();
+		expect(t.seqs()).toEqual(range(6, 12));
+		expect(t.tracker.cursor()).toBe(12);
+		expect(t.resyncs).toEqual([]);
+	});
+
+	it("a 410 whose headSeq is behind the cursor keeps the cursor and re-delivers nothing (T1)", async () => {
+		const t = setup({ initialCursor: 10 });
+		t.tracker.push(frame(12));
+		t.resolveFetch(0, { kind: "expired", headSeq: 3 });
+		await flush();
+		expect(t.tracker.cursor()).toBe(10);
+		expect(t.resyncs).toEqual([]);
+		expect(t.fetches).toHaveLength(1);
+		await vi.advanceTimersByTimeAsync(500);
+		expect(t.fetches.map((item) => item.after)).toEqual([10, 10]);
+		t.resolveFetch(1, page(10, [11]));
+		await flush();
+		expect(t.seqs()).toEqual([11, 12]);
+		expect(t.tracker.cursor()).toBe(12);
+		expect(t.resyncs).toEqual([]);
+	});
+
+	it.each(
+		inconsistentServers,
+	)("a server that keeps answering $name while a frame is buffered ahead: bounded fetches, one resync, cursor never back (T2/T3)", async ({
+		answer,
+	}) => {
+		const server = latentServer(answer);
+		const t = setup({ initialCursor: 10, fetchChanges: server.fetchChanges });
+		t.tracker.push(frame(12));
+		await vi.advanceTimersByTimeAsync(10_000);
+		// fetches at 0, 0.6, 1.7, 3.8 and 7.9 s (round trip + backoff), no resync yet
+		expect(server.afters).toEqual([10, 10, 10, 10, 10]);
+		expect(t.resyncs).toEqual([]);
+		expect(t.tracker.cursor()).toBe(10);
+		await vi.advanceTimersByTimeAsync(50_000);
+		expect(server.afters).toHaveLength(SEQ_TRACKER_MAX_RETRIES + 1);
+		expect(t.resyncs).toEqual([12]);
+		expect(t.tracker.cursor()).toBe(12);
+		expect(t.seqs()).toEqual([]);
+		expect(t.tracker.isCatchingUp()).toBe(false);
+		await vi.advanceTimersByTimeAsync(600_000);
+		expect(server.afters).toHaveLength(SEQ_TRACKER_MAX_RETRIES + 1);
+		expect(t.resyncs).toEqual([12]);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it("a 410 whose headSeq is still behind a buffered frame resyncs once and skips to that frame: no second fetch, no loop", async () => {
+		const server = latentServer(() => ({ kind: "expired", headSeq: 7 }));
+		const t = setup({ fetchChanges: server.fetchChanges });
+		t.tracker.push(frame(10));
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(server.afters).toEqual([5]);
+		expect(t.resyncs).toEqual([7]);
+		expect(t.tracker.cursor()).toBe(10);
+		expect(t.seqs()).toEqual([]);
+		t.tracker.push(frame(11));
+		expect(t.seqs()).toEqual([11]);
+		expect(server.afters).toEqual([5]);
+	});
+
+	it("the page cap resyncs once and keeps the cursor even with a stale headSeq", async () => {
+		const t = setup({ maxPages: 2 });
+		t.tracker.push(frame(20));
+		t.resolveFetch(0, page(5, [6, 7], true, 3));
+		await flush();
+		t.resolveFetch(1, page(7, [8, 9], true, 3));
+		await flush();
+		expect(t.seqs()).toEqual([6, 7, 8, 9]);
+		expect(t.resyncs).toEqual([9]);
+		expect(t.tracker.cursor()).toBe(20);
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(t.fetches).toHaveLength(2);
 	});
 });

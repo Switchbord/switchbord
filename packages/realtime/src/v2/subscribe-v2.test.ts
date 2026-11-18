@@ -3,8 +3,11 @@ import type { WorkspaceEventCallbacks } from "../subscribe";
 import type { WebSocketLike } from "./appsync-transport";
 import type { RealtimeChange, RealtimeTicketResponse } from "./contract";
 import type { RealtimeCatchUpResult } from "./seq-tracker";
+import { SEQ_TRACKER_MAX_RETRIES } from "./seq-tracker";
 import {
 	createRealtimeHttpFetchers,
+	REALTIME_TICKET_MAX_RETRIES,
+	REALTIME_TICKET_SLOW_RETRY_MS,
 	type RealtimeTicketResult,
 	subscribeToWorkspaceV2,
 } from "./subscribe-v2";
@@ -143,6 +146,7 @@ const flush = async () => {
 };
 
 type SetupOptions = {
+	readonly workspaceId?: string;
 	readonly tickets?: RealtimeTicketResult[];
 	readonly fetchTicket?: () => Promise<RealtimeTicketResult>;
 	readonly fetchChanges?: (after: number) => Promise<RealtimeCatchUpResult>;
@@ -181,7 +185,7 @@ const setup = (options: SetupOptions = {}) => {
 	const onResync = vi.fn();
 	const logs: string[] = [];
 	const handle = subscribeToWorkspaceV2({
-		workspaceId: WS,
+		workspaceId: options.workspaceId ?? WS,
 		callbacks,
 		fetchTicket,
 		fetchChanges,
@@ -795,6 +799,155 @@ describe("subscribeToWorkspaceV2: tickets, rotation, reconnect, teardown", () =>
 		expect(ctx.fetchChanges).toHaveBeenCalledTimes(2);
 		expect(ctx.instances).toHaveLength(1);
 		expect(ctx.handle.isConnected()).toBe(false);
+	});
+});
+
+const authOf = (s: FakeSocket) => decodeAuthHeader(s.protocols[1] ?? "");
+
+describe("subscribeToWorkspaceV2: isolation guards and ticket recovery (review B2, notes 1 and 11)", () => {
+	it("pins M6: a ticket whose channel belongs to another workspace opens no socket and is retried with backoff", async () => {
+		const ctx = setup({
+			tickets: [
+				okTicket(ticketFixture(1, `/ws/${OTHER_WS}/0123456789abcdef`)),
+				okTicket(ticketFixture(2)),
+			],
+		});
+		await flush();
+		expect(ctx.instances).toHaveLength(0);
+		expect(ctx.events("status")).toEqual(["CHANNEL_ERROR|realtime:v2"]);
+		await vi.advanceTimersByTimeAsync(499);
+		expect(ctx.fetchTicket).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(1);
+		const { s } = await connect(ctx);
+		expect(ctx.fetchTicket).toHaveBeenCalledTimes(2);
+		expect(ctx.instances).toHaveLength(1);
+		expect(authOf(s)).toEqual({
+			host: HTTP_DOMAIN,
+			Authorization: "ticket-fixture-2",
+		});
+		expect(s.ofType("subscribe").map((message) => message.channel)).toEqual([
+			CHANNEL_A,
+		]);
+	});
+
+	it("pins M5: a catch-up answer for another workspace delivers nothing, keeps the cursor and resyncs once after the retries", async () => {
+		const ctx = setup({
+			fetchChanges: async (after) => ({
+				kind: "ok",
+				body: {
+					v: 2,
+					workspaceId: OTHER_WS,
+					after,
+					changes: [
+						change(
+							41,
+							"message.created",
+							{ conversationId: CONV, messageId: MSG },
+							{ direction: "inbound" },
+						),
+					],
+					nextAfter: 41,
+					hasMore: false,
+					headSeq: 41,
+				},
+			}),
+		});
+		const { s, wire } = await connect(ctx);
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(ctx.callbackCalls()).toEqual([]);
+		expect(ctx.fetchChanges.mock.calls).toEqual(
+			Array.from({ length: SEQ_TRACKER_MAX_RETRIES + 1 }, () => [40]),
+		);
+		expect(ctx.onResync.mock.calls).toEqual([[40]]);
+		expect(ctx.logs).toContain("catch-up answered for another workspace");
+		deliver(s, wire, changesFrame([change(41, "conversation.updated")]));
+		expect(seqsOf(ctx.events("onConversationUpdated"))).toEqual([41]);
+	});
+
+	it("note 1: after the retry cap keeps re-ticketing slowly, and the new ticket replaces the stale one on the socket", async () => {
+		const ctx = setup({
+			tickets: [
+				okTicket(ticketFixture(1)),
+				...Array.from(
+					{ length: REALTIME_TICKET_MAX_RETRIES + 1 },
+					(): RealtimeTicketResult => ({ kind: "error" }),
+				),
+				okTicket(ticketFixture(2, CHANNEL_A, "2026-11-18T12:45:00.000Z")),
+			],
+		});
+		const { s } = await connect(ctx);
+		// refresh at 13 min, then 6 backed-off retries (0.5 + 1 + 2 + 4 + 8 + 15 s): all fail
+		await vi.advanceTimersByTimeAsync(13 * 60_000);
+		await vi.advanceTimersByTimeAsync(30_500);
+		expect(ctx.fetchTicket).toHaveBeenCalledTimes(
+			REALTIME_TICKET_MAX_RETRIES + 2,
+		);
+		s.serverClose();
+		await vi.advanceTimersByTimeAsync(REALTIME_TICKET_SLOW_RETRY_MS - 1);
+		expect(ctx.fetchTicket).toHaveBeenCalledTimes(
+			REALTIME_TICKET_MAX_RETRIES + 2,
+		);
+		const reconnects = ctx.instances.slice(1);
+		expect(reconnects.length).toBeGreaterThan(0);
+		for (const socket of reconnects) {
+			expect(authOf(socket)).toMatchObject({
+				Authorization: "ticket-fixture-1",
+			});
+		}
+		await vi.advanceTimersByTimeAsync(1);
+		await flush();
+		expect(ctx.fetchTicket).toHaveBeenCalledTimes(
+			REALTIME_TICKET_MAX_RETRIES + 3,
+		);
+		expect(authOf(ctx.socket())).toEqual({
+			host: HTTP_DOMAIN,
+			Authorization: "ticket-fixture-2",
+		});
+	});
+
+	it("note 1: re-tickets at once when the socket drops with an expired ticket (e.g. a tab that slept)", async () => {
+		const ctx = setup({
+			tickets: [
+				okTicket(ticketFixture(1)),
+				okTicket(ticketFixture(2, CHANNEL_A, "2026-11-18T12:45:00.000Z")),
+			],
+		});
+		const { s } = await connect(ctx);
+		// the clock jumps past expiresAt while no timer runs
+		vi.setSystemTime(new Date("2026-11-18T12:20:00.000Z"));
+		s.serverClose();
+		await flush();
+		expect(ctx.fetchTicket).toHaveBeenCalledTimes(2);
+		expect(ctx.instances).toHaveLength(2);
+		expect(authOf(ctx.socket())).toEqual({
+			host: HTTP_DOMAIN,
+			Authorization: "ticket-fixture-2",
+		});
+	});
+
+	it("note 1: a clock that makes every ticket look expired cannot turn socket drops into a ticket loop", async () => {
+		const ctx = setup({
+			tickets: Array.from({ length: 40 }, (_, index) =>
+				okTicket(
+					ticketFixture(index + 1, CHANNEL_A, "2026-11-18T11:59:00.000Z"),
+				),
+			),
+		});
+		await connect(ctx);
+		for (let index = 0; index < 10; index += 1) {
+			ctx.socket().serverClose();
+			await vi.advanceTimersByTimeAsync(1_000);
+		}
+		expect(ctx.fetchTicket).toHaveBeenCalledTimes(1);
+	});
+
+	it("note 11: a non-canonical workspaceId falls back at once: onUnavailable once, no ticket, no socket", async () => {
+		const ctx = setup({ workspaceId: WS.toUpperCase() });
+		expect(ctx.onUnavailable).not.toHaveBeenCalled();
+		await flush();
+		expect(ctx.onUnavailable).toHaveBeenCalledTimes(1);
+		expect(ctx.fetchTicket).not.toHaveBeenCalled();
+		expect(ctx.instances).toHaveLength(0);
 	});
 });
 
