@@ -317,14 +317,21 @@ describe("capture switch", () => {
 		expect(first.channel_key).toMatch(CHANNEL_KEY);
 		expect(first.last_seq).toBe(0);
 		expect(await ensureState(ws.workspaceId)).toEqual(first);
-		// Capture off: removing a member does not rotate (the rotation is gated too).
+		// Capture off: removing a member still rotates the key (revocation does not
+		// depend on the switch), but allocates no seq and records no change.
 		await removeMember(ws.workspaceId, await addMember(ws.workspaceId));
-		expect(await stateRow(ws.workspaceId)).toEqual({
+		const rotated = await stateRow(ws.workspaceId);
+		expect(rotated.channel_key).toMatch(CHANNEL_KEY);
+		expect(rotated.channel_key).not.toBe(first.channel_key);
+		expect(rotated).toMatchObject({
 			last_seq: 0,
-			channel_key: first.channel_key,
-			previous_channel_key: null,
+			previous_channel_key: first.channel_key,
 		});
 		expect(await changeRows(ws.workspaceId)).toEqual([]);
+		expect(await ensureState(ws.workspaceId)).toEqual({
+			channel_key: rotated.channel_key,
+			last_seq: 0,
+		});
 
 		await setCapture(true);
 		const messageId = await insertMessage(pool, ws);
@@ -333,8 +340,81 @@ describe("capture switch", () => {
 		).toEqual([[1, messageId]]);
 		expect(await stateRow(ws.workspaceId)).toMatchObject({
 			last_seq: 1,
-			channel_key: first.channel_key,
+			channel_key: rotated.channel_key,
 		});
+	});
+
+	it("capture off: deleting or re-pointing a member (user_id, workspace_id) still rotates an existing channel key, with no seq and no change row; no state row ⇒ none is created", async () => {
+		const ws = await freshWorkspace(false);
+		const other = await freshWorkspace(false);
+		const before = await ensureState(ws.workspaceId);
+		const stays = await addMember(ws.workspaceId);
+		const leaves = await addMember(ws.workspaceId);
+		const moves = await addMember(ws.workspaceId);
+		const member = (sql: string, params: unknown[]) =>
+			pool.query(`update public.workspace_members set ${sql}`, params);
+		const expectRotatedFrom = async (previousKey: string) => {
+			const state = await stateRow(ws.workspaceId);
+			expect(state.channel_key).toMatch(CHANNEL_KEY);
+			expect(state.channel_key).not.toBe(previousKey);
+			expect(state).toMatchObject({
+				last_seq: 0,
+				previous_channel_key: previousKey,
+			});
+			return state.channel_key;
+		};
+
+		await member(
+			"first_name = 'Renamed' where workspace_id = $1 and user_id = $2",
+			[ws.workspaceId, stays],
+		);
+		expect(await stateRow(ws.workspaceId)).toEqual({
+			last_seq: 0,
+			channel_key: before.channel_key,
+			previous_channel_key: null,
+		});
+
+		await removeMember(ws.workspaceId, leaves);
+		const afterDelete = await expectRotatedFrom(before.channel_key);
+		await member("user_id = $3 where workspace_id = $1 and user_id = $2", [
+			ws.workspaceId,
+			stays,
+			await createUser(),
+		]);
+		const afterUser = await expectRotatedFrom(afterDelete);
+		await member("workspace_id = $3 where workspace_id = $1 and user_id = $2", [
+			ws.workspaceId,
+			moves,
+			other.workspaceId,
+		]);
+		await expectRotatedFrom(afterUser);
+
+		expect(await changeRows(ws.workspaceId)).toEqual([]);
+		expect(await stateRow(other.workspaceId)).toBeUndefined();
+		expect(await changeRows(other.workspaceId)).toEqual([]);
+	});
+
+	it("documented caveat (migration header): DDL after DML on a captured table in one transaction needs `set constraints all immediate` first, even with capture off", async () => {
+		const ws = await freshWorkspace(false);
+		const client = await pool.connect();
+		const ddl =
+			"alter table public.message_drafts add column rt1_caveat_probe integer";
+		try {
+			await client.query("begin");
+			await client.query("set local lock_timeout = '5s'");
+			await insertDraft(client, ws);
+			expect(await settle(client.query(ddl))).toMatch(/pending trigger events/);
+			await client.query("rollback");
+
+			await client.query("begin");
+			await client.query("set local lock_timeout = '5s'");
+			await insertDraft(client, ws);
+			await client.query("set constraints all immediate");
+			expect(await settle(client.query(ddl))).toBe("ok");
+			await client.query("rollback");
+		} finally {
+			destroy(client);
+		}
 	});
 });
 
@@ -494,6 +574,123 @@ describe("captured writes (capture on)", () => {
 		await removeMember(plain.workspaceId, await addMember(plain.workspaceId));
 		expect(await stateRow(plain.workspaceId)).toBeUndefined();
 		expect(await changeRows(plain.workspaceId)).toEqual([]);
+	});
+
+	it("errorCode keeps only code-shaped values (^[A-Za-z0-9_.:-]{1,64}$): free text, over-long, empty or multi-line error codes become null", async () => {
+		const ws = await freshWorkspace(true);
+		const id = await insertMessage(pool, ws);
+		const kept = [
+			"131047",
+			"whatsapp:131047",
+			"E.rate_limit-1",
+			"x".repeat(64),
+		];
+		const nulled = [
+			"x".repeat(65),
+			"Provider said: synthetic failure for +15550100",
+			"131047\n",
+			"line\nbreak",
+			"tab	here",
+			"naïve",
+			"",
+			null,
+		];
+		for (const code of [...kept, ...nulled]) {
+			await pool.query(
+				"update public.messages set error_code = $2 where id = $1",
+				[id, code],
+			);
+		}
+		const rows = await changeRows(ws.workspaceId);
+		expect(rows.slice(1).map((row) => [row.type, row.fields])).toEqual(
+			[...kept, ...nulled.map(() => null)].map((errorCode) => [
+				"message.status",
+				{ status: "queued", errorCode },
+			]),
+		);
+	});
+
+	it("created_at (and the C2 `at`) is the capture time at COMMIT, not the writer's transaction start: created_at order = seq order, min-age counts from commit", async () => {
+		const clock = async (db: Db) =>
+			(await db.query<{ t: string }>("select clock_timestamp()::text as t"))
+				.rows[0].t;
+		const ws = await freshWorkspace(true);
+		const early = await pool.connect();
+		const late = await pool.connect();
+		let beforeCommit = "";
+		let afterCommit = "";
+		try {
+			await early.query("begin");
+			const earlyId = await insertMessage(early, ws);
+			await late.query("begin");
+			const lateId = await insertMessage(late, ws);
+			await late.query("commit");
+			// The early writer commits last, 1.2 s after it began.
+			await early.query("select pg_sleep(1.2)");
+			beforeCommit = await clock(early);
+			await early.query("commit");
+			afterCommit = await clock(pool);
+			expect(
+				(await changeRows(ws.workspaceId)).map((row) => [
+					row.seq,
+					row.entity_id,
+				]),
+			).toEqual([
+				[1, lateId],
+				[2, earlyId],
+			]);
+		} finally {
+			destroy(early, late);
+		}
+		const timing = (
+			await pool.query<{
+				seq: number;
+				after_previous: boolean | null;
+				in_commit_window: boolean;
+				at: string;
+				before_at: string;
+			}>(
+				`select seq::int as seq,
+				        created_at > lag(created_at) over (order by seq) as after_previous,
+				        created_at between $2::timestamptz and $3::timestamptz as in_commit_window,
+				        to_char(created_at at time zone 'UTC', ${ISO_SQL}) as at,
+				        to_char($2::timestamptz at time zone 'UTC', ${ISO_SQL}) as before_at
+				 from public.realtime_changes where workspace_id = $1 order by seq`,
+				[ws.workspaceId, beforeCommit, afterCommit],
+			)
+		).rows;
+		expect(timing.map((row) => [row.seq, row.after_previous])).toEqual([
+			[1, null],
+			[2, true],
+		]);
+		expect(timing[1].in_commit_window).toBe(true);
+		const changes = (await since(ws.workspaceId, 0)).changes;
+		expect(changes.map((change) => change.at)).toEqual(
+			timing.map((row) => row.at),
+		);
+		expect(changes[1].at >= timing[1].before_at).toBe(true);
+
+		// A change committed just now is not min-age old, however long its
+		// transaction ran.
+		const slow = await freshWorkspace(true);
+		const writer = await pool.connect();
+		try {
+			await writer.query("begin");
+			await insertMessage(writer, slow);
+			await writer.query("select pg_sleep(1.2)");
+			await writer.query("commit");
+		} finally {
+			destroy(writer);
+		}
+		const pending = async (minAge: number) =>
+			(
+				await rpc<Pending[]>("realtime_pending_workspaces", {
+					p_min_age_seconds: minAge,
+					p_limit: 1000,
+				})
+			).filter((row) => row.workspace_id === slow.workspaceId);
+		expect(await pending(1)).toEqual([]);
+		expect(await pending(0)).toHaveLength(1);
 	});
 
 	it("fields carry ids, enums, counters, timestamps and column names only: never bodies, subjects, payloads, names or phone numbers", async () => {
