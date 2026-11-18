@@ -13,6 +13,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createIngestConsumer } from "./consumer";
 import { createIngestProcessor } from "./processor";
 import {
+	accountUpdateBody,
 	addTenant,
 	captureConsole,
 	createFakeRawStore,
@@ -21,9 +22,11 @@ import {
 	deliver,
 	fakeDatabase,
 	messagesBody,
+	productionError,
 	SYNTHETIC_DISPLAY_NUMBER,
 	SYNTHETIC_TEXT,
 	SYNTHETIC_WA_ID,
+	secretReadTypeError,
 	signBytes,
 	sqsMessage,
 	templateStatusBody,
@@ -297,7 +300,7 @@ describe("worker ingest processor (BORD-1110)", () => {
 		expect(db.queueOutboxJob).not.toHaveBeenCalled();
 	});
 
-	it("(e) tenant A's valid signature on a body naming tenant B's phone number → no OLTP write, ingest.signature_mismatch, deleted (§9 item 2)", async () => {
+	it("(e) tenant A's valid signature on a body naming tenant B's phone number → no OLTP write, ingest.signature_mismatch, kept for the DLQ (§9 item 2, D-6)", async () => {
 		const a = tenant();
 		const b = tenant();
 		const d = delivery({
@@ -309,7 +312,7 @@ describe("worker ingest processor (BORD-1110)", () => {
 
 		expect(await run(d.message)).toEqual({
 			outcome: "signature_mismatch",
-			delete: true,
+			delete: false,
 		});
 		// The phone number id overrides the ?w= hint, as in the api (meta-webhook.ts:518-521).
 		expect(db.resolveWorkspaceSecret).toHaveBeenCalledWith(
@@ -326,7 +329,7 @@ describe("worker ingest processor (BORD-1110)", () => {
 			level: "warn",
 			event: QUEUE_LOG_EVENTS.ingestSignatureMismatch,
 			outcome: "signature_mismatch",
-			action: "delete",
+			action: "keep",
 			stage: "verify_signature",
 			reason: "signature_invalid",
 			source: "meta",
@@ -338,9 +341,15 @@ describe("worker ingest processor (BORD-1110)", () => {
 			traceId: expect.any(String),
 			latencyMs: expect.any(Number),
 		});
+		// Every receive logs it again (metric on every receive), and it stays kept.
+		expect(await run(d.message, 5)).toEqual({
+			outcome: "signature_mismatch",
+			delete: false,
+		});
+		expect(linesFor(d.sha256)).toHaveLength(2);
 	});
 
-	it("(e) a body with tenant A's phone number and a template change for tenant B's WABA, signed by A → routing_conflict mismatch, no row", async () => {
+	it("(e) a body with tenant A's phone number and a template change for tenant B's WABA, signed by A → routing_conflict, no row, kept", async () => {
 		const a = tenant();
 		const b = tenant();
 		const messages = JSON.parse(messagesBody(a));
@@ -352,13 +361,14 @@ describe("worker ingest processor (BORD-1110)", () => {
 		const d = delivery({ body, signWith: a.secret });
 		expect(await run(d.message)).toEqual({
 			outcome: "signature_mismatch",
-			delete: true,
+			delete: false,
 		});
 		expect(db.recordWebhookEvent).not.toHaveBeenCalled();
 		expect(eventsFor(d.sha256)[0]).toMatchObject({
 			event: "ingest.signature_mismatch",
 			reason: "routing_conflict",
 			workspaceId: a.workspaceId,
+			action: "keep",
 		});
 
 		// Same shape inside one tenant: recorded.
@@ -380,16 +390,16 @@ describe("worker ingest processor (BORD-1110)", () => {
 		});
 	});
 
-	it("(f) a workspace without its own secret (hosted) → mismatch, nothing written", async () => {
+	it("(f) a workspace without its own secret (hosted: vault_secret_missing is thrown) → transient, nothing written, kept (D-6)", async () => {
 		const c = tenant({ withSecret: false });
 		const d = delivery({
-			body: messagesBody(c),
+			body: accountUpdateBody(),
 			signWith: secret(),
 			hint: c.workspaceId,
 		});
 		expect(await run(d.message)).toEqual({
-			outcome: "signature_mismatch",
-			delete: true,
+			outcome: "transient_error",
+			delete: false,
 		});
 		expect(db.resolveWorkspaceSecret).toHaveBeenCalledWith(
 			"webhook-signing-secret",
@@ -397,9 +407,10 @@ describe("worker ingest processor (BORD-1110)", () => {
 		);
 		expect(db.recordWebhookEvent).not.toHaveBeenCalled();
 		expect(eventsFor(d.sha256)[0]).toMatchObject({
-			event: "ingest.signature_mismatch",
-			reason: "no_secret",
-			workspaceId: c.workspaceId,
+			event: "ingest.failed",
+			stage: "resolve_signature_secret",
+			error: "Error",
+			action: "keep",
 		});
 	});
 
@@ -415,23 +426,36 @@ describe("worker ingest processor (BORD-1110)", () => {
 		});
 		const d = delivery({ body, signWith: platform });
 
+		// Hosted: an unresolvable phone number id is transient, never "no workspace".
 		expect(await run(d.message)).toEqual({
-			outcome: "signature_mismatch",
-			delete: true,
+			outcome: "transient_error",
+			delete: false,
 		});
 		expect(db.resolveWorkspaceSecret).not.toHaveBeenCalled();
-		expect(eventsFor(d.sha256)[0]).toMatchObject({ reason: "no_secret" });
+		expect(eventsFor(d.sha256)[0]).toMatchObject({
+			stage: "resolve_workspace",
+			reason: "unresolved_routing_id",
+		});
 
+		// Self-hosted keeps the api's fallback: the platform secret verifies, the
+		// row goes to the adapter with the api's input (which cannot place a row
+		// without a channel: transient, kept).
 		process.env.SELF_HOSTED = "true";
 		expect(await run(d.message, 2)).toEqual({
-			outcome: "recorded",
-			delete: true,
+			outcome: "transient_error",
+			delete: false,
 		});
-		expect(state.events).toHaveLength(1);
-		expect(state.jobs).toHaveLength(1);
+		expect(db.recordWebhookEvent).toHaveBeenCalledTimes(1);
+		expect(db.recordWebhookEvent.mock.calls[0]?.[0]).toMatchObject({
+			phoneNumberId: unknownPhone,
+			signatureValid: true,
+		});
+		expect(db.recordWebhookEvent.mock.calls[0]?.[0]).not.toHaveProperty(
+			"workspaceId",
+		);
 	});
 
-	it("(g) invalid JSON / invalid payload with a tenant-valid signature → the api's rows (no job), deleted", async () => {
+	it("(g) invalid JSON / invalid payload with a tenant-valid signature → the api's exact row input; stored → deleted, unplaceable → kept", async () => {
 		const a = tenant();
 		const notJson = `{"object": "whatsapp_business_account", ${SYNTHETIC_TEXT}`;
 		const d1 = delivery({
@@ -439,13 +463,15 @@ describe("worker ingest processor (BORD-1110)", () => {
 			signWith: a.secret,
 			hint: a.workspaceId,
 		});
+		// Hosted: the api's invalid row carries no routing input, so the adapter
+		// cannot place it (the api answers 503 for ever); kept → DLQ.
 		expect(await run(d1.message)).toEqual({
-			outcome: "invalid_json",
-			delete: true,
+			outcome: "transient_error",
+			delete: false,
 		});
-		const traceId = state.events[0]?.input.traceId;
-		// meta-webhook.ts:564-578, bound to the verified workspace (see processor.ts).
-		expect(state.events[0]?.input).toEqual({
+		const traceId = db.recordWebhookEvent.mock.calls[0]?.[0].traceId;
+		// meta-webhook.ts:564-578 verbatim (deliveryId absent).
+		expect(db.recordWebhookEvent.mock.calls[0]?.[0]).toEqual({
 			source: "meta",
 			topic: "invalid_json",
 			dedupeKey: `meta:${d1.sha256}`,
@@ -455,9 +481,21 @@ describe("worker ingest processor (BORD-1110)", () => {
 			rawBody: notJson,
 			payload: { parseError: true, bodyHash: d1.sha256 },
 			traceId,
-			workspaceId: a.workspaceId,
 		});
-		expect(state.events[0]?.workspaceId).toBe(a.workspaceId);
+		const row = {
+			id: randomUUID(),
+			topic: undefined,
+			source: "meta",
+			signatureValid: true,
+			receivedAt: "2026-11-18T10:00:00.000Z",
+			payload: {},
+			workspace_id: a.workspaceId,
+		};
+		db.recordWebhookEvent.mockResolvedValueOnce(row);
+		expect(await run(d1.message, 2)).toEqual({
+			outcome: "invalid_json",
+			delete: true,
+		});
 
 		const notEnvelope = JSON.stringify({
 			object: "whatsapp_business_account",
@@ -469,14 +507,15 @@ describe("worker ingest processor (BORD-1110)", () => {
 			signWith: a.secret,
 			hint: a.workspaceId,
 		});
+		db.recordWebhookEvent.mockResolvedValueOnce(row);
 		expect(await run(d2.message)).toEqual({
 			outcome: "invalid_payload",
 			delete: true,
 		});
 		const issues = webhookEnvelopeSchema.safeParse(JSON.parse(notEnvelope));
 		expect(issues.success).toBe(false);
-		// meta-webhook.ts:606-620.
-		expect(state.events[1]?.input).toEqual({
+		// meta-webhook.ts:606-620 verbatim.
+		expect(db.recordWebhookEvent.mock.calls.at(-1)?.[0]).toEqual({
 			source: "whatsapp",
 			topic: "invalid_payload",
 			dedupeKey: `whatsapp:${d2.sha256}`,
@@ -489,7 +528,6 @@ describe("worker ingest processor (BORD-1110)", () => {
 				bodyHash: d2.sha256,
 			},
 			traceId: expect.any(String),
-			workspaceId: a.workspaceId,
 		});
 		expect(state.jobs).toHaveLength(0);
 		expect(eventsFor(d2.sha256)[0]).toMatchObject({
@@ -504,7 +542,9 @@ describe("worker ingest processor (BORD-1110)", () => {
 			outcome: "signature_mismatch",
 			delete: true,
 		});
-		expect(state.events).toHaveLength(2);
+		expect(eventsFor(unsigned.sha256)[0]).toMatchObject({
+			reason: "no_secret",
+		});
 	});
 
 	it("(h) transient DB errors → message kept; the redelivery records exactly once", async () => {
@@ -528,9 +568,7 @@ describe("worker ingest processor (BORD-1110)", () => {
 		expect(state.events).toHaveLength(1);
 		expect(state.jobs).toHaveLength(0);
 
-		state.failures.resolveWorkspaceSecret.push(
-			new Error("canceling statement due to statement timeout"),
-		);
+		state.failures.resolveWorkspaceSecret.push(secretReadTypeError());
 		expect(await run(d.message, 3)).toEqual({
 			outcome: "transient_error",
 			delete: false,
@@ -622,7 +660,7 @@ describe("worker ingest processor (BORD-1110)", () => {
 		});
 	});
 
-	it("non-canonical UTF-8 (BOM) signed over the bytes → mismatch, nothing stored", async () => {
+	it("non-canonical UTF-8 (BOM) signed over the bytes → definitive mismatch before any lookup, deleted", async () => {
 		const a = tenant();
 		const bytes = Buffer.concat([
 			Buffer.from([0xef, 0xbb, 0xbf]),
@@ -635,11 +673,14 @@ describe("worker ingest processor (BORD-1110)", () => {
 		});
 		expect(eventsFor(d.sha256)[0]).toMatchObject({
 			reason: "non_canonical_body",
+			action: "delete",
 		});
+		expect(db.resolveWorkspaceByPhoneNumberId).not.toHaveBeenCalled();
+		expect(db.resolveWorkspaceSecret).not.toHaveBeenCalled();
 		expect(db.recordWebhookEvent).not.toHaveBeenCalled();
 	});
 
-	it("missing signature metadata → mismatch; bad source metadata → kept; an invalid message → deleted", async () => {
+	it("missing signature metadata → definitive mismatch, deleted without lookups; bad source metadata → kept; an invalid message → deleted", async () => {
 		const a = tenant();
 		const unsigned = delivery({ body: messagesBody(a) });
 		expect(await run(unsigned.message)).toEqual({
@@ -648,7 +689,9 @@ describe("worker ingest processor (BORD-1110)", () => {
 		});
 		expect(eventsFor(unsigned.sha256)[0]).toMatchObject({
 			reason: "missing_signature",
+			action: "delete",
 		});
+		expect(db.resolveWorkspaceByPhoneNumberId).not.toHaveBeenCalled();
 
 		const badSource = delivery({
 			body: messagesBody(a),
@@ -668,6 +711,215 @@ describe("worker ingest processor (BORD-1110)", () => {
 			await run(JSON.stringify({ s3Key: "elsewhere/x.json", sha256: "z" })),
 		).toEqual({ outcome: "invalid_message", delete: true });
 		expect(db.recordWebhookEvent).not.toHaveBeenCalled();
+	});
+
+	it("(D-6 P2) A signs a body naming B's phone id with ?w=A and B's phone lookup swallows an error → no row in B, no job, kept", async () => {
+		const a = tenant();
+		const b = tenant();
+		const d = delivery({
+			body: messagesBody(b),
+			signWith: a.secret,
+			hint: a.workspaceId,
+		});
+		db.resolveWorkspaceByPhoneNumberId.mockResolvedValueOnce(undefined);
+		expect(await run(d.message)).toEqual({
+			outcome: "transient_error",
+			delete: false,
+		});
+		expect(db.resolveWorkspaceSecret).not.toHaveBeenCalled();
+		expect(db.recordWebhookEvent).not.toHaveBeenCalled();
+		expect(db.queueOutboxJob).not.toHaveBeenCalled();
+		expect(eventsFor(d.sha256)[0]).toMatchObject({
+			event: "ingest.failed",
+			outcome: "transient_error",
+			stage: "resolve_workspace",
+			reason: "unresolved_routing_id",
+			action: "keep",
+		});
+		// Healthy redelivery: B's secret decides → mismatch, still nothing in B.
+		expect(await run(d.message, 2)).toEqual({
+			outcome: "signature_mismatch",
+			delete: false,
+		});
+		expect(state.events).toHaveLength(0);
+		expect(state.jobs).toHaveLength(0);
+	});
+
+	it("(D-6 P2b) A signs a template body naming only B's WABA with ?w=A and the WABA lookup swallows an error → no row in B, no job, kept", async () => {
+		const a = tenant();
+		const b = tenant();
+		const d = delivery({
+			body: templateStatusBody(b.wabaId),
+			signWith: a.secret,
+			hint: a.workspaceId,
+		});
+		db.resolveWorkspaceByWabaId.mockResolvedValueOnce(undefined);
+		expect(await run(d.message)).toEqual({
+			outcome: "transient_error",
+			delete: false,
+		});
+		expect(db.resolveWorkspaceSecret).not.toHaveBeenCalled();
+		expect(db.recordWebhookEvent).not.toHaveBeenCalled();
+		expect(state.events).toHaveLength(0);
+		expect(state.jobs).toHaveLength(0);
+	});
+
+	it("(D-6 P1) a genuine delivery whose phone lookup swallows an error is kept, and its redelivery records it", async () => {
+		const x = tenant();
+		const d = delivery({ body: messagesBody(x), signWith: x.secret });
+		db.resolveWorkspaceByPhoneNumberId.mockResolvedValueOnce(undefined);
+		expect(await run(d.message)).toEqual({
+			outcome: "transient_error",
+			delete: false,
+		});
+		expect(await run(d.message, 2)).toEqual({
+			outcome: "recorded",
+			delete: true,
+		});
+		expect(state.events).toHaveLength(1);
+		expect(state.jobs).toHaveLength(1);
+	});
+
+	it("(D-6 P1) PostgREST outage shapes (HTTP 503, closed port), with and without ?w=: every genuine delivery is kept, then recorded once", async () => {
+		const x = tenant();
+		const deliveries: Delivery[] = [];
+		for (const outage of ["http_503", "closed_port"] as const) {
+			for (const hint of [undefined, x.workspaceId]) {
+				state.outage = outage;
+				const d = delivery({
+					body: messagesBody(x),
+					signWith: x.secret,
+					hint,
+				});
+				deliveries.push(d);
+				expect(await run(d.message)).toEqual({
+					outcome: "transient_error",
+					delete: false,
+				});
+			}
+		}
+		expect(state.events).toHaveLength(0);
+		state.outage = null;
+		for (const d of deliveries) {
+			expect(await run(d.message, 2)).toEqual({
+				outcome: "recorded",
+				delete: true,
+			});
+		}
+		expect(state.events).toHaveLength(4);
+		expect(state.jobs).toHaveLength(4);
+	});
+
+	it("(D-6 P1b) the secret lookup's TypeError is transient (kept), never no_secret; the ?w= hint is lowercased", async () => {
+		const x = tenant();
+		const d = delivery({
+			body: accountUpdateBody(),
+			signWith: x.secret,
+			hint: x.workspaceId.toUpperCase(),
+		});
+		state.failures.resolveWorkspaceSecret.push(secretReadTypeError());
+		expect(await run(d.message)).toEqual({
+			outcome: "transient_error",
+			delete: false,
+		});
+		expect(db.resolveWorkspaceSecret).toHaveBeenCalledWith(
+			"webhook-signing-secret",
+			x.workspaceId,
+		);
+		expect(eventsFor(d.sha256)[0]).toMatchObject({
+			stage: "resolve_signature_secret",
+			error: "TypeError",
+			action: "keep",
+		});
+		state.failures.resolveWorkspaceSecret.push(
+			productionError("vault_rpc_error: upstream connect error"),
+		);
+		expect(await run(d.message, 2)).toEqual({
+			outcome: "transient_error",
+			delete: false,
+		});
+	});
+
+	it("(D-6 P1c) X's phone id + X's template WABA with a swallowed WABA lookup → routing_conflict, kept; the redelivery records it", async () => {
+		const x = tenant();
+		const body = JSON.stringify({
+			object: "whatsapp_business_account",
+			entry: [
+				...JSON.parse(templateStatusBody(x.wabaId)).entry,
+				...JSON.parse(messagesBody(x)).entry,
+			],
+		});
+		const d = delivery({ body, signWith: x.secret });
+		db.resolveWorkspaceByWabaId.mockResolvedValueOnce(undefined);
+		expect(await run(d.message)).toEqual({
+			outcome: "signature_mismatch",
+			delete: false,
+		});
+		expect(eventsFor(d.sha256)[0]).toMatchObject({
+			reason: "routing_conflict",
+			action: "keep",
+		});
+		expect(await run(d.message, 2)).toEqual({
+			outcome: "recorded",
+			delete: true,
+		});
+	});
+
+	it("(D-6) the row's workspace must equal the verified one before a job is queued (dedupe key is global)", async () => {
+		const a = tenant();
+		const b = tenant();
+		const d = delivery({ body: messagesBody(a), signWith: a.secret });
+		const existing = randomUUID();
+		state.events.push({
+			id: existing,
+			workspaceId: b.workspaceId,
+			input: { source: "meta", dedupeKey: `meta:${d.sha256}`, payload: {} },
+		});
+		expect(await run(d.message)).toEqual({
+			outcome: "signature_mismatch",
+			delete: false,
+		});
+		expect(db.queueOutboxJob).not.toHaveBeenCalled();
+		expect(eventsFor(d.sha256)[0]).toMatchObject({
+			event: "ingest.signature_mismatch",
+			stage: "verify_row_workspace",
+			reason: "routing_conflict",
+			workspaceId: a.workspaceId,
+			rowWorkspaceId: b.workspaceId,
+			webhookEventId: existing,
+			action: "keep",
+		});
+	});
+
+	it("verdicts that need no lookup are deleted: no ids and no ?w= (hosted), or the self-hosted platform secret alone", async () => {
+		const a = tenant();
+		const nothing = delivery({ body: accountUpdateBody(), signWith: a.secret });
+		expect(await run(nothing.message)).toEqual({
+			outcome: "signature_mismatch",
+			delete: true,
+		});
+		expect(eventsFor(nothing.sha256)[0]).toMatchObject({
+			reason: "no_secret",
+			action: "delete",
+		});
+
+		process.env.SELF_HOSTED = "true";
+		process.env.WEBHOOK_SIGNATURE_SECRET = secret();
+		const wrongKey = delivery({
+			body: accountUpdateBody(),
+			signWith: a.secret,
+		});
+		expect(await run(wrongKey.message)).toEqual({
+			outcome: "signature_mismatch",
+			delete: true,
+		});
+		expect(eventsFor(wrongKey.sha256)[0]).toMatchObject({
+			reason: "signature_invalid",
+			action: "delete",
+		});
+		expect(db.resolveWorkspaceByPhoneNumberId).not.toHaveBeenCalled();
+		expect(db.resolveWorkspaceByWabaId).not.toHaveBeenCalled();
+		expect(db.resolveWorkspaceSecret).not.toHaveBeenCalled();
 	});
 
 	it("(i) log hygiene: no body, secret, signature, phone/WABA id or query string in any line of this file", () => {

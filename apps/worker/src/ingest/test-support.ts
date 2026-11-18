@@ -33,6 +33,30 @@ export type FakeOutboxJob = {
 	};
 };
 
+/**
+ * An error as production throws it: the stack names only the error, so no
+ * classifier can pick up words from test-runner frames ("timeout").
+ */
+export const productionError = (
+	message: string,
+	Kind: ErrorConstructor | TypeErrorConstructor = Error,
+): Error => {
+	const error = new Kind(message);
+	error.stack = `${error.name}: ${message}`;
+	return error;
+};
+
+/** What a PostgREST outage looks like at the `@repo/database` boundary. */
+export type FakeOutage = "http_503" | "closed_port";
+const OUTAGE_DETAIL: Record<FakeOutage, string> = {
+	http_503: "upstream connect error or disconnect/reset before headers",
+	closed_port: "TypeError: fetch failed",
+};
+
+/** resolveWorkspaceSecretInSupabase dereferences `.data!` of a failed read. */
+export const secretReadTypeError = () =>
+	productionError("Cannot read properties of null (reading 'id')", TypeError);
+
 const DUPLICATE_OUTBOX_MESSAGE = (workspaceId: string, dedupeKey: string) =>
 	`queue outbox job: duplicate key value violates unique constraint "outbox_jobs_workspace_id_dedupe_key_key" (workspace_id=${workspaceId}, dedupe_key=${dedupeKey})`;
 
@@ -44,6 +68,8 @@ const createFakeDatabase = () => {
 		wabaRouting: new Map<string, string>(),
 		events: [] as FakeWebhookEvent[],
 		jobs: [] as FakeOutboxJob[],
+		/** null = healthy; otherwise every lookup and write fails like that outage. */
+		outage: null as FakeOutage | null,
 		failures: {
 			recordWebhookEvent: [] as unknown[],
 			queueOutboxJob: [] as unknown[],
@@ -64,17 +90,19 @@ const createFakeDatabase = () => {
 	const module = {
 		// packages/database/src/outbox-priorities.ts (the api uses the same constant).
 		OUTBOX_PRIORITY: { WEBHOOK_INGEST: 10 },
+		// The real resolvers turn every DB error into undefined (impl.ts:1779, 1804).
 		resolveWorkspaceByPhoneNumberId: vi.fn(
 			async (phoneNumberId: string): Promise<string | undefined> =>
-				state.phoneRouting.get(phoneNumberId),
+				state.outage ? undefined : state.phoneRouting.get(phoneNumberId),
 		),
 		resolveWorkspaceByWabaId: vi.fn(
 			async (wabaId: string): Promise<string | undefined> =>
-				state.wabaRouting.get(wabaId),
+				state.outage ? undefined : state.wabaRouting.get(wabaId),
 		),
-		// Like resolveWorkspaceSecretInSupabase + readWorkspaceSecret: a missing
-		// workspace throws (`.single()` data null), a missing secret falls back to
-		// WEBHOOK_SIGNATURE_SECRET (trimmed), else undefined.
+		// Like resolveWorkspaceSecretInSupabase + readWorkspaceSecret: a failed or
+		// empty workspace read throws the TypeError (channels.ts:1707-1714); a
+		// missing secret throws vault_secret_missing in hosted mode and falls back
+		// to WEBHOOK_SIGNATURE_SECRET (trimmed) only when SELF_HOSTED=true.
 		resolveWorkspaceSecret: vi.fn(
 			async (
 				_kind: string,
@@ -82,21 +110,32 @@ const createFakeDatabase = () => {
 			): Promise<string | undefined> => {
 				const failure = state.failures.resolveWorkspaceSecret.shift();
 				if (failure) throw failure;
-				if (!state.workspaces.has(workspaceId)) {
-					throw new TypeError("Cannot read properties of null (reading 'id')");
+				if (state.outage || !state.workspaces.has(workspaceId)) {
+					throw secretReadTypeError();
 				}
-				return (
-					state.secrets.get(workspaceId) ??
-					process.env.WEBHOOK_SIGNATURE_SECRET?.trim()
+				const secret = state.secrets.get(workspaceId);
+				if (secret) return secret;
+				if (process.env.SELF_HOSTED === "true") {
+					return process.env.WEBHOOK_SIGNATURE_SECRET?.trim();
+				}
+				throw productionError(
+					`vault_secret_missing: No vault entry for "webhook-signing-secret" in workspace ${workspaceId}.`,
 				);
 			},
 		),
-		// Like recordWebhookEventRowInSupabase: dedupe on dedupe_key first, then
-		// route workspaceId → WABA (throws when unresolved) → phone id → the
-		// self-hosted single workspace, else throw.
+		// Like recordWebhookEventRowInSupabase: dedupe on dedupe_key first (global),
+		// then route workspaceId → WABA (throws when unresolved) → phone id → the
+		// self-hosted single workspace, else throw. A workspace reached without a
+		// channel (explicit workspaceId, self-hosted fallback) gets channel_id '',
+		// which the uuid column rejects (measured in webhook-ingest-dedupe.pg-test).
 		recordWebhookEvent: vi.fn(async (input: RecordWebhookEventInput) => {
 			const failure = state.failures.recordWebhookEvent.shift();
 			if (failure) throw failure;
+			if (state.outage) {
+				throw productionError(
+					`load webhook event by dedupe key: ${OUTAGE_DETAIL[state.outage]}`,
+				);
+			}
 			const existing = input.dedupeKey
 				? state.events.find(
 						(event) => event.input.dedupeKey === input.dedupeKey,
@@ -104,8 +143,10 @@ const createFakeDatabase = () => {
 				: undefined;
 			if (existing) return toResult(existing);
 			let workspaceId = input.workspaceId;
+			let routedToChannel = Boolean(input.channelId);
 			if (!workspaceId && input.wabaId) {
 				workspaceId = state.wabaRouting.get(input.wabaId);
+				routedToChannel = Boolean(workspaceId);
 				if (!workspaceId) {
 					throw new Error(
 						"recordWebhookEventRow: workspaceId could not be resolved for WABA webhook routing",
@@ -114,6 +155,7 @@ const createFakeDatabase = () => {
 			}
 			if (!workspaceId && input.phoneNumberId) {
 				workspaceId = state.phoneRouting.get(input.phoneNumberId);
+				routedToChannel = Boolean(workspaceId);
 			}
 			if (!workspaceId && process.env.SELF_HOSTED === "true") {
 				workspaceId = [...state.workspaces][0];
@@ -121,6 +163,11 @@ const createFakeDatabase = () => {
 			if (!workspaceId) {
 				throw new Error(
 					"recordWebhookEventRow: workspaceId could not be resolved (no workspaceId or phoneNumberId routing found)",
+				);
+			}
+			if (!routedToChannel) {
+				throw productionError(
+					'insert webhook event: invalid input syntax for type uuid: ""',
 				);
 			}
 			const event = { id: randomUUID(), workspaceId, input };
@@ -132,6 +179,11 @@ const createFakeDatabase = () => {
 		queueOutboxJob: vi.fn(async (input: FakeOutboxJob["input"]) => {
 			const failure = state.failures.queueOutboxJob.shift();
 			if (failure) throw failure;
+			if (state.outage) {
+				throw productionError(
+					`queue outbox job: ${OUTAGE_DETAIL[state.outage]}`,
+				);
+			}
 			if (
 				input.dedupeKey &&
 				state.jobs.some(
@@ -157,9 +209,11 @@ const createFakeDatabase = () => {
 		state.wabaRouting.clear();
 		state.events.length = 0;
 		state.jobs.length = 0;
+		state.outage = null;
 		for (const list of Object.values(state.failures)) list.length = 0;
 		for (const fn of Object.values(module)) {
-			if (typeof fn === "function" && "mockClear" in fn) fn.mockClear();
+			// Vitest's mockReset drops queued *Once values and restores the fake.
+			if (typeof fn === "function" && "mockReset" in fn) fn.mockReset();
 		}
 	};
 
@@ -263,6 +317,20 @@ export const templateStatusBody = (wabaId: string): string =>
 							message_template_language: "en",
 						},
 					},
+				],
+			},
+		],
+	});
+
+/** No phone number id and no template lifecycle change: only `?w=` can route it. */
+export const accountUpdateBody = (): string =>
+	JSON.stringify({
+		object: "whatsapp_business_account",
+		entry: [
+			{
+				id: `waba-${randomUUID()}`,
+				changes: [
+					{ field: "account_update", value: { event: "VERIFIED_ACCOUNT" } },
 				],
 			},
 		],

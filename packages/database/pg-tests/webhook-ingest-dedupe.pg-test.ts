@@ -198,6 +198,56 @@ describe("worker ingest dedupe (real Postgres + PostgREST)", () => {
 		expect(jobs).toHaveLength(1);
 	});
 
+	it("the dedupe key is global: the same body recorded for another tenant's phone returns the first tenant's row", async () => {
+		// Why the worker re-checks webhookEvent.workspace_id before queueing (ADR D-6).
+		const a = await freshWorkspace();
+		const b = await freshWorkspace();
+		const bPhone = await phoneNumberIdOf(b);
+		const aPhone = await phoneNumberIdOf(a);
+		const delivery = syntheticDelivery(bPhone);
+
+		const first = await ingestOnce(delivery, bPhone);
+		const replayed = await recordWebhookEventInSupabase(rest, {
+			source: "meta",
+			topic: "messages",
+			dedupeKey: `meta:${delivery.sha256}`,
+			signatureHeader: delivery.signature,
+			signatureValid: true,
+			requestHeaders: { "x-hub-signature-256": delivery.signature },
+			rawBody: delivery.rawBody,
+			payload: JSON.parse(delivery.rawBody),
+			phoneNumberId: aPhone,
+			traceId: randomUUID(),
+		});
+
+		expect(replayed.id).toBe(first.eventId);
+		expect(replayed.workspace_id).toBe(b.workspaceId);
+		expect((await counts(a.workspaceId, delivery.sha256)).jobs).toHaveLength(0);
+	});
+
+	it("an explicit workspaceId without a channel is rejected (channel_id '' is not a uuid), so the worker cannot pin the row's workspace", async () => {
+		const ws = await freshWorkspace();
+		const body = '{"object": "whatsapp_business_account", not json';
+		const sha256 = createHash("sha256").update(body).digest("hex");
+		await expect(
+			recordWebhookEventInSupabase(rest, {
+				source: "meta",
+				topic: "invalid_json",
+				dedupeKey: `meta:${sha256}`,
+				signatureValid: true,
+				rawBody: body,
+				payload: { parseError: true, bodyHash: sha256 },
+				workspaceId: ws.workspaceId,
+				traceId: randomUUID(),
+			}),
+		).rejects.toThrow(/uuid/i);
+		const rows = await pool.query<{ n: number }>(
+			"select count(*)::int as n from public.webhook_events where dedupe_key = $1",
+			[`meta:${sha256}`],
+		);
+		expect(rows.rows[0].n).toBe(0);
+	});
+
 	it("a different body gets its own row and job", async () => {
 		const ws = await freshWorkspace();
 		const phoneNumberId = await phoneNumberIdOf(ws);
