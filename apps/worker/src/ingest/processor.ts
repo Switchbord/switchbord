@@ -143,6 +143,13 @@ const OUTCOME_LOG: Record<
 	invalid_metadata: { event: QUEUE_LOG_EVENTS.ingestFailed, level: "error" },
 };
 
+/**
+ * At most this many distinct ids (entry WABA ids + change phone number ids)
+ * are looked up per delivery (ADR D-7); a delivery naming more is kept as
+ * `routing_conflict` / `too_many_routing_ids` (→ DLQ).
+ */
+export const MAX_ROUTING_IDS = 32;
+
 export type IngestResult = {
 	readonly outcome: IngestOutcome;
 	readonly delete: boolean;

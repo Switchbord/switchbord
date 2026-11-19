@@ -11,7 +11,7 @@ import { QUEUE_LOG_EVENTS } from "@repo/queue";
 import { webhookEnvelopeSchema } from "@repo/whatsapp";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createIngestConsumer } from "./consumer";
-import { createIngestProcessor } from "./processor";
+import { createIngestProcessor, MAX_ROUTING_IDS } from "./processor";
 import {
 	accountUpdateBody,
 	addTenant,
@@ -81,6 +81,17 @@ const linesFor = (sha256: string) =>
 	logs.lines.filter((line) => line.includes(sha256.slice(0, 12)));
 const eventsFor = (sha256: string) =>
 	linesFor(sha256).map((line) => JSON.parse(line) as Record<string, unknown>);
+
+/** An entry whose only change carries `phoneNumberId` (no messages). */
+const phoneEntry = (wabaId: string, phoneNumberId: string) => ({
+	id: wabaId,
+	changes: [
+		{
+			field: "messages",
+			value: { metadata: { phone_number_id: phoneNumberId }, statuses: [] },
+		},
+	],
+});
 
 beforeEach(() => {
 	fakeDatabase.reset();
@@ -360,13 +371,13 @@ describe("worker ingest processor (BORD-1110)", () => {
 		});
 		const d = delivery({ body, signWith: a.secret });
 		expect(await run(d.message)).toEqual({
-			outcome: "signature_mismatch",
+			outcome: "routing_conflict",
 			delete: false,
 		});
 		expect(db.recordWebhookEvent).not.toHaveBeenCalled();
 		expect(eventsFor(d.sha256)[0]).toMatchObject({
 			event: "ingest.signature_mismatch",
-			reason: "routing_conflict",
+			reason: "foreign_routing_id",
 			workspaceId: a.workspaceId,
 			action: "keep",
 		});
@@ -621,7 +632,7 @@ describe("worker ingest processor (BORD-1110)", () => {
 		expect(state.events[0]?.workspaceId).toBe(a.workspaceId);
 	});
 
-	it("does not pre-resolve a batched multi-phone webhook; the unroutable row stays retryable (api parity)", async () => {
+	it("(D-7 c) entries with A's phone and B's phone, signed by A with ?w=A → routing_conflict, no row, kept", async () => {
 		const a = tenant();
 		const b = tenant();
 		const body = JSON.stringify({
@@ -649,15 +660,16 @@ describe("worker ingest processor (BORD-1110)", () => {
 			],
 		});
 		const d = delivery({ body, signWith: a.secret, hint: a.workspaceId });
-		expect(await run(d.message)).toEqual({
-			outcome: "transient_error",
-			delete: false,
-		});
-		expect(db.resolveWorkspaceByPhoneNumberId).not.toHaveBeenCalled();
-		expect(db.recordWebhookEvent).toHaveBeenCalledTimes(1);
-		expect(db.recordWebhookEvent.mock.calls[0]?.[0]).toMatchObject({
-			phoneNumberId: undefined,
-		});
+		const result = await run(d.message);
+		// The secret is still chosen as the api does (no unambiguous phone → ?w=).
+		expect(db.resolveWorkspaceSecret).toHaveBeenCalledWith(
+			"webhook-signing-secret",
+			a.workspaceId,
+		);
+		expect(result.delete).toBe(false);
+		expect(db.recordWebhookEvent).not.toHaveBeenCalled();
+		expect(db.queueOutboxJob).not.toHaveBeenCalled();
+		expect(result.outcome).toBe("routing_conflict");
 	});
 
 	it("non-canonical UTF-8 (BOM) signed over the bytes → definitive mismatch before any lookup, deleted", async () => {
@@ -852,11 +864,12 @@ describe("worker ingest processor (BORD-1110)", () => {
 		const d = delivery({ body, signWith: x.secret });
 		db.resolveWorkspaceByWabaId.mockResolvedValueOnce(undefined);
 		expect(await run(d.message)).toEqual({
-			outcome: "signature_mismatch",
+			outcome: "transient_error",
 			delete: false,
 		});
 		expect(eventsFor(d.sha256)[0]).toMatchObject({
-			reason: "routing_conflict",
+			stage: "verify_routing",
+			reason: "unresolved_routing_id",
 			action: "keep",
 		});
 		expect(await run(d.message, 2)).toEqual({
@@ -876,14 +889,14 @@ describe("worker ingest processor (BORD-1110)", () => {
 			input: { source: "meta", dedupeKey: `meta:${d.sha256}`, payload: {} },
 		});
 		expect(await run(d.message)).toEqual({
-			outcome: "signature_mismatch",
+			outcome: "routing_conflict",
 			delete: false,
 		});
 		expect(db.queueOutboxJob).not.toHaveBeenCalled();
 		expect(eventsFor(d.sha256)[0]).toMatchObject({
 			event: "ingest.signature_mismatch",
 			stage: "verify_row_workspace",
-			reason: "routing_conflict",
+			reason: "row_workspace",
 			workspaceId: a.workspaceId,
 			rowWorkspaceId: b.workspaceId,
 			webhookEventId: existing,
@@ -920,6 +933,169 @@ describe("worker ingest processor (BORD-1110)", () => {
 		expect(db.resolveWorkspaceByPhoneNumberId).not.toHaveBeenCalled();
 		expect(db.resolveWorkspaceByWabaId).not.toHaveBeenCalled();
 		expect(db.resolveWorkspaceSecret).not.toHaveBeenCalled();
+	});
+
+	it("(D-7 a) A's phone in entry 1 + a template-status entry 2 with V's WABA, signed by A → kept, no row in V, no job", async () => {
+		const a = tenant();
+		const v = tenant();
+		const body = JSON.stringify({
+			object: "whatsapp_business_account",
+			entry: [
+				phoneEntry(a.wabaId, a.phoneNumberId),
+				...JSON.parse(templateStatusBody(v.wabaId)).entry,
+			],
+		});
+		const d = delivery({ body, signWith: a.secret, hint: a.workspaceId });
+		const result = await run(d.message);
+		expect(result.delete).toBe(false);
+		expect(
+			state.events.filter((e) => e.workspaceId === v.workspaceId),
+		).toHaveLength(0);
+		expect(state.events).toHaveLength(0);
+		expect(state.jobs).toHaveLength(0);
+		expect(result.outcome).toBe("routing_conflict");
+		expect(eventsFor(d.sha256)[0]).toMatchObject({
+			event: "ingest.signature_mismatch",
+			reason: "foreign_routing_id",
+			workspaceId: a.workspaceId,
+			action: "keep",
+		});
+	});
+
+	it("(D-7 b) one entry with A's phone and V's WABA id, signed by A → kept, no row, no job", async () => {
+		const a = tenant();
+		const v = tenant();
+		const body = JSON.stringify({
+			object: "whatsapp_business_account",
+			entry: [phoneEntry(v.wabaId, a.phoneNumberId)],
+		});
+		const d = delivery({ body, signWith: a.secret });
+		const result = await run(d.message);
+		expect(result.delete).toBe(false);
+		expect(state.events).toHaveLength(0);
+		expect(state.jobs).toHaveLength(0);
+		expect(result.outcome).toBe("routing_conflict");
+	});
+
+	it("(D-7 d, e) A's phone + A's WABA, and several entries that are all A's → accepted", async () => {
+		const a = tenant();
+		const single = delivery({ body: messagesBody(a), signWith: a.secret });
+		expect(await run(single.message)).toEqual({
+			outcome: "recorded",
+			delete: true,
+		});
+
+		const several = JSON.stringify({
+			object: "whatsapp_business_account",
+			entry: [
+				...JSON.parse(messagesBody(a)).entry,
+				phoneEntry(a.wabaId, a.phoneNumberId),
+				...JSON.parse(templateStatusBody(a.wabaId)).entry,
+			],
+		});
+		const many = delivery({ body: several, signWith: a.secret });
+		expect(await run(many.message)).toEqual({
+			outcome: "recorded",
+			delete: true,
+		});
+		expect(state.events).toHaveLength(2);
+		expect(state.events.every((e) => e.workspaceId === a.workspaceId)).toBe(
+			true,
+		);
+		expect(state.jobs).toHaveLength(2);
+	});
+
+	it("(D-7 f) a WABA-only template status: A's signed by A → accepted; V's signed by A → rejected; A's then V's → rejected", async () => {
+		const a = tenant();
+		const v = tenant();
+		const own = delivery({
+			body: templateStatusBody(a.wabaId),
+			signWith: a.secret,
+		});
+		expect(await run(own.message)).toEqual({
+			outcome: "recorded",
+			delete: true,
+		});
+
+		const foreign = delivery({
+			body: templateStatusBody(v.wabaId),
+			signWith: a.secret,
+			hint: a.workspaceId,
+		});
+		expect(await run(foreign.message)).toEqual({
+			outcome: "signature_mismatch",
+			delete: false,
+		});
+
+		const both = JSON.stringify({
+			object: "whatsapp_business_account",
+			entry: [
+				...JSON.parse(templateStatusBody(a.wabaId)).entry,
+				...JSON.parse(templateStatusBody(v.wabaId)).entry,
+			],
+		});
+		const mixed = delivery({ body: both, signWith: a.secret });
+		const result = await run(mixed.message);
+		expect(result.delete).toBe(false);
+		expect(state.events).toHaveLength(1);
+		expect(state.jobs).toHaveLength(1);
+		expect(result.outcome).toBe("routing_conflict");
+	});
+
+	it("(D-7 g) an unknown phone, or an unknown WABA in another entry (lookup undefined) → transient, kept, no row", async () => {
+		const a = tenant();
+		const unknownPhone = `6${Date.now()}`;
+		forbidden.add(unknownPhone);
+		const phone = delivery({
+			body: messagesBody({ phoneNumberId: unknownPhone, wabaId: a.wabaId }),
+			signWith: a.secret,
+			hint: a.workspaceId,
+		});
+		expect(await run(phone.message)).toEqual({
+			outcome: "transient_error",
+			delete: false,
+		});
+
+		const unknownWaba = `5${Date.now()}`;
+		forbidden.add(unknownWaba);
+		const body = JSON.stringify({
+			object: "whatsapp_business_account",
+			entry: [
+				...JSON.parse(messagesBody(a)).entry,
+				{ id: unknownWaba, changes: [] },
+			],
+		});
+		const waba = delivery({ body, signWith: a.secret });
+		const result = await run(waba.message);
+		expect(result.delete).toBe(false);
+		expect(state.events).toHaveLength(0);
+		expect(result).toEqual({ outcome: "transient_error", delete: false });
+		expect(eventsFor(waba.sha256)[0]).toMatchObject({
+			stage: "verify_routing",
+			reason: "unresolved_routing_id",
+		});
+	});
+
+	it("(D-7 cap) more distinct phone + WABA ids than MAX_ROUTING_IDS → routing_conflict before any per-id lookup, kept", async () => {
+		const a = tenant();
+		const extra = Array.from({ length: MAX_ROUTING_IDS }, (_, index) => ({
+			id: `4${index}${Date.now()}`,
+			changes: [],
+		}));
+		for (const entry of extra) forbidden.add(entry.id);
+		const body = JSON.stringify({
+			object: "whatsapp_business_account",
+			entry: [...JSON.parse(messagesBody(a)).entry, ...extra],
+		});
+		const d = delivery({ body, signWith: a.secret });
+		const result = await run(d.message);
+		expect(result.delete).toBe(false);
+		expect(state.events).toHaveLength(0);
+		expect(result.outcome).toBe("routing_conflict");
+		expect(eventsFor(d.sha256)[0]).toMatchObject({
+			reason: "too_many_routing_ids",
+		});
+		expect(db.resolveWorkspaceByWabaId).not.toHaveBeenCalled();
 	});
 
 	it("(i) log hygiene: no body, secret, signature, phone/WABA id or query string in any line of this file", () => {
