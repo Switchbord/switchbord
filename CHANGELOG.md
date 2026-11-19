@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.171 — 2026-11-19
+
+### Changed
+- **Auth:** the v1 sign-in, sign-up, reset and invite pages and `/auth/callback` now route through the `AUTH_BACKEND` adapter. The markup is byte-identical to v0.18.163, and the Supabase behaviour is unchanged while the flag is unset (BORD-1112).
+
 ## v0.18.170 — 2026-11-19
 
 ### Added
