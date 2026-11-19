@@ -32,10 +32,12 @@ Both Dockerfiles are COPY/ADD only (no `RUN`), so linux/arm64 builds on any host
 |---|---|---|
 | Prefix strip | `/rest/v1/<path>?<query>` → `http://127.0.0.1:3000/<path>?<query>` (raw query, upstream keepalive 16) | Supabase's gateway does the same |
 | Token prefilter | Before PostgREST: no token / non-Bearer → 401 PGRST302; `alg` ≠ HS256, wrong shape → 401 PGRST301; `exp` missing → 401; expired (30 s skew, as PostgREST) → 401 PGRST303; `aud` missing or ≠ `sb12-bridge` → 401 PGRST303; `role` outside the three → 401 PGRST303 | PostgREST v14 **accepts tokens without `aud` even with `jwt-aud` set** (docs, "aud validation"; measured), accepts tokens without `exp`, and lets a token become the login role itself (a role can always `SET ROLE` to itself; measured). Where PostgREST rejects too, the answer is PostgREST's own status, body, `WWW-Authenticate` and `Proxy-Status` |
+| Repeated member names | A token whose header or payload repeats a member name in any object, at any depth (escapes decoded: `"r\u006fle"` is `role`) → 401 PGRST301 | PostgREST keeps the first of two equal names and JSON.parse the last, so the filter would check one claim while PostgREST runs with the other (measured for `role`, `aud`, `exp`: PostgREST alone answers 200) |
 | safeupdate emulation | `DELETE`/`PATCH` whose query has no top-level filter → `400 {"code":"21000",…,"message":"DELETE requires a WHERE clause"}` (`UPDATE …` for PATCH), `Proxy-Status: PostgREST; error=21000`. `/rest/v1/rpc/*` exempt | Supabase's `authenticator` preloads `safeupdate`; Aurora has no such extension, so an unfiltered `.delete()` would wipe the table (measured RED below) |
-| What counts as a filter | Any `key=value` whose key is not `select`, `columns`, `on_conflict`, `order`, `limit`, `offset`, and has no dot; dotted keys only when they end in `or`/`and` (logic trees). Parameters without `=` are ignored; an empty key or value is passed on (PostgREST answers PGRST100) | Each rule is pinned by the safeupdate oracle against real safeupdate (45 cases) |
+| What counts as a filter | Parameters are separated on `&` and `;`, as PostgREST's http-types `parseQuery` does (`a;select=id` has no filter, `select=id;id=eq.1` has one). Any `key=value` whose key is not `select`, `columns`, `on_conflict`, `order`, `limit`, `offset`, and has no dot; dotted keys only when they end in `or`/`and` (logic trees). Parameters without `=` are ignored; an empty key or value is passed on (PostgREST answers PGRST100) | Each rule is pinned by the safeupdate oracle against real safeupdate (58 cases) |
 | OpenAPI root | `GET /rest/v1/` → 404 PGRST126 (also `PGRST_OPENAPI_MODE=disabled`) | no schema disclosure |
 | Other paths | everything outside `/rest/v1/` → 404 (`/rest/v1` too, instead of nginx's 301) | the admin server and Supabase's other APIs are not served |
+| Non-canonical paths | a `/rest/v1/` request whose raw path does not decode to nginx's normalised `$uri` (`//t`, `/./t`, `/rpc/../t`, `/rpc/x/../../t`) → 404 PGRST125, after the token checks and before the safeupdate rule | nginx merges `//` and resolves dot segments before the filter and the proxy; PostgREST given such a raw path answers 404 PGRST125 without SQL, so the bridge answers the same (status, body, `Proxy-Status`) |
 | `/healthz` | 200 from nginx itself (not logged) | proxy liveness only |
 | Access log | one JSON line: time, method, `$uri` (**no query string**), status, bytes, request/upstream time, upstream status, reject reason, `X-Amzn-Trace-Id`; never a header value | filters can hold phone numbers |
 | Error log | `crit` only | nginx error lines quote the request line, query string included |
@@ -46,8 +48,7 @@ Both Dockerfiles are COPY/ADD only (no `RUN`), so linux/arm64 builds on any host
 Known precedence difference: the prefilter cannot check the signature (the secret stays in the `postgrest`
 container only). A token with a wrong signature **and** a bad claim gets the claim error, and an unfiltered
 DELETE/PATCH with a well-formed but forged token gets the 400 instead of PostgREST's 401. Neither reaches the
-database. A token whose JSON repeats a claim (`"role"` twice) could be read differently by njs and PostgREST, but
-forging one needs the secret, which already grants `service_role`.
+database.
 
 ### PostgREST settings (`postgrest.env.example`; ECS sets the same values)
 
@@ -110,11 +111,11 @@ creates a bridge login role like Aurora's `authenticator` (LOGIN NOINHERIT, memb
 PostgREST joins it with the settings above). `test/nginx-plain.conf` (a bare prefix strip) runs alongside as the
 RED control. `test/bridge_parity.py` then checks:
 
-| Check | Result (2026-11-18) |
+| Check | Result (2026-11-19) |
 |---|---|
 | Parity, stock vs bridge (status, body, Content-Range, Preference-Applied, Location, Content-Type, Proxy-Status, DB state after writes): embeds incl. ambiguous PGRST201 (300) and `!inner`, `single()` 0/n rows PGRST116 (406), `count=exact/planned/estimated` with `Range`, 416, HEAD count, upsert merge/ignore-duplicates, `return=headers-only` Location, 409, `Content-Profile`/`Accept-Profile`, RPC POST/GET/count, DELETE/PATCH on `/rpc`, filtered PATCH/DELETE, RLS as `authenticated` | **42 cases, 0 differences** |
-| safeupdate oracle: 45 DELETE/PATCH query shapes, each run on both targets from the same reset rows | **0 differences** (bridge); **RED: 21 cases lose rows** through the plain prefix strip (`DELETE /bridge_parity_items` → 204 and 6 → 0 rows, where Supabase answers 400 21000) |
-| JWT negatives (27): alg none, RS256/HS384/HS512 header confusion, wrong secret, wrong/missing/null aud, aud array, expired, missing exp, no token, empty/garbage/2- and 4-part tokens, Basic scheme, missing role, roles postgres, rds_superuser, authenticator, pg_read_all_data, supabase_admin, "" and the login role itself | **all 401**; PostgREST's exact answer where it rejects too. **RED: PostgREST alone answers 200** for missing aud, null aud, missing exp and the login role itself |
+| safeupdate oracle: 58 DELETE/PATCH requests, each run on both targets from the same reset rows: 45 query shapes, 5 with `;` separators (`a;select=id`, `select=id;id=eq.1`, `x;y=eq.1`) and 8 on the raw paths `//t`, `/./t`, `/rpc/../t`, `/rpc/x/../../t` | **0 differences** (bridge), rows unchanged wherever Supabase refuses; **RED: 31 cases lose rows** through the plain prefix strip (`DELETE /bridge_parity_items` → 204 and 6 → 0 rows, where Supabase answers 400 21000) |
+| JWT negatives (37): alg none, RS256/HS384/HS512 header confusion, wrong secret, wrong/missing/null aud, aud array, expired, missing exp, no token, empty/garbage/2- and 4-part tokens, Basic scheme, missing role, roles postgres, rds_superuser, authenticator, pg_read_all_data, supabase_admin, "" and the login role itself; 10 tokens that repeat a member name (`role` ×4 incl. an escaped name and the login role first, `aud` ×2, `exp` ×2, the header's `alg`, a nested object) | **all 401**; PostgREST's exact answer where it rejects too. **RED: PostgREST alone answers 200** for missing aud, null aud, missing exp, the login role itself and all 10 repeated-member tokens. Positive controls (200): equal names in different objects, JSON punctuation inside strings |
 | Paths | `/rest/v1/`, `/rest/v1`, `/`, `/auth/v1/…`, `/storage/v1/…`, `/ready`, `/live`, `/rest/v1/../ready`, `/rest/v2/…` → 404; `/healthz` → 200 |
 | gzip / body limit | 7 890-byte JSON → 967 bytes gzip, decodes to the reference bytes; < 1 KB not compressed; 10.5 MiB body → 413 |
 | Rendered config, health check | `nginx -T` has the limits/timeouts/keepalive/upstream; the ECS health-check command exits 0 |

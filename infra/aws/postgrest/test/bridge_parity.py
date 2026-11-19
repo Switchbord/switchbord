@@ -142,6 +142,13 @@ def jwt(claims: dict, secret: str, alg: str = "HS256", sign_with: str | None = N
     return signing_input + "." + b64url(signature)
 
 
+def jwt_raw(header: str, payload: str, secret: str) -> str:
+    """HS256 over header and payload JSON text as written, so a repeated member name survives."""
+    signing_input = b64url(header.encode()) + "." + b64url(payload.encode())
+    signature = hmac.new(secret.encode(), signing_input.encode(), hashlib.sha256).digest()
+    return signing_input + "." + b64url(signature)
+
+
 def stock_token(role: str, sub: str | None = None) -> str:
     now = int(time.time())
     claims = {"role": role, "iat": now, "exp": now + 300}
@@ -246,7 +253,7 @@ def run_pair(case: Case, other: str = "bridge") -> dict:
     differences = diff(ref, got)
     if ref_state != got_state:
         differences.append(f"database state {ref_state} != {got_state}")
-    return {
+    out = {
         "case": case.name,
         "method": case.method,
         "path": case.path,
@@ -255,6 +262,9 @@ def run_pair(case: Case, other: str = "bridge") -> dict:
         "stock": ref.short(),
         other: got.short(),
     }
+    if case.write:
+        out["state"] = {"stock": ref_state, other: got_state}
+    return out
 
 
 # ---------------------------------------------------------------- parity cases
@@ -377,6 +387,17 @@ def oracle_cases() -> list:
         out.append(Case(f"delete-people?{q}", "DELETE", people + "?" + q, write=True))
     out.append(Case("delete-people?id=eq.4", "DELETE", people + "?id=eq.4", write=True))
     out.append(Case("delete?prefer-representation", "DELETE", base, {"Prefer": "return=representation"}, write=True))
+    # PostgREST separates parameters on ";" as well as "&" (http-types parseQuery): "a;select=id"
+    # has no filter (Supabase refuses it), "select=id;id=eq.1" has one (Supabase runs it).
+    for q in ["a;select=id", "select=id;id=eq.1", "x;y=eq.1"]:
+        out.append(Case(f"delete?{q}", "DELETE", base + "?" + q, write=True))
+    for q in ["a;select=id", "select=id;id=eq.1"]:
+        out.append(Case(f"patch?{q}", "PATCH", base + "?" + q, {}, {"tag": "z"}, write=True))
+    # Raw paths nginx normalizes before the filter and the proxy; PostgREST given them answers
+    # 404 PGRST125 without running SQL.
+    for raw in ["/" + base, "/." + base, "/rpc/.." + base, "/rpc/x/../.." + base]:
+        out.append(Case(f"delete-path:{raw}", "DELETE", raw, write=True))
+        out.append(Case(f"patch-path:{raw}", "PATCH", raw, {}, {"tag": "z"}, write=True))
     return out
 
 
@@ -425,6 +446,30 @@ def negatives() -> list:
     for role in ESCALATION_ROLES:
         cases.append((f"role_{role or 'empty'}", "Bearer " + jwt({**ok, "role": role}, BRIDGE_SECRET)))
     cases.append(("role_login_role_itself", "Bearer " + jwt({**ok, "role": LOGIN_ROLE}, BRIDGE_SECRET)))
+    # Repeated member names: PostgREST keeps the first value, JSON.parse the last, so the
+    # filter would check one claim and PostgREST run with the other. Any repeat is refused.
+    head = '{"alg":"HS256","typ":"JWT"}'
+    iat_exp = f'"iat":{now},"exp":{now + 300}'
+    base = f'"iss":"sb12-app","aud":"sb12-bridge",{iat_exp}'
+    duplicates = [
+        ("dup_role_authenticated_then_service_role", head, f'{{{base},"role":"authenticated","role":"service_role"}}'),
+        ("dup_role_service_role_then_authenticated", head, f'{{{base},"role":"service_role","role":"authenticated"}}'),
+        ("dup_role_login_role_then_service_role", head, f'{{{base},"role":"{LOGIN_ROLE}","role":"service_role"}}'),
+        ("dup_role_escaped_name", head, f'{{{base},"role":"authenticated","r\\u006fle":"service_role"}}'),
+        ("dup_aud_null_then_bridge", head,
+         f'{{"iss":"sb12-app","aud":null,"aud":"sb12-bridge",{iat_exp},"role":"service_role"}}'),
+        ("dup_aud_bridge_then_other", head,
+         f'{{"iss":"sb12-app","aud":"sb12-bridge","aud":"other",{iat_exp},"role":"service_role"}}'),
+        ("dup_exp_null_then_valid", head,
+         f'{{"iss":"sb12-app","aud":"sb12-bridge","iat":{now},"exp":null,"exp":{now + 300},"role":"service_role"}}'),
+        ("dup_exp_valid_then_expired", head,
+         f'{{"iss":"sb12-app","aud":"sb12-bridge","iat":{now},"exp":{now + 300},"exp":{now - 120},'
+         '"role":"service_role"}'),
+        ("dup_header_alg", '{"alg":"HS256","alg":"HS256","typ":"JWT"}', f'{{{base},"role":"service_role"}}'),
+        ("dup_nested_member", head, f'{{{base},"role":"service_role","app_metadata":{{"role":"a","role":"b"}}}}'),
+    ]
+    for name, header, payload in duplicates:
+        cases.append((name, "Bearer " + jwt_raw(header, payload, BRIDGE_SECRET)))
     return cases
 
 
@@ -447,6 +492,8 @@ def main() -> int:
     evidence: dict = {"started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
 
     reset()
+    # Row state every write case starts from (rows must stay so when Supabase refuses).
+    baseline = state()
     # 1. Parity: stock (Supabase reference) vs bridge.
     parity = [run_pair(c) for c in PARITY]
     evidence["parity"] = parity
@@ -463,6 +510,8 @@ def main() -> int:
     for p in green:
         if not p["identical"]:
             failures.append(f"safeupdate oracle {p['case']}: {p['differences']}")
+        if p["stock"]["status"] >= 400 and p["state"]["bridge"] != baseline:
+            failures.append(f"safeupdate oracle {p['case']}: rows changed although Supabase refused")
     red_loss = [p["case"] for p in red if any(d.startswith("database state") for d in p["differences"])]
     evidence["red_data_loss_cases"] = red_loss
     if "delete?" not in red_loss or "patch?" not in red_loss:
@@ -483,7 +532,7 @@ def main() -> int:
     evidence["jwt_negatives"] = neg_results
     red_accepts = [n["case"] for n in neg_results if n["postgrest_alone"]["status"] == 200]
     evidence["red_jwt_accepted_by_postgrest_alone"] = red_accepts
-    for must in ("missing_aud", "role_login_role_itself"):
+    for must in ("missing_aud", "role_login_role_itself", "dup_role_login_role_then_service_role"):
         if must not in red_accepts:
             failures.append(f"RED control: PostgREST alone did not accept {must}; the test cannot see the rule")
     controls = {
@@ -492,6 +541,13 @@ def main() -> int:
         "aud_array_with_bridge": negative_request(
             BRIDGE, "Bearer " + jwt({**bridge_claims(), "aud": ["x", "sb12-bridge"]}, BRIDGE_SECRET)).short(),
         "lowercase_bearer": negative_request(BRIDGE, "bearer " + bridge_token()).short(),
+        # The duplicate-member rule is per object: equal names in different objects, and JSON
+        # punctuation inside strings, are not repeats.
+        "same_names_in_distinct_objects": negative_request(BRIDGE, "Bearer " + jwt(
+            {**bridge_claims(), "app_metadata": {"role": "x", "list": [{"role": 1}, {"role": 2}]},
+             "user_metadata": {"role": "y", "aud": "z"}}, BRIDGE_SECRET)).short(),
+        "json_punctuation_in_strings": negative_request(BRIDGE, "Bearer " + jwt(
+            {**bridge_claims(), "note": '{"role":1,"role":2},["aud"]\\"}'}, BRIDGE_SECRET)).short(),
     }
     evidence["jwt_positive_controls"] = controls
     for name, c in controls.items():

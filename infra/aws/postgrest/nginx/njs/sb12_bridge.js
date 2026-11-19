@@ -61,13 +61,59 @@ function tokenError(reason, code, message, details) {
 	};
 }
 
+// PostgREST keeps the first of two equal member names, JSON.parse the last: a token that
+// repeats a claim ("role" twice) would be checked on one value and used with the other.
+// Any object that repeats a name, at any depth, is refused. Called on text JSON.parse
+// accepted, so a plain scan finds every member name; escapes are decoded ("r\u006fle" is
+// "role"), and the "#" prefix keeps names such as __proto__ ordinary keys.
+function hasDuplicateMember(text) {
+	// One table of member names per open object, null for an open array.
+	const open = [];
+	let expectName = false;
+	for (let i = 0; i < text.length; i++) {
+		const ch = text[i];
+		if (ch === '"') {
+			let j = i + 1;
+			while (j < text.length && text[j] !== '"') {
+				j += text[j] === "\\" ? 2 : 1;
+			}
+			if (expectName) {
+				const seen = open[open.length - 1];
+				const key = `#${JSON.parse(text.slice(i, j + 1))}`;
+				if (seen[key] === true) {
+					return true;
+				}
+				seen[key] = true;
+				expectName = false;
+			}
+			i = j;
+		} else if (ch === "{") {
+			open.push({});
+			expectName = true;
+		} else if (ch === "[") {
+			open.push(null);
+			expectName = false;
+		} else if (ch === "}" || ch === "]") {
+			open.pop();
+			expectName = false;
+		} else if (ch === ",") {
+			expectName = open.length > 0 && open[open.length - 1] !== null;
+		}
+	}
+	return false;
+}
+
 function decodeJsonSegment(segment) {
 	if (!/^[A-Za-z0-9_-]+$/.test(segment)) {
 		throw new Error("not base64url");
 	}
-	const value = JSON.parse(Buffer.from(segment, "base64url").toString());
+	const text = Buffer.from(segment, "base64url").toString();
+	const value = JSON.parse(text);
 	if (value === null || typeof value !== "object" || Array.isArray(value)) {
 		throw new Error("not a JSON object");
+	}
+	if (hasDuplicateMember(text)) {
+		throw new Error("duplicate member name");
 	}
 	return value;
 }
@@ -181,7 +227,10 @@ function hasTopLevelFilter(args) {
 	if (!args) {
 		return false;
 	}
-	const pairs = args.split("&");
+	// PostgREST reads the query string with http-types parseQuery, which separates
+	// parameters on both "&" and ";" ("a;select=id" is two parameters and no filter;
+	// "select=id;id=eq.1" has one). As in PostgREST, only a parameter with a value counts.
+	const pairs = args.split(/[&;]/);
 	for (let i = 0; i < pairs.length; i++) {
 		const eq = pairs[i].indexOf("=");
 		if (eq === -1) {
@@ -226,6 +275,16 @@ function writeVerdict(r) {
 	return safeupdateError(r);
 }
 
+// nginx merges "//", resolves "/./" and "/../" and decodes %2F before the filter and the
+// proxy; PostgREST given such a raw path answers 404 PGRST125 (no SQL). Same answer here.
+function rawPathIsCanonical(r) {
+	try {
+		return decodeURIComponent(r.variables.request_uri.split("?")[0]) === r.uri;
+	} catch (_e) {
+		return false;
+	}
+}
+
 function verdict(r) {
 	if (r.uri.indexOf("/rest/v1/") !== 0) {
 		return PASS;
@@ -242,6 +301,15 @@ function verdict(r) {
 	}
 	if (v.reason !== "") {
 		return v;
+	}
+	if (!rawPathIsCanonical(r)) {
+		return {
+			reason: "invalid_path",
+			status: 404,
+			body: pgrstError("PGRST125", "Invalid path specified in request URL"),
+			www: "",
+			proxyStatus: "PostgREST; error=PGRST125",
+		};
 	}
 	try {
 		return writeVerdict(r);

@@ -75,6 +75,10 @@ server {
             add_header Proxy-Status $sb12_reject_proxy_status always;
             return 400 $sb12_reject_body;
         }
+        if ($sb12_reject_status = 404) {
+            add_header Proxy-Status $sb12_reject_proxy_status always;
+            return 404 $sb12_reject_body;
+        }
 
         proxy_pass http://postgrest/;
         proxy_http_version 1.1;
