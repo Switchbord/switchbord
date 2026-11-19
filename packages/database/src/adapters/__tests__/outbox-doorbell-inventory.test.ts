@@ -135,7 +135,17 @@ const calleeName = (call: ts.CallExpression): string | null => {
 };
 
 const firstStringArg = (call: ts.CallExpression): string | null => {
-	const [arg] = call.arguments;
+	let [arg] = call.arguments;
+	// `("outbox_jobs" as const)`, `("outbox_jobs")`, `"outbox_jobs" satisfies …`
+	while (
+		arg &&
+		(ts.isParenthesizedExpression(arg) ||
+			ts.isAsExpression(arg) ||
+			ts.isSatisfiesExpression(arg) ||
+			ts.isTypeAssertionExpression(arg))
+	) {
+		arg = arg.expression;
+	}
 	return arg &&
 		(ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg))
 		? arg.text
@@ -225,7 +235,9 @@ const scanRepo = (root: string): EnqueueSite[] => {
 /** SQL: which function (if any) each `insert into outbox_jobs` sits in. */
 const scanMigration = (file: string, sql: string) => {
 	const inserts = [
-		...sql.matchAll(/insert\s+into\s+(?:public\.)?outbox_jobs\b/gi),
+		...sql.matchAll(
+			/insert\s+into\s+(?:"?public"?\.)?"?outbox_jobs"?(?![A-Za-z0-9_])/gi,
+		),
 	];
 	const headers = [
 		...sql.matchAll(
@@ -301,6 +313,25 @@ describe("outbox doorbell inventory", () => {
 				rung: true,
 			},
 		]);
+		const wrapped = scanSource(
+			"x.ts",
+			`const enqueue = async (admin) => {
+				await admin.from(("outbox_jobs" as const)).insert(row);
+			};`,
+		);
+		expect(wrapped).toMatchObject([{ kind: "insert", rung: false }]);
+		expect(
+			scanMigration(
+				"x.sql",
+				'insert into "public"."outbox_jobs" (id) values (1);',
+			),
+		).toEqual([{ file: "x.sql", fn: null }]);
+		expect(
+			scanMigration(
+				"x.sql",
+				"insert into public.outbox_jobs_archive select 1;",
+			),
+		).toEqual([]);
 		const rpcMissing = scanSource(
 			"x.ts",
 			`export const accept = async (admin) =>

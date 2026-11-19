@@ -1,6 +1,9 @@
 // BORD-1091 (ADR Q §3.2, §8 Q1): unit tests for the post-commit doorbell
 // publisher with a mocked `@repo/queue/sqs` transport.
-import { doorbellMessageSchema } from "@repo/queue";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { doorbellLaneFor, doorbellMessageSchema } from "@repo/queue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeSupabase } from "./__tests__/support/fake-supabase";
 import {
@@ -422,6 +425,35 @@ describe("config", () => {
 		expect(doorbellLogs()[0]).toMatchObject({ reason: "config" });
 	});
 
+	it.each([
+		["unset", undefined],
+		["blank", "  "],
+	])("on Vercel a %s role ARN is a config error: never the SDK default chain", async (_, roleArn) => {
+		vi.stubEnv("VERCEL", "1");
+		vi.stubEnv("NODE_ENV", "production");
+		vi.stubEnv("OUTBOX_DOORBELL_AWS_ROLE_ARN", roleArn);
+		const transportsBefore = sqs.createSqsTransport?.mock.calls.length ?? 0;
+		const lookupsBefore = sqs.resolveQueueCredentials?.mock.calls.length ?? 0;
+		await ringOutboxDoorbell(job());
+		await ringOutboxDoorbell(job({ jobType: "agent.run" }));
+		expect(sqs.sends).toHaveLength(0);
+		expect(
+			(sqs.createSqsTransport?.mock.calls.length ?? 0) - transportsBefore,
+		).toBe(0);
+		expect(
+			(sqs.resolveQueueCredentials?.mock.calls.length ?? 0) - lookupsBefore,
+		).toBe(0);
+		const logs = doorbellLogs();
+		expect(logs).toHaveLength(1);
+		expect(logs[0]).toMatchObject({
+			event: "outbox.doorbell.failed",
+			reason: "config",
+			errorName: "DoorbellConfigError",
+			errorMessage:
+				"OUTBOX_DOORBELL_AWS_ROLE_ARN is required on Vercel (VERCEL=1) when OUTBOX_DOORBELL=sqs.",
+		});
+	});
+
 	it("caches one transport per region and credentials source; region from the queue URL", async () => {
 		await ringOutboxDoorbell(job());
 		await ringOutboxDoorbell(job({ jobType: "agent.run" }));
@@ -475,6 +507,12 @@ describe("config", () => {
 			expect.anything(),
 			"eu-south-1",
 			{ requestTimeoutMs: 2500, maxAttempts: 2 },
+		);
+		resetOutboxDoorbellForTests();
+		vi.stubEnv("OUTBOX_DOORBELL_TIMEOUT_MS", "6000"); // above the 5000 ms cap
+		await ringOutboxDoorbell(job());
+		expect(sqs.createSqsTransport).toHaveBeenLastCalledWith(
+			expect.objectContaining({ requestTimeoutMs: 1000, maxAttempts: 1 }),
 		);
 		resetOutboxDoorbellForTests();
 		vi.stubEnv("OUTBOX_DOORBELL_TIMEOUT_MS", "-5");
@@ -561,6 +599,45 @@ describe("row and RPC helpers", () => {
 			workspaceId: WORKSPACE_ID,
 			enqueuedAt: NOW,
 		});
+	});
+
+	it("accept RPC: the SQL's message.dispatch payload classifies as realtime (pins the hard-coded lane)", () => {
+		const migrations = path.resolve(
+			path.dirname(fileURLToPath(import.meta.url)),
+			"../../../../supabase/migrations",
+		);
+		const latest = readdirSync(migrations)
+			.filter((name) => name.endsWith(".sql"))
+			.sort()
+			.filter((name) =>
+				/function\s+public\.accept_message_draft_for_dispatch\s*\(/i.test(
+					readFileSync(path.join(migrations, name), "utf8"),
+				),
+			)
+			.at(-1);
+		expect(latest).toBeTruthy();
+		const sql = readFileSync(path.join(migrations, latest ?? ""), "utf8");
+		const inserts = sql
+			.split(/insert\s+into\s+public\.outbox_jobs\b/i)
+			.slice(1);
+		expect(inserts.length).toBeGreaterThan(0);
+		for (const insert of inserts) {
+			const statement = insert.slice(0, insert.search(/returning\s/i));
+			expect(statement).toContain("'message.dispatch'");
+			expect(statement).toMatch(/'sendMode',\s*'freeform'/);
+		}
+		expect(
+			doorbellLaneFor({
+				jobType: "message.dispatch",
+				payload: {
+					body: "x",
+					conversationId: "c",
+					messageId: "m",
+					sendMode: "freeform",
+					sourceDraftId: "d",
+				},
+			}),
+		).toBe("realtime");
 	});
 
 	it("by dedupe key: loads the job after a successful write; a failed write queries nothing", async () => {

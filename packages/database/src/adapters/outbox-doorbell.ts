@@ -56,7 +56,8 @@ type Env = Record<string, string | undefined>;
 
 const DEFAULT_TIMEOUT_MS = 1000;
 const MIN_TIMEOUT_MS = 50;
-const MAX_TIMEOUT_MS = 60_000;
+/** A ring must never hold a request for long (2× when merged). */
+const MAX_TIMEOUT_MS = 5000;
 /** @repo/queue/sqs rejects SDK request timeouts below 100 ms. */
 const MIN_SDK_TIMEOUT_MS = 100;
 const MAX_DELAY_SECONDS = 900;
@@ -206,7 +207,13 @@ const resolveSendTarget = async (
 	const { region } = parseSqsQueueUrl(url);
 	const roleArn = (env.OUTBOX_DOORBELL_AWS_ROLE_ARN ?? "").trim();
 	const onVercel = env.VERCEL === "1";
-	const source = onVercel && roleArn ? `oidc:${roleArn}` : "default-chain";
+	// Never the SDK default chain on Vercel: only the OIDC role may sign (ADR Q §4 C2).
+	if (onVercel && !roleArn) {
+		throw new DoorbellConfigError(
+			"OUTBOX_DOORBELL_AWS_ROLE_ARN is required on Vercel (VERCEL=1) when OUTBOX_DOORBELL=sqs.",
+		);
+	}
+	const source = onVercel ? `oidc:${roleArn}` : "default-chain";
 	const key = `${region}|${source}|${timeoutMs}`;
 	let transport = transports.get(key);
 	if (!transport) {
