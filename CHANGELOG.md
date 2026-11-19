@@ -2,6 +2,16 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.169 — 2026-11-19
+
+### Security
+- **Meta webhooks: a delivery can no longer be stored or processed for a workspace other than the one whose signing secret verified it** (BORD-1131).
+  - Before, an event signed with one workspace's own secret could be routed to another workspace through the WABA id in its payload.
+  - A workspace lookup error used to fall back to the `?w=` hint. It now returns a retriable 503, and the hint's secret is never used.
+  - Storage is pinned to the verified workspace. The payload's phone and WABA must both route to that workspace, otherwise the delivery is rejected with nothing stored.
+  - Lookups now treat database errors as errors, instead of "not found".
+  - Unchanged: payloads with no phone or WABA, `?w=` registrations (BORD-298) and self-hosted `WEBHOOK_SIGNATURE_SECRET`.
+
 ## v0.18.168 — 2026-11-18
 
 ### Added
