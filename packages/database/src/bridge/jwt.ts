@@ -25,11 +25,12 @@ export interface BridgeIdentity {
 	readonly sub?: string;
 }
 
-export const BRIDGE_ROLES: readonly BridgeRole[] = [
+/** Frozen: the allowlist cannot be widened at runtime (e.g. a `push`). */
+export const BRIDGE_ROLES: readonly BridgeRole[] = Object.freeze([
 	"service_role",
 	"authenticated",
 	"anon",
-];
+] as const);
 export const BRIDGE_JWT_ISSUER = "sb12-app";
 export const BRIDGE_JWT_AUDIENCE = "sb12-bridge";
 export const BRIDGE_JWT_REFRESH_MARGIN_SECONDS = 60;

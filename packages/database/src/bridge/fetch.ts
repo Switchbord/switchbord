@@ -6,9 +6,12 @@
  * - `DB_BACKEND` unset / `supabase`: returns `baseFetch` itself, so requests
  *   are byte-identical to today's;
  * - `DB_BACKEND=bridge`: requests to `${NEXT_PUBLIC_SUPABASE_URL}/rest/v1/*`
- *   go to `${BRIDGE_URL}/rest/v1/*` (path and query string unchanged) with
- *   `apikey` and `Authorization` removed and `Authorization: Bearer <bridge
- *   JWT for identity>` set, so the Supabase key never leaves for the bridge.
+ *   go to `${BRIDGE_URL}/rest/v1/*` with `apikey` and `Authorization`
+ *   removed, `Authorization: Bearer <bridge JWT for identity>` set and
+ *   `redirect: "error"`, so the Supabase key never leaves for the bridge and
+ *   a redirect never replays a request elsewhere. The match is decided on
+ *   the normalised URL (any spelling of the Supabase REST URL counts); the
+ *   path is the normalised remainder and the query string is byte-exact.
  *   Every other URL (auth/v1, storage/v1, realtime/v1, functions/v1, other
  *   hosts) is passed to `baseFetch` untouched, with the same arguments.
  *
@@ -42,49 +45,96 @@ export interface DbBackendFetchOptions {
 const DEFAULT_SUPABASE_URL = "http://127.0.0.1:54321";
 const REST_PATH = "rest/v1";
 
-/** `${supabaseUrl}/rest/v1` exactly as supabase-js builds it (no trailing slash). */
-const supabaseRestBaseOf = (supabaseUrl: string): URL => {
+/**
+ * What decides "is this a Supabase REST call", taken from the WHATWG-parsed
+ * URL (`new URL()` already lower-cases scheme and host, elides the default
+ * port and resolves dot segments, `%2e` included). On top of that the host
+ * loses one trailing dot, and the path gets the equivalences an HTTP server
+ * may apply before routing: %-encoded unreserved characters decoded
+ * (RFC 3986 §6.2.2.2) and repeated slashes collapsed (nginx merge_slashes).
+ * Reserved escapes such as %2F are kept (not equivalent under RFC 3986) and
+ * the path stays case-sensitive.
+ */
+type RestMatch = {
+	readonly protocol: string;
+	readonly host: string;
+	readonly port: string;
+	readonly path: string;
+};
+
+const UNRESERVED = /^[A-Za-z0-9._~-]$/;
+
+const decodeUnreserved = (path: string): string =>
+	path.replace(/%([0-9A-Fa-f]{2})/g, (encoded, hex: string) => {
+		const char = String.fromCharCode(Number.parseInt(hex, 16));
+		return UNRESERVED.test(char) ? char : encoded;
+	});
+
+const restMatchOf = (url: URL): RestMatch => ({
+	protocol: url.protocol,
+	host: url.hostname.toLowerCase().replace(/\.$/, ""),
+	port: url.port,
+	path: decodeUnreserved(url.pathname).replace(/\/{2,}/g, "/"),
+});
+
+/** `${supabaseUrl}/rest/v1` as supabase-js builds it, in matching form. */
+const supabaseRestOf = (supabaseUrl: string): RestMatch => {
 	const trimmed = supabaseUrl.trim();
+	let restBase: URL;
 	try {
-		return new URL(REST_PATH, trimmed.endsWith("/") ? trimmed : `${trimmed}/`);
+		restBase = new URL(
+			REST_PATH,
+			trimmed.endsWith("/") ? trimmed : `${trimmed}/`,
+		);
 	} catch {
 		throw new DbBackendConfigError(
 			"NEXT_PUBLIC_SUPABASE_URL must be an absolute URL",
 		);
 	}
+	return restMatchOf(restBase);
 };
 
-const urlOf = (input: RequestInfo | URL): string => {
-	if (typeof input === "string") return input;
-	if (input instanceof URL) return input.href;
-	return input.url;
+/** The URL fetch would request (fetch stringifies anything but a Request). */
+const urlOf = (input: RequestInfo | URL): string =>
+	input instanceof Request ? input.url : String(input);
+
+/** The query as `href` serialises it: "" without one, "?" for an empty one. */
+const queryOf = (url: URL): string => {
+	const { href } = url;
+	const hashAt = href.indexOf("#");
+	const beforeHash = hashAt === -1 ? href : href.slice(0, hashAt);
+	const queryAt = beforeHash.indexOf("?");
+	return queryAt === -1 ? "" : beforeHash.slice(queryAt);
 };
 
 /**
- * Returns the part after `${supabase}/rest/v1` ("" | "/..." | "?...") when
- * `raw` is a Supabase REST URL, else null. The fast path is the exact string
- * supabase-js produces; the parsed comparison also catches other spellings
- * of the same origin (case, default port), so no REST call can slip through
- * to Supabase in bridge mode.
+ * Returns the part after `${supabase}/rest/v1` ("" or "/...", then the query)
+ * when `input` is a Supabase REST URL, else null. The decision and the path
+ * part use the normalised URL (see RestMatch); the query is byte-exact.
  */
-const restSuffixOf = (raw: string, restBase: URL): string | null => {
-	const base = restBase.href;
-	if (raw === base) return "";
-	if (raw.startsWith(`${base}/`) || raw.startsWith(`${base}?`)) {
-		return raw.slice(base.length);
-	}
-	let parsed: URL;
+const restSuffixOf = (
+	input: RequestInfo | URL,
+	supabaseRest: RestMatch,
+): string | null => {
+	let url: URL;
 	try {
-		parsed = new URL(raw);
+		url = new URL(urlOf(input));
 	} catch {
 		return null;
 	}
-	if (parsed.origin !== restBase.origin) return null;
-	if (parsed.pathname === restBase.pathname) return parsed.search;
-	if (parsed.pathname.startsWith(`${restBase.pathname}/`)) {
-		return `${parsed.pathname.slice(restBase.pathname.length)}${parsed.search}`;
+	const candidate = restMatchOf(url);
+	if (
+		candidate.protocol !== supabaseRest.protocol ||
+		candidate.host !== supabaseRest.host ||
+		candidate.port !== supabaseRest.port
+	) {
+		return null;
 	}
-	return null;
+	const { path } = candidate;
+	if (path !== supabaseRest.path && !path.startsWith(`${supabaseRest.path}/`)) {
+		return null;
+	}
+	return `${path.slice(supabaseRest.path.length)}${queryOf(url)}`;
 };
 
 const roundMs = (ms: number): number => Math.round(ms * 10) / 10;
@@ -125,13 +175,13 @@ const createBridgeFetch = (
 	baseFetch: typeof fetch,
 	identity: BridgeIdentity,
 	config: BridgeConfig,
-	restBase: URL,
+	supabaseRest: RestMatch,
 ): typeof fetch => {
 	const bridgeFetch = async (
 		input: RequestInfo | URL,
 		init?: RequestInit,
 	): Promise<Response> => {
-		const suffix = restSuffixOf(urlOf(input), restBase);
+		const suffix = restSuffixOf(input, supabaseRest);
 		if (suffix === null) {
 			return baseFetch(input, init);
 		}
@@ -140,9 +190,12 @@ const createBridgeFetch = (
 		// fetch semantics: init.headers, when given, replaces the Request's own.
 		const headers = new Headers(init?.headers ?? request?.headers);
 		headers.delete("apikey");
+		// Redundant with set() (case-insensitive replace); kept as defence in depth.
 		headers.delete("authorization");
 		headers.set("Authorization", `Bearer ${getBridgeJwt(identity, config)}`);
-		const nextInit: RequestInit = { ...init, headers };
+		// PostgREST and the gateway never redirect a valid call: fail instead of
+		// replaying the method and body to wherever a Location points.
+		const nextInit: RequestInit = { ...init, headers, redirect: "error" };
 		const nextInput = request ? new Request(target, request) : target;
 		if (!config.timing) {
 			return baseFetch(nextInput, nextInit);
@@ -194,12 +247,12 @@ export const createDbBackendFetch = (
 	}
 	const config = resolveBridgeConfig(env);
 	const valid = assertBridgeIdentity(identity);
-	const restBase = supabaseRestBaseOf(
+	const supabaseRest = supabaseRestOf(
 		options.supabaseUrl ??
 			env.NEXT_PUBLIC_SUPABASE_URL?.trim() ??
 			DEFAULT_SUPABASE_URL,
 	);
 	// Mint once now: a bad identity/secret fails here, not on the first query.
 	getBridgeJwt(valid, config);
-	return createBridgeFetch(baseFetch, valid, config, restBase);
+	return createBridgeFetch(baseFetch, valid, config, supabaseRest);
 };

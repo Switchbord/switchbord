@@ -5,8 +5,19 @@
  * URL through untouched (same objects).
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { createServer, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import { createClient } from "@supabase/supabase-js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import { DbBackendConfigError } from "./config";
 import { createDbBackendFetch } from "./fetch";
 import { clearBridgeJwtCache } from "./jwt";
@@ -358,6 +369,157 @@ describe("bridge mode: /rest/v1 rewrite", () => {
 			base.calls[1].headers.authorization,
 		);
 	});
+
+	// The decision is made on the WHATWG-normalised URL: host lower-cased with
+	// one trailing dot dropped, default port elided, dot segments resolved,
+	// %-encoded unreserved characters decoded and repeated slashes collapsed.
+	it.each([
+		[
+			"trailing-dot host",
+			"https://abcdefghijklmnop.supabase.co./rest/v1/contacts?select=id",
+			"/contacts?select=id",
+		],
+		[
+			"upper-case host, trailing dot and :443",
+			"https://ABCDEFGHIJKLMNOP.SUPABASE.CO.:443/rest/v1/contacts",
+			"/contacts",
+		],
+		[
+			"%-encoded unreserved characters",
+			`${SUPABASE_URL}/%72est/v1/contacts?select=id`,
+			"/contacts?select=id",
+		],
+		[
+			"%-encoded version and table",
+			`${SUPABASE_URL}/rest/%76%31/%63ontacts`,
+			"/contacts",
+		],
+		["leading double slash", `${SUPABASE_URL}//rest/v1/contacts`, "/contacts"],
+		[
+			"repeated slashes",
+			`${SUPABASE_URL}/rest//v1///contacts//x`,
+			"/contacts/x",
+		],
+		[
+			"dot segments that end in /rest/v1",
+			`${SUPABASE_URL}/auth/v1/../../rest/v1/./contacts`,
+			"/contacts",
+		],
+		[
+			"%2e dot segments",
+			`${SUPABASE_URL}/x/%2e%2E/rest/v1/contacts`,
+			"/contacts",
+		],
+	])("%s: string, URL and Request inputs go to the bridge", async (_label, url, rest) => {
+		const base = recordingFetch();
+		const bridgeFetch = createDbBackendFetch(
+			base.fetch,
+			{ role: "service_role" },
+			{ env: bridgeEnv() },
+		);
+		const supabaseHeaders = () => ({
+			apikey: SERVICE_KEY,
+			Authorization: `Bearer ${SERVICE_KEY}`,
+		});
+		await bridgeFetch(url, { headers: supabaseHeaders() });
+		await bridgeFetch(new URL(url), { headers: supabaseHeaders() });
+		await bridgeFetch(new Request(url, { headers: supabaseHeaders() }));
+		const target = `${BRIDGE_REST}${rest}`;
+		expect(base.calls.map((call) => call.url)).toStrictEqual([
+			target,
+			target,
+			target,
+		]);
+		expect(base.calls[0].input).toBe(target);
+		for (const call of base.calls) {
+			expect(call.headers.apikey).toBeUndefined();
+			verifyBridgeBearer(call.headers.authorization);
+		}
+	});
+
+	it("the query string stays byte-exact; the path is the normalised remainder", async () => {
+		const base = recordingFetch();
+		const bridgeFetch = createDbBackendFetch(
+			base.fetch,
+			{ role: "service_role" },
+			{ env: bridgeEnv() },
+		);
+		const query =
+			"select=id,name&phone=eq.%2B39%20333&or=(a.eq.1,b.ilike.*x*)&q=%E2%82%AC&raw=a+b&dup=1&dup=2&enc=%72%2F%7e";
+		await bridgeFetch(
+			`https://ABCDEFGHIJKLMNOP.supabase.co.//%72est/v1//conversations?${query}`,
+		);
+		await bridgeFetch(`${SUPABASE_URL}/rest/v1/conversations?`);
+		await bridgeFetch(`${SUPABASE_URL}/rest/v1/conversations#fragment?x=1`);
+		await bridgeFetch(`${SUPABASE_URL}/rest/v1/rpc/a%20b%2Fc`);
+		expect(base.calls.map((call) => call.input)).toStrictEqual([
+			`${BRIDGE_REST}/conversations?${query}`,
+			`${BRIDGE_REST}/conversations?`,
+			`${BRIDGE_REST}/conversations`,
+			// Only unreserved characters are decoded; %20 and %2F stay as sent.
+			`${BRIDGE_REST}/rpc/a%20b%2Fc`,
+		]);
+	});
+
+	it("Request input with init.headers: the init headers replace the Request's (fetch semantics), both sanitised", async () => {
+		const base = recordingFetch();
+		const bridgeFetch = createDbBackendFetch(
+			base.fetch,
+			{ role: "service_role" },
+			{ env: bridgeEnv() },
+		);
+		const request = new Request(`${SUPABASE_URL}/rest/v1/contacts?select=id`, {
+			method: "POST",
+			headers: {
+				apikey: SERVICE_KEY,
+				Authorization: `Bearer ${SERVICE_KEY}`,
+				"x-from-request": "1",
+			},
+			body: "{}",
+		});
+		await bridgeFetch(request, {
+			headers: {
+				apikey: SERVICE_KEY,
+				authorization: `Bearer ${SERVICE_KEY}`,
+				"x-from-init": "1",
+			},
+		});
+		const [call] = base.calls;
+		expect(call.url).toBe(`${BRIDGE_REST}/contacts?select=id`);
+		expect(call.method).toBe("POST");
+		expect(call.body).toBe("{}");
+		expect(call.headers["x-from-request"]).toBeUndefined();
+		expect(call.headers["x-from-init"]).toBe("1");
+		expect(call.headers.apikey).toBeUndefined();
+		// Exactly one Authorization value, the bridge JWT (never two, never the key).
+		expect(call.headers.authorization).not.toContain(",");
+		expect(call.headers.authorization).not.toContain(SERVICE_KEY);
+		verifyBridgeBearer(call.headers.authorization);
+	});
+
+	it("bridge requests never follow redirects (redirect: error); pass-through ones are untouched", async () => {
+		const base = recordingFetch();
+		const bridgeFetch = createDbBackendFetch(
+			base.fetch,
+			{ role: "service_role" },
+			{ env: bridgeEnv() },
+		);
+		await bridgeFetch(`${SUPABASE_URL}/rest/v1/a`);
+		await bridgeFetch(new URL(`${SUPABASE_URL}/rest/v1/b`), {
+			redirect: "follow",
+		});
+		await bridgeFetch(
+			new Request(`${SUPABASE_URL}/rest/v1/c`, { redirect: "manual" }),
+		);
+		const passthroughInit: RequestInit = { redirect: "follow" };
+		await bridgeFetch(`${SUPABASE_URL}/auth/v1/user`, passthroughInit);
+		expect(
+			base.mock.mock.calls.map(
+				([input, init]) => new Request(input, init).redirect,
+			),
+		).toStrictEqual(["error", "error", "error", "follow"]);
+		expect(base.mock.mock.calls[3][1]).toBe(passthroughInit);
+	});
 });
 
 describe("bridge mode: every other URL passes through untouched", () => {
@@ -373,6 +535,17 @@ describe("bridge mode: every other URL passes through untouched", () => {
 		"http://abcdefghijklmnop.supabase.co/rest/v1/workspaces",
 		"https://abcdefghijklmnop.supabase.co.evil.example/rest/v1/workspaces",
 		"https://graph.facebook.com/v23.0/me?fields=id",
+		// Dot segments are resolved before the decision (WHATWG), so these leave
+		// /rest/v1: `/rest/auth/v1/...`, `/auth/v1/...`, `/storage/v1/...`.
+		`${SUPABASE_URL}/rest/v1/../auth/v1/admin/users/${USER}`,
+		`${SUPABASE_URL}/rest/v1/../../auth/v1/admin/users/${USER}`,
+		`${SUPABASE_URL}/rest/v1/%2e%2e/%2E%2e/auth/v1/admin/users/${USER}`,
+		`${SUPABASE_URL}/rest/v1/../../../../storage/v1/object/list/media`,
+		// Not /rest/v1 after normalisation: paths are case-sensitive, %2F is
+		// not a separator, and only one trailing dot of the host is dropped.
+		`${SUPABASE_URL}/REST/V1/workspaces`,
+		`${SUPABASE_URL}/rest%2Fv1/workspaces`,
+		"https://abcdefghijklmnop.supabase.co../rest/v1/workspaces",
 	];
 
 	it.each(
@@ -417,6 +590,123 @@ describe("bridge mode: every other URL passes through untouched", () => {
 		expect(base.mock.mock.calls[0][1]).toBeUndefined();
 		expect(base.mock.mock.calls[1][0]).toBe(request);
 		expect(base.calls[1].headers.apikey).toBe(SERVICE_KEY);
+	});
+	it("dot segments that leave /rest/v1: URL and Request inputs pass through as the same objects too", async () => {
+		const base = recordingFetch();
+		const bridgeFetch = createDbBackendFetch(
+			base.fetch,
+			{ role: "service_role" },
+			{ env: bridgeEnv() },
+		);
+		const url = new URL(
+			`${SUPABASE_URL}/rest/v1/../../auth/v1/admin/users/${USER}`,
+		);
+		const request = new Request(
+			`${SUPABASE_URL}/rest/v1/%2e%2e/%2e%2e/storage/v1/object/list/media`,
+			{ headers: { apikey: SERVICE_KEY } },
+		);
+		await bridgeFetch(url);
+		await bridgeFetch(request);
+		expect(base.mock.mock.calls[0][0]).toBe(url);
+		expect(base.mock.mock.calls[1][0]).toBe(request);
+		expect(base.calls.map((call) => call.url)).toStrictEqual([
+			`${SUPABASE_URL}/auth/v1/admin/users/${USER}`,
+			`${SUPABASE_URL}/storage/v1/object/list/media`,
+		]);
+		expect(base.calls[1].headers.apikey).toBe(SERVICE_KEY);
+	});
+});
+
+describe("bridge mode: a redirect from the bridge is an error (real fetch, local servers)", () => {
+	type Hit = {
+		readonly url: string;
+		readonly authorization: string | undefined;
+	};
+	const listen = async (
+		respond: (url: string, res: ServerResponse) => void,
+	) => {
+		const hits: Hit[] = [];
+		const server = createServer(async (req, res) => {
+			for await (const _chunk of req) {
+				// drain the body
+			}
+			hits.push({
+				url: req.url ?? "",
+				authorization: req.headers.authorization,
+			});
+			respond(req.url ?? "", res);
+		});
+		await new Promise<void>((resolve) =>
+			server.listen(0, "127.0.0.1", resolve),
+		);
+		const { port } = server.address() as AddressInfo;
+		return { server, hits, origin: `http://127.0.0.1:${port}` };
+	};
+	let other: Awaited<ReturnType<typeof listen>>;
+	let bridge: Awaited<ReturnType<typeof listen>>;
+
+	beforeAll(async () => {
+		other = await listen((_url, res) => {
+			res.end("[]");
+		});
+		bridge = await listen((url, res) => {
+			if (url.startsWith("/sb12/rest/v1/cross")) {
+				res.writeHead(307, { location: `${other.origin}/steal` }).end();
+			} else if (url.startsWith("/sb12/rest/v1/same")) {
+				res.writeHead(301, { location: "/sb12/rest/v1/landed" }).end();
+			} else {
+				res.end("[]");
+			}
+		});
+	});
+
+	afterAll(async () => {
+		await Promise.all(
+			[other, bridge].map(
+				({ server }) =>
+					new Promise((resolve) => {
+						server.close(resolve);
+					}),
+			),
+		);
+	});
+
+	it.each([
+		[
+			"307 to another origin (POST with a body)",
+			"cross",
+			{ method: "POST", body: JSON.stringify({ phone_e164: FICTIONAL_PHONE }) },
+		],
+		["301 on the bridge origin (GET)", "same", { method: "GET" }],
+	])("%s: rejects, and no second request is sent", async (_label, path, init) => {
+		const bridgeFetch = createDbBackendFetch(
+			fetch,
+			{ role: "service_role" },
+			{ env: bridgeEnv({ BRIDGE_URL: `${bridge.origin}/sb12` }) },
+		);
+		bridge.hits.length = 0;
+		other.hits.length = 0;
+		const outcome = await bridgeFetch(
+			`${SUPABASE_URL}/rest/v1/${path}?select=id`,
+			{
+				...init,
+				headers: {
+					apikey: SERVICE_KEY,
+					Authorization: `Bearer ${SERVICE_KEY}`,
+					"content-type": "application/json",
+				},
+			},
+		).then(
+			(response) => response.status,
+			(error: unknown) => error,
+		);
+		expect(outcome).toBeInstanceOf(TypeError);
+		expect(String((outcome as { cause?: unknown }).cause)).toMatch(/redirect/i);
+		expect(bridge.hits.map((hit) => hit.url)).toStrictEqual([
+			`/sb12/rest/v1/${path}?select=id`,
+		]);
+		verifyBridgeBearer(bridge.hits[0].authorization);
+		expect(other.hits).toStrictEqual([]);
 	});
 });
 

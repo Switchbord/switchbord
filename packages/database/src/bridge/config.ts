@@ -137,6 +137,13 @@ const parseBridgeUrl = (
 		);
 	}
 	const host = url.hostname.toLowerCase();
+	// Every label must be non-empty: rejects `.internal`, `a..internal` and a
+	// trailing dot, so the checks below see a single spelling of each host.
+	if (host.split(".").includes("")) {
+		throw new DbBackendConfigError(
+			"BRIDGE_URL host must not contain an empty label",
+		);
+	}
 	if (
 		url.protocol === "http:" &&
 		!PLAIN_HTTP_HOSTS.has(host) &&

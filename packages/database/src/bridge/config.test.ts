@@ -96,6 +96,10 @@ describe("resolveBridgeConfig: BRIDGE_URL", () => {
 			"http://postgrest.sb12.internal:8080/",
 			"http://postgrest.sb12.internal:8080/rest/v1/",
 		],
+		[
+			"http://sb12-postgrest.sb12-vpc.internal:8080",
+			"http://sb12-postgrest.sb12-vpc.internal:8080/rest/v1/",
+		],
 		["http://localhost:3000", "http://localhost:3000/rest/v1/"],
 		["http://127.0.0.1:55533/base/", "http://127.0.0.1:55533/base/rest/v1/"],
 		["http://[::1]:8080", "http://[::1]:8080/rest/v1/"],
@@ -121,6 +125,12 @@ describe("resolveBridgeConfig: BRIDGE_URL", () => {
 		["https://bridge.example.com/sb12#x", "fragment"],
 		["https://bridge.example.com/sb12/rest/v1", "already ends in /rest/v1"],
 		["https://bridge.example.com/sb12/rest/v1/", "already ends in /rest/v1/"],
+		["http://.internal", "empty label before .internal"],
+		["http://a..internal", "empty label inside an .internal host"],
+		["http://sb12..sb12-vpc.internal:8080", "empty label, with a port"],
+		["https://bridge..example.com/sb12", "empty label (https)"],
+		["https://.example.com", "leading empty label (https)"],
+		["https://bridge.example.com./sb12", "trailing dot: empty root label"],
 	])("rejects %j (%s)", (url) => {
 		const error = thrown(() =>
 			resolveBridgeConfig(bridgeEnv({ BRIDGE_URL: url })),

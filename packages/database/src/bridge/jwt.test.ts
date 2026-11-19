@@ -6,7 +6,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DbBackendConfigError } from "./config";
-import { clearBridgeJwtCache, mintBridgeJwt } from "./jwt";
+import { BRIDGE_ROLES, clearBridgeJwtCache, mintBridgeJwt } from "./jwt";
 
 const SECRET = "unit-test-bridge-hmac-key-not-used-anywhere-else";
 const OTHER_SECRET = "another-unit-test-hmac-key-for-rotation-checks";
@@ -128,6 +128,16 @@ describe("mintBridgeJwt: identity validation", () => {
 		);
 	});
 
+	it("the role allowlist is frozen", () => {
+		expect(Object.isFrozen(BRIDGE_ROLES)).toBe(true);
+		expect(() =>
+			(BRIDGE_ROLES as unknown as string[]).push("postgres"),
+		).toThrow(TypeError);
+		expect(() => mintBridgeJwt({ role: "postgres" } as never, env())).toThrow(
+			DbBackendConfigError,
+		);
+	});
+
 	it("authenticated requires a sub", () => {
 		expect(() => mintBridgeJwt({ role: "authenticated" }, env())).toThrow(
 			DbBackendConfigError,
@@ -230,5 +240,41 @@ describe("mintBridgeJwt: cache per (role, sub) until 60 s before exp", () => {
 		expect(verifyHs256(second, SECRET).claims.iat).toBe(
 			verifyHs256(first, SECRET).claims.iat + 1,
 		);
+	});
+
+	const subOf = (index: number) =>
+		`00000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
+	const userToken = (index: number) =>
+		mintBridgeJwt({ role: "authenticated", sub: subOf(index) }, env());
+	const iatOf = (token: string) => verifyHs256(token, SECRET).claims.iat;
+
+	it("holds at most 1,000 tokens: the 1,001st distinct identity clears the cache", () => {
+		const iat = Math.floor(T0 / 1000);
+		const first = userToken(0);
+		expect(iatOf(first)).toBe(iat);
+		vi.advanceTimersByTime(1_000);
+		for (let index = 1; index < 1_000; index++) userToken(index);
+		// 1,000 live tokens: identity 0 is still served from the cache.
+		expect(userToken(0)).toBe(first);
+		userToken(1_000);
+		// A 1,001st distinct identity found the cache full of live tokens and
+		// cleared it, so identity 0 is minted again with the current iat.
+		const again = userToken(0);
+		expect(again).not.toBe(first);
+		expect(iatOf(again)).toBe(iat + 1);
+	});
+
+	it("a full cache drops expired tokens first and keeps the live ones", () => {
+		const iat = Math.floor(T0 / 1000);
+		userToken(0);
+		// TTL 300: identity 0 is due for refresh at iat + 240 s.
+		vi.setSystemTime((iat + 240) * 1000);
+		const live = userToken(1);
+		for (let index = 2; index < 1_000; index++) userToken(index);
+		vi.advanceTimersByTime(1_000);
+		userToken(1_000);
+		// Only the expired entry was dropped: identity 1 keeps its token.
+		expect(userToken(1)).toBe(live);
+		expect(iatOf(live)).toBe(iat + 240);
 	});
 });
