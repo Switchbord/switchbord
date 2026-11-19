@@ -248,6 +248,46 @@ describe("worker ingest dedupe (real Postgres + PostgREST)", () => {
 		expect(rows.rows[0].n).toBe(0);
 	});
 
+	it("D-7 (a) at the storage layer: A's phone + V's template WABA is routed to V by WABA; with every id A's it lands in A", async () => {
+		// The unpinned adapter routes by WABA first, then phone (webhook.ts:1139-1210),
+		// which is why the worker checks every entry WABA id and phone id against the
+		// verified workspace before it stores anything. Once every id resolves to A,
+		// the same routing can only land in A (barring an ownership change between
+		// the check and the write, which the worker's row-workspace check catches).
+		const a = await freshWorkspace();
+		const v = await freshWorkspace();
+		const aPhone = await phoneNumberIdOf(a);
+		const wabaOf = async (ws: SeededWorkspace) =>
+			(
+				await pool.query<{ waba_id: string }>(
+					"select waba_id from public.channels where id = $1",
+					[ws.channelId],
+				)
+			).rows[0].waba_id;
+		const record = async (wabaId: string) => {
+			const delivery = syntheticDelivery(aPhone);
+			return recordWebhookEventInSupabase(rest, {
+				source: "meta",
+				topic: "message_template_status_update",
+				dedupeKey: `meta:${delivery.sha256}`,
+				signatureHeader: delivery.signature,
+				signatureValid: true,
+				requestHeaders: { "x-hub-signature-256": delivery.signature },
+				rawBody: delivery.rawBody,
+				payload: JSON.parse(delivery.rawBody),
+				phoneNumberId: aPhone,
+				wabaId,
+				traceId: randomUUID(),
+			});
+		};
+
+		const crossTenant = await record(await wabaOf(v));
+		expect(crossTenant.workspace_id).toBe(v.workspaceId);
+
+		const ownTenant = await record(await wabaOf(a));
+		expect(ownTenant.workspace_id).toBe(a.workspaceId);
+	});
+
 	it("a different body gets its own row and job", async () => {
 		const ws = await freshWorkspace();
 		const phoneNumberId = await phoneNumberIdOf(ws);

@@ -40,13 +40,23 @@
  *     lookup took part (D-6, review B1); deleted only when no lookup did.
  *  8. Valid: the api's rows with the api's inputs. invalid_json /
  *     invalid_payload (no job) → delete once stored (in hosted mode the adapter
- *     cannot place them, exactly as for the api: transient, kept). Otherwise
- *     the topic row (phoneNumberId, wabaId); phone A + template WABA B →
- *     `routing_conflict`; the row's workspace must equal the verified one
- *     (the adapter routes the row itself and the dedupe key is global), else
- *     no job + `routing_conflict` (kept); then the process_webhook_event job
- *     (same dedupe key, priority, workspace, payload); the duplicate outbox
- *     conflict is success (`duplicate`). DB errors → `transient_error` (keep).
+ *     cannot place them, exactly as for the api: transient, kept).
+ *  9. Tenant routing (ADR D-7): EVERY id the envelope carries — each
+ *     entry[].id (WABA; this includes the template lifecycle WABA the adapter
+ *     routes by) and each changes[].value.metadata.phone_number_id (this
+ *     includes the phone id the adapter routes by) — must resolve to the
+ *     verified workspace: another workspace → `routing_conflict` (kept, logged
+ *     as `ingest.signature_mismatch`); a lookup returning nothing → transient
+ *     (kept); a non-string id → `routing_conflict`; more than MAX_ROUTING_IDS
+ *     distinct ids → `routing_conflict` before any lookup. Skipped only with no
+ *     verified workspace (self-hosted platform secret: single tenant).
+ * 10. The topic row with the api's input (phoneNumberId, wabaId). The adapter
+ *     routes it by those same, now verified, ids; the row's workspace must
+ *     still equal the verified one (a check-to-write ownership race, or the
+ *     global dedupe key returning another tenant's row), else no job +
+ *     `routing_conflict` (kept). Then the process_webhook_event job (same
+ *     dedupe key, priority, workspace, payload); the duplicate outbox conflict
+ *     is success (`duplicate`). DB errors → `transient_error` (keep).
  *
  * Dedupe key: `${source}:${msg.sha256}` — the api's `${source}:${deliveryId ??
  * bodyHash}` with deliveryId absent (Meta sends none, F3); see step 6 for
@@ -102,6 +112,7 @@ export const INGEST_OUTCOMES = [
 	"invalid_json",
 	"invalid_payload",
 	"signature_mismatch",
+	"routing_conflict",
 	"invalid_message",
 	"missing_object",
 	"hash_mismatch",
@@ -133,6 +144,11 @@ const OUTCOME_LOG: Record<
 	invalid_payload: { event: QUEUE_LOG_EVENTS.ingestRecorded, level: "info" },
 	duplicate: { event: QUEUE_LOG_EVENTS.ingestDuplicate, level: "info" },
 	signature_mismatch: {
+		event: QUEUE_LOG_EVENTS.ingestSignatureMismatch,
+		level: "warn",
+	},
+	// A tenant-bound check failed: same alarm as a signature mismatch.
+	routing_conflict: {
 		event: QUEUE_LOG_EVENTS.ingestSignatureMismatch,
 		level: "warn",
 	},
@@ -250,6 +266,56 @@ const readRawMetadata = (metadata: RawWebhookMetadata): RawMetadata => {
 	};
 };
 
+type RoutingIds = {
+	readonly phoneNumberIds: readonly string[];
+	readonly wabaIds: readonly string[];
+	/** A phone number id or entry id that is present but not a non-empty string. */
+	readonly malformed: boolean;
+};
+
+/**
+ * Every id a Meta envelope routes by (ADR D-7): each entry[].id (the WABA) and
+ * each changes[].value.metadata.phone_number_id, deduplicated.
+ */
+const collectRoutingIds = (envelope: {
+	readonly entry: readonly {
+		readonly id: unknown;
+		readonly changes: readonly Record<string, unknown>[];
+	}[];
+}): RoutingIds => {
+	const phoneNumberIds = new Set<string>();
+	const wabaIds = new Set<string>();
+	let malformed = false;
+	for (const entry of envelope.entry) {
+		if (typeof entry.id === "string" && entry.id !== "") {
+			wabaIds.add(entry.id);
+		} else {
+			malformed = true;
+		}
+		for (const change of entry.changes) {
+			const value = change.value;
+			const metadata =
+				value && typeof value === "object"
+					? (value as { readonly metadata?: unknown }).metadata
+					: undefined;
+			if (!metadata || typeof metadata !== "object") continue;
+			const phone = (metadata as { readonly phone_number_id?: unknown })
+				.phone_number_id;
+			if (phone === undefined || phone === null) continue;
+			if (typeof phone === "string" && phone !== "") {
+				phoneNumberIds.add(phone);
+			} else {
+				malformed = true;
+			}
+		}
+	}
+	return {
+		phoneNumberIds: [...phoneNumberIds],
+		wabaIds: [...wabaIds],
+		malformed,
+	};
+};
+
 export const createIngestProcessor = (deps: IngestProcessorDeps) => {
 	const log = deps.log ?? emitIngestLog;
 	const now = deps.now ?? Date.now;
@@ -260,6 +326,21 @@ export const createIngestProcessor = (deps: IngestProcessorDeps) => {
 		// Safe fields only (see log.ts); added as they become known.
 		const fields: Record<string, unknown> = {};
 		let stage = "parse_message";
+		// One lookup per id and message; the resolvers already turn DB errors
+		// into undefined, and a throw counts the same.
+		const routedBy = new Map<string, Promise<string | undefined>>();
+		const lookupWorkspace = (kind: "phone" | "waba", id: string) => {
+			const key = `${kind}:${id}`;
+			let pending = routedBy.get(key);
+			if (!pending) {
+				pending = (async () =>
+					kind === "phone"
+						? resolveWorkspaceByPhoneNumberId(id)
+						: resolveWorkspaceByWabaId(id))().catch(() => undefined);
+				routedBy.set(key, pending);
+			}
+			return pending;
+		};
 
 		const finish = (
 			outcome: IngestOutcome,
@@ -364,16 +445,12 @@ export const createIngestProcessor = (deps: IngestProcessorDeps) => {
 				resolvedWabaId = extractTemplateLifecycleWabaId(quickParse);
 				let named = false;
 				let routed: string | undefined;
-				try {
-					if (earlyPhoneNumberId) {
-						named = true;
-						routed = await resolveWorkspaceByPhoneNumberId(earlyPhoneNumberId);
-					} else if (resolvedWabaId) {
-						named = true;
-						routed = await resolveWorkspaceByWabaId(resolvedWabaId);
-					}
-				} catch {
-					routed = undefined;
+				if (earlyPhoneNumberId) {
+					named = true;
+					routed = await lookupWorkspace("phone", earlyPhoneNumberId);
+				} else if (resolvedWabaId) {
+					named = true;
+					routed = await lookupWorkspace("waba", resolvedWabaId);
 				}
 				if (named) {
 					lookupConsulted = true;
@@ -425,8 +502,15 @@ export const createIngestProcessor = (deps: IngestProcessorDeps) => {
 							: {}),
 						...extra,
 					},
-					!lookupConsulted && reason !== "routing_conflict",
+					!lookupConsulted,
 				);
+			const conflict = (reason: string, extra: Record<string, unknown> = {}) =>
+				finish("routing_conflict", {
+					stage,
+					reason,
+					...(resolvedWorkspaceId ? { workspaceId: resolvedWorkspaceId } : {}),
+					...extra,
+				});
 			if (!signatureValid) {
 				return mismatch(signatureSecret ? "signature_invalid" : "no_secret");
 			}
@@ -485,15 +569,34 @@ export const createIngestProcessor = (deps: IngestProcessorDeps) => {
 				resolvedWabaId ?? extractTemplateLifecycleWabaId(payload.data);
 			const topic = SAFE_TOPIC.test(summary.topic) ? summary.topic : "other";
 
-			if (phoneNumberId && wabaId) {
-				// The api verified with the phone number's workspace, but the adapter
-				// routes the row by WABA first: require both to be the same tenant.
+			// Step 9 (D-7): every entry WABA id and change phone number id must
+			// resolve to the verified workspace.
+			if (resolvedWorkspaceId) {
 				stage = "verify_routing";
-				const routedByWaba = await resolveWorkspaceByWabaId(wabaId).catch(
-					() => undefined,
-				);
-				if (routedByWaba !== resolvedWorkspaceId) {
-					return mismatch("routing_conflict");
+				const routing = collectRoutingIds(payload.data);
+				if (routing.malformed) return conflict("malformed_routing_id");
+				if (
+					routing.phoneNumberIds.length + routing.wabaIds.length >
+					MAX_ROUTING_IDS
+				) {
+					return conflict("too_many_routing_ids");
+				}
+				const owners = await Promise.all([
+					...routing.phoneNumberIds.map((id) => lookupWorkspace("phone", id)),
+					...routing.wabaIds.map((id) => lookupWorkspace("waba", id)),
+				]);
+				if (
+					owners.some(
+						(owner) => owner !== undefined && owner !== resolvedWorkspaceId,
+					)
+				) {
+					return conflict("foreign_routing_id");
+				}
+				if (owners.some((owner) => owner === undefined)) {
+					return finish("transient_error", {
+						stage,
+						reason: "unresolved_routing_id",
+					});
 				}
 			}
 
@@ -513,7 +616,7 @@ export const createIngestProcessor = (deps: IngestProcessorDeps) => {
 				webhookEvent.workspace_id !== resolvedWorkspaceId
 			) {
 				stage = "verify_row_workspace";
-				return mismatch("routing_conflict", {
+				return conflict("row_workspace", {
 					rowWorkspaceId: webhookEvent.workspace_id,
 				});
 			}
