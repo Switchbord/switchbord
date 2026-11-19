@@ -39,8 +39,44 @@ LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 # Extensions the restore leaves out on purpose (not available on Aurora): their member objects exist only on T1.
 EXCLUDED_EXTENSIONS = {"pg_graphql", "supabase_vault"}
 EXTENSION_SCHEMAS = {"graphql", "vault"}  # created by those extensions; empty on Aurora
+# The roles of grant_matrix.sql (test_offline.py checks the SQL's list against this one).
+GRANT_MATRIX_ROLES = ("anon", "authenticated", "service_role", "authenticator")
 
 RESULTS = {"cases": [], "justified": [], "unexplained": [], "failed_assertions": [], "grant_diff": {}, "sections": {}}
+
+
+def classify_grant_diff(t1, sim):
+    """Diff two grant matrices ({(kind, schema, name, role): row} from grant_matrix.sql). Pure, so test_offline.py
+    unit-tests it. Returns {"only_t1", "only_sim", "changed"}: lists of differences, each with a "justified" reason
+    or None (unexplained)."""
+    diff = {"only_t1": [], "only_sim": [], "changed": []}
+    for key in sorted(set(t1) | set(sim)):
+        a, b = t1.get(key), sim.get(key)
+        if a and b and (a["privs"] or []) == (b["privs"] or []) and (a.get("column_privs") or []) == (b.get("column_privs") or []):
+            continue
+        kind, schema, name, role = key
+        if a and not b:
+            if a.get("ext") in EXCLUDED_EXTENSIONS:
+                why = f"member of extension {a['ext']} (not available on Aurora)"
+            elif schema in EXTENSION_SCHEMAS:
+                why = f"object in schema {schema} of an extension Aurora lacks"
+            elif kind in ("table", "function", "sequence", "rls", "policy") and name.startswith("sb12_test_"):
+                why = "test-only object"
+            else:
+                why = None
+            diff["only_t1"].append({"key": key, "justified": why})
+        elif b and not a:
+            diff["only_sim"].append({"key": key, "justified": None})
+        else:
+            assert a and b
+            why = None
+            # A schema of an extension Aurora lacks may only lose privileges (pg_dump writes no ACL that equals
+            # pg_init_privs); any privilege the simulator has and T1 has not is unexplained.
+            if (kind == "schema" and name in EXTENSION_SCHEMAS and set(b["privs"] or []) <= set(a["privs"] or [])
+                    and (b.get("column_privs") or []) == (a.get("column_privs") or [])):
+                why = f"schema {name} of an extension Aurora lacks is empty there; no grants needed"
+            diff["changed"].append({"key": key, "t1": a["privs"], "sim": b["privs"], "justified": why})
+    return diff
 
 
 def die(msg):
@@ -299,32 +335,13 @@ class Harness:
                     rows[(d["kind"], d["schema"], d["name"], d["role"])] = d
             return rows
         t1, sim = load(self.t1c, "postgres"), load(self.simc, "switchbord")
-        diff = {"only_t1": [], "only_sim": [], "changed": []}
-        for key in sorted(set(t1) | set(sim)):
-            a, b = t1.get(key), sim.get(key)
-            if a and b and (a["privs"] or []) == (b["privs"] or []) and (a.get("column_privs") or []) == (b.get("column_privs") or []):
-                continue
-            kind, schema, name, role = key
-            if a and not b:
-                if a.get("ext") in EXCLUDED_EXTENSIONS:
-                    why = f"member of extension {a['ext']} (not available on Aurora)"
-                elif schema in EXTENSION_SCHEMAS:
-                    why = f"object in schema {schema} of an extension Aurora lacks"
-                elif kind in ("table", "function", "sequence", "rls", "policy") and name.startswith("sb12_test_"):
-                    why = "test-only object"
-                else:
-                    why = None
-                diff["only_t1"].append({"key": key, "justified": why})
-            elif b and not a:
-                diff["only_sim"].append({"key": key, "justified": None})
-            else:
-                assert a and b
-                why = None
-                # A schema of an extension Aurora lacks may only lose privileges (pg_dump writes no ACL that equals
-                # pg_init_privs); any privilege the simulator has and T1 has not is unexplained.
-                if kind == "schema" and name in EXTENSION_SCHEMAS and set(b["privs"] or []) <= set(a["privs"] or []):
-                    why = f"schema {name} of an extension Aurora lacks is empty there; no grants needed"
-                diff["changed"].append({"key": key, "t1": a["privs"], "sim": b["privs"], "justified": why})
+        # Every role of the matrix must have rows on both sides (authenticator included: a role=authenticator token
+        # gets its direct grants, so a grant_matrix.sql without it would hide them).
+        for side, rows in (("t1", t1), ("simulator", sim)):
+            missing = sorted(set(GRANT_MATRIX_ROLES) - {k[3] for k in rows})
+            if missing:
+                RESULTS["failed_assertions"].append({"name": f"grant_matrix_roles_{side}", "problem": f"no rows for {missing}"})
+        diff = classify_grant_diff(t1, sim)
         unexplained = [d for part in diff.values() for d in part if not d["justified"]]
         justified = [d for part in diff.values() for d in part if d["justified"]]
         RESULTS["grant_diff"] = {"t1_rows": len(t1), "sim_rows": len(sim), "only_t1": len(diff["only_t1"]),

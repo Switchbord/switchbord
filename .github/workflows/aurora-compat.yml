@@ -45,7 +45,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
 
-      - name: Offline tests (filter_toc.py, scram_verifier.py, set-authenticator-password.sh guards)
+      - name: Offline tests (filter_toc.py, scram_verifier.py, restore_log.py, grant-matrix classifier, image pin)
         run: python3 -B -m unittest discover -s infra/aws/aurora/test -p 'test_offline.py' -v
 
       - name: Restore image cache

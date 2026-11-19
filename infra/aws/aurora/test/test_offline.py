@@ -22,6 +22,12 @@ sys.path.insert(0, AURORA)
 import filter_toc  # noqa: E402
 import scram_verifier  # noqa: E402
 
+sys.path.insert(0, HERE)
+import test_parity  # noqa: E402  (stdlib only; main() runs only as a script)
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(AURORA)))
+WORKFLOW = os.path.join(REPO, ".github", "workflows", "aurora-compat.yml")
+
 TOC = """;
 ; Archive created at 2026-11-18 00:00:00 UTC
 ;
@@ -195,6 +201,109 @@ class RestoreLogTest(unittest.TestCase):
         res, summary = self.run_log(self.LOG_CLEAN)
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         self.assertEqual(summary["failed_toc_entries"], 0)
+
+
+def gm_row(kind, schema, name, role, privs, ext=None, column_privs=None):
+    return (kind, schema, name, role), {"kind": kind, "schema": schema, "name": name, "role": role, "ext": ext,
+                                        "privs": privs, "column_privs": column_privs}
+
+
+def gm(*rows):
+    return dict(rows)
+
+
+class GrantDiffTest(unittest.TestCase):
+    """test_parity.classify_grant_diff: a difference is justified only for the listed platform-only reasons, and a
+    schema of an extension Aurora lacks may only LOSE privileges (re-review N4)."""
+
+    def classify(self, t1, sim):
+        diff = test_parity.classify_grant_diff(t1, sim)
+        return ([d for part in diff.values() for d in part if d["justified"]],
+                [d for part in diff.values() for d in part if not d["justified"]])
+
+    def test_identical_matrices_have_no_differences(self):
+        rows = gm(gm_row("schema", "graphql", "graphql", "anon", ["USAGE"]),
+                  gm_row("table", "public", "workspaces", "authenticated", ["SELECT"]))
+        self.assertEqual(self.classify(rows, dict(rows)), ([], []))
+
+    def test_extension_schema_losing_privileges_is_justified(self):
+        justified, unexplained = self.classify(gm(gm_row("schema", "graphql", "graphql", "anon", ["CREATE", "USAGE"])),
+                                               gm(gm_row("schema", "graphql", "graphql", "anon", None)))
+        self.assertEqual((len(justified), unexplained), (1, []))
+
+    def test_extension_schema_gaining_a_privilege_is_unexplained(self):
+        for sim_privs in (["CREATE", "USAGE"], ["CREATE"]):
+            justified, unexplained = self.classify(gm(gm_row("schema", "graphql", "graphql", "anon", ["USAGE"])),
+                                                   gm(gm_row("schema", "graphql", "graphql", "anon", sim_privs)))
+            self.assertEqual((justified, len(unexplained)), ([], 1), sim_privs)
+        justified, unexplained = self.classify(gm(gm_row("schema", "vault", "vault", "authenticated", None)),
+                                               gm(gm_row("schema", "vault", "vault", "authenticated", ["USAGE"])))
+        self.assertEqual((justified, len(unexplained)), ([], 1))
+
+    def test_other_schemas_may_not_shrink_either(self):
+        justified, unexplained = self.classify(gm(gm_row("schema", "storage", "storage", "anon", ["USAGE"])),
+                                               gm(gm_row("schema", "storage", "storage", "anon", None)))
+        self.assertEqual((justified, len(unexplained)), ([], 1))
+
+    def test_simulator_only_rows_are_unexplained(self):
+        for row in (gm_row("table", "public", "sb12_test_x", "anon", ["SELECT"]),
+                    gm_row("schema", "graphql", "graphql", "authenticator", ["USAGE"]),
+                    gm_row("function", "vault", "vault.f()", "anon", ["EXECUTE"], ext="supabase_vault")):
+            self.assertEqual(self.classify({}, gm(row))[0], [], row[0])
+            self.assertEqual(len(self.classify({}, gm(row))[1]), 1, row[0])
+
+    def test_t1_only_rows_justified_only_for_platform_reasons(self):
+        for row, ok in ((gm_row("function", "extensions", "extensions.f()", "anon", ["EXECUTE"], ext="pg_graphql"), True),
+                        (gm_row("table", "vault", "secrets", "service_role", ["SELECT"]), True),
+                        (gm_row("function", "public", "sb12_test_whoami()", "anon", ["EXECUTE"]), True),
+                        (gm_row("table", "public", "workspaces", "anon", []), False),
+                        (gm_row("function", "public", "f()", "authenticator", ["EXECUTE"], ext="pgcrypto"), False)):
+            justified, unexplained = self.classify(gm(row), {})
+            self.assertEqual((len(justified), len(unexplained)), (1, 0) if ok else (0, 1), row[0])
+
+    def test_changed_grants_outside_extension_schemas_are_unexplained(self):
+        for t1_row, sim_row in (
+                (gm_row("table", "public", "workspaces", "authenticator", []),
+                 gm_row("table", "public", "workspaces", "authenticator", ["SELECT"])),
+                (gm_row("table", "public", "outbox_jobs", "anon", []), gm_row("table", "public", "outbox_jobs", "anon", ["SELECT"])),
+                (gm_row("table", "public", "contacts", "anon", [], column_privs=[]),
+                 gm_row("table", "public", "contacts", "anon", [], column_privs=["SELECT(name)"])),
+                (gm_row("default_acl", "public", "r", "anon", ["SELECT"]), gm_row("default_acl", "public", "r", "anon", None))):
+            justified, unexplained = self.classify(gm(t1_row), gm(sim_row))
+            self.assertEqual((justified, len(unexplained)), ([], 1), t1_row[0])
+
+
+class GrantMatrixRolesTest(unittest.TestCase):
+    """grant_matrix.sql covers authenticator (re-review N5): its direct grants reach a role=authenticator token."""
+
+    def test_sql_roles_match_the_harness(self):
+        with open(os.path.join(HERE, "grant_matrix.sql"), encoding="utf-8") as fh:
+            sql = fh.read()
+        m = re.search(r"^roles\(r\) AS \(VALUES (.*)\),$", sql, re.M)
+        if m is None:
+            self.fail("roles(r) AS (VALUES ...) not found in grant_matrix.sql")
+        roles = re.findall(r"\('([a-z_]+)'\)", m.group(1))
+        self.assertIn("authenticator", roles)
+        self.assertEqual(sorted(roles), sorted(test_parity.GRANT_MATRIX_ROLES))
+
+
+class WorkflowPinTest(unittest.TestCase):
+    """aurora-compat.yml pins postgres:17 by digest and keys the image cache on it (re-review N12)."""
+
+    def test_postgres_image_pinned_by_digest_and_in_both_cache_keys(self):
+        with open(WORKFLOW, encoding="utf-8") as fh:
+            text = fh.read()
+        pins = re.findall(r"^\s+AURORA_COMPAT_PG_IMAGE:\s*(\S+)\s*$", text, re.M)
+        self.assertEqual(len(pins), 1, pins)
+        self.assertRegex(pins[0], r"^postgres:17@sha256:[0-9a-f]{64}$")
+        keys = re.findall(r"^\s+key:\s*(.+?)\s*$", text, re.M)
+        self.assertEqual(len(keys), 2, keys)
+        for key in keys:
+            self.assertIn("${{ env.AURORA_COMPAT_PG_IMAGE }}", key)
+        self.assertEqual(keys[0], keys[1])
+        # A digest reference is not a tag: the cache saves the image by ID, and the load step re-pulls by digest.
+        self.assertIn("docker image inspect -f '{{.Id}}' \"$AURORA_COMPAT_PG_IMAGE\"", text)
+        self.assertIn('docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image"', text)
 
 
 class PasswordScriptTest(unittest.TestCase):

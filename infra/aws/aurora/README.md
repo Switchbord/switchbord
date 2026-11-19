@@ -79,7 +79,8 @@ PostgREST v14; production runs GoTrue, so it has the newer bodies (its dump list
 
 ```bash
 bash infra/aws/aurora/test/run.sh                 # ~65 s locally incl. the T1 replay; evidence dir printed at the end
-python3 -B -m unittest discover -s infra/aws/aurora/test -p 'test_offline.py' -v   # no database
+python3 -B -m unittest discover -s infra/aws/aurora/test -p 'test_offline.py' -v   # no database: filter_toc,
+#   scram_verifier, restore_log, the grant-matrix classifier and roles, the workflow's postgres:17 digest pin
 ```
 
 `run.sh` uses only local containers and 127.0.0.1 ports and refuses a remote Docker daemon:
@@ -97,12 +98,22 @@ python3 -B -m unittest discover -s infra/aws/aurora/test -p 'test_offline.py' -v
    of 2026-11-16 (55 POLICY on `auth.uid()`, 18 DEFAULT ACL, 5 vault ACL, 1 `pg_reload_conf` ACL); with the new
    filter but no shim, exactly the 55 policies fail (78/133 restored).
    **GREEN**: 00 → 01 → filtered `pg_restore --no-owner` → 02: 0 failed entries, 133/133 policies, `verify.sql`
-   0 FAIL; 13 tamper runs must each FAIL their check: role membership, timeout, `authenticator` in `rds_superuser`,
-   `auth.uid()` body; a policy named `sb12_service_role_all` that is not the exact 03 shape (for anon), and a stale
-   exact-shape one under BYPASSRLS; a `public.realtime_*` table reached through postgres's default privileges, a
-   column grant on one, EXECUTE on a `public.realtime_*` function for anon, and service_role's privileges on RT's
-   objects (BORD-1102) widened or narrowed; a direct grant to `authenticator`; an extra default ACL of postgres.
-   Then 00/01/02 re-run cleanly (idempotence).
+   0 FAIL. 28 tamper runs must each FAIL their check. The 17 that drop or rename objects, or grant inside RT's
+   objects or a platform schema, run in one transaction with `verify.sql` and are rolled back:
+   - role membership, timeout, `authenticator` in `rds_superuser`, `auth.uid()` body;
+   - a policy named `sb12_service_role_all` that is not the exact 03 shape (for anon), and a stale exact-shape one
+     under BYPASSRLS;
+   - a `public.realtime_*` table reached through postgres's default privileges, a column grant on one, EXECUTE on a
+     `public.realtime_*` function for anon;
+   - a direct grant to `authenticator` in `public`, `storage` (table and schema), `graphql_public` and `auth`
+     (check 147 covers every non-system schema); an extra default ACL of postgres;
+   - RT's 16 objects (BORD-1102): service_role's privileges widened or narrowed (table, column, RPC, an
+     `app.realtime_*` capture function), one RPC or table dropped, one renamed inside the prefix, one renamed out of
+     it with SELECT for anon, a table replaced by a same-named view, an unknown `realtime_*` table or function.
+     Check 188 is all-or-nothing: none or all 16 present, and nothing else named `realtime_*` in `public`/`app`.
+     When the replay lacks RT's migration, `test/rt-standin.sql` creates the 16 objects with RT's exact grants
+     before these tampers and drops them after.
+   Then 00/01/02 re-run cleanly (idempotence; `verify.sql` passes again with RT's objects absent).
 5. `set-authenticator-password.sh --secret-stdin` with a random injected secret: the dry run changes nothing;
    `--execute` stores a SCRAM verifier; `authenticator` logs in over TCP; a wrong password is rejected.
 6. PostgREST v14.4 (the bridge image) with the bridge settings (anon role unset, `aud=sb12-bridge`, schemas

@@ -279,9 +279,8 @@ tamper "stale exact-shape fallback policy while service_role has BYPASSRLS" \
 	"create policy sb12_service_role_all on public.contacts for all to service_role using (true) with check (true)" \
 	"drop policy sb12_service_role_all on public.contacts" "fallback_policies_exact_shape_bypassrls"
 
-# RT change capture (BORD-1102; ADR rt.md section 11): public realtime_* objects are server-only. The probes are
-# created and dropped again; RT's own objects (present when the dump has RT's migration) are touched only by a
-# GRANT/REVOKE pair that restores their ACL, and a stand-in is created (and dropped) only when they are absent.
+# RT change capture (BORD-1102; ADR rt.md section 11): realtime_* objects are server-only. These probes are created
+# and dropped again.
 tamper "public.realtime_probe table through postgres's default privileges" \
 	"set role postgres; create table public.realtime_probe (id int)" \
 	"drop table public.realtime_probe" "no_client_privileges_on_realtime_relations"
@@ -291,17 +290,6 @@ tamper "column SELECT on public.realtime_probe for authenticated" \
 tamper "EXECUTE on public.realtime_probe_fn() for anon" \
 	"create function public.realtime_probe_fn() returns int language sql as 'select 1'; revoke all on function public.realtime_probe_fn() from public; grant execute on function public.realtime_probe_fn() to anon" \
 	"drop function public.realtime_probe_fn()" "no_client_execute_on_realtime_functions"
-rt_tbl=public.realtime_capture_settings
-rt_fn='public.realtime_release_publish(uuid, text)'
-rt_standin='sb12 verify tamper stand-in'
-tamper "service_role gains UPDATE on $rt_tbl" \
-	"do \$\$ begin if to_regclass('$rt_tbl') is null then create table $rt_tbl (id boolean primary key); comment on table $rt_tbl is '$rt_standin'; grant select on $rt_tbl to service_role; end if; end \$\$; grant update on $rt_tbl to service_role" \
-	"revoke update on $rt_tbl from service_role; do \$\$ begin if obj_description('$rt_tbl'::regclass, 'pg_class') = '$rt_standin' then drop table $rt_tbl; end if; end \$\$" \
-	"realtime_service_role_privileges_as_migration"
-tamper "service_role loses EXECUTE on $rt_fn" \
-	"do \$\$ begin if to_regprocedure('$rt_fn') is null then create function $rt_fn returns void language plpgsql as \$f\$ begin end \$f\$; comment on function $rt_fn is '$rt_standin'; end if; end \$\$; revoke all on function $rt_fn from public, service_role" \
-	"do \$\$ begin if obj_description('$rt_fn'::regprocedure, 'pg_proc') = '$rt_standin' then drop function $rt_fn; else grant execute on function $rt_fn to service_role; end if; end \$\$" \
-	"realtime_service_role_privileges_as_migration"
 # authenticator holds no direct privilege (a role=authenticator token gets them), and postgres's default ACLs are
 # exactly Supabase's in both directions.
 tamper "direct SELECT grant to authenticator" "grant select on public.workspaces to authenticator" \
@@ -310,6 +298,94 @@ tamper "extra default ACL of postgres in app_private for anon/authenticated" \
 	"alter default privileges for role postgres in schema app_private grant all on tables to anon, authenticated" \
 	"alter default privileges for role postgres in schema app_private revoke all on tables from anon, authenticated" \
 	"default_privileges_of_postgres_as_supabase"
+
+# Tampers that drop or rename objects cannot be reverted losslessly from another session (RT's real objects have
+# bodies, comments, triggers and data). tamper_tx runs the tamper and verify.sql in ONE transaction that verify's
+# own ROLLBACK undoes, so nothing is ever committed. Inside it, verify's BEGIN only warns; its REPEATABLE READ
+# matches the outer transaction's (a different level would be refused) and READ ONLY applies from there on.
+tamper_tx() { # label tamper-sql expected-FAIL-line-prefix (after "FAIL ")
+	set +e
+	local o
+	o="$({ printf 'BEGIN ISOLATION LEVEL REPEATABLE READ;\n%s;\nSET ROLE postgres;\n' "$2"; cat "$aurora/verify.sql"; } |
+		sim_super -d switchbord -v expected_public_policies="$t1_policies" -f - 2>&1)"
+	local r=$?
+	set -e
+	local line
+	line="$(awk -v p="FAIL $3" 'index($0, p) == 1 { print; exit }' <<<"$o")"
+	if [ "$r" -eq 0 ] || [ -z "$line" ] || ! grep -q '^verify.sql summary' <<<"$o"; then
+		fail "verify.sql did not catch tamper '$1' (rc=$r): $(grep -E '^FAIL|ERROR' <<<"$o" | head -3 | tr '\n' ' ')"
+	fi
+	note "verify.sql tamper '$1' (rolled back): exit $r, $line"
+}
+
+# B3: authenticator's direct privileges count in every non-system schema, not only in public/app_private.
+tamper_tx "SELECT on a storage table for authenticator" \
+	"create table storage.sb12_verify_probe (id int); grant select on storage.sb12_verify_probe to authenticator" \
+	"authenticator_holds_no_direct_privileges :: storage.sb12_verify_probe SELECT"
+tamper_tx "USAGE on schema storage for authenticator" "grant usage on schema storage to authenticator" \
+	"authenticator_holds_no_direct_privileges :: schema storage USAGE"
+tamper_tx "EXECUTE on a graphql_public function for authenticator" \
+	"create function graphql_public.sb12_verify_probe() returns int language sql as 'select 1'; grant execute on function graphql_public.sb12_verify_probe() to authenticator" \
+	"authenticator_holds_no_direct_privileges :: graphql_public.sb12_verify_probe() EXECUTE"
+tamper_tx "column SELECT on auth.users for authenticator" "grant select (id) on auth.users to authenticator" \
+	"authenticator_holds_no_direct_privileges :: auth.users.id SELECT"
+
+# Check 188 is all-or-nothing over RT's 16 objects (4 tables and 7 RPCs in public, 5 capture functions in app).
+# Without RT's migration in the replay (today's main), test/rt-standin.sql creates the same 16 objects with RT's
+# exact REVOKE/GRANT lines so the tampers below run on a full set; it is dropped again afterwards, and the
+# idempotence run below shows that the empty set passes too.
+rt_standin=0
+if [ "$(sim_pg -d switchbord -At -c "select to_regclass('public.realtime_changes') is null")" = "t" ]; then
+	sim_pg -d switchbord -f - <"$here/rt-standin.sql"
+	rt_standin=1
+fi
+verify switchbord >"$work/verify-rt-full.txt" || fail "verify.sql with RT's full object set failed (see $work/verify-rt-full.txt)"
+grep -q 'RT migration objects present: 16/16)' "$work/verify-rt-full.txt" ||
+	fail "RT object set incomplete: $(grep 'realtime_objects' "$work/verify-rt-full.txt")"
+note "verify.sql with RT's full object set ($([ "$rt_standin" = 1 ] && echo 'test/rt-standin.sql' || echo "RT's migration")): $(grep 'verify.sql summary' "$work/verify-rt-full.txt"); $(grep -o 'RT migration objects present: [0-9/]*' "$work/verify-rt-full.txt")"
+c188="realtime_service_role_privileges_as_migration :: present"
+tamper_tx "service_role gains UPDATE on public.realtime_capture_settings" \
+	"grant update on public.realtime_capture_settings to service_role" \
+	"$c188 16/16; differing: public.realtime_capture_settings has SELECT,UPDATE want SELECT; unknown: none"
+tamper_tx "service_role gains column INSERT on public.realtime_changes" \
+	"grant insert (seq) on public.realtime_changes to service_role" \
+	"$c188 16/16; differing: public.realtime_changes has DELETE,SELECT,column INSERT want DELETE,SELECT; unknown: none"
+tamper_tx "service_role loses EXECUTE on public.realtime_release_publish(uuid, text)" \
+	"revoke execute on function public.realtime_release_publish(uuid, text) from public, service_role" \
+	"$c188 16/16; differing: public.realtime_release_publish(uuid, text) has nothing want EXECUTE; unknown: none"
+tamper_tx "service_role gains EXECUTE on app.realtime_record_change(...)" \
+	"grant execute on function app.realtime_record_change(uuid, text, uuid, uuid, jsonb) to service_role" \
+	"$c188 16/16; differing: app.realtime_record_change(uuid, text, uuid, uuid, jsonb) has EXECUTE want nothing; unknown: none"
+tamper_tx "authenticated gains EXECUTE on app.realtime_capture_message()" \
+	"grant execute on function app.realtime_capture_message() to authenticated" \
+	"no_client_execute_on_realtime_functions :: app.realtime_capture_message() to authenticated"
+tamper_tx "drop function public.realtime_prune_changes(interval, integer)" \
+	"drop function public.realtime_prune_changes(interval, integer)" \
+	"$c188 15/16; missing: public.realtime_prune_changes(interval, integer); differing: none; unknown: none"
+tamper_tx "drop table public.realtime_publish_cursors" "drop table public.realtime_publish_cursors" \
+	"$c188 15/16; missing: public.realtime_publish_cursors; differing: none; unknown: none"
+tamper_tx "rename public.realtime_publish_cursors to realtime_publish_cursor, ALL to service_role" \
+	"alter table public.realtime_publish_cursors rename to realtime_publish_cursor; grant all on public.realtime_publish_cursor to service_role" \
+	"$c188 15/16; missing: public.realtime_publish_cursors; differing: none; unknown: public.realtime_publish_cursor"
+tamper_tx "rename public.realtime_release_publish to realtime_release_publish_v2" \
+	"alter function public.realtime_release_publish(uuid, text) rename to realtime_release_publish_v2" \
+	"$c188 15/16; missing: public.realtime_release_publish(uuid, text); differing: none; unknown: public.realtime_release_publish_v2(uuid, text)"
+tamper_tx "rename public.realtime_changes out of the prefix to rt_changes, SELECT for anon" \
+	"alter table public.realtime_changes rename to rt_changes; grant select on public.rt_changes to anon" \
+	"$c188 15/16; missing: public.realtime_changes; differing: none; unknown: none"
+tamper_tx "extra table public.realtime_probe without client privileges" \
+	"set role postgres; create table public.realtime_probe (id int); revoke all on public.realtime_probe from public, anon, authenticated" \
+	"$c188 16/16; differing: none; unknown: public.realtime_probe"
+tamper_tx "extra function public.realtime_probe_fn() without client EXECUTE" \
+	"set role postgres; create function public.realtime_probe_fn() returns int language sql as 'select 1'; revoke all on function public.realtime_probe_fn() from public, anon, authenticated" \
+	"$c188 16/16; differing: none; unknown: public.realtime_probe_fn()"
+tamper_tx "public.realtime_changes replaced by a view of the same name" \
+	"alter table public.realtime_changes rename to rt_changes_old; create view public.realtime_changes as select * from public.rt_changes_old; revoke all on public.realtime_changes from public, anon, authenticated; grant select, delete on public.realtime_changes to service_role" \
+	"$c188 15/16; missing: public.realtime_changes; differing: none; unknown: public.realtime_changes"
+if [ "$rt_standin" = 1 ]; then
+	sim_pg -d switchbord -v rt_standin_drop=1 -f - <"$here/rt-standin.sql"
+	note "test/rt-standin.sql dropped again"
+fi
 
 log "idempotence: 00, 01, 02 again, then verify.sql"
 sim_pg -d postgres -f - <"$aurora/00-roles.sql"
