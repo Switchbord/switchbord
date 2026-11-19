@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.170 — 2026-11-19
+
+### Added
+- **Auth (Cognito, off by default):** server-side Cognito flows and auth server actions for sign-in, sign-up and confirm, reset, invite acceptance, sign-out and refresh. They are behind `AUTH_BACKEND`, so the Supabase path is unchanged (BORD-1112).
+
 ## v0.18.169 — 2026-11-19
 
 ### Security
