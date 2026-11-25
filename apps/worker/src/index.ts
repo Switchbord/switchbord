@@ -97,6 +97,15 @@ if (isRealtimeRelayEnabled()) {
 	);
 }
 
+// BORD-1110 (ADR Q §3.5): WORKER_INGEST=sqs also consumes the SQS ingest queue.
+// Off (the default) imports nothing more: no consumer, no AWS SDK, no client.
+// The consumer's drain joins workerHandle.shutdown, so the shutdown below waits
+// for the dispatch loops and the in-flight ingests in the same grace period.
+workerHandle = await (await import("./ingest/start")).withIngestConsumer(
+	workerHandle,
+	{ logger },
+);
+
 const shutdown = createGracefulShutdown({
 	logger,
 	graceMs: config.shutdownGraceMs,
