@@ -1123,6 +1123,140 @@ export const recordWebhookDeliveryInSupabase = async (
 	return mapWebhookRow(row);
 };
 
+const WABA_ROUTING_UNRESOLVED =
+	"recordWebhookEventRow: workspaceId could not be resolved for WABA webhook routing";
+const PHONE_ROUTING_UNRESOLVED =
+	"recordWebhookEventRow: workspaceId could not be resolved (no workspaceId or phoneNumberId routing found)";
+const PINNED_ROUTING_MISMATCH =
+	"routes to a different workspace than the verified one";
+
+type PinnedChannelRow = {
+	readonly workspace_id?: string;
+	readonly id?: string;
+};
+
+/**
+ * BORD-1131: phone routing for a Meta webhook pinned to its verified
+ * workspace. The phone's routing row, or else its active Meta channels, must
+ * be in the pinned workspace; a phone routed elsewhere throws. A phone unknown
+ * everywhere throws in hosted mode, as on the unpinned path.
+ */
+const resolvePinnedPhoneChannelId = async (
+	admin: SupabaseClient<Database>,
+	input: { readonly workspaceId: string; readonly phoneNumberId: string },
+): Promise<string | undefined> => {
+	// biome-ignore lint/suspicious/noExplicitAny: phone_number_routing not in generated types
+	const routing = await (admin as any)
+		.from("phone_number_routing")
+		.select("workspace_id, channel_id")
+		.eq("phone_number_id", input.phoneNumberId)
+		.eq("is_active", true)
+		.maybeSingle();
+	if (routing.error) {
+		throw new Error(
+			`recordWebhookEventRow: phone routing lookup failed: ${routing.error.message ?? "unknown error"}`,
+		);
+	}
+	if (routing.data) {
+		if (routing.data.workspace_id !== input.workspaceId) {
+			throw new Error(
+				`recordWebhookEventRow: phone_number_id ${PINNED_ROUTING_MISMATCH}`,
+			);
+		}
+		return routing.data.channel_id ?? undefined;
+	}
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
+	const channels = await (admin as any)
+		.from("channels")
+		.select("workspace_id, id")
+		.eq("phone_number_id", input.phoneNumberId)
+		.eq("provider", "meta_whatsapp_cloud")
+		.eq("is_active", true)
+		.order("created_at", { ascending: false });
+	if (channels.error) {
+		throw new Error(
+			`recordWebhookEventRow: channel routing lookup failed: ${channels.error.message ?? "unknown error"}`,
+		);
+	}
+	const rows = (channels.data ?? []) as PinnedChannelRow[];
+	const own = rows.find((row) => row.workspace_id === input.workspaceId);
+	if (own) {
+		return own.id;
+	}
+	if (rows.length > 0) {
+		throw new Error(
+			`recordWebhookEventRow: phone_number_id ${PINNED_ROUTING_MISMATCH}`,
+		);
+	}
+	// Unknown everywhere: as on the unpinned path, only a self-hosted
+	// (single-tenant) install stores it; hosted fails closed.
+	if (keys().SELF_HOSTED === "true") {
+		return undefined;
+	}
+	throw new Error(PHONE_ROUTING_UNRESOLVED);
+};
+
+/**
+ * BORD-1131: channel for a Meta webhook whose workspace is already verified
+ * (the workspace whose signing secret matched). Applies the same routing as
+ * the unpinned path, but never re-resolves to another workspace: when the
+ * payload's WABA or phone routes elsewhere (or the WABA is shared) it throws,
+ * so ingest answers 503 and nothing is stored or processed. A batch can carry
+ * both (a messages change plus a template-lifecycle change): then both must
+ * route inside the pinned workspace, and the WABA's channel is used.
+ */
+const resolvePinnedWebhookChannelId = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly wabaId?: string;
+		readonly phoneNumberId?: string;
+	},
+): Promise<string | undefined> => {
+	let wabaChannelId: string | undefined;
+	if (input.wabaId) {
+		// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
+		const channels = await (admin as any)
+			.from("channels")
+			.select("workspace_id, id")
+			.eq("waba_id", input.wabaId)
+			.eq("provider", "meta_whatsapp_cloud")
+			.eq("is_active", true)
+			.order("created_at", { ascending: false });
+		if (channels.error) {
+			throw new Error(
+				`${WABA_ROUTING_UNRESOLVED}: ${channels.error.message ?? "lookup failed"}`,
+			);
+		}
+		const rows = (channels.data ?? []) as PinnedChannelRow[];
+		const workspaceIds = new Set(
+			rows.map((row) => row.workspace_id).filter(Boolean),
+		);
+		// A WABA shared by several workspaces is never processed (unchanged).
+		if (workspaceIds.size !== 1) {
+			throw new Error(WABA_ROUTING_UNRESOLVED);
+		}
+		if (!workspaceIds.has(input.workspaceId)) {
+			throw new Error(
+				`${WABA_ROUTING_UNRESOLVED}: WABA ${PINNED_ROUTING_MISMATCH}`,
+			);
+		}
+		wabaChannelId = rows.find(
+			(row) => row.workspace_id === input.workspaceId,
+		)?.id;
+	}
+	if (!input.phoneNumberId) {
+		return wabaChannelId;
+	}
+	// The phone must route inside the pinned workspace even when a WABA is
+	// present: a WABA check alone would let a batch carry a foreign phone.
+	const phoneChannelId = await resolvePinnedPhoneChannelId(admin, {
+		workspaceId: input.workspaceId,
+		phoneNumberId: input.phoneNumberId,
+	});
+	return input.wabaId ? wabaChannelId : phoneChannelId;
+};
+
 export const recordWebhookEventRowInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: RecordWebhookEventInput,
@@ -1136,6 +1270,16 @@ export const recordWebhookEventRowInSupabase = async (
 	let resolvedWorkspaceId = input.workspaceId;
 	let resolvedChannelId = input.channelId;
 	let wabaRoutingAttempted = false;
+	if (input.workspaceId && (input.wabaId || input.phoneNumberId)) {
+		// BORD-1131: Meta webhook ingest passes the workspace whose signing
+		// secret verified the delivery. Route only inside it.
+		const pinnedChannelId = await resolvePinnedWebhookChannelId(admin, {
+			workspaceId: input.workspaceId,
+			wabaId: input.wabaId,
+			phoneNumberId: input.phoneNumberId,
+		});
+		resolvedChannelId = input.channelId ?? pinnedChannelId;
+	}
 	if (!resolvedWorkspaceId && input.wabaId) {
 		wabaRoutingAttempted = true;
 		// Template lifecycle webhooks carry the WABA id in entry.id, not metadata.phone_number_id.
@@ -1146,6 +1290,7 @@ export const recordWebhookEventRowInSupabase = async (
 			.from("channels")
 			.select("workspace_id, id")
 			.eq("waba_id", input.wabaId)
+			.eq("provider", "meta_whatsapp_cloud")
 			.eq("is_active", true)
 			.order("created_at", { ascending: false });
 		const rows = (channels.data ?? []) as Array<{
@@ -1195,6 +1340,7 @@ export const recordWebhookEventRowInSupabase = async (
 			.from("channels")
 			.select("workspace_id, id")
 			.eq("phone_number_id", input.phoneNumberId)
+			.eq("provider", "meta_whatsapp_cloud")
 			.eq("is_active", true);
 		// Prefer the workspace that matches the hint if provided
 		if (input.workspaceId) {

@@ -171,6 +171,13 @@ vi.mock("@repo/database", () => {
 		}),
 		resolveWorkspaceByPhoneNumberId: vi.fn().mockResolvedValue("ws-test"),
 		resolveWorkspaceByWabaId: vi.fn().mockResolvedValue("ws-test"),
+		// BORD-1131: tri-state lookups used by Meta webhook ingest.
+		lookupWorkspaceByPhoneNumberId: vi
+			.fn()
+			.mockResolvedValue({ kind: "found", workspaceId: "ws-test" }),
+		lookupWorkspaceByWabaId: vi
+			.fn()
+			.mockResolvedValue({ kind: "found", workspaceId: "ws-test" }),
 		listWebhookDeliveries: vi.fn().mockResolvedValue([
 			mockWebhookDelivery(),
 			mockWebhookDelivery({

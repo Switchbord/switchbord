@@ -24,6 +24,8 @@ import { Input } from "@repo/design-system/components/ui/input";
 import type { Route } from "next";
 import Link from "next/link";
 import { type FormEvent, useState, useTransition } from "react";
+import { requestPasswordResetAction } from "../actions";
+import { useAuthBackend } from "../backend-context";
 import { createBrowserSupabaseClient } from "../client";
 
 export type ForgotPasswordLabels = {
@@ -63,12 +65,23 @@ export const ForgotPassword = ({
 	const [error, setError] = useState<string | null>(null);
 	const [success, setSuccess] = useState<string | null>(null);
 	const [isPending, startTransition] = useTransition();
+	const authBackend = useAuthBackend();
 
 	const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
 		setError(null);
 		setSuccess(null);
 		startTransition(() => {
+			if (authBackend === "cognito") {
+				void requestPasswordResetAction({ email }).then((result) => {
+					if (!result.ok) {
+						setError(result.error);
+						return;
+					}
+					setSuccess(labels.emailSentDescription);
+				});
+				return;
+			}
 			const supabase = createBrowserSupabaseClient();
 			const siteUrl =
 				typeof window !== "undefined"

@@ -1,0 +1,95 @@
+name: Aurora compat rehearsal
+
+# BORD-1107 (A2): restore the migration replay's schema into a simulated Aurora (plain postgres:17 with a
+# non-superuser master), apply infra/aws/aurora/*.sql, run verify.sql, and compare PostgREST v14.4 in front
+# of both databases (request matrix, grant matrix, per-role timeouts, DDL watch, BYPASSRLS fallback).
+# CI-only, local containers only, no runtime change.
+
+on:
+  pull_request:
+    paths:
+      - "infra/aws/aurora/**"
+      - "supabase/migrations/**"
+      - ".github/workflows/aurora-compat.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "infra/aws/aurora/**"
+      - "supabase/migrations/**"
+      - ".github/workflows/aurora-compat.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aurora-compat-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PG_HARNESS_IMAGE: public.ecr.aws/supabase/postgres:17.6.1.063
+  AURORA_COMPAT_REST_IMAGE: public.ecr.aws/supabase/postgrest:v14.4
+  # postgres:17 pinned by its multi-arch index digest (PostgreSQL 17.12, pushed 2026-11-12): the pg_dump/pg_restore
+  # client and the Aurora simulator. The image cache key below contains the digest, so a bump re-seeds the cache.
+  AURORA_COMPAT_PG_IMAGE: postgres:17@sha256:0d938e975177bef9f1f61f3f9dbcf2e0aa0a139568f66d3415ed8892eb97f6ac
+  AURORA_COMPAT_PREFIX: ci-aurora-compat
+  IMAGE_CACHE_DIR: /tmp/aurora-compat-images
+
+jobs:
+  aurora-compat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Offline tests (filter_toc.py, scram_verifier.py, restore_log.py, grant-matrix classifier, image pin)
+        run: python3 -B -m unittest discover -s infra/aws/aurora/test -p 'test_offline.py' -v
+
+      - name: Restore image cache
+        id: image-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.IMAGE_CACHE_DIR }}
+          key: aurora-compat-images-${{ env.PG_HARNESS_IMAGE }}-${{ env.AURORA_COMPAT_REST_IMAGE }}-${{ env.AURORA_COMPAT_PG_IMAGE }}
+
+      - name: Load or pull images
+        run: |
+          if [ -f "$IMAGE_CACHE_DIR/images.tar.zst" ]; then
+            zstd -dc "$IMAGE_CACHE_DIR/images.tar.zst" | docker load
+          fi
+          # A digest reference may not survive docker save/load: pull whatever is not present by its exact reference.
+          for image in "$PG_HARNESS_IMAGE" "$AURORA_COMPAT_REST_IMAGE" "$AURORA_COMPAT_PG_IMAGE"; do
+            docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image"
+          done
+
+      - name: Restore rehearsal and PostgREST parity
+        run: |
+          command -v psql >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q postgresql-client; }
+          export AURORA_COMPAT_WORKDIR="$RUNNER_TEMP/aurora-compat"
+          bash infra/aws/aurora/test/run.sh
+
+      - name: Evidence on failure
+        if: failure()
+        run: |
+          ls -la "$RUNNER_TEMP/aurora-compat" || true
+          tail -n 60 "$RUNNER_TEMP"/aurora-compat/*.log 2>/dev/null || true
+          docker logs --tail 40 "$AURORA_COMPAT_PREFIX-aurora-rest" || true
+          docker logs --tail 40 "$AURORA_COMPAT_PREFIX-rest" || true
+
+      - name: Export images for the cache
+        if: steps.image-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p "$IMAGE_CACHE_DIR"
+          # The digest-pinned image is saved by its image ID (a digest reference is not a tag); after a load the
+          # step above re-pulls it by digest, which then fetches only the manifest because the layers are local.
+          docker save "$PG_HARNESS_IMAGE" "$AURORA_COMPAT_REST_IMAGE" "$(docker image inspect -f '{{.Id}}' "$AURORA_COMPAT_PG_IMAGE")" | zstd -T0 -3 -q -o "$IMAGE_CACHE_DIR/images.tar.zst"
+
+      - name: Save image cache
+        if: steps.image-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.IMAGE_CACHE_DIR }}
+          key: aurora-compat-images-${{ env.PG_HARNESS_IMAGE }}-${{ env.AURORA_COMPAT_REST_IMAGE }}-${{ env.AURORA_COMPAT_PG_IMAGE }}
