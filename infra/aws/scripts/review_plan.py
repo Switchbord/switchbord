@@ -10,7 +10,9 @@ Reads `terraform show -json PLAN` output and refuses (exit 1) unless:
     and the Vercel media access slice's (--allow-vercel-media-delete).
     Replacements never pass. Re-creating the restore host needs --allow-restore-host-create;
   * every resource that carries a name/bucket/identifier/Name tag uses the sb12 prefix
-    (AWS-assigned names, such as the VPC default security group's "default", are skipped);
+    (AWS-assigned names, such as the VPC default security group's "default", are skipped;
+    CONTRACT_NAMES lists the few exact names a contract fixes, such as the AppSync channel
+    namespace "ws", each accepted only on its type and key and with a Name tag "sb12-...");
   * no forbidden resource types (NAT, EIP, secret versions, IAM users/keys, budgets,
     Organizations, public RDS), no secret-bearing attributes, no ingress from 0.0.0.0/0 or
     ::/0, and managed-policy attachments only from ALLOWED_POLICY_ARNS;
@@ -24,7 +26,17 @@ Reads `terraform show -json PLAN` output and refuses (exit 1) unless:
     both `<issuer>:aud` (an allowlisted audience) and `<issuer>:sub` (allowlisted subjects only,
     ALLOWED_OIDC_SUBJECTS: Production) with StringEquals. Any other operator on those claims
     (StringLike, ...IfExists, ForAnyValue:...), a `*`/`?` in a value or a `$` (policy variable,
-    e.g. `${<issuer>:sub}`, which equals every token's own claim) fails.
+    e.g. `${<issuer>:sub}`, which equals every token's own claim) fails;
+  * Lambda ingress is scoped (BORD-1110, ADR q §11). API Gateway v2 integrations and routes and
+    Lambda permissions have no name or tags in AWS, so they skip the name check (like routes and
+    route table associations). The HTTP API default stage name `$default` is allowed for
+    aws_apigatewayv2_stage only (exact value); the stage still needs an sb12 Name tag. A Lambda
+    function's `role` is its execution role ARN: it must be an IAM role of this account whose name
+    is sb12. Every aws_lambda_permission needs an AWS service principal (`<service>.amazonaws.com`,
+    never `*` or an account) and a `source_arn` with no wildcard in partition, service, region or
+    account; a missing or empty source_arn fails, one known only after apply (built from an API's
+    execution_arn) is listed with the deferred policies. An aws_lambda_function_url must use
+    authorization_type AWS_IAM (NONE makes the function public).
 
 Usage: python3 review_plan.py PLAN.json [--summary-out FILE] [--allow-noop]
            [--allow-update | --allow-update-address ADDR ...]
@@ -35,6 +47,7 @@ Tests: python3 infra/aws/scripts/test_review_plan.py
 
 import argparse
 import json
+import re
 import sys
 from collections import Counter
 
@@ -54,6 +67,13 @@ NAME_KEYS = (
 )
 # Names AWS assigns and Terraform only reads back: every VPC default security group is "default".
 AWS_ASSIGNED_NAMES = {("aws_default_security_group", "name")}
+# Exact names fixed by a contract outside AWS, which therefore cannot carry the sb12 prefix
+# (BORD-1111, ADR rt 4.5/11): the AppSync Events channel namespace "ws" is the first segment of
+# every channel path (/ws/<workspaceId>/<channelKey>) that tickets, the authorizer and the
+# clients pin. Each entry allows one value for one (type, key) only, and only on a resource
+# whose Name tag (tags, else tags_all) starts with "sb12-". Without that tag the name fails as
+# before. A table of its own, apart from the other name rules, so each exception is reviewed.
+CONTRACT_NAMES = {("aws_appsync_channel_namespace", "name"): "ws"}
 FORBIDDEN_TYPES = {
     "aws_nat_gateway",
     "aws_eip",
@@ -69,7 +89,22 @@ FORBIDDEN_TYPES = {
     "aws_s3_bucket_acl",
 }
 FORBIDDEN_TYPE_PREFIXES = ("aws_organizations_", "aws_account_", "aws_iam_account_")
-UNNAMED_CHILD_TYPES = {"aws_route", "aws_route_table_association", "terraform_data"}
+UNNAMED_CHILD_TYPES = {
+    "aws_route",
+    "aws_route_table_association",
+    "terraform_data",
+    # No name or tags in the AWS API (BORD-1110). Lambda permissions get their own checks below.
+    "aws_apigatewayv2_integration",
+    "aws_apigatewayv2_route",
+    "aws_lambda_permission",
+}
+# Literal names AWS defines, allowed for exactly this type, key and value (BORD-1110): an HTTP API's
+# auto-deployed default stage is "$default". They are no sb12 name, so the Name tag stays required.
+LITERAL_NAMES = {("aws_apigatewayv2_stage", "name"): {"$default"}}
+# Name keys that hold an IAM role ARN: the role name inside it is checked for the sb12 prefix.
+ROLE_ARN_KEYS = {("aws_lambda_function", "role")}
+ROLE_ARN = re.compile(rf"^arn:aws:iam::{EXPECTED_ACCOUNT}:role/(?:[\w+=,.@-]+/)*([\w+=,.@-]+)$")
+SERVICE_PRINCIPAL = re.compile(r"^[a-z0-9][a-z0-9.-]*\.amazonaws\.com$")
 POLICY_KEYS = ("policy", "assume_role_policy")
 EMPTY_POLICIES = (None, "", "{}")
 SECRET_KEYS = ("master_password", "master_password_wo", "secret_string", "secret_binary", "password")
@@ -136,6 +171,19 @@ KMS_ALIAS_PREFIX = "alias/"
 
 def is_sb12(value: str) -> bool:
     return value == "sb12" or value.startswith(("sb12-", "sb12/", "/sb12/"))
+
+
+def contract_name(rtype, after):
+    """The CONTRACT_NAMES value this resource may carry instead of an sb12 name, or None: only
+    under its own key (no other name key may hold it) and only with a Name tag "sb12-..."."""
+    tags = after.get("tags") or {}
+    tag_name = tags["Name"] if "Name" in tags else (after.get("tags_all") or {}).get("Name")
+    if not (isinstance(tag_name, str) and tag_name.startswith("sb12-")):
+        return None
+    for (contract_type, key), value in CONTRACT_NAMES.items():
+        if contract_type == rtype and after.get(key) == value and all(after.get(k) != value for k in NAME_KEYS if k != key):
+            return value
+    return None
 
 
 def as_list(value):
@@ -274,6 +322,25 @@ def review_oidc_provider(address, after, after_unknown, problems):
             problems.append(f"{address}: OIDC client id {client_id!r} is not allowlisted for {host}")
 
 
+def review_lambda_permission(address, after, after_unknown, problems, deferred):
+    """A Lambda permission is a statement of the function's resource policy: only an AWS service, and
+    only for the source resource named in source_arn (without it, any resource of that service in
+    any account may invoke the function)."""
+    principal = after.get("principal")
+    if after_unknown.get("principal") is True or not isinstance(principal, str) or not SERVICE_PRINCIPAL.match(principal):
+        problems.append(f"{address}: principal {principal!r} is not an AWS service principal (<service>.amazonaws.com); '*' and accounts are not allowed")
+    if after_unknown.get("source_arn") is True:
+        deferred.append(f"{address}.source_arn")  # e.g. built from an API's execution_arn: read back after apply
+        return
+    source_arn = after.get("source_arn")
+    if not isinstance(source_arn, str) or not source_arn:
+        problems.append(f"{address}: source_arn must be set (without it any {principal} resource may invoke the function)")
+        return
+    fields = source_arn.split(":", 5)
+    if len(fields) < 6 or fields[0] != "arn" or not fields[5] or any(c in field for field in fields[:5] for c in WILDCARD_CHARS):
+        problems.append(f"{address}: source_arn {source_arn!r} must be an ARN with a resource and no wildcard in partition, service, region or account")
+
+
 def open_ingress(rtype, after):
     """Return the open CIDRs an ingress rule or inline security-group ingress block admits."""
     found = []
@@ -388,14 +455,21 @@ def main(argv=None) -> int:
             if (rtype, key) in AWS_ASSIGNED_NAMES:
                 continue
             value = after.get(key)
-            if isinstance(value, str) and value:
-                found.append(value)
+            if not (isinstance(value, str) and value) or value in LITERAL_NAMES.get((rtype, key), ()):
+                continue
+            if (rtype, key) in ROLE_ARN_KEYS:
+                match = ROLE_ARN.match(value)
+                if not match:
+                    problems.append(f"{address}: {key} {value!r} is not an IAM role ARN of account {EXPECTED_ACCOUNT}")
+                    continue
+                value = match.group(1)
+            found.append(value)
         tag_name = (after.get("tags") or {}).get("Name")
         if isinstance(tag_name, str):
             found.append(tag_name)
         names[address] = found
         for value in found:
-            if not is_sb12(value):
+            if not is_sb12(value) and value != contract_name(rtype, after):
                 problems.append(f"{address}: name {value!r} lacks the sb12 prefix")
         if not found and rtype not in UNNAMED_CHILD_TYPES:
             problems.append(f"{address}: no sb12 name, bucket, identifier or Name tag known at plan time")
@@ -411,6 +485,10 @@ def main(argv=None) -> int:
 
         if rtype == "aws_iam_openid_connect_provider":
             review_oidc_provider(address, after, after_unknown, problems)
+        if rtype == "aws_lambda_permission":
+            review_lambda_permission(address, after, after_unknown, problems, deferred_policies)
+        if rtype == "aws_lambda_function_url" and after.get("authorization_type") != "AWS_IAM":
+            problems.append(f"{address}: authorization_type {after.get('authorization_type')!r}: a function URL must use AWS_IAM (NONE makes the function public)")
 
         if rtype == "aws_rds_cluster_instance" and after.get("publicly_accessible") is not False:
             problems.append(f"{address}: publicly_accessible must be false")

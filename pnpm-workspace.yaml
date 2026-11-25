@@ -5,6 +5,7 @@ packages:
   - "apps/mobile"
   - "apps/storybook"
   - "apps/worker"
+  - "apps/cognito-triggers"
   - "apps/web"
   - "packages/analytics"
   - "packages/auth"

@@ -19,6 +19,7 @@ import {
 } from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types";
+import { scheduleRealtimeFlushForWorkspace } from "../realtime-relay";
 import { expectData } from "./shared";
 
 type SupabaseErrorLike = { readonly message?: string } | null;
@@ -1216,6 +1217,8 @@ export const expirePendingConversationDraftsInSupabase = async (
 		}
 		expiredCount += 1;
 	}
+	if (expiredCount > 0)
+		void scheduleRealtimeFlushForWorkspace(input.workspaceId);
 	return { expiredCount };
 };
 
