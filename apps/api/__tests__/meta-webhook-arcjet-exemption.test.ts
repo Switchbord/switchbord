@@ -5,8 +5,8 @@
 // 6,000 / 60 s.
 import { createHmac } from "node:crypto";
 import {
+	lookupWorkspaceByPhoneNumberId,
 	recordWebhookEvent,
-	resolveWorkspaceByPhoneNumberId,
 	resolveWorkspaceSecret,
 } from "@repo/database";
 import { secureWebhook } from "@repo/security";
@@ -104,7 +104,7 @@ describe("Meta webhook Arcjet exemption for signed deliveries", () => {
 		vi.mocked(secureWebhook).mockReset();
 		vi.mocked(recordWebhookEvent).mockClear();
 		vi.mocked(resolveWorkspaceSecret).mockClear();
-		vi.mocked(resolveWorkspaceByPhoneNumberId).mockClear();
+		vi.mocked(lookupWorkspaceByPhoneNumberId).mockClear();
 		arcjet = installFakeArcjet();
 	});
 	afterEach(() => {
@@ -167,7 +167,7 @@ describe("Meta webhook Arcjet exemption for signed deliveries", () => {
 			// …but never get an unlimited exemption: push past the bound.
 			arcjet.hits.set(`tenant_signed:${IP}`, WINDOW_MAX.tenant_signed - 10);
 			vi.mocked(recordWebhookEvent).mockClear();
-			vi.mocked(resolveWorkspaceByPhoneNumberId).mockClear();
+			vi.mocked(lookupWorkspaceByPhoneNumberId).mockClear();
 			const statuses = [];
 			for (let index = 0; index < 30; index += 1) {
 				const raw = body(5_000 + index);
@@ -177,7 +177,7 @@ describe("Meta webhook Arcjet exemption for signed deliveries", () => {
 			}
 			expect(count429(statuses)).toBe(20);
 			// Denied before any DB/Vault lookup, and never stored.
-			expect(resolveWorkspaceByPhoneNumberId).toHaveBeenCalledTimes(10);
+			expect(lookupWorkspaceByPhoneNumberId).toHaveBeenCalledTimes(10);
 			expect(recordWebhookEvent).toHaveBeenCalledTimes(10);
 		});
 
@@ -216,7 +216,7 @@ describe("Meta webhook Arcjet exemption for signed deliveries", () => {
 			}
 			expect(count429(statuses)).toBe(20);
 			expect(new Set(arcjet.profiles)).toEqual(new Set(["default"]));
-			expect(resolveWorkspaceByPhoneNumberId).toHaveBeenCalledTimes(100);
+			expect(lookupWorkspaceByPhoneNumberId).toHaveBeenCalledTimes(100);
 			expect(storedSignatureFlags()).toEqual(Array(100).fill(false));
 		});
 
