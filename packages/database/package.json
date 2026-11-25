@@ -25,6 +25,7 @@
 		"@openrouter/sdk": "^0.12.26",
 		"@repo/domain": "workspace:*",
 		"@repo/email": "workspace:*",
+		"@repo/realtime": "workspace:*",
 		"@repo/storage": "workspace:*",
 		"@repo/whatsapp": "workspace:*",
 		"@supabase/supabase-js": "^2.104.1",
