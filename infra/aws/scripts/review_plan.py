@@ -10,7 +10,9 @@ Reads `terraform show -json PLAN` output and refuses (exit 1) unless:
     and the Vercel media access slice's (--allow-vercel-media-delete).
     Replacements never pass. Re-creating the restore host needs --allow-restore-host-create;
   * every resource that carries a name/bucket/identifier/Name tag uses the sb12 prefix
-    (AWS-assigned names, such as the VPC default security group's "default", are skipped);
+    (AWS-assigned names, such as the VPC default security group's "default", are skipped;
+    CONTRACT_NAMES lists the few exact names a contract fixes, such as the AppSync channel
+    namespace "ws", each accepted only on its type and key and with a Name tag "sb12-...");
   * no forbidden resource types (NAT, EIP, secret versions, IAM users/keys, budgets,
     Organizations, public RDS), no secret-bearing attributes, no ingress from 0.0.0.0/0 or
     ::/0, and managed-policy attachments only from ALLOWED_POLICY_ARNS;
@@ -54,6 +56,13 @@ NAME_KEYS = (
 )
 # Names AWS assigns and Terraform only reads back: every VPC default security group is "default".
 AWS_ASSIGNED_NAMES = {("aws_default_security_group", "name")}
+# Exact names fixed by a contract outside AWS, which therefore cannot carry the sb12 prefix
+# (BORD-1111, ADR rt 4.5/11): the AppSync Events channel namespace "ws" is the first segment of
+# every channel path (/ws/<workspaceId>/<channelKey>) that tickets, the authorizer and the
+# clients pin. Each entry allows one value for one (type, key) only, and only on a resource
+# whose Name tag (tags, else tags_all) starts with "sb12-". Without that tag the name fails as
+# before. A table of its own, apart from the other name rules, so each exception is reviewed.
+CONTRACT_NAMES = {("aws_appsync_channel_namespace", "name"): "ws"}
 FORBIDDEN_TYPES = {
     "aws_nat_gateway",
     "aws_eip",
@@ -107,6 +116,19 @@ VERCEL_MEDIA_ADDRESSES = {
 
 def is_sb12(value: str) -> bool:
     return value == "sb12" or value.startswith(("sb12-", "sb12/", "/sb12/"))
+
+
+def contract_name(rtype, after):
+    """The CONTRACT_NAMES value this resource may carry instead of an sb12 name, or None: only
+    under its own key (no other name key may hold it) and only with a Name tag "sb12-..."."""
+    tags = after.get("tags") or {}
+    tag_name = tags["Name"] if "Name" in tags else (after.get("tags_all") or {}).get("Name")
+    if not (isinstance(tag_name, str) and tag_name.startswith("sb12-")):
+        return None
+    for (contract_type, key), value in CONTRACT_NAMES.items():
+        if contract_type == rtype and after.get(key) == value and all(after.get(k) != value for k in NAME_KEYS if k != key):
+            return value
+    return None
 
 
 def as_list(value):
@@ -321,7 +343,7 @@ def main(argv=None) -> int:
             found.append(tag_name)
         names[address] = found
         for value in found:
-            if not is_sb12(value):
+            if not is_sb12(value) and value != contract_name(rtype, after):
                 problems.append(f"{address}: name {value!r} lacks the sb12 prefix")
         if not found and rtype not in UNNAMED_CHILD_TYPES:
             problems.append(f"{address}: no sb12 name, bucket, identifier or Name tag known at plan time")

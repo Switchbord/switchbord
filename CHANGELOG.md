@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.179 — 2026-11-25
+
+### Added
+- **Infra:** Terraform for the AppSync Events API `sb12-events`, the ticket authorizer Lambda and publish roles, plus a plan gate. It is not applied (BORD-1111).
+
 ## v0.18.178 — 2026-11-25
 
 ### Added
