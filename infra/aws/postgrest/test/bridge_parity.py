@@ -29,6 +29,7 @@ import base64
 import gzip
 import hashlib
 import hmac
+import http.client as http_client
 import json
 import os
 import subprocess
@@ -487,6 +488,22 @@ def docker_out(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["docker", *args], capture_output=True, text=True, check=False)
 
 
+def raw_status(method: str, target: str, body: bytes | None = None) -> int:
+    """Bridge request with the target sent verbatim: urllib drops everything after a raw "#"."""
+    parts = urllib.parse.urlsplit(BRIDGE)
+    conn = http_client.HTTPConnection(parts.hostname, parts.port, timeout=30)
+    try:
+        conn.putrequest(method, target, skip_accept_encoding=True)
+        conn.putheader("Authorization", "Bearer " + bridge_token())
+        if body is not None:
+            conn.putheader("Content-Type", "application/json")
+            conn.putheader("Content-Length", str(len(body)))
+        conn.endheaders(body)
+        return conn.getresponse().status
+    finally:
+        conn.close()
+
+
 def main() -> int:
     failures: list = []
     evidence: dict = {"started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
@@ -512,6 +529,19 @@ def main() -> int:
             failures.append(f"safeupdate oracle {p['case']}: {p['differences']}")
         if p["stock"]["status"] >= 400 and p["state"]["bridge"] != baseline:
             failures.append(f"safeupdate oracle {p['case']}: rows changed although Supabase refused")
+    # A raw "#" ends nginx's $args (what follows is never forwarded) while PostgREST reads it as
+    # data, so "?tag=eq.a#&id=eq.1" would run as "?tag=eq.a": the bridge must refuse it.
+    raw_hash = []
+    for target in ("?id=eq.1#", "?tag=eq.a#&id=eq.1", "?#id=eq.1"):
+        for method, body in (("DELETE", None), ("PATCH", b'{"tag":"z"}')):
+            reset()
+            status = raw_status(method, "/rest/v1/bridge_parity_items" + target, body)
+            unchanged = state() == baseline
+            raw_hash.append({"request": f"{method} {target}", "bridge_status": status, "rows_unchanged": unchanged})
+            if not 400 <= status < 500 or not unchanged:
+                failures.append(f"raw '#' {method} {target}: bridge {status}, rows changed or not refused")
+    evidence["raw_hash_requests"] = raw_hash
+    reset()
     red_loss = [p["case"] for p in red if any(d.startswith("database state") for d in p["differences"])]
     evidence["red_data_loss_cases"] = red_loss
     if "delete?" not in red_loss or "patch?" not in red_loss:
@@ -652,6 +682,9 @@ def main() -> int:
         "safeupdate_oracle_differences": sum(1 for p in green if not p["identical"]),
         "red_safeupdate_differences": sum(1 for p in red if not p["identical"]),
         "red_data_loss_cases": len(red_loss),
+        "raw_hash_requests": len(raw_hash),
+        "raw_hash_refused_rows_unchanged": sum(
+            1 for h in raw_hash if 400 <= h["bridge_status"] < 500 and h["rows_unchanged"]),
         "jwt_negatives": len(neg_results),
         "jwt_negatives_rejected_401": sum(1 for n in neg_results if n["bridge"]["status"] == 401),
         "red_jwt_accepted_by_postgrest_alone": red_accepts,

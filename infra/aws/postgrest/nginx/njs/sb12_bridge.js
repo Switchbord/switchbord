@@ -277,9 +277,15 @@ function writeVerdict(r) {
 
 // nginx merges "//", resolves "/./" and "/../" and decodes %2F before the filter and the
 // proxy; PostgREST given such a raw path answers 404 PGRST125 (no SQL). Same answer here.
+// nginx also ends $uri and $args at a raw "#" and never forwards what follows, while PostgREST
+// reads "#" as data ("?tag=eq.a#&id=eq.1" would run as "?tag=eq.a"): refused the same way.
 function rawPathIsCanonical(r) {
 	try {
-		return decodeURIComponent(r.variables.request_uri.split("?")[0]) === r.uri;
+		const raw = r.variables.request_uri;
+		if (raw.indexOf("#") !== -1) {
+			return false;
+		}
+		return decodeURIComponent(raw.split("?")[0]) === r.uri;
 	} catch (_e) {
 		return false;
 	}
