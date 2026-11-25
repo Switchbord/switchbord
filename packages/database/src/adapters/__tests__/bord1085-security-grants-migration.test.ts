@@ -474,6 +474,8 @@ describe("BORD-1085 client provenance of protected RPC calls (AST, review N1)", 
 			"packages/database/src/adapters/outbox.ts claim_next_outbox_job",
 			"packages/database/src/adapters/outbox.ts claim_next_realtime_outbox_job",
 			"packages/database/src/vault-store.ts sb_read_workspace_secret",
+			// Uncached, stored-only read for registration (same service-role requirement).
+			"packages/database/src/vault-store.ts sb_read_workspace_secret",
 			"packages/database/src/vault-store.ts sb_resolve_workspace_by_verify_token",
 			"scripts/backfill-inbound-media.mjs sb_read_workspace_secret",
 		]);

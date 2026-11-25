@@ -186,6 +186,7 @@ describe("POST /api/welcome/phones", () => {
 			workspaceId: "ws-1",
 			userId: "u-1",
 			channelId: "channel-1",
+			expectedTarget: '"1000000000000001:2000000000000001"',
 			source: "wizard",
 		});
 	});

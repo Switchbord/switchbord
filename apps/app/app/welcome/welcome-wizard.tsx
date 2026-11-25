@@ -40,6 +40,7 @@ import {
 } from "@/components/channel-registration-panel";
 import {
 	derivePhoneStatusBadge,
+	formatRegistrationTarget,
 	type ImportRegistrationOutcome,
 	importRegistrationOutcomeKey,
 	importRegistrationOutcomeTone,
@@ -68,6 +69,7 @@ interface PhoneOption extends PhoneMetaStatusFields {
 interface SavedPhone {
 	readonly phoneNumberId: string;
 	readonly channelId: string | null;
+	readonly expectedTarget: string;
 	readonly registration: ImportRegistrationOutcome | null;
 	readonly saveId: number;
 }
@@ -482,6 +484,7 @@ export const WelcomeWizard = ({
 			const channelId = body.overview?.channel?.id;
 			setSavedPhone((current) => ({
 				phoneNumberId: selected.id,
+				expectedTarget: formatRegistrationTarget(selected.id, resolvedWabaId),
 				channelId:
 					typeof channelId === "string" && channelId.length > 0
 						? channelId
@@ -1000,6 +1003,7 @@ export const WelcomeWizard = ({
 									<ChannelRegistrationPanel
 										key={`${savedPhone.channelId}-${savedPhone.saveId}`}
 										channelId={savedPhone.channelId}
+										expectedTarget={savedPhone.expectedTarget}
 										initialError={
 											savedPhone.registration?.status === "failed"
 												? savedPhone.registration

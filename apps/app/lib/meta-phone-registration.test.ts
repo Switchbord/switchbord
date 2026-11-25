@@ -254,11 +254,12 @@ const registerCalls = () =>
 	graphCalls.filter((call) => call.kind === "register");
 const writeCalls = () =>
 	graphCalls.filter((call) => !["status", "waba_review"].includes(call.kind));
-const autoRegister = () =>
+const autoRegister = (expectedTarget = `"${PHONE}:${WABA}"`) =>
 	autoRegisterChannel({
 		workspaceId: WS,
 		userId: USER,
 		channelId: CHANNEL,
+		expectedTarget,
 		source: "import",
 	});
 
@@ -585,6 +586,16 @@ describe("autoRegisterChannel", () => {
 			reason: "not_registrable",
 		});
 		expect(listChannelsMock).toHaveBeenCalledWith(WS);
+	});
+
+	it("preserves an import when its channel points to a replacement phone", async () => {
+		await expect(autoRegister(`"1000000000000009:${WABA}"`)).resolves.toEqual({
+			status: "skipped",
+			reason: "not_registrable",
+		});
+		expect(resolveWabaManagementAccessTokenMock).not.toHaveBeenCalled();
+		expect(fetchMock).not.toHaveBeenCalled();
+		expect(ledger.rows).toEqual([]);
 	});
 
 	it("does not register a saved phone that Meta does not list under its WABA", async () => {

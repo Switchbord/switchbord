@@ -63,6 +63,7 @@ export interface ChannelRegistrationPanelProps {
 	readonly channelId: string;
 	/** Seeds the error block, e.g. a failed auto-register from the wizard save. */
 	readonly initialError?: ChannelRegistrationError | null;
+	readonly expectedTarget?: string;
 	/** Called after every status read (`null` when the read failed). */
 	readonly onStatusChange?: (status: ChannelRegistrationStatus | null) => void;
 	readonly className?: string;
@@ -124,6 +125,7 @@ export const RegistrationBadge = ({
 export const ChannelRegistrationPanel = ({
 	channelId,
 	initialError = null,
+	expectedTarget,
 	onStatusChange,
 	className,
 }: ChannelRegistrationPanelProps) => {
@@ -183,7 +185,18 @@ export const ChannelRegistrationPanel = ({
 		} catch {
 			error = { error: REGISTRATION_STATUS_FALLBACK_ERROR };
 		}
-		if (targetTagRef.current && nextTag !== targetTagRef.current) {
+		const wrongSavedTarget =
+			expectedTarget !== undefined && nextTag !== expectedTarget;
+		if (wrongSavedTarget && next) {
+			next = null;
+			nextTag = null;
+			error = { error: "channel_not_registrable" };
+		}
+		if (
+			wrongSavedTarget ||
+			(targetTagRef.current && nextTag !== targetTagRef.current)
+		) {
+			setActionError(null);
 			setPinMismatch(false);
 			setConfirmResetOpen(false);
 			setPin("");
@@ -195,7 +208,7 @@ export const ChannelRegistrationPanel = ({
 		setStatusError(error);
 		setLoaded(true);
 		onStatusChangeRef.current?.(next);
-	}, [endpoint]);
+	}, [endpoint, expectedTarget]);
 
 	const runExclusive = useCallback(
 		async (kind: Exclude<InFlight, null>, task: () => Promise<void>) => {

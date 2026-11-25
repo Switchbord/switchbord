@@ -5,6 +5,7 @@ import {
 } from "@repo/database";
 import { resolveProviderApiVersion } from "@repo/whatsapp";
 import { NextResponse } from "next/server";
+import { formatRegistrationTarget } from "@/lib/channel-registration-view";
 import {
 	autoRegisterChannel,
 	type ImportRegistrationOutcome,
@@ -255,6 +256,7 @@ export const POST = async (request: Request) => {
 			workspaceId,
 			userId,
 			channelId: overview.channel?.id,
+			expectedTarget: formatRegistrationTarget(body.phoneNumberId, body.wabaId),
 			source: "wizard",
 		});
 

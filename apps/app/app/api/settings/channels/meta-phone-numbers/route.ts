@@ -3,6 +3,7 @@ import {
 	listMetaPhoneNumbersForWorkspace,
 } from "@repo/database";
 import { NextResponse } from "next/server";
+import { formatRegistrationTarget } from "@/lib/channel-registration-view";
 import {
 	autoRegisterChannel,
 	type ImportRegistrationOutcome,
@@ -31,16 +32,20 @@ const mapSettingsError = (error: unknown, fallback: string) => {
 		return NextResponse.json({ error: "forbidden" }, { status: 403 });
 	}
 	const message = error instanceof Error ? error.message : fallback;
-	const status =
+	if (
 		message === "waba_id_required" ||
 		message === "meta_access_token_required" ||
-		message === "vault_secret_missing" ||
-		message.startsWith("vault_")
-			? 412
-			: message === "meta_phone_number_not_found"
-				? 404
-				: 400;
-	return NextResponse.json({ error: message }, { status });
+		message === "vault_secret_missing"
+	) {
+		return NextResponse.json({ error: message }, { status: 412 });
+	}
+	if (message.startsWith("vault_")) {
+		return NextResponse.json({ error: fallback }, { status: 412 });
+	}
+	if (message === "meta_phone_number_not_found") {
+		return NextResponse.json({ error: message }, { status: 404 });
+	}
+	return NextResponse.json({ error: fallback }, { status: 400 });
 };
 
 export const GET = async (request: Request): Promise<NextResponse> => {
@@ -73,6 +78,10 @@ export const POST = async (request: Request): Promise<NextResponse> => {
 					workspaceId,
 					userId,
 					channelId: result.channel?.id,
+					expectedTarget: formatRegistrationTarget(
+						result.channel?.phoneNumberId ?? "",
+						result.channel?.wabaId,
+					),
 					source: "import",
 				})
 			: { status: "skipped", reason: "not_imported" };

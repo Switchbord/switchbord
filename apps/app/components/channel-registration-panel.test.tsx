@@ -37,6 +37,7 @@ const m = en.settings.channel.registration;
 const CHANNEL_ID = "channel-0001";
 const ENDPOINT = `/api/settings/channels/${CHANNEL_ID}/registration`;
 const PHONE_NUMBER_ID = "1000000000000001";
+const WABA_ID = "2000000000000001";
 
 const intlErrors: unknown[] = [];
 
@@ -61,7 +62,7 @@ const jsonResponse = (body: unknown, status = 200) =>
 		status,
 		headers: {
 			"Content-Type": "application/json",
-			ETag: `"${PHONE_NUMBER_ID}:2000000000000001"`,
+			ETag: `"${PHONE_NUMBER_ID}:${WABA_ID}"`,
 		},
 	});
 
@@ -267,6 +268,23 @@ describe("ChannelRegistrationPanel", () => {
 		expect(fetchMock).toHaveBeenCalledTimes(3);
 		expect(fetchMock.mock.calls[2]?.[1]?.method).toBeUndefined();
 		expect(button(m.actions.refresh).disabled).toBe(false);
+	});
+
+	it("does not attach an earlier wizard PIN mismatch to a new target on the first status read", async () => {
+		const fetchMock = installFetch([() => jsonResponse(statusBody())]);
+		renderWithIntl(
+			<ChannelRegistrationPanel
+				channelId={CHANNEL_ID}
+				initialError={{ error: "pin_mismatch" }}
+				expectedTarget={`"1000000000000099:${WABA_ID}"`}
+			/>,
+		);
+		expect(await badgeText()).toBe(m.badge.unavailable);
+		expect(
+			screen.queryByRole("button", { name: m.actions.resetPinAndRegister }),
+		).toBeNull();
+		expect(screen.queryByText(m.errors.pinMismatch)).toBeNull();
+		expect(postBodies(fetchMock)).toEqual([]);
 	});
 
 	it("after pin_mismatch offers Reset PIN and register, which POSTs only after an explicit confirm", async () => {
@@ -607,7 +625,6 @@ describe("registration i18n key contract", () => {
 
 const w = en.welcome;
 const WIZARD_STATE_KEY = "sb-welcome-state-v1";
-const WABA_ID = "100000000000002";
 
 const seedWizard = (state: JsonObject) => {
 	window.localStorage.setItem(

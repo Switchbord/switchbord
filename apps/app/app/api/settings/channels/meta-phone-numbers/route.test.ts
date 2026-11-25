@@ -350,6 +350,27 @@ describe("/api/settings/channels/meta-phone-numbers", () => {
 		expect(await response.json()).toEqual({ error: "waba_id_required" });
 	});
 
+	it.each([
+		"provider rejected the synthetic credential",
+		"vault_read_error: provider rejected the synthetic credential",
+	])("never relays provider text: %s", async (message) => {
+		listMetaPhoneNumbersForWorkspaceMock.mockRejectedValue(new Error(message));
+		importMetaPhoneNumberForWorkspaceMock.mockRejectedValue(new Error(message));
+		const read = await GET(
+			new Request("http://localhost/api/settings/channels/meta-phone-numbers"),
+		);
+		const write = await POST(importRequest());
+		const status = message.startsWith("vault_") ? 412 : 400;
+		expect(read.status).toBe(status);
+		expect(write.status).toBe(status);
+		expect(await read.json()).toEqual({
+			error: "meta_phone_numbers_list_failed",
+		});
+		expect(await write.json()).toEqual({
+			error: "meta_phone_number_import_failed",
+		});
+	});
+
 	it("returns forbidden for callers without channel config access", async () => {
 		requireChannelConfigAccessMock.mockRejectedValue(new Error("forbidden"));
 
@@ -379,6 +400,7 @@ describe("/api/settings/channels/meta-phone-numbers", () => {
 			workspaceId: "ws-1",
 			userId: "user-1",
 			channelId: "channel-1",
+			expectedTarget: `"111111111111111:${WABA}"`,
 			source: "import",
 		});
 		expect(writes()).toEqual([

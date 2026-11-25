@@ -12,6 +12,12 @@
 // ── HTTP contract types ─────────────────────────────────────────────────────
 
 /** Every `meta.*` value: `null` = Meta did not return it (unknown). */
+/** Identity-only precondition for provider writes. */
+export const formatRegistrationTarget = (
+	phoneNumberId: string,
+	wabaId: string | null | undefined,
+) => `"${phoneNumberId.trim()}:${wabaId?.trim() || ""}"`;
+
 export type RegistrationMetaValue = string | boolean | null;
 
 export const REGISTRATION_META_FIELDS = [

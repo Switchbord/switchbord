@@ -33,6 +33,7 @@ import {
 	type PhoneRegistrationErrorMapping,
 } from "@repo/whatsapp/phone-registration-errors";
 import { z } from "zod";
+import { formatRegistrationTarget } from "./channel-registration-view";
 import { captureRegistrationFailure } from "./registration-observability";
 
 export const PHONE_REGISTRATION_LOCAL_CAP = 8;
@@ -316,7 +317,7 @@ interface RegistrableChannel {
 }
 
 const registrationTargetTag = (channel: RegistrableChannel): string =>
-	`"${channel.phoneNumberId}:${channel.wabaId ?? ""}"`;
+	formatRegistrationTarget(channel.phoneNumberId, channel.wabaId);
 
 type ChannelLookup =
 	| { readonly ok: true; readonly channel: RegistrableChannel }
@@ -1088,6 +1089,7 @@ export const autoRegisterChannel = async (input: {
 	readonly userId: string;
 	readonly channelId: string | null | undefined;
 	readonly source: "wizard" | "import";
+	readonly expectedTarget: string;
 }): Promise<ImportRegistrationOutcome> => {
 	try {
 		const channelId = input.channelId?.trim();
@@ -1096,7 +1098,12 @@ export const autoRegisterChannel = async (input: {
 			input.workspaceId,
 			channelId,
 		);
-		if (!lookup.ok) return { status: "skipped", reason: "not_registrable" };
+		if (
+			!lookup.ok ||
+			registrationTargetTag(lookup.channel) !== input.expectedTarget
+		) {
+			return { status: "skipped", reason: "not_registrable" };
+		}
 		const accessToken = await resolveChannelToken(
 			input.workspaceId,
 			lookup.channel.wabaId,
