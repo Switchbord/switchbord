@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.194 — 2026-11-25
+
+### Fixed
+- **CI:** two flaky tests no longer turn main's CI red: the inbox popup test now unmounts what it renders, and one CPU-bound storage test gets a 30 s timeout backed by CI timing data. Test-only; no product change.
+
 ## v0.18.193 — 2026-11-25
 
 ### Added

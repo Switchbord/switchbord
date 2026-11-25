@@ -343,6 +343,12 @@ describe("presign TTL vs the role session (review N2)", () => {
 		}
 	});
 
+	// The clock is fake and the loop starts no timers: it is CPU-bound. Its
+	// 360 real-SDK presigns (each also re-parses the storage env) take
+	// ~0.7 s on a dev box, but 4.3 s and 5.3 s (a timeout) on CI, where
+	// turbo runs every package's tests at once. Pinned to 2 CPUs with 12
+	// competing busy loops it takes 6.2 s (p50) and 9.2 s (max), so give
+	// it 30 s instead of vitest's 5 s default.
 	it("every getSignedUrl() URL lives its full TTL with a lowered provider TTL (fake clock, real SDK)", async () => {
 		vi.useFakeTimers({ toFake: ["Date"] });
 		try {
@@ -380,7 +386,7 @@ describe("presign TTL vs the role session (review N2)", () => {
 		} finally {
 			vi.useRealTimers();
 		}
-	});
+	}, 30_000);
 
 	it("refuses an explicit TTL the session does not cover, before any STS call", async () => {
 		stubVercelAwsS3();

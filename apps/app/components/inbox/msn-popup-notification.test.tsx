@@ -1,5 +1,5 @@
-import { render } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, render } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { MsnPopupNotificationCard } from "./msn-popup-notification";
 
 // Regression coverage for positioning the new-message popup notification.
@@ -12,6 +12,11 @@ import { MsnPopupNotificationCard } from "./msn-popup-notification";
 // top-right, matching where notification affordances conventionally live
 // and clear of the composer entirely.
 describe("MsnPopupNotificationCard", () => {
+	// The card's next/link keeps rendering after its test (jsdom has no
+	// IntersectionObserver). Left mounted, that work threw "window is not
+	// defined" once the file's jsdom environment was torn down (main CI).
+	afterEach(cleanup);
+
 	it("renders null when there is no notification", () => {
 		const { container } = render(
 			<MsnPopupNotificationCard notification={null} onDismiss={vi.fn()} />,
