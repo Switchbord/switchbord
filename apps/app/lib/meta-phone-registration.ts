@@ -483,7 +483,7 @@ interface LedgerResult {
 }
 
 interface LedgerFilterBuilder extends PromiseLike<LedgerResult> {
-	eq(column: string, value: string): LedgerFilterBuilder;
+	eq(column: string, value: string | number): LedgerFilterBuilder;
 	neq(column: string, value: string): LedgerFilterBuilder;
 	gte(column: string, value: string): LedgerFilterBuilder;
 }
@@ -562,7 +562,7 @@ const insertAttempt = async (input: {
 	readonly workspaceId: string;
 	readonly userId: string;
 	readonly metadata: AttemptMetadata;
-}): Promise<string> => {
+}): Promise<number> => {
 	let result: LedgerResult;
 	try {
 		result = await ledgerTable()
@@ -581,7 +581,12 @@ const insertAttempt = async (input: {
 		throw new LedgerUnavailableError();
 	}
 	const id = (result.data as { readonly id?: unknown } | null | undefined)?.id;
-	if (result.error || typeof id !== "string" || !id) {
+	if (
+		result.error ||
+		typeof id !== "number" ||
+		!Number.isSafeInteger(id) ||
+		id < 1
+	) {
 		throw new LedgerUnavailableError();
 	}
 	return id;
@@ -590,7 +595,7 @@ const insertAttempt = async (input: {
 /** Best-effort: a failed settle never changes the request outcome. */
 const settleAttempt = async (input: {
 	readonly workspaceId: string;
-	readonly rowId: string;
+	readonly rowId: number;
 	readonly metadata: AttemptMetadata;
 }): Promise<void> => {
 	try {
@@ -701,7 +706,7 @@ export const registerPhoneNumberGuarded = async (
 		source: input.source,
 		outcome: "pending",
 	};
-	let rowId: string;
+	let rowId: number;
 	try {
 		rowId = await insertAttempt({
 			workspaceId: input.workspaceId,

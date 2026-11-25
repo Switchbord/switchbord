@@ -397,7 +397,6 @@ export const readWabaManagementCredential = async (input: {
 			await readStoredWorkspaceSecret({
 				workspaceId: input.workspaceId,
 				kind,
-				allowMissing: true,
 			})
 		)?.trim() || undefined;
 	if (slot && slot !== defaultKind) {

@@ -5,17 +5,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // service-role RPCs are served by an in-memory stand-in; the real SQL is
 // covered by pg-tests/tenant-secrets-kms.pg-test.ts. Synthetic values only.
 const rpcMock = vi.hoisted(() => vi.fn());
-const pinClaims = vi.hoisted(() => new Set<string>());
+const pinClaims = vi.hoisted(() => new Set<number>());
 const claimTable = (table: string) => {
 	if (table !== "audit_logs") throw new Error(`Unexpected table ${table}`);
 	return {
-		insert: async ({ id }: { id: string }) => {
+		insert: async ({ id }: { id: number }) => {
 			if (pinClaims.has(id)) return { error: { code: "23505" } };
 			pinClaims.add(id);
 			return { error: null };
 		},
 		delete: () => ({
-			eq: (_column: string, id: string) => ({
+			eq: (_column: string, id: number) => ({
 				eq: async () => {
 					pinClaims.delete(id);
 					return { error: null };

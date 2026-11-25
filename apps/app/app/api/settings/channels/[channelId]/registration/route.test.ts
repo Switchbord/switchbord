@@ -98,7 +98,7 @@ const fakeAdmin = {
 						return { data: null, error: { message: "db down" } };
 					}
 					const stored = {
-						id: `row-${ledger.rows.length + 1}`,
+						id: ledger.rows.length + 1,
 						created_at: new Date().toISOString(),
 						...row,
 					} as Row;
@@ -126,7 +126,7 @@ const fakeAdmin = {
 const seedAttempts = (count: number, phoneNumberId = PHONE) => {
 	for (let i = 0; i < count; i++) {
 		ledger.rows.push({
-			id: `seed-${i}`,
+			id: 1000 + i,
 			workspace_id: WS,
 			actor_user_id: USER,
 			action: "phone_registration_attempt",
@@ -657,7 +657,7 @@ describe("GET preflight (zero writes)", () => {
 	it("counts only this number's attempts in this workspace", async () => {
 		seedAttempts(5, SLOT_PHONE);
 		ledger.rows.push({
-			id: "foreign",
+			id: 2000,
 			workspace_id: "another-workspace",
 			actor_user_id: "someone",
 			action: "phone_registration_attempt",

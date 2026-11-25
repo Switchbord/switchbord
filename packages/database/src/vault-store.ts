@@ -520,7 +520,8 @@ const maskSecret = (secret: string) => {
 	return `••••${trimmed.slice(-4)}`;
 };
 
-const WORKSPACE_PHONE_PIN_KIND = "meta-phone-pin" satisfies WorkspaceSecretKind;
+const WORKSPACE_PHONE_PIN_KIND =
+	"meta-phone-pin" as const satisfies WorkspaceSecretKind;
 const maskWorkspaceSecret = (kind: WorkspaceSecretKind, secret: string) =>
 	kind === WORKSPACE_PHONE_PIN_KIND ? "••••" : maskSecret(secret);
 
@@ -935,13 +936,10 @@ const phonePinClaimId = (workspaceId: string) => {
 	const digest = createHash("sha256")
 		.update(`switchbord:workspace-phone-pin-init:${workspaceId}`)
 		.digest("hex");
-	return [
-		digest.slice(0, 8),
-		digest.slice(8, 12),
-		digest.slice(12, 16),
-		digest.slice(16, 20),
-		digest.slice(20, 32),
-	].join("-");
+	// The bigint identity emits positive IDs. Reserved IDs are negative and
+	// within JS's exact integer range. A hash collision fails closed: a loser
+	// cannot release the claim and only reads its own workspace secret.
+	return -(Number.parseInt(digest.slice(0, 13), 16) + 1);
 };
 
 /**

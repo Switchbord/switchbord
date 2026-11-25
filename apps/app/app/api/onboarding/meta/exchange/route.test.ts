@@ -148,7 +148,7 @@ const fakeAdminClient = () => ({
 		insert: (row: LedgerRow) => {
 			const run = () => {
 				ledgerRows.push(row);
-				return { data: { id: `row-${ledgerRows.length}` }, error: null };
+				return { data: { id: ledgerRows.length }, error: null };
 			};
 			return {
 				select: () => ({ single: async () => run() }),

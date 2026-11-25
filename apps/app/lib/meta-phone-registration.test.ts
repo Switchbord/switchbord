@@ -96,7 +96,7 @@ const fakeAdmin = {
 					events.push(`ledger:insert:${String(row.action)}`);
 					if (ledger.failInsert) return { data: null, error: { message: "x" } };
 					const stored = {
-						id: `row-${ledger.rows.length + 1}`,
+						id: ledger.rows.length + 1,
 						created_at: new Date().toISOString(),
 						...row,
 					} as Row;
@@ -125,7 +125,7 @@ const fakeAdmin = {
 const seedAttempts = (count: number, outcome = "error") => {
 	for (let i = 0; i < count; i++) {
 		ledger.rows.push({
-			id: `seed-${i}`,
+			id: 1000 + i,
 			workspace_id: WS,
 			actor_user_id: USER,
 			action: "phone_registration_attempt",
