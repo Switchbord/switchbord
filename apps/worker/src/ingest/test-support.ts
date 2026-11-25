@@ -6,6 +6,7 @@
  * numbers are reserved fictional +1 555 01xx numbers. Not a test file itself.
  */
 import { createHmac, randomBytes, randomInt, randomUUID } from "node:crypto";
+import type { WebhookWorkspaceLookup } from "@repo/database";
 import type { RecordWebhookEventInput } from "@repo/database/types";
 import { buildRawWebhookKey } from "@repo/queue";
 import { sha256Hex } from "@repo/queue/meta";
@@ -18,6 +19,8 @@ import { vi } from "vitest";
 export type FakeWebhookEvent = {
 	readonly id: string;
 	readonly workspaceId: string;
+	/** The channel the adapter stored the row on. */
+	readonly channelId?: string;
 	readonly input: RecordWebhookEventInput;
 };
 
@@ -60,12 +63,27 @@ export const secretReadTypeError = () =>
 const DUPLICATE_OUTBOX_MESSAGE = (workspaceId: string, dedupeKey: string) =>
 	`queue outbox job: duplicate key value violates unique constraint "outbox_jobs_workspace_id_dedupe_key_key" (workspace_id=${workspaceId}, dedupe_key=${dedupeKey})`;
 
+// packages/database/src/adapters/webhook.ts:1126-1131.
+const WABA_ROUTING_UNRESOLVED =
+	"recordWebhookEventRow: workspaceId could not be resolved for WABA webhook routing";
+const PHONE_ROUTING_UNRESOLVED =
+	"recordWebhookEventRow: workspaceId could not be resolved (no workspaceId or phoneNumberId routing found)";
+const PINNED_ROUTING_MISMATCH =
+	"routes to a different workspace than the verified one";
+
 const createFakeDatabase = () => {
 	const state = {
 		workspaces: new Set<string>(),
 		secrets: new Map<string, string>(),
+		/**
+		 * Phone number id → its workspace: the phone_number_routing row, or else
+		 * the one workspace with an active Meta channel for it.
+		 */
 		phoneRouting: new Map<string, string>(),
+		/** WABA id → the one workspace whose active Meta channels carry it. */
 		wabaRouting: new Map<string, string>(),
+		/** Workspace → its active Meta channel (its phone and WABA). */
+		channels: new Map<string, string>(),
 		events: [] as FakeWebhookEvent[],
 		jobs: [] as FakeOutboxJob[],
 		/** null = healthy; otherwise every lookup and write fails like that outage. */
@@ -87,17 +105,79 @@ const createFakeDatabase = () => {
 		workspace_id: event.workspaceId,
 	});
 
+	const isSelfHosted = () => process.env.SELF_HOSTED === "true";
+
+	// Like lookupWorkspaceBy*InSupabase (webhook-routing.ts, BORD-1131): every
+	// failed query is `error`, never `not_found`. PostgREST serialises the
+	// filter value, so a numeric id matches its digits.
+	const lookupIn = (
+		routing: ReadonlyMap<string, string>,
+		id: unknown,
+	): WebhookWorkspaceLookup => {
+		if (state.outage) return { kind: "error" };
+		const workspaceId = routing.get(String(id));
+		return workspaceId ? { kind: "found", workspaceId } : { kind: "not_found" };
+	};
+	const lookupWorkspaceByPhoneNumberId = vi.fn(
+		async (phoneNumberId: string): Promise<WebhookWorkspaceLookup> =>
+			lookupIn(state.phoneRouting, phoneNumberId),
+	);
+	const lookupWorkspaceByWabaId = vi.fn(
+		async (wabaId: string): Promise<WebhookWorkspaceLookup> =>
+			lookupIn(state.wabaRouting, wabaId),
+	);
+	const foundWorkspace = (lookup: WebhookWorkspaceLookup) =>
+		lookup.kind === "found" ? lookup.workspaceId : undefined;
+
+	/**
+	 * Like resolvePinnedWebhookChannelId (webhook.ts:1144-1258, BORD-1131): the
+	 * WABA's active channels must be in exactly one workspace, the pinned one;
+	 * the phone must be routed (routing row or own active channel) to the
+	 * pinned workspace; a foreign one throws, and so does an unknown phone in
+	 * hosted mode (self-hosted: no channel). The WABA's channel wins.
+	 */
+	const pinnedChannelId = (input: {
+		readonly workspaceId: string;
+		readonly wabaId?: string;
+		readonly phoneNumberId?: string;
+	}): string | undefined => {
+		let wabaChannelId: string | undefined;
+		if (input.wabaId) {
+			const owner = state.wabaRouting.get(String(input.wabaId));
+			if (!owner) throw new Error(WABA_ROUTING_UNRESOLVED);
+			if (owner !== input.workspaceId) {
+				throw new Error(
+					`${WABA_ROUTING_UNRESOLVED}: WABA ${PINNED_ROUTING_MISMATCH}`,
+				);
+			}
+			wabaChannelId = state.channels.get(owner);
+		}
+		if (!input.phoneNumberId) return wabaChannelId;
+		const owner = state.phoneRouting.get(String(input.phoneNumberId));
+		if (owner && owner !== input.workspaceId) {
+			throw new Error(
+				`recordWebhookEventRow: phone_number_id ${PINNED_ROUTING_MISMATCH}`,
+			);
+		}
+		if (!owner && !isSelfHosted()) throw new Error(PHONE_ROUTING_UNRESOLVED);
+		const phoneChannelId = owner ? state.channels.get(owner) : undefined;
+		return input.wabaId ? wabaChannelId : phoneChannelId;
+	};
+
 	const module = {
 		// packages/database/src/outbox-priorities.ts (the api uses the same constant).
 		OUTBOX_PRIORITY: { WEBHOOK_INGEST: 10 },
-		// The real resolvers turn every DB error into undefined (impl.ts:1779, 1804).
+		lookupWorkspaceByPhoneNumberId,
+		lookupWorkspaceByWabaId,
+		// The deprecated swallowing wrappers (impl.ts:1784-1802), still exported
+		// by @repo/database: the processor must not call them (asserted).
 		resolveWorkspaceByPhoneNumberId: vi.fn(
 			async (phoneNumberId: string): Promise<string | undefined> =>
-				state.outage ? undefined : state.phoneRouting.get(phoneNumberId),
+				foundWorkspace(await lookupWorkspaceByPhoneNumberId(phoneNumberId)),
 		),
 		resolveWorkspaceByWabaId: vi.fn(
 			async (wabaId: string): Promise<string | undefined> =>
-				state.outage ? undefined : state.wabaRouting.get(wabaId),
+				foundWorkspace(await lookupWorkspaceByWabaId(wabaId)),
 		),
 		// Like resolveWorkspaceSecretInSupabase + readWorkspaceSecret: a failed or
 		// empty workspace read throws the TypeError (channels.ts:1707-1714); a
@@ -123,11 +203,14 @@ const createFakeDatabase = () => {
 				);
 			},
 		),
-		// Like recordWebhookEventRowInSupabase: dedupe on dedupe_key first (global),
-		// then route workspaceId → WABA (throws when unresolved) → phone id → the
-		// self-hosted single workspace, else throw. A workspace reached without a
-		// channel (explicit workspaceId, self-hosted fallback) gets channel_id '',
-		// which the uuid column rejects (measured in webhook-ingest-dedupe.pg-test).
+		// Like recordWebhookEventRowInSupabase (webhook.ts:1260-1378): dedupe on
+		// dedupe_key first (global); a workspaceId with a phone or WABA id is
+		// the BORD-1131 pinned path (pinnedChannelId); otherwise route WABA
+		// (throws when unresolved) → phone id → the self-hosted single
+		// workspace, else throw. A workspace reached without a channel (a
+		// workspaceId with neither id, the self-hosted fallback, an unknown
+		// pinned phone in self-hosted mode) gets channel_id '', which the uuid
+		// column rejects (measured in webhook-ingest-dedupe.pg-test).
 		recordWebhookEvent: vi.fn(async (input: RecordWebhookEventInput) => {
 			const failure = state.failures.recordWebhookEvent.shift();
 			if (failure) throw failure;
@@ -143,34 +226,35 @@ const createFakeDatabase = () => {
 				: undefined;
 			if (existing) return toResult(existing);
 			let workspaceId = input.workspaceId;
-			let routedToChannel = Boolean(input.channelId);
+			let channelId = input.channelId;
+			if (input.workspaceId && (input.wabaId || input.phoneNumberId)) {
+				channelId =
+					input.channelId ??
+					pinnedChannelId({
+						workspaceId: input.workspaceId,
+						wabaId: input.wabaId,
+						phoneNumberId: input.phoneNumberId,
+					});
+			}
 			if (!workspaceId && input.wabaId) {
-				workspaceId = state.wabaRouting.get(input.wabaId);
-				routedToChannel = Boolean(workspaceId);
-				if (!workspaceId) {
-					throw new Error(
-						"recordWebhookEventRow: workspaceId could not be resolved for WABA webhook routing",
-					);
-				}
+				workspaceId = state.wabaRouting.get(String(input.wabaId));
+				if (!workspaceId) throw new Error(WABA_ROUTING_UNRESOLVED);
+				channelId = state.channels.get(workspaceId);
 			}
 			if (!workspaceId && input.phoneNumberId) {
-				workspaceId = state.phoneRouting.get(input.phoneNumberId);
-				routedToChannel = Boolean(workspaceId);
+				workspaceId = state.phoneRouting.get(String(input.phoneNumberId));
+				if (workspaceId) channelId = state.channels.get(workspaceId);
 			}
-			if (!workspaceId && process.env.SELF_HOSTED === "true") {
+			if (!workspaceId && isSelfHosted()) {
 				workspaceId = [...state.workspaces][0];
 			}
-			if (!workspaceId) {
-				throw new Error(
-					"recordWebhookEventRow: workspaceId could not be resolved (no workspaceId or phoneNumberId routing found)",
-				);
-			}
-			if (!routedToChannel) {
+			if (!workspaceId) throw new Error(PHONE_ROUTING_UNRESOLVED);
+			if (!channelId) {
 				throw productionError(
 					'insert webhook event: invalid input syntax for type uuid: ""',
 				);
 			}
-			const event = { id: randomUUID(), workspaceId, input };
+			const event = { id: randomUUID(), workspaceId, channelId, input };
 			state.events.push(event);
 			return toResult(event);
 		}),
@@ -207,6 +291,7 @@ const createFakeDatabase = () => {
 		state.secrets.clear();
 		state.phoneRouting.clear();
 		state.wabaRouting.clear();
+		state.channels.clear();
 		state.events.length = 0;
 		state.jobs.length = 0;
 		state.outage = null;
@@ -235,6 +320,8 @@ export type SyntheticTenant = {
 	readonly secret: string;
 	readonly phoneNumberId: string;
 	readonly wabaId: string;
+	/** Its active Meta channel (carries the phone and the WABA). */
+	readonly channelId: string;
 };
 
 /** Generated ids (phone number id and WABA id are random digits, never real). */
@@ -246,6 +333,7 @@ export const addTenant = (
 		secret: randomBytes(24).toString("hex"),
 		phoneNumberId: `9${randomInt(10 ** 13, 10 ** 14 - 1)}`,
 		wabaId: `8${randomInt(10 ** 13, 10 ** 14 - 1)}`,
+		channelId: randomUUID(),
 	};
 	fakeDatabase.state.workspaces.add(tenant.workspaceId);
 	if (options.withSecret !== false) {
@@ -253,6 +341,7 @@ export const addTenant = (
 	}
 	fakeDatabase.state.phoneRouting.set(tenant.phoneNumberId, tenant.workspaceId);
 	fakeDatabase.state.wabaRouting.set(tenant.wabaId, tenant.workspaceId);
+	fakeDatabase.state.channels.set(tenant.workspaceId, tenant.channelId);
 	return tenant;
 };
 
@@ -322,13 +411,18 @@ export const templateStatusBody = (wabaId: string): string =>
 		],
 	});
 
-/** No phone number id and no template lifecycle change: only `?w=` can route it. */
-export const accountUpdateBody = (): string =>
+/**
+ * No phone number id and no template lifecycle change: only `?w=` can choose
+ * the secret. The entry id is a WABA id (random unless given).
+ */
+export const accountUpdateBody = (
+	wabaId: string = `waba-${randomUUID()}`,
+): string =>
 	JSON.stringify({
 		object: "whatsapp_business_account",
 		entry: [
 			{
-				id: `waba-${randomUUID()}`,
+				id: wabaId,
 				changes: [
 					{ field: "account_update", value: { event: "VERIFIED_ACCOUNT" } },
 				],

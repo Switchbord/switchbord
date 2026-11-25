@@ -1,11 +1,13 @@
 // BORD-1110 (ADR Q §3.5, §9 item 4): the worker ingest consumer's dedupe on real
 // Postgres + PostgREST. apps/worker/src/ingest/processor.ts records a delivery
-// with recordWebhookEvent(dedupeKey `${source}:${sha256}`) and then queues
-// process_webhook_event with dedupe `webhook:<event id>`; a duplicate outbox
-// conflict counts as success. This suite runs that exact call sequence through
+// with recordWebhookEvent(dedupeKey `${source}:${sha256}`, pinned to the
+// verified workspace) and then queues process_webhook_event with dedupe
+// `webhook:<event id>`; a duplicate outbox conflict counts as success. This
+// suite runs that exact call sequence through
 // the production adapters (the public functions only add createAdminClient):
 // the same message twice, and the same body under concurrent messages, give one
-// webhook_events row and one job. Synthetic body and generated ids only.
+// webhook_events row and one job. Synthetic body and generated ids only. The
+// real processor runs against the harness in worker-ingest-pin.pg-test.ts.
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { queueOutboxJobInSupabase } from "../src/adapters/messages";
@@ -70,9 +72,10 @@ const syntheticDelivery = (phoneNumberId: string) => {
 	return { rawBody, sha256, signature };
 };
 
-/** processor.ts step 7 for a valid `messages` delivery, against the harness. */
+/** processor.ts steps 8-10 for a valid `messages` delivery, against the harness. */
 const ingestOnce = async (
 	delivery: ReturnType<typeof syntheticDelivery>,
+	ws: SeededWorkspace,
 	phoneNumberId: string,
 ) => {
 	const traceId = randomUUID();
@@ -85,6 +88,8 @@ const ingestOnce = async (
 		requestHeaders: { "x-hub-signature-256": delivery.signature },
 		rawBody: delivery.rawBody,
 		payload: JSON.parse(delivery.rawBody),
+		// D-7: pinned to the verified workspace (BORD-1131), as the processor does.
+		workspaceId: ws.workspaceId,
 		phoneNumberId,
 		traceId,
 	});
@@ -156,8 +161,8 @@ describe("worker ingest dedupe (real Postgres + PostgREST)", () => {
 		const phoneNumberId = await phoneNumberIdOf(ws);
 		const delivery = syntheticDelivery(phoneNumberId);
 
-		const first = await ingestOnce(delivery, phoneNumberId);
-		const again = await ingestOnce(delivery, phoneNumberId);
+		const first = await ingestOnce(delivery, ws, phoneNumberId);
+		const again = await ingestOnce(delivery, ws, phoneNumberId);
 
 		expect(first.outcome).toBe("recorded");
 		expect(again).toEqual({ outcome: "duplicate", eventId: first.eventId });
@@ -186,7 +191,7 @@ describe("worker ingest dedupe (real Postgres + PostgREST)", () => {
 		const delivery = syntheticDelivery(phoneNumberId);
 
 		const results = await Promise.all(
-			Array.from({ length: 6 }, () => ingestOnce(delivery, phoneNumberId)),
+			Array.from({ length: 6 }, () => ingestOnce(delivery, ws, phoneNumberId)),
 		);
 
 		expect(new Set(results.map((result) => result.eventId)).size).toBe(1);
@@ -198,15 +203,16 @@ describe("worker ingest dedupe (real Postgres + PostgREST)", () => {
 		expect(jobs).toHaveLength(1);
 	});
 
-	it("the dedupe key is global: the same body recorded for another tenant's phone returns the first tenant's row", async () => {
-		// Why the worker re-checks webhookEvent.workspace_id before queueing (ADR D-6).
+	it("the dedupe key is global: the same body recorded for another tenant's phone, even pinned to it, returns the first tenant's row", async () => {
+		// Why the worker still re-checks webhookEvent.workspace_id before queueing
+		// (ADR D-6): the dedupe lookup runs before the pinned routing.
 		const a = await freshWorkspace();
 		const b = await freshWorkspace();
 		const bPhone = await phoneNumberIdOf(b);
 		const aPhone = await phoneNumberIdOf(a);
 		const delivery = syntheticDelivery(bPhone);
 
-		const first = await ingestOnce(delivery, bPhone);
+		const first = await ingestOnce(delivery, b, bPhone);
 		const replayed = await recordWebhookEventInSupabase(rest, {
 			source: "meta",
 			topic: "messages",
@@ -216,6 +222,7 @@ describe("worker ingest dedupe (real Postgres + PostgREST)", () => {
 			requestHeaders: { "x-hub-signature-256": delivery.signature },
 			rawBody: delivery.rawBody,
 			payload: JSON.parse(delivery.rawBody),
+			workspaceId: a.workspaceId,
 			phoneNumberId: aPhone,
 			traceId: randomUUID(),
 		});
@@ -225,7 +232,7 @@ describe("worker ingest dedupe (real Postgres + PostgREST)", () => {
 		expect((await counts(a.workspaceId, delivery.sha256)).jobs).toHaveLength(0);
 	});
 
-	it("an explicit workspaceId without a channel is rejected (channel_id '' is not a uuid), so the worker cannot pin the row's workspace", async () => {
+	it("an explicit workspaceId with neither a phone nor a WABA id gets no channel and is rejected (channel_id '' is not a uuid): only such rows (invalid_json/invalid_payload, account_update) cannot be pinned", async () => {
 		const ws = await freshWorkspace();
 		const body = '{"object": "whatsapp_business_account", not json';
 		const sha256 = createHash("sha256").update(body).digest("hex");
@@ -252,8 +259,9 @@ describe("worker ingest dedupe (real Postgres + PostgREST)", () => {
 		// The unpinned adapter routes by WABA first, then phone (webhook.ts:1139-1210),
 		// which is why the worker checks every entry WABA id and phone id against the
 		// verified workspace before it stores anything. Once every id resolves to A,
-		// the same routing can only land in A (barring an ownership change between
-		// the check and the write, which the worker's row-workspace check catches).
+		// the same routing can only land in A; an ownership change between the
+		// check and the write is refused by the pinned write
+		// (worker-ingest-pin.pg-test.ts).
 		const a = await freshWorkspace();
 		const v = await freshWorkspace();
 		const aPhone = await phoneNumberIdOf(a);
@@ -295,9 +303,9 @@ describe("worker ingest dedupe (real Postgres + PostgREST)", () => {
 		const two = syntheticDelivery(phoneNumberId);
 		expect(two.sha256).not.toBe(one.sha256);
 
-		await ingestOnce(one, phoneNumberId);
-		await ingestOnce(two, phoneNumberId);
-		await ingestOnce(one, phoneNumberId);
+		await ingestOnce(one, ws, phoneNumberId);
+		await ingestOnce(two, ws, phoneNumberId);
+		await ingestOnce(one, ws, phoneNumberId);
 
 		expect((await counts(ws.workspaceId, one.sha256)).events).toHaveLength(1);
 		expect((await counts(ws.workspaceId, two.sha256)).events).toHaveLength(1);

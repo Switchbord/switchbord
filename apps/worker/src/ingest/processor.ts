@@ -1,6 +1,6 @@
 /**
  * BORD-1110 (ADR Q §3.5): one SQS ingest message → today's api ingest
- * (apps/api/lib/meta-webhook.ts `ingestMetaWebhookInner`, :488-741), replayed
+ * (apps/api/lib/meta-webhook.ts `ingestMetaWebhookInner`, :488-776), replayed
  * from the raw body the ingress Lambda stored in S3, through the same public
  * `@repo/database` calls with the same inputs.
  *
@@ -23,12 +23,13 @@
  *     the HMAC on the bytes is the api's isMetaSignatureValid(rawBody) and
  *     sha256(bytes) is the api's bodyHash.
  *  6. Workspace, as the api resolves it (`w` hint, overridden by the
- *     unambiguous phone number id, else by the template lifecycle WABA id), but
- *     failing closed (ADR D-6, review pr-1652 B2): the resolvers return
- *     undefined for "not found" and for every DB error, so in hosted mode a
- *     body that names such an id whose lookup returns nothing is
- *     `transient_error` (keep), never a fallback to `?w=` or to "no workspace".
- *     Self-hosted (single tenant) keeps the api's fallback.
+ *     unambiguous phone number id, else by the template lifecycle WABA id),
+ *     with BORD-1131's lookupWorkspaceBy* (found / not_found / error, one
+ *     memoised result per id and message), failing closed (ADR D-6): a lookup
+ *     `error` is `transient_error` (keep) in every mode, as the api answers 503;
+ *     `not_found` is `transient_error` in hosted mode, never a fallback to `?w=`
+ *     or to "no workspace", while self-hosted (single tenant) keeps the api's
+ *     fallback (the hint's secret, else the platform secret).
  *  7. Tenant-bound re-check: resolveWorkspaceSecret("webhook-signing-secret",
  *     workspace); any throw (the TypeError of a failed workspace read,
  *     vault_rpc_error, vault_secret_missing) is `transient_error` (keep). With
@@ -39,21 +40,29 @@
  *     message is KEPT (→ DLQ after 5 receives, S3 keeps the body) whenever a
  *     lookup took part (D-6, review B1); deleted only when no lookup did.
  *  8. Valid: the api's rows with the api's inputs. invalid_json /
- *     invalid_payload (no job) → delete once stored (in hosted mode the adapter
- *     cannot place them, exactly as for the api: transient, kept).
+ *     invalid_payload (no job) → delete once stored. They stay unpinned, as in
+ *     the api: they carry no routing input, so on real Postgres the adapter
+ *     never stores them (hosted: unroutable; self-hosted: channel_id '') and
+ *     they are `transient_error`, kept → DLQ, like the api's 503 for ever.
+ *     Pinning them would need packages/database to store `channel_id` null.
  *  9. Tenant routing (ADR D-7): EVERY id the envelope carries — each
  *     entry[].id (WABA; this includes the template lifecycle WABA the adapter
  *     routes by) and each changes[].value.metadata.phone_number_id (this
  *     includes the phone id the adapter routes by) — must resolve to the
  *     verified workspace: another workspace → `routing_conflict` (kept, logged
- *     as `ingest.signature_mismatch`); a lookup returning nothing → transient
- *     (kept); a non-string id → `routing_conflict`; more than MAX_ROUTING_IDS
- *     distinct ids → `routing_conflict` before any lookup. Skipped only with no
- *     verified workspace (self-hosted platform secret: single tenant).
- * 10. The topic row with the api's input (phoneNumberId, wabaId). The adapter
- *     routes it by those same, now verified, ids; the row's workspace must
- *     still equal the verified one (a check-to-write ownership race, or the
- *     global dedupe key returning another tenant's row), else no job +
+ *     as `ingest.signature_mismatch`); a lookup `error` or `not_found` →
+ *     transient (kept), in every mode; a non-string id → `routing_conflict`;
+ *     more than MAX_ROUTING_IDS distinct ids → `routing_conflict` before any
+ *     per-id lookup. Skipped only with no verified workspace (self-hosted
+ *     platform secret: single tenant).
+ * 10. The topic row with the api's input (phoneNumberId, wabaId) and, as the
+ *     api does since BORD-1131 (meta-webhook.ts:673-697), storage pinned to the
+ *     verified workspace whenever the row carries a phone or WABA id: the
+ *     adapter then routes only inside that workspace and throws (transient,
+ *     kept) when the phone or WABA belongs elsewhere at write time, so an
+ *     ownership change between step 9 and the write stores nothing. The row's
+ *     workspace must still equal the verified one (the dedupe key is global:
+ *     a redelivery can return another tenant's existing row), else no job +
  *     `routing_conflict` (kept). Then the process_webhook_event job (same
  *     dedupe key, priority, workspace, payload); the duplicate outbox conflict
  *     is success (`duplicate`). DB errors → `transient_error` (keep).
@@ -64,12 +73,13 @@
  */
 import { randomUUID } from "node:crypto";
 import {
+	lookupWorkspaceByPhoneNumberId,
+	lookupWorkspaceByWabaId,
 	OUTBOX_PRIORITY,
 	queueOutboxJob,
 	recordWebhookEvent,
-	resolveWorkspaceByPhoneNumberId,
-	resolveWorkspaceByWabaId,
 	resolveWorkspaceSecret,
+	type WebhookWorkspaceLookup,
 } from "@repo/database";
 import { keys } from "@repo/database/keys";
 import type { Json } from "@repo/database/types";
@@ -326,17 +336,19 @@ export const createIngestProcessor = (deps: IngestProcessorDeps) => {
 		// Safe fields only (see log.ts); added as they become known.
 		const fields: Record<string, unknown> = {};
 		let stage = "parse_message";
-		// One lookup per id and message; the resolvers already turn DB errors
-		// into undefined, and a throw counts the same.
-		const routedBy = new Map<string, Promise<string | undefined>>();
+		// One lookup per id and message (the memoised result object). BORD-1131
+		// keeps `error` apart from `not_found`; a throw counts as `error`.
+		const routedBy = new Map<string, Promise<WebhookWorkspaceLookup>>();
 		const lookupWorkspace = (kind: "phone" | "waba", id: string) => {
 			const key = `${kind}:${id}`;
 			let pending = routedBy.get(key);
 			if (!pending) {
 				pending = (async () =>
 					kind === "phone"
-						? resolveWorkspaceByPhoneNumberId(id)
-						: resolveWorkspaceByWabaId(id))().catch(() => undefined);
+						? lookupWorkspaceByPhoneNumberId(id)
+						: lookupWorkspaceByWabaId(id))().catch(
+					(): WebhookWorkspaceLookup => ({ kind: "error" }),
+				);
 				routedBy.set(key, pending);
 			}
 			return pending;
@@ -427,7 +439,8 @@ export const createIngestProcessor = (deps: IngestProcessorDeps) => {
 				);
 			}
 
-			// Step 6: meta-webhook.ts:510-528, failing closed in hosted mode.
+			// Step 6: meta-webhook.ts:515-553 (BORD-1131), failing closed in
+			// hosted mode (D-6).
 			stage = "resolve_workspace";
 			let resolvedWorkspaceId = metadata.workspaceHint;
 			let resolvedWabaId: string | undefined;
@@ -443,29 +456,29 @@ export const createIngestProcessor = (deps: IngestProcessorDeps) => {
 			if (isJson) {
 				const earlyPhoneNumberId = extractUnambiguousPhoneNumberId(quickParse);
 				resolvedWabaId = extractTemplateLifecycleWabaId(quickParse);
-				let named = false;
-				let routed: string | undefined;
-				if (earlyPhoneNumberId) {
-					named = true;
-					routed = await lookupWorkspace("phone", earlyPhoneNumberId);
-				} else if (resolvedWabaId) {
-					named = true;
-					routed = await lookupWorkspace("waba", resolvedWabaId);
-				}
-				if (named) {
+				const routed = earlyPhoneNumberId
+					? await lookupWorkspace("phone", earlyPhoneNumberId)
+					: resolvedWabaId
+						? await lookupWorkspace("waba", resolvedWabaId)
+						: undefined;
+				if (routed) {
 					lookupConsulted = true;
-					if (routed) {
-						resolvedWorkspaceId = routed;
-					} else if (!isSelfHosted()) {
+					if (routed.kind === "found") {
+						resolvedWorkspaceId = routed.workspaceId;
+					} else if (routed.kind === "error" || !isSelfHosted()) {
+						// `error`: the api answers 503 in every mode. `not_found`:
+						// hosted fails closed; self-hosted keeps the api's fallback
+						// (the hint's secret, else the platform secret).
 						return finish("transient_error", {
 							stage,
 							reason: "unresolved_routing_id",
+							lookup: routed.kind,
 						});
 					}
 				}
 			}
 
-			// Step 7: meta-webhook.ts:529-548; every throw is transient (D-6).
+			// Step 7: meta-webhook.ts:554-573; every throw is transient (D-6).
 			stage = "resolve_signature_secret";
 			let signatureSecret: string | undefined;
 			if (resolvedWorkspaceId) {
@@ -489,8 +502,9 @@ export const createIngestProcessor = (deps: IngestProcessorDeps) => {
 			const signatureValid =
 				signatureSecret !== undefined &&
 				verifyMetaSignature(bytes, signature, signatureSecret);
-			// Kept whenever a lookup took part: the resolvers cannot tell "not
-			// found" from "DB down", and a redrive re-checks it (D-6).
+			// Kept whenever a lookup took part: routing can change, the secret
+			// read cannot tell a missing workspace from a failed one, and a
+			// redrive re-checks it (D-6).
 			const mismatch = (reason: string, extra: Record<string, unknown> = {}) =>
 				finish(
 					"signature_mismatch",
@@ -531,7 +545,7 @@ export const createIngestProcessor = (deps: IngestProcessorDeps) => {
 			try {
 				parsedBody = JSON.parse(rawBody) as unknown;
 			} catch {
-				// meta-webhook.ts:559-601.
+				// meta-webhook.ts:584-626. Unpinned, as in the api (step 8).
 				stage = "record_invalid_json";
 				const event = await recordWebhookEvent({
 					...common,
@@ -546,7 +560,7 @@ export const createIngestProcessor = (deps: IngestProcessorDeps) => {
 
 			const payload = webhookEnvelopeSchema.safeParse(parsedBody);
 			if (!payload.success) {
-				// meta-webhook.ts:603-642.
+				// meta-webhook.ts:628-667. Unpinned, as in the api (step 8).
 				stage = "record_invalid_payload";
 				const event = await recordWebhookEvent({
 					...common,
@@ -562,7 +576,7 @@ export const createIngestProcessor = (deps: IngestProcessorDeps) => {
 				});
 			}
 
-			// meta-webhook.ts:644-662.
+			// meta-webhook.ts:669-672.
 			const summary = summarizeWebhookEnvelope(payload.data);
 			const phoneNumberId = extractUnambiguousPhoneNumberId(payload.data);
 			const wabaId =
@@ -587,30 +601,46 @@ export const createIngestProcessor = (deps: IngestProcessorDeps) => {
 				]);
 				if (
 					owners.some(
-						(owner) => owner !== undefined && owner !== resolvedWorkspaceId,
+						(owner) =>
+							owner.kind === "found" &&
+							owner.workspaceId !== resolvedWorkspaceId,
 					)
 				) {
 					return conflict("foreign_routing_id");
 				}
-				if (owners.some((owner) => owner === undefined)) {
+				const unresolved = owners.filter((owner) => owner.kind !== "found");
+				if (unresolved.length > 0) {
 					return finish("transient_error", {
 						stage,
 						reason: "unresolved_routing_id",
+						lookup: unresolved.some((owner) => owner.kind === "error")
+							? "error"
+							: "not_found",
 					});
 				}
 			}
 
+			// BORD-1131 / D-7: storage is pinned to the workspace whose secret
+			// verified the delivery, with the api's rule (meta-webhook.ts:673-681):
+			// whenever the row carries a phone or WABA id, the adapter routes only
+			// inside that workspace and throws (transient, kept) when either one
+			// belongs elsewhere at write time. Not pinned without a verified
+			// workspace (self-hosted platform secret) or without a phone/WABA id.
+			const verifiedWorkspaceId =
+				phoneNumberId || wabaId ? resolvedWorkspaceId : undefined;
 			stage = "record_webhook_event";
 			const webhookEvent = await recordWebhookEvent({
 				...common,
 				topic: summary.topic,
 				payload: toJson(payload.data),
+				workspaceId: verifiedWorkspaceId,
 				phoneNumberId,
 				wabaId,
 			});
 			fields.webhookEventId = webhookEvent.id;
-			// D-6: the adapter routes the row itself and the dedupe key is global, so
-			// queue nothing unless the row sits in the workspace that verified it.
+			// D-6: the dedupe key is global (a redelivery can return another
+			// tenant's existing row), so queue nothing unless the row sits in the
+			// workspace that verified it.
 			if (
 				resolvedWorkspaceId &&
 				webhookEvent.workspace_id !== resolvedWorkspaceId
@@ -622,7 +652,7 @@ export const createIngestProcessor = (deps: IngestProcessorDeps) => {
 			}
 			fields.workspaceId = webhookEvent.workspace_id;
 
-			// meta-webhook.ts:690-730.
+			// meta-webhook.ts:725-765.
 			stage = "queue_outbox_job";
 			try {
 				const outboxJob = await queueOutboxJob({
