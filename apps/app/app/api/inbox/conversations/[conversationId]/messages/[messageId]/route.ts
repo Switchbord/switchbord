@@ -7,7 +7,11 @@
 
 import { analytics, flushAnalyticsBackground } from "@repo/analytics/server";
 import { auth } from "@repo/auth/server";
-import { createAdminClient, softDeleteMessageInSupabase } from "@repo/database";
+import {
+	createAdminClient,
+	ringOutboxDoorbellByDedupeKey,
+	softDeleteMessageInSupabase,
+} from "@repo/database";
 import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -155,7 +159,7 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 
 		if (!isWebsiteWidget) {
 			// Queue dispatch outbox job directly for WhatsApp channels only.
-			await admin.from("outbox_jobs").insert({
+			const outboxInsert = await admin.from("outbox_jobs").insert({
 				workspace_id: message.workspace_id,
 				job_type: "message.dispatch",
 				status: "pending",
@@ -171,6 +175,12 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 					sendMode: message.send_mode ?? "freeform",
 					templateName: message.template_name,
 				},
+			});
+			// BORD-1091: post-commit doorbell (no-op unless OUTBOX_DOORBELL=sqs).
+			await ringOutboxDoorbellByDedupeKey(admin, {
+				workspaceId: message.workspace_id,
+				dedupeKey: `${conversationId}:${messageId}`,
+				writeError: outboxInsert.error,
 			});
 		}
 

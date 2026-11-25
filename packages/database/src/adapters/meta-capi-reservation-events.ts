@@ -8,6 +8,11 @@ import {
 	buildMetaCapiEventId,
 	queueMetaCapiEventInSupabase,
 } from "./meta-capi-events";
+import {
+	isOutboxDoorbellEnabled,
+	OUTBOX_DOORBELL_JOB_COLUMNS,
+	ringOutboxDoorbellsForRows,
+} from "./outbox-doorbell";
 
 export interface CtwaAttributionForCapi {
 	readonly id: string;
@@ -209,6 +214,7 @@ const upsertDispatchJob = async (
 		readonly eventId: string;
 	},
 ) => {
+	const doorbell = isOutboxDoorbellEnabled();
 	// biome-ignore lint/suspicious/noExplicitAny: outbox payload typed as Json and job_type is open-ended.
 	const result = await (admin as any)
 		.from("outbox_jobs")
@@ -227,10 +233,12 @@ const upsertDispatchJob = async (
 			},
 			{ onConflict: "workspace_id,dedupe_key", ignoreDuplicates: true },
 		)
-		.select("id");
+		// BORD-1091: the doorbell needs the row; flag-off request unchanged.
+		.select(doorbell ? OUTBOX_DOORBELL_JOB_COLUMNS : "id");
 	if (result.error) {
 		throw new Error(`queue meta capi dispatch: ${result.error.message}`);
 	}
+	if (doorbell) await ringOutboxDoorbellsForRows(result.data);
 };
 
 const queueReservationEvent = async (

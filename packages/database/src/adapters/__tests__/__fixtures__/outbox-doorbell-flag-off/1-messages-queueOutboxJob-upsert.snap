@@ -1,0 +1,52 @@
+[
+	{
+		"method": "POST",
+		"table": "outbox_jobs",
+		"query": [
+			[
+				"select",
+				"*"
+			]
+		],
+		"body": {
+			"workspace_id": "ws-1",
+			"channel_id": null,
+			"job_type": "journey_trigger",
+			"status": "pending",
+			"priority": 100,
+			"scheduled_at": "2026-11-18T09:00:05.000Z",
+			"attempt_count": 0,
+			"max_attempts": 10,
+			"dedupe_key": "journey:contact-1",
+			"payload": {
+				"journeyId": "journey-1",
+				"contactId": "contact-1"
+			},
+			"trace_id": null
+		},
+		"prefer": {
+			"resolution": "ignore-duplicates",
+			"onConflict": "workspace_id,dedupe_key",
+			"return": "representation"
+		}
+	},
+	{
+		"method": "POST",
+		"table": "audit_logs",
+		"query": [],
+		"body": {
+			"workspace_id": "ws-1",
+			"actor_type": "system",
+			"action": "outbox.queued",
+			"entity_type": "outbox_job",
+			"entity_id": "outbox_jobs-1",
+			"trace_id": null,
+			"metadata": {
+				"summary": "Queued outbox job outbox_jobs-1 (journey_trigger)."
+			}
+		},
+		"prefer": {
+			"return": "minimal"
+		}
+	}
+]

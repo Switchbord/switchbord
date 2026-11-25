@@ -1,0 +1,65 @@
+[
+	{
+		"method": "POST",
+		"table": "rpc/accept_message_draft_for_dispatch",
+		"query": [],
+		"body": {
+			"p_workspace_id": "ws-1",
+			"p_conversation_id": "conv-1",
+			"p_draft_id": "draft-1",
+			"p_user_id": null,
+			"p_author_label": "GB Agent"
+		},
+		"prefer": {}
+	},
+	{
+		"method": "GET",
+		"table": "message_drafts",
+		"query": [
+			[
+				"select",
+				"metadata"
+			],
+			[
+				"eq",
+				"id",
+				"draft-1"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			],
+			[
+				"maybeSingle"
+			]
+		],
+		"body": null,
+		"prefer": {}
+	},
+	{
+		"method": "PATCH",
+		"table": "message_drafts",
+		"query": [
+			[
+				"eq",
+				"id",
+				"draft-1"
+			],
+			[
+				"eq",
+				"workspace_id",
+				"ws-1"
+			]
+		],
+		"body": {
+			"metadata": {
+				"autoSent": true,
+				"autoSendReason": "flow_completion"
+			}
+		},
+		"prefer": {
+			"return": "minimal"
+		}
+	}
+]

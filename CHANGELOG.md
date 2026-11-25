@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.189 — 2026-11-25
+
+### Added
+- **Queue (off by default):** a post-commit SQS doorbell on every outbox enqueue path (`OUTBOX_DOORBELL`, default `off`, which makes no SQS calls). On Vercel it requires its own OIDC role and refuses the default credential chain (BORD-1091).
+
 ## v0.18.188 — 2026-11-25
 
 ### Added

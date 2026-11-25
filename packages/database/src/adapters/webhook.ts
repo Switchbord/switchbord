@@ -63,6 +63,11 @@ import {
 	upsertInboundMessage,
 } from "./messages";
 import {
+	isOutboxDoorbellEnabled,
+	OUTBOX_DOORBELL_JOB_COLUMNS,
+	ringOutboxDoorbellsForRows,
+} from "./outbox-doorbell";
+import {
 	expectData,
 	extractPayloadRecord,
 	mapWebhookRow,
@@ -2276,7 +2281,8 @@ const processStoredWebhookEventInner = async (
 						!conversationNeedsHuman &&
 						!conversationRobotPaused
 					) {
-						const agentRunInsert = await admin.from("outbox_jobs").insert({
+						const doorbell = isOutboxDoorbellEnabled();
+						const agentRunWrite = admin.from("outbox_jobs").insert({
 							workspace_id: context.workspaceId,
 							job_type: "agent.run",
 							status: "pending",
@@ -2294,6 +2300,10 @@ const processStoredWebhookEventInner = async (
 								triggerSource: "webhook.inbound",
 							} as Json,
 						});
+						// BORD-1091: return the row only while the doorbell is on.
+						const agentRunInsert = doorbell
+							? await agentRunWrite.select(OUTBOX_DOORBELL_JOB_COLUMNS)
+							: await agentRunWrite;
 						// A duplicate means an earlier run already queued it; any other
 						// error must not be recorded as done (review N5).
 						if (
@@ -2303,6 +2313,9 @@ const processStoredWebhookEventInner = async (
 							throw new Error(
 								`queue agent.run: ${agentRunInsert.error.message}`,
 							);
+						}
+						if (doorbell && !agentRunInsert.error) {
+							await ringOutboxDoorbellsForRows(agentRunInsert.data);
 						}
 					}
 					effects.markDone("auto_reply");

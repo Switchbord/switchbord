@@ -11,6 +11,10 @@ import {
 	type CampaignResponderContextResult,
 	resolveCampaignResponderContextInSupabase,
 } from "./campaign-responder-context";
+import {
+	isOutboxDoorbellEnabled,
+	ringAcceptedDraftDispatchDoorbell,
+} from "./outbox-doorbell";
 import { syncResponderRunFromDraftReviewInSupabase } from "./responder-run-sync";
 import { recordResponderRunProposalInSupabase } from "./responder-runs";
 
@@ -714,7 +718,12 @@ export const acceptDraftForDispatchInSupabase = async (
 		throw new Error(`accept draft rpc: ${result.error.message}`);
 	}
 	void scheduleRealtimeFlushForWorkspace(input.workspaceId);
-	return parseAcceptDraftRpcResult(result.data);
+	const accepted = parseAcceptDraftRpcResult(result.data);
+	// BORD-1091: the RPC enqueued message.dispatch in its transaction; ring it now.
+	if (isOutboxDoorbellEnabled()) {
+		await ringAcceptedDraftDispatchDoorbell(result.data, input.workspaceId);
+	}
+	return accepted;
 };
 
 // Backward-compatible export name for existing app route imports.

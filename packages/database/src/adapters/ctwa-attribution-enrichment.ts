@@ -3,6 +3,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { keys } from "../../keys";
 import type { Database } from "../../types";
 import { readWorkspaceSecret } from "../vault-store";
+import {
+	isOutboxDoorbellEnabled,
+	OUTBOX_DOORBELL_JOB_COLUMNS,
+	ringOutboxDoorbellsForRows,
+} from "./outbox-doorbell";
 
 /**
  * BORD-405 — Click-to-WhatsApp attribution enrichment.
@@ -367,6 +372,7 @@ export const queueCtwaAttributionEnrichmentJob = async (
 	},
 ): Promise<void> => {
 	const dedupeKey = `ctwa.attribution.enrich:${input.attributionId}`;
+	const doorbell = isOutboxDoorbellEnabled();
 	const result = await admin
 		.from("outbox_jobs")
 		.upsert(
@@ -389,10 +395,13 @@ export const queueCtwaAttributionEnrichmentJob = async (
 			},
 			{ onConflict: "workspace_id,dedupe_key", ignoreDuplicates: true },
 		)
-		.select("id");
+		// BORD-1091: the doorbell needs the row; flag-off request unchanged.
+		.select(doorbell ? OUTBOX_DOORBELL_JOB_COLUMNS : "id");
 	if (result.error) {
 		console.warn(
 			`[ctwa-attribution] queueCtwaAttributionEnrichmentJob ${input.attributionId}: ${result.error.message}`,
 		);
+	} else if (doorbell) {
+		await ringOutboxDoorbellsForRows(result.data);
 	}
 };

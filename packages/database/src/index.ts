@@ -360,6 +360,18 @@ export {
 	getMetaUsageOverview,
 	META_USAGE_CATEGORY_RATES_USD,
 } from "./adapters/observability-meta-usage";
+// BORD-1091: post-commit SQS doorbell after outbox enqueues (OUTBOX_DOORBELL, default off).
+export {
+	isOutboxDoorbellEnabled,
+	OUTBOX_DOORBELL_JOB_COLUMNS,
+	type OutboxDoorbellJob,
+	outboxDoorbellJobsFromRows,
+	ringAcceptedDraftDispatchDoorbell,
+	ringOutboxDoorbell,
+	ringOutboxDoorbellByDedupeKey,
+	ringOutboxDoorbells,
+	ringOutboxDoorbellsForRows,
+} from "./adapters/outbox-doorbell";
 // BORD-1089: fenced outbox leases (claim/heartbeat/complete/fail/sweep).
 export * from "./adapters/outbox-lease";
 // Wave 3: per-WABA token resolution helpers + slot allocation. Used by the

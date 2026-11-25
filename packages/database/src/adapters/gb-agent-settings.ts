@@ -20,6 +20,12 @@ import {
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types";
 import { scheduleRealtimeFlushForWorkspace } from "../realtime-relay";
+import {
+	isOutboxDoorbellEnabled,
+	OUTBOX_DOORBELL_JOB_COLUMNS,
+	ringAcceptedDraftDispatchDoorbell,
+	ringOutboxDoorbellsForRows,
+} from "./outbox-doorbell";
 import { expectData } from "./shared";
 
 type SupabaseErrorLike = { readonly message?: string } | null;
@@ -851,6 +857,10 @@ export const acceptProactiveDraftForAutoSendInSupabase = async (
 		};
 	}
 	const messageId = typeof row?.message_id === "string" ? row.message_id : null;
+	// BORD-1091: the RPC enqueued message.dispatch in its transaction; ring it now.
+	if (isOutboxDoorbellEnabled()) {
+		await ringAcceptedDraftDispatchDoorbell(row, input.workspaceId);
+	}
 
 	// Merge the autoSent marker into the draft metadata. Re-read AFTER the RPC
 	// so the accepted* keys the RPC just merged are preserved. Best-effort: the
@@ -989,6 +999,7 @@ export const queueProactiveDraftInSupabase = async (
 		Math.round(input.settings.proactiveDraftGenerationMaxRetries) + 1,
 	);
 
+	const doorbell = isOutboxDoorbellEnabled();
 	// biome-ignore lint/suspicious/noExplicitAny: outbox_jobs generated types lag migration
 	const insertResult = await (admin as any)
 		.from("outbox_jobs")
@@ -1015,7 +1026,8 @@ export const queueProactiveDraftInSupabase = async (
 			},
 			{ onConflict: "workspace_id,dedupe_key", ignoreDuplicates: true },
 		)
-		.select("id")
+		// BORD-1091: the doorbell needs the row; flag-off request unchanged.
+		.select(doorbell ? OUTBOX_DOORBELL_JOB_COLUMNS : "id")
 		.single();
 
 	if (insertResult.error) {
@@ -1032,6 +1044,7 @@ export const queueProactiveDraftInSupabase = async (
 		);
 	}
 
+	if (doorbell) await ringOutboxDoorbellsForRows(insertResult.data);
 	return { jobId: insertResult.data?.id ?? "" };
 };
 

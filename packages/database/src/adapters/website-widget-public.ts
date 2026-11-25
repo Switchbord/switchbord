@@ -8,6 +8,11 @@ import {
 	cancelPendingProactiveDraftsInSupabase,
 	getGbAgentWorkspaceSettingsFromSupabase,
 } from "./gb-agent-settings";
+import {
+	isOutboxDoorbellEnabled,
+	OUTBOX_DOORBELL_JOB_COLUMNS,
+	ringOutboxDoorbellsForRows,
+} from "./outbox-doorbell";
 import { expectData, extractPayloadRecord, nowIso } from "./shared";
 
 const WIDGET_SESSION_TOKEN_PREFIX = "widget_session_";
@@ -947,6 +952,7 @@ const maybeQueueWidgetProactiveDraft = async (
 	const scheduledAt = new Date(Date.now() + delaySeconds * 1000).toISOString();
 	const dedupeKey = `gb-agent-proactive:${input.conversationId}:${input.messageId}`;
 
+	const doorbell = isOutboxDoorbellEnabled();
 	// biome-ignore lint/suspicious/noExplicitAny: outbox_jobs generated types lag migration
 	const insertResult = await (admin as any)
 		.from("outbox_jobs")
@@ -968,7 +974,8 @@ const maybeQueueWidgetProactiveDraft = async (
 			},
 			{ onConflict: "workspace_id,dedupe_key", ignoreDuplicates: true },
 		)
-		.select("id")
+		// BORD-1091: the doorbell needs the row; flag-off request unchanged.
+		.select(doorbell ? OUTBOX_DOORBELL_JOB_COLUMNS : "id")
 		.single();
 
 	if (insertResult.error) {
@@ -984,6 +991,7 @@ const maybeQueueWidgetProactiveDraft = async (
 			`queue widget proactive draft failed: ${insertResult.error.message}`,
 		);
 	}
+	if (doorbell) await ringOutboxDoorbellsForRows(insertResult.data);
 };
 
 export const appendWebsiteWidgetVisitorMessageInSupabase = async (
