@@ -6,6 +6,7 @@ import {
 } from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json, TablesInsert } from "../../types";
+import { scheduleRealtimeFlushForWorkspace } from "../realtime-relay";
 import {
 	type CampaignResponderContextResult,
 	resolveCampaignResponderContextInSupabase,
@@ -587,6 +588,7 @@ export const runCampaignResponderDraftInSupabase = async (
 		);
 	}
 
+	void scheduleRealtimeFlushForWorkspace(input.workspaceId);
 	const draftId = insertResult.data?.id ?? null;
 	await recordCampaignResponderRun(admin, input, {
 		idempotencyKey,
@@ -711,6 +713,7 @@ export const acceptDraftForDispatchInSupabase = async (
 	if (result.error) {
 		throw new Error(`accept draft rpc: ${result.error.message}`);
 	}
+	void scheduleRealtimeFlushForWorkspace(input.workspaceId);
 	return parseAcceptDraftRpcResult(result.data);
 };
 
@@ -758,5 +761,6 @@ export const rejectDraftInSupabase = async (
 		draftId: updateResult.data.id as string,
 	});
 
+	void scheduleRealtimeFlushForWorkspace(input.workspaceId);
 	return { action: "rejected", draftId: updateResult.data.id as string };
 };
