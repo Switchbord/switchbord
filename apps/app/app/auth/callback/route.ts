@@ -1,4 +1,5 @@
 import { analytics } from "@repo/analytics/server";
+import { resolveAuthBackend } from "@repo/auth/backend";
 import { parseSafeNextPath } from "@repo/auth/components/redirect-paths";
 import { createServerSupabaseClient } from "@repo/auth/server";
 import {
@@ -67,6 +68,83 @@ function resolveTokenHashNextPath(input: {
 }
 
 /**
+ * `AUTH_BACKEND=cognito` (BORD-1112, ADR §3.5). Our Cognito emails link here
+ * with `token_hash = base64url(cognito username) + "." + code` (PR C).
+ *
+ * - `type=signup`: ConfirmSignUp, then `/sign-in` (keeping a safe `next`).
+ *   Unlike GoTrue this does not sign the user in: they sign in once more.
+ * - `type=recovery`: the username and code go into the httpOnly recovery
+ *   cookie and the user lands on `/update-password`; no Cognito call on GET
+ *   (the code is spent only when the new password is submitted).
+ * - Anything else (other types, a PKCE `code`, a malformed token_hash) fails.
+ */
+const handleCognitoCallback = async (
+	searchParams: URLSearchParams,
+	origin: string,
+): Promise<NextResponse> => {
+	const failed = () => {
+		const signInUrl = new URL("/sign-in", origin);
+		signInUrl.searchParams.set("error", "auth_callback_failed");
+		return NextResponse.redirect(signInUrl);
+	};
+
+	const type = searchParams.get("type");
+	if (searchParams.has("code") || (type !== "signup" && type !== "recovery")) {
+		return failed();
+	}
+
+	try {
+		const { parseCognitoTokenHash } = await import(
+			"@repo/auth/cognito/token-hash"
+		);
+		const link = parseCognitoTokenHash(searchParams.get("token_hash"));
+		if (!link) {
+			return failed();
+		}
+
+		if (type === "recovery") {
+			const { writeRecoveryCookie } = await import(
+				"@repo/auth/cognito/cookies"
+			);
+			const response = NextResponse.redirect(
+				new URL("/update-password", origin),
+			);
+			// Throws for a value the session layer would not read back.
+			writeRecoveryCookie(response.cookies, link);
+			return response;
+		}
+
+		const { confirmSignUp, createCognitoFlowDeps } = await import(
+			"@repo/auth/cognito/flows"
+		);
+		const result = await confirmSignUp(await createCognitoFlowDeps(), link);
+		if (!result.ok) {
+			console.error(
+				`[auth/callback] Cognito confirmation failed: ${result.error}`,
+			);
+			return failed();
+		}
+
+		const nextPath = resolveTokenHashNextPath({
+			next: searchParams.get("next"),
+			origin,
+			redirectTo: searchParams.get("redirect_to"),
+		});
+		const signInUrl = new URL("/sign-in", origin);
+		if (nextPath !== "/") {
+			signInUrl.searchParams.set("next", nextPath);
+		}
+		return NextResponse.redirect(signInUrl);
+	} catch (err) {
+		console.error(
+			"[auth/callback] Cognito link handling error:",
+			err instanceof Error ? err.name : "unknown",
+		);
+		return failed();
+	}
+};
+
+/**
  * Supabase Auth callback handler.
  *
  * After a user confirms their email (password sign-up) or completes an
@@ -86,6 +164,10 @@ function resolveTokenHashNextPath(input: {
  */
 export const GET = async (request: NextRequest) => {
 	const { searchParams, origin } = new URL(request.url);
+	if (resolveAuthBackend() === "cognito") {
+		return handleCognitoCallback(searchParams, origin);
+	}
+
 	const code = searchParams.get("code");
 	const next = searchParams.get("next");
 	const redirectTo = searchParams.get("redirect_to");
