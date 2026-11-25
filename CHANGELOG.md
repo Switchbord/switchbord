@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.181 — 2026-11-25
+
+### Added
+- **Infra:** Aurora auth-compat SQL (an `authenticator` role, Supabase-equivalent grants, and `auth.uid()`/`auth.jwt()`/`auth.role()` reading the per-request JWT claims), plus a restore-rehearsal harness and its CI workflow (BORD-1107). It is applied to Aurora only, at rehearsal; nothing runs against the production database.
+
 ## v0.18.180 — 2026-11-25
 
 ### Added
