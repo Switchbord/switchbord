@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.180 — 2026-11-25
+
+### Added
+- **Infra:** Terraform for the SQS doorbell lanes and dead-letter queues, the ingest queue, and the Meta webhook ingress (Lambda at 1024 MB, HTTP API with per-route throttles totalling 50 requests/s), plus alarms on dead-letter depth, the ingress 401 rate and handled 503s, and raw-body lifecycle variables (90 days Standard, then Glacier Instant Retrieval, deleted at 400 days). It is not applied (BORD-1110).
+
 ## v0.18.179 — 2026-11-25
 
 ### Added
