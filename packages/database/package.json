@@ -26,6 +26,7 @@
 		"@openrouter/sdk": "^0.12.26",
 		"@repo/domain": "workspace:*",
 		"@repo/email": "workspace:*",
+		"@repo/queue": "workspace:*",
 		"@repo/realtime": "workspace:*",
 		"@repo/storage": "workspace:*",
 		"@repo/whatsapp": "workspace:*",
