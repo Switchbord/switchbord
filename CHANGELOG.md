@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.187 — 2026-11-25
+
+### Added
+- **Infra:** Terraform for the PostgREST bridge on ECS behind an API Gateway HTTP API with a private VPC link and a single route, `desired_count = 0` (BORD-1108). It is not applied.
+
 ## v0.18.186 — 2026-11-25
 
 ### Added
