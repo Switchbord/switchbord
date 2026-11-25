@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.193 — 2026-11-25
+
+### Added
+- **Worker:** an edge-key set export CLI for the ingress Lambda (`pnpm --filter worker edge-keys:export`). It is dry-run by default, writes only with `--write`, and prints counts and key ids only, never secret values (BORD-1110).
+
 ## v0.18.192 — 2026-11-25
 
 ### Added
