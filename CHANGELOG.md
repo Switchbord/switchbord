@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.184 — 2026-11-25
+
+### Added
+- **Infra:** Terraform for the KMS key `alias/sb12-tenant-secrets` with a runtime-scoped key policy and the plan-gate rule for it (BORD-1113). It is not applied.
+
 ## v0.18.183 — 2026-11-25
 
 ### Added
