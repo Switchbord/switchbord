@@ -45,6 +45,11 @@ import {
 	listWorkspaceMetaPhoneNumbers,
 } from "./adapters/meta-phone-numbers";
 import type { TemplateVersionPerformanceRollupOptions } from "./adapters/template-version-performance";
+import {
+	lookupWorkspaceByPhoneNumberIdInSupabase,
+	lookupWorkspaceByWabaIdInSupabase,
+	type WebhookWorkspaceLookup,
+} from "./adapters/webhook-routing";
 
 // Provider-agnostic inbound call ingestion (admin-taking; thin createAdminClient wrap below)
 export type {
@@ -1737,6 +1742,7 @@ export const resolveWorkspaceSecret = async (
 	});
 };
 
+export type { WebhookWorkspaceLookup } from "./adapters/webhook-routing";
 export {
 	readWorkspaceSecret,
 	resolveWorkspaceByVerifyToken,
@@ -1747,63 +1753,52 @@ export {
  *
  * When a Meta webhook arrives without a ?w= query parameter, we need to identify
  * which workspace owns the phone number so we can look up the correct signing secret.
- * This queries phone_number_routing first (O(1)), then falls back to channels (O(1)),
- * and finally returns undefined if no match is found.
+ * This queries phone_number_routing first (O(1)), then falls back to channels (O(1)).
+ *
+ * BORD-1131: a failed lookup is `{ kind: "error" }`, never `not_found`.
+ */
+export const lookupWorkspaceByPhoneNumberId = async (
+	phoneNumberId: string,
+): Promise<WebhookWorkspaceLookup> => {
+	try {
+		return await lookupWorkspaceByPhoneNumberIdInSupabase(
+			createAdminClient(),
+			phoneNumberId,
+		);
+	} catch {
+		return { kind: "error" };
+	}
+};
+
+/** BORD-1131: template lifecycle routing by WABA id; see the phone lookup. */
+export const lookupWorkspaceByWabaId = async (
+	wabaId: string,
+): Promise<WebhookWorkspaceLookup> => {
+	try {
+		return await lookupWorkspaceByWabaIdInSupabase(createAdminClient(), wabaId);
+	} catch {
+		return { kind: "error" };
+	}
+};
+
+/**
+ * @deprecated BORD-1131: returns `undefined` both when no workspace owns the
+ * phone number and when the lookup failed. Never use it to decide whether an
+ * untrusted fallback may apply; use `lookupWorkspaceByPhoneNumberId`.
  */
 export const resolveWorkspaceByPhoneNumberId = async (
 	phoneNumberId: string,
 ): Promise<string | undefined> => {
-	try {
-		const admin = createAdminClient();
-		// biome-ignore lint/suspicious/noExplicitAny: phone_number_routing not in generated types
-		const routing = await (admin as any)
-			.from("phone_number_routing")
-			.select("workspace_id")
-			.eq("phone_number_id", phoneNumberId)
-			.eq("is_active", true)
-			.maybeSingle();
-		if (routing.data?.workspace_id) {
-			return routing.data.workspace_id as string;
-		}
-		// Fallback: channels table
-		// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
-		const channel = await (admin as any)
-			.from("channels")
-			.select("workspace_id")
-			.eq("phone_number_id", phoneNumberId)
-			.eq("provider", "meta_whatsapp_cloud")
-			.eq("is_active", true)
-			.order("created_at", { ascending: false })
-			.maybeSingle();
-		return channel.data?.workspace_id as string | undefined;
-	} catch {
-		return undefined;
-	}
+	const lookup = await lookupWorkspaceByPhoneNumberId(phoneNumberId);
+	return lookup.kind === "found" ? lookup.workspaceId : undefined;
 };
 
+/** @deprecated BORD-1131: see `resolveWorkspaceByPhoneNumberId`; use `lookupWorkspaceByWabaId`. */
 export const resolveWorkspaceByWabaId = async (
 	wabaId: string,
 ): Promise<string | undefined> => {
-	try {
-		const admin = createAdminClient();
-		// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
-		const channels = await (admin as any)
-			.from("channels")
-			.select("workspace_id")
-			.eq("waba_id", wabaId)
-			.eq("provider", "meta_whatsapp_cloud")
-			.eq("is_active", true);
-		const workspaceIds: string[] = [
-			...new Set<string>(
-				(channels.data ?? [])
-					.map((row: { readonly workspace_id?: string }) => row.workspace_id)
-					.filter((id: string | undefined): id is string => Boolean(id)),
-			),
-		];
-		return workspaceIds.length === 1 ? workspaceIds[0] : undefined;
-	} catch {
-		return undefined;
-	}
+	const lookup = await lookupWorkspaceByWabaId(wabaId);
+	return lookup.kind === "found" ? lookup.workspaceId : undefined;
 };
 
 export const listWebhookDeliveries = async (

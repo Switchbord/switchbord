@@ -49,11 +49,14 @@ describe("ingestMetaWebhook fail-fast on transient DB errors", () => {
 	beforeEach(() => {
 		vi.mocked(db.recordWebhookEvent).mockReset();
 		vi.mocked(db.queueOutboxJob).mockReset();
-		vi.mocked(db.resolveWorkspaceByPhoneNumberId).mockReset();
+		vi.mocked(db.lookupWorkspaceByPhoneNumberId).mockReset();
 		// Default: resolve the workspace via phone_number_id so the route gets
 		// past the early lookup phase. The test then drives recordWebhookEvent /
 		// queueOutboxJob to throw to exercise the catch path.
-		vi.mocked(db.resolveWorkspaceByPhoneNumberId).mockResolvedValue("ws-1");
+		vi.mocked(db.lookupWorkspaceByPhoneNumberId).mockResolvedValue({
+			kind: "found",
+			workspaceId: "ws-1",
+		});
 	});
 
 	it("returns 503 with retry-after when recordWebhookEvent throws ECHECKOUTTIMEOUT", async () => {

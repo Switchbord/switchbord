@@ -6,17 +6,26 @@
 	"main": "./src/index.ts",
 	"types": "./src/index.ts",
 	"exports": {
-		".": "./src/index.ts"
+		".": "./src/index.ts",
+		"./v2": "./src/v2/index.ts",
+		"./server": "./src/server/index.ts"
 	},
 	"scripts": {
 		"clean": "git clean -xdf .cache .turbo dist node_modules",
+		"test": "node ../../scripts/test-hermetic-env.mjs vitest run",
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
-		"@supabase/supabase-js": "^2.104.1"
+		"@aws-crypto/sha256-js": "5.2.0",
+		"@aws-sdk/credential-provider-node": "3.972.36",
+		"@smithy/signature-v4": "5.3.14",
+		"@supabase/supabase-js": "^2.104.1",
+		"@vercel/oidc-aws-credentials-provider": "3.3.21"
 	},
 	"devDependencies": {
 		"@repo/typescript-config": "workspace:*",
-		"typescript": "^6.0.3"
+		"@types/node": "25.6.0",
+		"typescript": "^6.0.3",
+		"vitest": "^4.1.5"
 	}
 }
