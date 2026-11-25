@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.192 — 2026-11-25
+
+### Added
+- **Worker (off by default):** the SQS ingest consumer for the new webhook path (`WORKER_INGEST`, default `off`). It re-checks the signature, dedupes by body hash and pins storage to the workspace whose secret verified the delivery, the same rule as BORD-1131: lookup errors go to the dead-letter queue and never fall back to a hint, and every phone and WABA in the payload must belong to that workspace (BORD-1110).
+
 ## v0.18.191 — 2026-11-25
 
 ### Added
