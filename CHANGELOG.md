@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.173 — 2026-11-25
+
+### Added
+- **Realtime (AppSync Events, off by default):** the event contract v2 constants, the `REALTIME_BACKEND` flag resolvers (default `supabase`, unchanged) and the `@repo/realtime` v2 scaffold (BORD-1102).
+
 ## v0.18.172 — 2026-11-25
 
 ### Added
