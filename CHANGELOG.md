@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.182 — 2026-11-25
+
+### Added
+- **Tenant secrets (off by default):** `VAULT_BACKEND=kms` stores tenant secrets as KMS envelopes with an audit row on every read, including misses (BORD-1113). Default `supabase` keeps today's Vault behaviour. Its migration targets Aurora and is **not applied** to the current production database (see the migration ledger).
+
 ## v0.18.181 — 2026-11-25
 
 ### Added
