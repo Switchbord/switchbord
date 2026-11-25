@@ -162,7 +162,10 @@ resource "aws_iam_role_policy" "vercel_outbox" {
 }
 
 # --- Alarms (worker_monitoring.tf style; no SNS topic is created: set worker_alarm_actions).
-# AWS/SQS publishes every 5 minutes and stops for queues idle > 6 h: missing data is not breaching.
+# AWS/SQS publishes every 5 minutes and stops for queues idle > 6 h, even when they still hold
+# messages. DLQ-depth alarms therefore ignore missing data (keep the last state: a DLQ that still holds
+# messages stays in ALARM, review pr-1630 N4); the oldest-age alarms treat it as not breaching (an idle
+# source queue has nothing waiting).
 resource "aws_cloudwatch_metric_alarm" "doorbell_dlq_depth" {
   for_each = local.doorbell_dlq_names
 
@@ -176,7 +179,7 @@ resource "aws_cloudwatch_metric_alarm" "doorbell_dlq_depth" {
   evaluation_periods  = 1
   comparison_operator = "GreaterThanThreshold"
   threshold           = 0
-  treat_missing_data  = "notBreaching"
+  treat_missing_data  = "ignore"
   alarm_actions       = var.worker_alarm_actions
   ok_actions          = var.worker_alarm_actions
   tags                = merge(local.queue_tags, { Name = "${each.value}-depth" })
@@ -195,7 +198,7 @@ resource "aws_cloudwatch_metric_alarm" "ingest_dlq_depth" {
   evaluation_periods  = 1
   comparison_operator = "GreaterThanThreshold"
   threshold           = 0
-  treat_missing_data  = "notBreaching"
+  treat_missing_data  = "ignore"
   alarm_actions       = var.worker_alarm_actions
   ok_actions          = var.worker_alarm_actions
   tags                = merge(local.queue_tags, { Name = "${local.ingest_dlq_name}-depth" })

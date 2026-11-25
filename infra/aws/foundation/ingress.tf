@@ -12,8 +12,14 @@
 #     (inert); no Lambda, HTTP API, routes, stage, permission or Lambda alarms.
 #   * ingress_lambda_zip = <zip>: the Lambda and the public HTTP API exist. Pin the path in a
 #     gitignored ingress.auto.tfvars (worker.auto.tfvars pattern), or a later plan deletes them.
-# Concurrency: the stage throttle (rate 50, burst 100) bounds the Lambda at about 8 concurrent
-# executions (150 ms each), under the lab account's 10 (shared with other Lambdas; nothing reserved).
+# Concurrency (controller decision D-2, review pr-1630 N1/N2):
+#   * HTTP API throttles apply per route (default_route_settings is the default of EACH route, not a
+#     pool of the stage). Each of the 4 routes has its own route_settings, and the 4 rates sum to
+#     <= 50 rps (bursts <= 100): about 7.5 concurrent executions at 150 ms, under the lab account's 10
+#     (shared with other Lambdas; nothing reserved).
+#   * A forged POST is CPU-bound (one HMAC over up to 3 MiB per edge key, plus one refetch pass), which
+#     no request throttle bounds. 1024 MB (about 0.58 vCPU) keeps the worst case inside the 8 s
+#     request deadline; 256 MB could pass the 10 s timeout.
 # Self-contained: variables and outputs live here. Runbook and consumer env: ../QUEUE-INGRESS.md.
 
 variable "ingress_lambda_zip" {
@@ -27,25 +33,67 @@ variable "ingress_lambda_zip" {
   }
 }
 
-variable "ingress_throttle_rate_limit" {
-  description = "Steady requests per second of the sb12-ingress $default stage. Keeps the Lambda under the account concurrency (10 in the lab); excess requests get 429 and Meta retries."
+variable "ingress_lambda_memory_mb" {
+  description = "Memory (MB) of the sb12-ingress Lambda; CPU scales with it (1769 MB = 1 vCPU). Default 1024 (decision D-2, review pr-1630 N1): a forged 3 MiB POST is HMAC-checked against every edge key (64 at most) plus one refetch pass, about 1.6-2.6 s at 1024 MB but 6.2-10.5 s at 256 MB, which can pass the 10 s timeout."
   type        = number
-  default     = 50
+  default     = 1024
+  nullable    = false
 
   validation {
-    condition     = var.ingress_throttle_rate_limit >= 0 && var.ingress_throttle_rate_limit <= 1000
-    error_message = "ingress_throttle_rate_limit must be between 0 and 1000."
+    condition     = var.ingress_lambda_memory_mb >= 512 && var.ingress_lambda_memory_mb <= 10240 && floor(var.ingress_lambda_memory_mb) == var.ingress_lambda_memory_mb
+    error_message = "ingress_lambda_memory_mb must be a whole number of MB between 512 and 10240 (below 512 MB a forged 3 MiB body can outlast the 8 s request deadline)."
   }
 }
 
-variable "ingress_throttle_burst_limit" {
-  description = "Burst requests of the sb12-ingress $default stage."
+# Per-route throttles (decision D-2, review pr-1630 N2). HTTP API throttles every route separately, so
+# the budget is the SUM over the 4 routes: 2 x POST + 2 x GET rate <= 50 requests/s and burst <= 100.
+# Excess requests get 429 and Meta retries. 0/0 on a route is expected to throttle every request of it
+# (the plannable emergency stop in QUEUE-INGRESS.md; not exercised in this account).
+variable "ingress_post_route_throttle_rate_limit" {
+  description = "Steady requests/s of EACH POST route (POST /webhooks/meta, POST /webhooks/whatsapp). 2 x POST + 2 x GET must be <= 50, which keeps the Lambda at about 7.5 concurrent executions (150 ms each) under the lab account's 10."
   type        = number
-  default     = 100
+  default     = 23
+  nullable    = false
 
   validation {
-    condition     = var.ingress_throttle_burst_limit >= 0 && var.ingress_throttle_burst_limit <= 2000 && floor(var.ingress_throttle_burst_limit) == var.ingress_throttle_burst_limit
-    error_message = "ingress_throttle_burst_limit must be a whole number between 0 and 2000."
+    condition     = var.ingress_post_route_throttle_rate_limit >= 0 && 2 * var.ingress_post_route_throttle_rate_limit + 2 * var.ingress_get_route_throttle_rate_limit <= 50
+    error_message = "The 4 ingress route rates (2 x ingress_post_route_throttle_rate_limit + 2 x ingress_get_route_throttle_rate_limit) must be >= 0 and sum to <= 50 requests/s."
+  }
+}
+
+variable "ingress_post_route_throttle_burst_limit" {
+  description = "Burst requests of EACH POST route. 2 x POST + 2 x GET must be <= 100."
+  type        = number
+  default     = 46
+  nullable    = false
+
+  validation {
+    condition     = var.ingress_post_route_throttle_burst_limit >= 0 && floor(var.ingress_post_route_throttle_burst_limit) == var.ingress_post_route_throttle_burst_limit && 2 * var.ingress_post_route_throttle_burst_limit + 2 * var.ingress_get_route_throttle_burst_limit <= 100
+    error_message = "The 4 ingress route bursts (2 x ingress_post_route_throttle_burst_limit + 2 x ingress_get_route_throttle_burst_limit) must be whole numbers >= 0 that sum to <= 100."
+  }
+}
+
+variable "ingress_get_route_throttle_rate_limit" {
+  description = "Steady requests/s of EACH GET route (Meta's verify handshake, a few requests per subscription change). Counts against the 50 requests/s sum."
+  type        = number
+  default     = 2
+  nullable    = false
+
+  validation {
+    condition     = var.ingress_get_route_throttle_rate_limit >= 0
+    error_message = "ingress_get_route_throttle_rate_limit must be >= 0."
+  }
+}
+
+variable "ingress_get_route_throttle_burst_limit" {
+  description = "Burst requests of EACH GET route. Counts against the 100 burst sum."
+  type        = number
+  default     = 4
+  nullable    = false
+
+  validation {
+    condition     = var.ingress_get_route_throttle_burst_limit >= 0 && floor(var.ingress_get_route_throttle_burst_limit) == var.ingress_get_route_throttle_burst_limit
+    error_message = "ingress_get_route_throttle_burst_limit must be a whole number >= 0."
   }
 }
 
@@ -60,14 +108,60 @@ variable "ingress_max_body_bytes" {
   }
 }
 
-variable "webhook_raw_expiration_days" {
-  description = "Days after which current raw webhook objects expire (then removed 7 days later as noncurrent versions). 0 (default) keeps them: retention is an open owner decision (ADR q §12)."
+# Raw-body retention (decision D-4; the owner may override). S3 Standard for webhook_raw_transition_days,
+# then Glacier Instant Retrieval, expiry at webhook_raw_expiration_days. 0 or null disables either step.
+# S3 lifecycle does not transition objects under 128 KB by default (transition_default_minimum_object_size
+# = all_storage_classes_128K, set explicitly below) and Glacier IR bills at least 128 KB per object, so
+# the ~3 KB webhook bodies stay in Standard until they expire; only bodies of 128 KB or more move.
+variable "webhook_raw_transition_days" {
+  description = "Days after which current raw webhook objects of 128 KB or more move from S3 Standard to Glacier Instant Retrieval (decision D-4, default 90). Smaller objects (nearly all webhook bodies) stay in Standard: S3's default 128 KB transition minimum. 0 or null = no transition."
   type        = number
-  default     = 0
+  default     = 90
 
   validation {
-    condition     = var.webhook_raw_expiration_days >= 0 && floor(var.webhook_raw_expiration_days) == var.webhook_raw_expiration_days
-    error_message = "webhook_raw_expiration_days must be a whole number of days, 0 = keep."
+    condition     = coalesce(var.webhook_raw_transition_days, 0) >= 0 && floor(coalesce(var.webhook_raw_transition_days, 0)) == coalesce(var.webhook_raw_transition_days, 0)
+    error_message = "webhook_raw_transition_days must be null or a whole number of days (0 = no transition)."
+  }
+
+  validation {
+    condition     = coalesce(var.webhook_raw_transition_days, 0) == 0 || coalesce(var.webhook_raw_expiration_days, 0) == 0 || coalesce(var.webhook_raw_transition_days, 0) < coalesce(var.webhook_raw_expiration_days, 0)
+    error_message = "webhook_raw_transition_days must be smaller than webhook_raw_expiration_days when both are set (S3 rejects an expiry at or before the transition)."
+  }
+}
+
+variable "webhook_raw_expiration_days" {
+  description = "Days after which current raw webhook objects expire (decision D-4, default 400; S3 then keeps them 7 more days as noncurrent versions). 0 or null keeps them."
+  type        = number
+  default     = 400
+
+  validation {
+    condition     = coalesce(var.webhook_raw_expiration_days, 0) >= 0 && floor(coalesce(var.webhook_raw_expiration_days, 0)) == coalesce(var.webhook_raw_expiration_days, 0)
+    error_message = "webhook_raw_expiration_days must be null or a whole number of days (0 = keep)."
+  }
+}
+
+# 401-rate alarm (decision D-3): unauthorized / (unauthorized + accepted) over 5 minutes.
+variable "ingress_unauthorized_rate_alarm_percent" {
+  description = "sb12-ingress-unauthorized-rate fires when 401s are at least this percentage of the signed POST outcomes (401 + accepted) in 5 minutes: a stale edge key set (a large tenant or the platform app changed its app secret) or a forging flood."
+  type        = number
+  default     = 25
+  nullable    = false
+
+  validation {
+    condition     = var.ingress_unauthorized_rate_alarm_percent > 0 && var.ingress_unauthorized_rate_alarm_percent <= 100
+    error_message = "ingress_unauthorized_rate_alarm_percent must be greater than 0 and at most 100."
+  }
+}
+
+variable "ingress_unauthorized_rate_alarm_min_requests" {
+  description = "Volume guard of sb12-ingress-unauthorized-rate: fewer 401 + accepted POSTs than this in 5 minutes never alarm, so a lone forged request (100 % of a quiet period) does not."
+  type        = number
+  default     = 10
+  nullable    = false
+
+  validation {
+    condition     = var.ingress_unauthorized_rate_alarm_min_requests >= 1 && floor(var.ingress_unauthorized_rate_alarm_min_requests) == var.ingress_unauthorized_rate_alarm_min_requests
+    error_message = "ingress_unauthorized_rate_alarm_min_requests must be a whole number >= 1."
   }
 }
 
@@ -85,8 +179,34 @@ locals {
     "POST /webhooks/whatsapp",
   ])
 
-  # ADR q Appendix B: one JSON object per log line, literal-term filters.
+  # One explicit throttle per route (D-2). The stage's default_route_settings is a per-route default
+  # too, so it is no higher than the smallest route value: a route without its own settings never
+  # raises the sum.
+  ingress_route_throttles = {
+    for key in local.ingress_route_keys : key => (
+      startswith(key, "POST ")
+      ? { rate_limit = var.ingress_post_route_throttle_rate_limit, burst_limit = var.ingress_post_route_throttle_burst_limit }
+      : { rate_limit = var.ingress_get_route_throttle_rate_limit, burst_limit = var.ingress_get_route_throttle_burst_limit }
+    )
+  }
+  ingress_default_route_throttle = {
+    rate_limit  = min([for throttle in values(local.ingress_route_throttles) : throttle.rate_limit]...)
+    burst_limit = min([for throttle in values(local.ingress_route_throttles) : throttle.burst_limit]...)
+  }
+
+  webhook_raw_transition_days = coalesce(var.webhook_raw_transition_days, 0)
+  webhook_raw_expiration_days = coalesce(var.webhook_raw_expiration_days, 0)
+
+  # ADR q Appendix B: the handler writes one JSON object per line with console.log, and the Lambda
+  # log format is Text (<ts>\t<request id>\tINFO\t{json}), so the filters use literal terms: JSON
+  # selectors ({ $.event = ... }) do not match Text lines. handler.ts answers 401 for exactly the
+  # reasons bad_signature, missing_signature and malformed_signature; "reason" occurs only on
+  # ingress.rejected lines, so the OR of those three terms counts each 401 once (body_too_large 413,
+  # bad_route 404 and bad_challenge 400 are not in it). Every ingress.error line is a handled 503.
   ingress_rejected_signature_pattern = "\"\\\"event\\\":\\\"ingress.rejected\\\"\" \"\\\"reason\\\":\\\"bad_signature\\\"\""
+  ingress_unauthorized_pattern       = join(" ", [for reason in ["bad_signature", "missing_signature", "malformed_signature"] : "?\"\\\"reason\\\":\\\"${reason}\\\"\""])
+  ingress_accepted_pattern           = "\"\\\"event\\\":\\\"ingress.accepted\\\"\""
+  ingress_handled_error_pattern      = "\"\\\"event\\\":\\\"ingress.error\\\"\""
   worker_signature_mismatch_pattern  = "\"ingest.signature_mismatch\""
 
   ingress_tags = { Issue = "BORD-1110" }
@@ -140,6 +260,11 @@ resource "aws_s3_bucket_versioning" "webhook_raw" {
 resource "aws_s3_bucket_lifecycle_configuration" "webhook_raw" {
   bucket = aws_s3_bucket.webhook_raw.bucket
 
+  # The S3 default, stated explicitly (D-4): objects under 128 KB are never transitioned, so the ~3 KB
+  # webhook bodies stay in Standard until they expire. A size filter on the transition rule would move
+  # them too, at a transition request each plus a 128 KB Glacier IR minimum each (QUEUE-INGRESS.md, cost).
+  transition_default_minimum_object_size = "all_storage_classes_128K"
+
   rule {
     id     = "abort-incomplete-multipart-1d"
     status = "Enabled"
@@ -151,6 +276,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "webhook_raw" {
   }
 
   # Keys are content hashes, so an overwrite is a byte-identical Meta retry: the noncurrent copy can go.
+  # An expired current version also becomes noncurrent (delete marker) and goes 7 days later.
   rule {
     id     = "expire-noncurrent-7d"
     status = "Enabled"
@@ -166,7 +292,23 @@ resource "aws_s3_bucket_lifecycle_configuration" "webhook_raw" {
   }
 
   dynamic "rule" {
-    for_each = var.webhook_raw_expiration_days > 0 ? [var.webhook_raw_expiration_days] : []
+    for_each = local.webhook_raw_transition_days > 0 ? [local.webhook_raw_transition_days] : []
+    content {
+      id     = "transition-current-${rule.value}d-glacier-ir"
+      status = "Enabled"
+      filter {
+        prefix = "webhook-raw/"
+      }
+
+      transition {
+        days          = rule.value
+        storage_class = "GLACIER_IR"
+      }
+    }
+  }
+
+  dynamic "rule" {
+    for_each = local.webhook_raw_expiration_days > 0 ? [local.webhook_raw_expiration_days] : []
     content {
       id     = "expire-current-${rule.value}d"
       status = "Enabled"
@@ -337,7 +479,7 @@ resource "aws_iam_role_policy" "worker_task_ingest" {
 }
 
 # --- Lambda + HTTP API (only with ingress_lambda_zip). No reserved concurrency: the lab account's
-# limit is 10 and cannot be reserved; the stage throttle bounds it instead.
+# limit is 10 and cannot be reserved; the per-route throttles bound the request rate instead (header).
 resource "aws_lambda_function" "ingress" {
   count = var.ingress_lambda_zip == null ? 0 : 1
 
@@ -347,7 +489,7 @@ resource "aws_lambda_function" "ingress" {
   runtime          = "nodejs22.x"
   architectures    = ["arm64"]
   handler          = "handler.handler"
-  memory_size      = 256
+  memory_size      = var.ingress_lambda_memory_mb
   timeout          = 10
   filename         = var.ingress_lambda_zip
   source_code_hash = filebase64sha256(var.ingress_lambda_zip)
@@ -408,12 +550,21 @@ resource "aws_apigatewayv2_stage" "ingress" {
 
   api_id      = aws_apigatewayv2_api.ingress[0].id
   name        = "$default"
-  description = "Auto-deployed default stage, throttled to protect the shared Lambda concurrency."
+  description = "Auto-deployed default stage. Per-route throttles (4 rates sum to <= 50 rps) protect the shared Lambda concurrency."
   auto_deploy = true
 
   default_route_settings {
-    throttling_rate_limit  = var.ingress_throttle_rate_limit
-    throttling_burst_limit = var.ingress_throttle_burst_limit
+    throttling_rate_limit  = local.ingress_default_route_throttle.rate_limit
+    throttling_burst_limit = local.ingress_default_route_throttle.burst_limit
+  }
+
+  dynamic "route_settings" {
+    for_each = local.ingress_route_throttles
+    content {
+      route_key              = route_settings.key
+      throttling_rate_limit  = route_settings.value.rate_limit
+      throttling_burst_limit = route_settings.value.burst_limit
+    }
   }
 
   # JSON access log without the query string ($context.path carries none): hub.verify_token and
@@ -437,6 +588,17 @@ resource "aws_apigatewayv2_stage" "ingress" {
   }
 
   tags = merge(local.ingress_tags, { Name = "sb12-ingress-default" })
+
+  # route_settings naming a route key that does not exist yet fails at apply.
+  depends_on = [aws_apigatewayv2_route.ingress]
+
+  lifecycle {
+    # Guards the per-route budget against a new route key (the variable checks assume 2 POST + 2 GET).
+    precondition {
+      condition     = sum([for throttle in values(local.ingress_route_throttles) : throttle.rate_limit]) <= 50 && sum([for throttle in values(local.ingress_route_throttles) : throttle.burst_limit]) <= 100
+      error_message = "The ingress route throttles must sum to <= 50 requests/s and <= 100 burst over all routes (HTTP API throttles each route separately)."
+    }
+  }
 }
 
 resource "aws_lambda_permission" "ingress_api" {
@@ -503,24 +665,151 @@ resource "aws_cloudwatch_log_metric_filter" "ingress_rejected_signatures" {
   }
 }
 
+# Kept, retuned for quiet tenants (review pr-1630 N7): Meta always sends a well-formed signature and
+# keeps retrying a failed delivery, so a sustained trickle of bad_signature 401s is the stale-key
+# symptom whatever the tenant's volume. A tenant below the rate threshold of
+# sb12-ingress-unauthorized-rate (and below the old >= 20 per 5 minutes) still trips this one; a lone
+# forged request or a burst shorter than 3 hours does not.
 resource "aws_cloudwatch_metric_alarm" "ingress_rejected_signatures" {
   count = var.ingress_lambda_zip == null ? 0 : 1
 
   alarm_name          = "sb12-ingress-rejected-signatures"
-  alarm_description   = "At least 20 webhook POSTs with a bad signature in 5 minutes: edge key set drift (a tenant changed its app secret) or a forging attempt."
+  alarm_description   = "Webhook POSTs with a well-formed signature that matches no edge key in each of 3 consecutive hours: edge key set drift of any tenant, including a quiet one the 401-rate alarm cannot see (Meta keeps retrying), or a sustained forging attempt. Fix the set with the edge-keys CLI."
   namespace           = "sb12/ingress"
   metric_name         = "RejectedSignatures"
   statistic           = "Sum"
-  period              = 300
-  evaluation_periods  = 1
+  period              = 3600
+  evaluation_periods  = 3
+  datapoints_to_alarm = 3
   comparison_operator = "GreaterThanOrEqualToThreshold"
-  threshold           = 20
+  threshold           = 1
   treat_missing_data  = "notBreaching"
   alarm_actions       = var.worker_alarm_actions
   ok_actions          = var.worker_alarm_actions
   tags                = merge(local.ingress_tags, { Name = "sb12-ingress-rejected-signatures" })
 
   depends_on = [aws_cloudwatch_log_metric_filter.ingress_rejected_signatures]
+}
+
+# Decision D-3: every 401 (bad, missing or malformed signature) and every accepted delivery, for the
+# 401-rate alarm below.
+resource "aws_cloudwatch_log_metric_filter" "ingress_unauthorized" {
+  count = var.ingress_lambda_zip == null ? 0 : 1
+
+  name           = "sb12-ingress-unauthorized"
+  log_group_name = aws_cloudwatch_log_group.ingress_lambda.name
+  pattern        = local.ingress_unauthorized_pattern
+
+  metric_transformation {
+    name      = "UnauthorizedRequests"
+    namespace = "sb12/ingress"
+    value     = "1"
+    unit      = "Count"
+  }
+}
+
+resource "aws_cloudwatch_log_metric_filter" "ingress_accepted" {
+  count = var.ingress_lambda_zip == null ? 0 : 1
+
+  name           = "sb12-ingress-accepted"
+  log_group_name = aws_cloudwatch_log_group.ingress_lambda.name
+  pattern        = local.ingress_accepted_pattern
+
+  metric_transformation {
+    name      = "AcceptedRequests"
+    namespace = "sb12/ingress"
+    value     = "1"
+    unit      = "Count"
+  }
+}
+
+# 401 share of the signed POST outcomes in 5 minutes, only when at least
+# ingress_unauthorized_rate_alarm_min_requests of them arrived (one forged request in a quiet period
+# is 100 % but stays below the volume guard). A metric-math alarm is billed per metric it reads (2).
+resource "aws_cloudwatch_metric_alarm" "ingress_unauthorized_rate" {
+  count = var.ingress_lambda_zip == null ? 0 : 1
+
+  alarm_name          = "sb12-ingress-unauthorized-rate"
+  alarm_description   = "At least ${var.ingress_unauthorized_rate_alarm_percent} % of the signed webhook POSTs in 5 minutes got 401, with at least ${var.ingress_unauthorized_rate_alarm_min_requests} POSTs (401 + accepted): a stale edge key set (the platform app or a large tenant changed its app secret; Meta retries for days) or a forging flood. Fix the set with the edge-keys CLI; quiet tenants: sb12-ingress-rejected-signatures."
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  evaluation_periods  = 1
+  threshold           = var.ingress_unauthorized_rate_alarm_percent
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = var.worker_alarm_actions
+  ok_actions          = var.worker_alarm_actions
+  tags                = merge(local.ingress_tags, { Name = "sb12-ingress-unauthorized-rate" })
+
+  metric_query {
+    id = "unauthorized"
+    metric {
+      namespace   = "sb12/ingress"
+      metric_name = "UnauthorizedRequests"
+      period      = 300
+      stat        = "Sum"
+    }
+  }
+
+  metric_query {
+    id = "accepted"
+    metric {
+      namespace   = "sb12/ingress"
+      metric_name = "AcceptedRequests"
+      period      = 300
+      stat        = "Sum"
+    }
+  }
+
+  metric_query {
+    id         = "total"
+    expression = "FILL(unauthorized, 0) + FILL(accepted, 0)"
+    label      = "Signed POSTs (401 + accepted) per 5 minutes"
+  }
+
+  metric_query {
+    id          = "rate"
+    expression  = "IF(total >= ${var.ingress_unauthorized_rate_alarm_min_requests}, 100 * FILL(unauthorized, 0) / total, 0)"
+    label       = "401 share of signed POSTs (%)"
+    return_data = true
+  }
+
+  depends_on = [aws_cloudwatch_log_metric_filter.ingress_unauthorized, aws_cloudwatch_log_metric_filter.ingress_accepted]
+}
+
+# Handled failures: the handler logs ingress.error and answers 503 when Secrets Manager, S3 or SQS
+# fail (or its config is invalid). The function returns normally, so AWS/Lambda Errors misses them.
+resource "aws_cloudwatch_log_metric_filter" "ingress_handled_errors" {
+  count = var.ingress_lambda_zip == null ? 0 : 1
+
+  name           = "sb12-ingress-handled-errors"
+  log_group_name = aws_cloudwatch_log_group.ingress_lambda.name
+  pattern        = local.ingress_handled_error_pattern
+
+  metric_transformation {
+    name      = "HandledErrors"
+    namespace = "sb12/ingress"
+    value     = "1"
+    unit      = "Count"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "ingress_handled_errors" {
+  count = var.ingress_lambda_zip == null ? 0 : 1
+
+  alarm_name          = "sb12-ingress-handled-errors"
+  alarm_description   = "sb12-ingress answered 503 (ingress.error: Secrets Manager, S3 or SQS failed, or the config is invalid) at least once in 5 minutes. Lambda Errors does not count these. Meta retries; check /sb12/ingress/lambda (stage, errorName). Expected while the edge key secret is still empty."
+  namespace           = "sb12/ingress"
+  metric_name         = "HandledErrors"
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  threshold           = 1
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = var.worker_alarm_actions
+  ok_actions          = var.worker_alarm_actions
+  tags                = merge(local.ingress_tags, { Name = "sb12-ingress-handled-errors" })
+
+  depends_on = [aws_cloudwatch_log_metric_filter.ingress_handled_errors]
 }
 
 resource "aws_cloudwatch_log_metric_filter" "worker_ingest_signature_mismatch" {
