@@ -6,7 +6,12 @@ import { initWorkerSentry, Sentry } from "./sentry";
 
 initWorkerSentry();
 
-import { createAdminClient } from "@repo/database";
+import {
+	createAdminClient,
+	isRealtimeRelayEnabled,
+	resolveRealtimeSweepIntervalMs,
+	runRealtimeRelaySweepTick,
+} from "@repo/database";
 import { createLogger } from "@repo/observability";
 import { createWorkerHealth, startHealthServer } from "./health";
 import { runAutoArchiveSweep } from "./jobs/auto-archive-sweep";
@@ -82,6 +87,15 @@ every(
 		}),
 	"Outbox lease sweep",
 );
+// BORD-1102 (ADR RT §4.4): AppSync realtime relay safety sweep (+ hourly
+// prune), only when REALTIME_BACKEND is `appsync` or `both`.
+if (isRealtimeRelayEnabled()) {
+	every(
+		resolveRealtimeSweepIntervalMs(),
+		() => runRealtimeRelaySweepTick(adminForSweep),
+		"Realtime relay sweep",
+	);
+}
 
 const shutdown = createGracefulShutdown({
 	logger,

@@ -32,6 +32,7 @@ COPY packages/domain/package.json packages/domain/package.json
 COPY packages/email/package.json packages/email/package.json
 COPY packages/observability/package.json packages/observability/package.json
 COPY packages/queue/package.json packages/queue/package.json
+COPY packages/realtime/package.json packages/realtime/package.json
 COPY packages/storage/package.json packages/storage/package.json
 COPY packages/typescript-config/package.json packages/typescript-config/package.json
 COPY packages/whatsapp/package.json packages/whatsapp/package.json
@@ -47,6 +48,7 @@ COPY packages/domain packages/domain
 COPY packages/email packages/email
 COPY packages/observability packages/observability
 COPY packages/queue packages/queue
+COPY packages/realtime packages/realtime
 COPY packages/storage packages/storage
 COPY packages/typescript-config packages/typescript-config
 COPY packages/whatsapp packages/whatsapp

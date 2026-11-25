@@ -2,6 +2,46 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.178 — 2026-11-25
+
+### Added
+- **Realtime (off by default):** relay wiring: the `broadcastEvent()` hook, catch-up and ticket routes, a worker safety sweep (every 30 s or more), and `packages/realtime` in the worker image (BORD-1111).
+
+## v0.18.177 — 2026-11-25
+
+### Added
+- **Realtime (off by default):** the AppSync Events client adapter, with sequence-gap detection and catch-up instead of whole-conversation refetches (BORD-1102).
+
+## v0.18.176 — 2026-11-25
+
+### Added
+- **Realtime (off by default):** a ticket-verified AppSync subscribe authorizer. Each ticket authorizes exactly one workspace channel, and tenant-isolation tests prove it (BORD-1111).
+
+## v0.18.175 — 2026-11-25
+
+### Added
+- **Realtime (off by default):** a SigV4 publisher for AppSync Events and a change relay with at-least-once delivery and lease/cursor flushing (BORD-1111).
+
+## v0.18.174 — 2026-11-25
+
+### Added
+- **Realtime:** a change-capture migration with a change table, a per-workspace sequence number and triggers (BORD-1102). It targets Aurora and is **not applied** to the current production database (see the migration ledger).
+
+## v0.18.173 — 2026-11-25
+
+### Added
+- **Realtime (AppSync Events, off by default):** the event contract v2 constants, the `REALTIME_BACKEND` flag resolvers (default `supabase`, unchanged) and the `@repo/realtime` v2 scaffold (BORD-1102).
+
+## v0.18.172 — 2026-11-25
+
+### Added
+- **Infra:** Terraform for the Cognito user pool, the trigger Lambda and the admin role, plus a Cognito plan gate. It is not applied (BORD-1112).
+
+## v0.18.171 — 2026-11-19
+
+### Changed
+- **Auth:** the v1 sign-in, sign-up, reset and invite pages and `/auth/callback` now route through the `AUTH_BACKEND` adapter. The markup is byte-identical to v0.18.163, and the Supabase behaviour is unchanged while the flag is unset (BORD-1112).
+
 ## v0.18.170 — 2026-11-19
 
 ### Added

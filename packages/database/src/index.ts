@@ -625,6 +625,7 @@ export {
 	type SpikeAlertResult,
 	updateDailyRollupCosts,
 } from "./pricing";
+export * from "./realtime-relay";
 export { executeDailyRollup } from "./rollup";
 export { readPrimaryChannel } from "./supabase-adapter";
 // Workspace secret writes (Vault). storeWorkspaceSecret persists plaintext to
