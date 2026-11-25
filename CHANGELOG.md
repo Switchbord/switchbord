@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.172 — 2026-11-25
+
+### Added
+- **Infra:** Terraform for the Cognito user pool, the trigger Lambda and the admin role, plus a Cognito plan gate. It is not applied (BORD-1112).
+
 ## v0.18.171 — 2026-11-19
 
 ### Changed
