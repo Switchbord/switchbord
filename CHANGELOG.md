@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.185 — 2026-11-25
+
+### Added
+- **Infra:** the PostgREST v14.18 bridge image with an nginx/njs request filter serving `/rest/v1` (BORD-1108). The filter accepts only HS256 bridge tokens with an allowlisted role, audience and expiry, and matches stock PostgREST on query-string splitting (`&`, `;`, `#`), duplicate JSON keys and path normalisation (300/300 conformance vectors). It is not deployed.
+
 ## v0.18.184 — 2026-11-25
 
 ### Added
