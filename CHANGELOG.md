@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.188 — 2026-11-25
+
+### Added
+- **Queue (SQS, off by default):** the `@repo/queue` package with the C3 doorbell/ingest message contract and its AWS SQS transport (BORD-1091). Nothing sends to SQS unless the new flags are set.
+
 ## v0.18.187 — 2026-11-25
 
 ### Added
