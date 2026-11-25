@@ -5,6 +5,7 @@ import {
 } from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json, TablesInsert } from "../../types";
+import { scheduleRealtimeFlushForWorkspace } from "../realtime-relay";
 import { recordResponderRunProposalInSupabase } from "./responder-runs";
 
 export const RESPONSE_AI_DRAFT_FINALIZER_VERSION =
@@ -302,6 +303,7 @@ export const runResponseAiDraftFinalizerInSupabase = async (
 		);
 	}
 
+	void scheduleRealtimeFlushForWorkspace(input.workspaceId);
 	const draftId = insertResult.data?.id ?? null;
 	await recordResponseAiRun(admin, input, {
 		idempotencyKey,

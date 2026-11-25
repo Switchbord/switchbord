@@ -1,8 +1,8 @@
 import { createHmac } from "node:crypto";
 import {
+	lookupWorkspaceByPhoneNumberId,
 	queueOutboxJob,
 	recordWebhookEvent,
-	resolveWorkspaceByPhoneNumberId,
 } from "@repo/database";
 import { afterEach, expect, test, vi } from "vitest";
 import { POST } from "../app/webhooks/meta/route";
@@ -116,7 +116,7 @@ test("routes template lifecycle webhooks by WABA id", async () => {
 
 test("does not pre-resolve a batched multi-phone webhook to the first phone number", async () => {
 	process.env.WEBHOOK_SIGNATURE_SECRET = "***";
-	vi.mocked(resolveWorkspaceByPhoneNumberId).mockClear();
+	vi.mocked(lookupWorkspaceByPhoneNumberId).mockClear();
 	vi.mocked(recordWebhookEvent).mockClear();
 	const batchedBody = JSON.stringify({
 		object: "whatsapp_business_account",
@@ -150,7 +150,7 @@ test("does not pre-resolve a batched multi-phone webhook to the first phone numb
 	);
 
 	expect(response.status).toBe(200);
-	expect(vi.mocked(resolveWorkspaceByPhoneNumberId)).not.toHaveBeenCalled();
+	expect(vi.mocked(lookupWorkspaceByPhoneNumberId)).not.toHaveBeenCalled();
 	expect(vi.mocked(recordWebhookEvent)).toHaveBeenCalledTimes(1);
 	expect(vi.mocked(recordWebhookEvent).mock.calls[0]?.[0]).toMatchObject({
 		phoneNumberId: undefined,

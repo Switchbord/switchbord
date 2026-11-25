@@ -70,6 +70,12 @@ export interface WorkspaceEventCallbacks {
 	 */
 	onConnectorDraftRunOutcome?: (payload: Record<string, unknown>) => void;
 	/**
+	 * BORD-1102 (realtime v2 only): a message draft of a conversation changed
+	 * (`{conversationId, draftId}`). Without it, v2 reports the change through
+	 * `onConversationUpdated`. The legacy Supabase subscribe never calls it.
+	 */
+	onDraftChanged?: (payload: Record<string, unknown>) => void;
+	/**
 	 * BORD: Called whenever a channel's subscribe status changes. Lets the
 	 * host surface connection health (e.g. a "reconnecting…" banner) instead
 	 * of silently appearing live while the socket is dead. `status` is the

@@ -4,6 +4,18 @@ export type {
 	TranscriptionResult,
 } from "./adapters/audio-transcription";
 export { transcribeAudioMessage } from "./adapters/audio-transcription";
+// BORD-1112: service-role store behind the Cognito identity endpoint.
+export type {
+	AuthIdentityStore,
+	AuthIdentityUser,
+	AuthProvisionInput,
+	AuthProvisionStatus,
+	AuthUserProfile,
+} from "./adapters/auth-identity";
+export {
+	AuthIdentityStoreError,
+	createAuthIdentityStore,
+} from "./adapters/auth-identity";
 // BORD-852: WhatsApp billing/charges ingestion + read path.
 export type {
 	BillingMatrix,
@@ -613,6 +625,7 @@ export {
 	type SpikeAlertResult,
 	updateDailyRollupCosts,
 } from "./pricing";
+export * from "./realtime-relay";
 export { executeDailyRollup } from "./rollup";
 export { readPrimaryChannel } from "./supabase-adapter";
 // Workspace secret writes (Vault). storeWorkspaceSecret persists plaintext to
