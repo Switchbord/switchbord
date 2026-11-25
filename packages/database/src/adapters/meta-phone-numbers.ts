@@ -6,13 +6,12 @@ import {
 	resolvePhoneNumberCapAwareness,
 } from "@repo/whatsapp/phone-numbers";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { keys } from "../../keys";
 import type { Database, Json } from "../../types";
-import { readWorkspaceSecret } from "../vault-store";
 import { createWorkspaceChannel, listWorkspaceChannels } from "./channels";
 import {
 	ensureWhatsappProviderAccountForWaba,
 	listWhatsappProviderAccounts,
+	readWabaManagementCredential,
 } from "./provider-accounts";
 import { extractPayloadRecord } from "./shared";
 
@@ -167,18 +166,6 @@ const capabilityMetadataFromProviderAccount = (
 	);
 };
 
-const readAccessToken = async (workspaceId: string): Promise<string> => {
-	const accessToken = await readWorkspaceSecret({
-		workspaceId,
-		kind: "meta-access-token",
-		fallbackValue: keys().WHATSAPP_META_ACCESS_TOKEN,
-	});
-	if (!accessToken?.trim()) {
-		throw new Error("meta_access_token_required");
-	}
-	return accessToken.trim();
-};
-
 export const listWorkspaceMetaPhoneNumbers = async (
 	admin: SupabaseClient<Database>,
 	input: {
@@ -200,9 +187,13 @@ export const listWorkspaceMetaPhoneNumbers = async (
 		workspaceId,
 		wabaId: input.wabaId,
 	});
-	const accessToken = input.accessToken?.trim()
-		? input.accessToken.trim()
-		: await readAccessToken(workspaceId);
+	const accessToken =
+		input.accessToken?.trim() ||
+		(await readWabaManagementCredential({
+			workspaceId,
+			credentialKind: providerAccount?.credentialSecretKind,
+		}));
+	if (!accessToken) throw new Error("meta_access_token_required");
 	const [metaPhoneNumbers, channels] = await Promise.all([
 		listWabaPhoneNumbers({ wabaId, accessToken }),
 		listWorkspaceChannels(admin, workspaceId),

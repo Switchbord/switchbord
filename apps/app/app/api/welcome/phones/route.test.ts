@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const requireSettingsAccessMock = vi.hoisted(() => vi.fn());
-const resolveWorkspaceSecretMock = vi.hoisted(() => vi.fn());
+const resolveWabaManagementAccessTokenMock = vi.hoisted(() => vi.fn());
 const updateChannelSettingsMock = vi.hoisted(() => vi.fn());
 const createAdminClientMock = vi.hoisted(() => vi.fn());
 const autoRegisterChannelMock = vi.hoisted(() => vi.fn());
@@ -21,7 +21,7 @@ vi.mock("@/lib/settings-auth", () => ({
 }));
 
 vi.mock("@repo/database", () => ({
-	resolveWorkspaceSecret: resolveWorkspaceSecretMock,
+	resolveWabaManagementAccessToken: resolveWabaManagementAccessTokenMock,
 	updateChannelSettings: updateChannelSettingsMock,
 	createAdminClient: createAdminClientMock,
 }));
@@ -47,7 +47,7 @@ const saveRequest = () =>
 describe("GET /api/welcome/phones", () => {
 	beforeEach(() => {
 		requireSettingsAccessMock.mockReset();
-		resolveWorkspaceSecretMock.mockReset();
+		resolveWabaManagementAccessTokenMock.mockReset();
 		updateChannelSettingsMock.mockReset();
 		createAdminClientMock.mockReset();
 		delete process.env.SWITCHBORD_DEMO_MODE;
@@ -85,7 +85,7 @@ describe("GET /api/welcome/phones", () => {
 			workspaceId: "ws-1",
 			userId: "u-1",
 		});
-		resolveWorkspaceSecretMock.mockResolvedValue(undefined);
+		resolveWabaManagementAccessTokenMock.mockResolvedValue(undefined);
 		const response = await GET(
 			new Request("http://localhost/api/welcome/phones"),
 		);
@@ -253,7 +253,7 @@ describe("GET /api/welcome/phones registration fields", () => {
 
 	beforeEach(() => {
 		requireSettingsAccessMock.mockReset();
-		resolveWorkspaceSecretMock.mockReset();
+		resolveWabaManagementAccessTokenMock.mockReset();
 		fetchMock.mockReset();
 		vi.stubGlobal("fetch", fetchMock);
 		delete process.env.SWITCHBORD_DEMO_MODE;
@@ -261,7 +261,9 @@ describe("GET /api/welcome/phones registration fields", () => {
 			workspaceId: "ws-1",
 			userId: "u-1",
 		});
-		resolveWorkspaceSecretMock.mockResolvedValue("WIZARD_TOKEN_never_leaks");
+		resolveWabaManagementAccessTokenMock.mockResolvedValue(
+			"WIZARD_TOKEN_never_leaks",
+		);
 	});
 
 	afterEach(() => {

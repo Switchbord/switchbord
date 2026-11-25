@@ -13,13 +13,14 @@
 import {
 	createAdminClient,
 	listChannels,
-	resolveChannelAccessToken,
 	resolveOrCreateWorkspacePhonePin,
+	resolveWabaManagementAccessToken,
 } from "@repo/database";
 import { captureException } from "@repo/observability/error";
 import {
 	getPhoneNumberStatus,
 	getWabaReviewStatus,
+	listWabaPhoneNumbers,
 	type MetaPhoneNumberStatus,
 	registerPhoneNumberForCloudApi,
 	requestPhoneNumberVerificationCode,
@@ -358,15 +359,14 @@ const resolveRegistrableChannel = async (
 	};
 };
 
-/** Per-channel token (multi-WABA slot aware). Never the workspace default read. */
+/** Resolve the persisted channel's WABA without repairing links or using a hosted env token. */
 const resolveChannelToken = async (
 	workspaceId: string,
-	channelId: string,
+	wabaId: string | null,
 ): Promise<string | undefined> => {
-	const token = await resolveChannelAccessToken(createAdminClient(), {
+	const token = await resolveWabaManagementAccessToken(createAdminClient(), {
 		workspaceId,
-		channelId,
-		allowMissing: true,
+		wabaId,
 	});
 	return token?.trim() ? token.trim() : undefined;
 };
@@ -385,11 +385,27 @@ const resolveRegistrationContext = async (
 ): Promise<RegistrationContext> => {
 	const lookup = await resolveRegistrableChannel(workspaceId, channelId);
 	if (!lookup.ok) return { ok: false, result: lookup.result };
-	const accessToken = await resolveChannelToken(workspaceId, lookup.channel.id);
+	const accessToken = await resolveChannelToken(
+		workspaceId,
+		lookup.channel.wabaId,
+	);
 	if (!accessToken) {
 		return { ok: false, result: errorResult(412, "meta_access_token_missing") };
 	}
 	return { ok: true, channel: lookup.channel, accessToken };
+};
+
+/** A stored phone id alone is configuration, not proof of WABA membership. */
+const phoneBelongsToWaba = async (
+	channel: RegistrableChannel,
+	accessToken: string,
+): Promise<boolean> => {
+	if (!channel.wabaId) return false;
+	const phones = await listWabaPhoneNumbers({
+		wabaId: channel.wabaId,
+		accessToken,
+	});
+	return phones.some((phone) => phone.id === channel.phoneNumberId);
 };
 
 // ── Meta reads (zero writes) ──────────────────────────────────────────────
@@ -967,6 +983,9 @@ export const runChannelRegistrationAction = async (input: {
 	if (!context.ok) return context.result;
 	const { channel, accessToken } = context;
 	const request = input.request;
+	if (!(await phoneBelongsToWaba(channel, accessToken))) {
+		return errorResult(409, "channel_not_registrable");
+	}
 
 	switch (request.action) {
 		case "register":
@@ -1058,9 +1077,12 @@ export const autoRegisterChannel = async (input: {
 		if (!lookup.ok) return { status: "skipped", reason: "not_registrable" };
 		const accessToken = await resolveChannelToken(
 			input.workspaceId,
-			lookup.channel.id,
+			lookup.channel.wabaId,
 		);
 		if (!accessToken) return { status: "skipped", reason: "token_missing" };
+		if (!(await phoneBelongsToWaba(lookup.channel, accessToken))) {
+			return { status: "skipped", reason: "not_registrable" };
+		}
 		return toImportOutcome(
 			await registerPhoneNumberGuarded({
 				workspaceId: input.workspaceId,

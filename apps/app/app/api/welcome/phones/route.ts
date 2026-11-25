@@ -1,6 +1,6 @@
 import {
 	createAdminClient,
-	resolveWorkspaceSecret,
+	resolveWabaManagementAccessToken,
 	updateChannelSettings,
 } from "@repo/database";
 import { resolveProviderApiVersion } from "@repo/whatsapp";
@@ -135,9 +135,12 @@ export const GET = async (request: Request) => {
 			});
 		}
 
-		const accessToken = await resolveWorkspaceSecret(
-			"meta-access-token",
-			workspaceId,
+		const accessToken = await resolveWabaManagementAccessToken(
+			createAdminClient(),
+			{
+				workspaceId,
+				wabaId: wabaIdParam,
+			},
 		);
 		if (!accessToken) {
 			return NextResponse.json(

@@ -384,3 +384,45 @@ export const resolveChannelAccessToken = async (
 
 	return token;
 };
+
+/** Account-management credentials: never use a shared hosted environment token. */
+export const readWabaManagementCredential = async (input: {
+	readonly workspaceId: string;
+	readonly credentialKind?: WabaTokenSecretKind;
+}): Promise<string | undefined> => {
+	const defaultKind = WHATSAPP_PROVIDER_ACCOUNT_CREDENTIAL_KIND;
+	const slot = input.credentialKind;
+	const read = async (kind: WabaTokenSecretKind) =>
+		(
+			await readWorkspaceSecret({
+				workspaceId: input.workspaceId,
+				kind,
+				allowMissing: true,
+			})
+		)?.trim() || undefined;
+	if (slot && slot !== defaultKind) {
+		const token = await read(slot);
+		if (token) return token;
+	}
+	const token = await read(defaultKind);
+	if (token) return token;
+	const env = keys();
+	return env.SELF_HOSTED === "true"
+		? env.WHATSAPP_META_ACCESS_TOKEN?.trim() || undefined
+		: undefined;
+};
+
+export const resolveWabaManagementAccessToken = async (
+	admin: SupabaseClient<Database>,
+	input: { readonly workspaceId: string; readonly wabaId?: string | null },
+): Promise<string | undefined> => {
+	const account = input.wabaId
+		? (await listWhatsappProviderAccounts(admin, input.workspaceId)).find(
+				(item) => item.isActive && item.wabaId === input.wabaId,
+			)
+		: undefined;
+	return readWabaManagementCredential({
+		workspaceId: input.workspaceId,
+		credentialKind: account?.credentialSecretKind,
+	});
+};

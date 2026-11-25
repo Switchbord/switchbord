@@ -5,7 +5,7 @@ const listMetaPhoneNumbersForWorkspaceMock = vi.hoisted(() => vi.fn());
 const importMetaPhoneNumberForWorkspaceMock = vi.hoisted(() => vi.fn());
 // BORD-1133: dependencies of the real guarded auto-register.
 const listChannelsMock = vi.hoisted(() => vi.fn());
-const resolveChannelAccessTokenMock = vi.hoisted(() => vi.fn());
+const resolveWabaManagementAccessTokenMock = vi.hoisted(() => vi.fn());
 const resolveOrCreateWorkspacePhonePinMock = vi.hoisted(() => vi.fn());
 const createAdminClientMock = vi.hoisted(() => vi.fn());
 const captureExceptionMock = vi.hoisted(() => vi.fn());
@@ -18,7 +18,7 @@ vi.mock("@repo/database", () => ({
 	importMetaPhoneNumberForWorkspace: importMetaPhoneNumberForWorkspaceMock,
 	listMetaPhoneNumbersForWorkspace: listMetaPhoneNumbersForWorkspaceMock,
 	listChannels: listChannelsMock,
-	resolveChannelAccessToken: resolveChannelAccessTokenMock,
+	resolveWabaManagementAccessToken: resolveWabaManagementAccessTokenMock,
 	resolveOrCreateWorkspacePhonePin: resolveOrCreateWorkspacePhonePinMock,
 	createAdminClient: createAdminClientMock,
 }));
@@ -57,6 +57,9 @@ const graph = {
 const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
 	const method = init?.method ?? "GET";
 	const path = new URL(url).pathname.split("/").slice(2).join("/");
+	if (path === `${WABA}/phone_numbers`) {
+		return Response.json({ data: [{ id: "111111111111111" }] });
+	}
 	graph.calls.push({
 		method,
 		path,
@@ -180,7 +183,7 @@ describe("/api/settings/channels/meta-phone-numbers", () => {
 				wabaId: WABA,
 			},
 		]);
-		resolveChannelAccessTokenMock.mockResolvedValue(TOKEN);
+		resolveWabaManagementAccessTokenMock.mockResolvedValue(TOKEN);
 		resolveOrCreateWorkspacePhonePinMock.mockResolvedValue({
 			pin: PIN,
 			created: false,

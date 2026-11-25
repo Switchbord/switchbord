@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const listChannelsMock = vi.hoisted(() => vi.fn());
-const resolveChannelAccessTokenMock = vi.hoisted(() => vi.fn());
+const resolveWabaManagementAccessTokenMock = vi.hoisted(() => vi.fn());
 const resolveOrCreateWorkspacePhonePinMock = vi.hoisted(() => vi.fn());
 const storeWorkspaceSecretMock = vi.hoisted(() => vi.fn());
 const createAdminClientMock = vi.hoisted(() => vi.fn());
@@ -9,7 +9,7 @@ const captureExceptionMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@repo/database", () => ({
 	listChannels: listChannelsMock,
-	resolveChannelAccessToken: resolveChannelAccessTokenMock,
+	resolveWabaManagementAccessToken: resolveWabaManagementAccessTokenMock,
 	resolveOrCreateWorkspacePhonePin: resolveOrCreateWorkspacePhonePinMock,
 	storeWorkspaceSecret: storeWorkspaceSecretMock,
 	createAdminClient: createAdminClientMock,
@@ -175,6 +175,9 @@ const ok = (body: unknown) =>
 		headers: { "Content-Type": "application/json" },
 	});
 const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+	if (new URL(url).pathname.endsWith(`/${WABA}/phone_numbers`)) {
+		return ok({ data: [{ id: PHONE }] });
+	}
 	const parsed = new URL(url);
 	const segments = parsed.pathname.split("/").filter(Boolean).slice(1);
 	const method = init?.method ?? "GET";
@@ -284,7 +287,7 @@ beforeEach(() => {
 			wabaId: WABA,
 		},
 	]);
-	resolveChannelAccessTokenMock.mockResolvedValue(TOKEN);
+	resolveWabaManagementAccessTokenMock.mockResolvedValue(TOKEN);
 	resolveOrCreateWorkspacePhonePinMock.mockResolvedValue({
 		pin: PIN,
 		created: false,
@@ -433,11 +436,13 @@ describe("autoRegisterChannel", () => {
 				wabaReviewStatus: "APPROVED",
 			}),
 		});
-		expect(resolveChannelAccessTokenMock).toHaveBeenCalledWith(fakeAdmin, {
-			workspaceId: WS,
-			channelId: CHANNEL,
-			allowMissing: true,
-		});
+		expect(resolveWabaManagementAccessTokenMock).toHaveBeenCalledWith(
+			fakeAdmin,
+			{
+				workspaceId: WS,
+				wabaId: WABA,
+			},
+		);
 		expect(resolveOrCreateWorkspacePhonePinMock).toHaveBeenCalledWith({
 			workspaceId: WS,
 			actorUserId: USER,
@@ -544,7 +549,7 @@ describe("autoRegisterChannel", () => {
 	});
 
 	it("skips without any Meta call when the channel has no token", async () => {
-		resolveChannelAccessTokenMock.mockResolvedValue(undefined);
+		resolveWabaManagementAccessTokenMock.mockResolvedValue(undefined);
 		await expect(autoRegister()).resolves.toEqual({
 			status: "skipped",
 			reason: "token_missing",
@@ -570,7 +575,7 @@ describe("autoRegisterChannel", () => {
 			reason: "not_registrable",
 		});
 		expect(graphCalls).toEqual([]);
-		expect(resolveChannelAccessTokenMock).not.toHaveBeenCalled();
+		expect(resolveWabaManagementAccessTokenMock).not.toHaveBeenCalled();
 	});
 
 	it("skips a channel that is not in the caller's workspace", async () => {
@@ -580,6 +585,16 @@ describe("autoRegisterChannel", () => {
 			reason: "not_registrable",
 		});
 		expect(listChannelsMock).toHaveBeenCalledWith(WS);
+	});
+
+	it("does not register a saved phone that Meta does not list under its WABA", async () => {
+		fetchMock.mockResolvedValueOnce(ok({ data: [{ id: "1000000000000009" }] }));
+		await expect(autoRegister()).resolves.toMatchObject({
+			status: "skipped",
+			reason: "not_registrable",
+		});
+		expect(ledger.rows).toEqual([]);
+		expect(writeCalls()).toEqual([]);
 	});
 
 	it("maps a Meta register failure, settles the ledger row and never retries", async () => {

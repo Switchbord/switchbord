@@ -380,6 +380,7 @@ export * from "./adapters/outbox-lease";
 export {
 	allocateWabaTokenSlotKind,
 	resolveChannelAccessToken,
+	resolveWabaManagementAccessToken,
 	setProviderAccountCredentialKind,
 	WABA_TOKEN_SLOT_KINDS,
 	WHATSAPP_PROVIDER_ACCOUNT_CREDENTIAL_KIND,

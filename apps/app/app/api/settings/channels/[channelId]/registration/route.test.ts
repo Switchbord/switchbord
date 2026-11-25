@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const authMock = vi.hoisted(() => vi.fn());
 const resolveOperatorWorkspaceAccessForRequestMock = vi.hoisted(() => vi.fn());
 const listChannelsMock = vi.hoisted(() => vi.fn());
-const resolveChannelAccessTokenMock = vi.hoisted(() => vi.fn());
+const resolveWabaManagementAccessTokenMock = vi.hoisted(() => vi.fn());
 const resolveOrCreateWorkspacePhonePinMock = vi.hoisted(() => vi.fn());
 const storeWorkspaceSecretMock = vi.hoisted(() => vi.fn());
 const createAdminClientMock = vi.hoisted(() => vi.fn());
@@ -18,7 +18,7 @@ vi.mock("@/lib/operator-access", () => ({
 }));
 vi.mock("@repo/database", () => ({
 	listChannels: listChannelsMock,
-	resolveChannelAccessToken: resolveChannelAccessTokenMock,
+	resolveWabaManagementAccessToken: resolveWabaManagementAccessTokenMock,
 	resolveOrCreateWorkspacePhonePin: resolveOrCreateWorkspacePhonePinMock,
 	storeWorkspaceSecret: storeWorkspaceSecretMock,
 	createAdminClient: createAdminClientMock,
@@ -195,6 +195,10 @@ const ok = (body: unknown) =>
 		headers: { "Content-Type": "application/json" },
 	});
 const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+	if (new URL(url).pathname.endsWith("/phone_numbers")) {
+		const waba = new URL(url).pathname.split("/").at(-2);
+		return ok({ data: [{ id: waba === SLOT_WABA ? SLOT_PHONE : PHONE }] });
+	}
 	const parsed = new URL(url);
 	const [, id = "", action] = parsed.pathname.split("/").filter(Boolean);
 	const method = init?.method ?? "GET";
@@ -385,9 +389,9 @@ beforeEach(() => {
 			: [],
 	);
 	// Per-channel token: the second WABA has its own slot token.
-	resolveChannelAccessTokenMock.mockImplementation(
-		async (_admin: unknown, input: { channelId?: string }) =>
-			input.channelId === SLOT_CHANNEL ? SLOT_TOKEN : DEFAULT_TOKEN,
+	resolveWabaManagementAccessTokenMock.mockImplementation(
+		async (_admin: unknown, input: { wabaId?: string }) =>
+			input.wabaId === SLOT_WABA ? SLOT_TOKEN : DEFAULT_TOKEN,
 	);
 	resolveOrCreateWorkspacePhonePinMock.mockResolvedValue({
 		pin: WORKSPACE_PIN,
@@ -484,11 +488,11 @@ describe("channel and token checks", () => {
 			await read(await post({ action: "register" }, channelId)),
 		).toMatchObject({ status: 409 });
 		expect(graphCalls).toEqual([]);
-		expect(resolveChannelAccessTokenMock).not.toHaveBeenCalled();
+		expect(resolveWabaManagementAccessTokenMock).not.toHaveBeenCalled();
 	});
 
 	it("returns 412 when the channel has no token", async () => {
-		resolveChannelAccessTokenMock.mockResolvedValue(undefined);
+		resolveWabaManagementAccessTokenMock.mockResolvedValue(undefined);
 		expect(await read(await get())).toMatchObject({
 			status: 412,
 			body: { error: "meta_access_token_missing" },
@@ -502,11 +506,13 @@ describe("channel and token checks", () => {
 
 	it("resolves the per-channel token, never a workspace-default read", async () => {
 		await get(SLOT_CHANNEL);
-		expect(resolveChannelAccessTokenMock).toHaveBeenCalledWith(fakeAdmin, {
-			workspaceId: WS,
-			channelId: SLOT_CHANNEL,
-			allowMissing: true,
-		});
+		expect(resolveWabaManagementAccessTokenMock).toHaveBeenCalledWith(
+			fakeAdmin,
+			{
+				workspaceId: WS,
+				wabaId: SLOT_WABA,
+			},
+		);
 		expect(graphCalls.map((call) => call.auth)).toEqual([
 			`Bearer ${SLOT_TOKEN}`,
 			`Bearer ${SLOT_TOKEN}`,
