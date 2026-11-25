@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.174 — 2026-11-25
+
+### Added
+- **Realtime:** a change-capture migration with a change table, a per-workspace sequence number and triggers (BORD-1102). It targets Aurora and is **not applied** to the current production database (see the migration ledger).
+
 ## v0.18.173 — 2026-11-25
 
 ### Added
