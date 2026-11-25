@@ -25,6 +25,7 @@ Reads `terraform show -json PLAN` and exits 1 unless:
 Usage: python3 review_worker_plan.py PLAN.json [--mode create|update] [--expect-desired N]
                                      [--summary-out FILE]
 Tests: python3 infra/aws/scripts/test_review_worker_plan.py
+For the opt-in R1 image transition modes, see infra/aws/R1-WORKER-RELEASE.md.
 """
 
 import argparse
@@ -33,6 +34,8 @@ import os
 import re
 import subprocess
 import sys
+
+from review_worker_r1 import MODES as R1_MODES, review as review_r1
 
 ACCOUNT = "311011099108"
 REGION = "eu-south-1"
@@ -97,16 +100,33 @@ def same_modulo_empty(left, right) -> bool:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument("plan_json")
-    parser.add_argument("--mode", choices=("create", "update"), default="create")
+    parser.add_argument("--mode", choices=("create", "update", *R1_MODES), default="create")
     parser.add_argument("--expect-desired", type=int, choices=(0, 1))
     parser.add_argument("--summary-out")
+    parser.add_argument("--r1-reference", help="Independently reviewed forward plan JSON, not the fresh candidate")
+    parser.add_argument("--r1-reference-sha256", help="Trusted SHA-256 of the reviewed forward evidence")
+    parser.add_argument("--r1-candidate-revision", type=int, help="Observed Terraform-tracked revision for rollback or reconciliation")
     args = parser.parse_args()
-    expect_desired = 0 if args.expect_desired is None and args.mode == "create" else args.expect_desired
+    if args.mode in R1_MODES:
+        if not args.r1_reference or not re.fullmatch(r"[0-9a-f]{64}", args.r1_reference_sha256 or ""):
+            parser.error("R1 modes require --r1-reference and its trusted --r1-reference-sha256")
+        if (args.r1_candidate_revision is None) != (args.mode == "r1-forward"):
+            parser.error("--r1-candidate-revision is required for rollback/reconcile only")
+        if args.summary_out is not None or args.expect_desired not in (None, 1):
+            parser.error("R1 modes pin desired count to one and report only to stdout/stderr")
+        return review_r1(args, review_standard, TASK_DEF, SERVICE, WORKER_ADDRESSES, IMAGE_RE.fullmatch)
+    if any(x is not None for x in (args.r1_reference, args.r1_reference_sha256, args.r1_candidate_revision)):
+        parser.error("R1 evidence options require an R1 mode")
 
     with open(args.plan_json) as handle:
         plan = json.load(handle)
+    return review_standard(args, plan)
+
+
+def review_standard(args, plan, *, r1=False) -> int:
+    expect_desired = 0 if args.expect_desired is None and args.mode == "create" else args.expect_desired
     problems: list[str] = []
     actions: dict[str, list[str]] = {}
 
@@ -144,11 +164,11 @@ def main() -> int:
     problems += [f"base gate: {p}" for p in base_problems]
 
     # 2. Plan-level facts. Terraform marks a plan without changes as not applyable, which is
-    # fine for a no-op review; an errored or incomplete plan never is.
+    # fine for a no-op review. Only an already matched R1 graph can be incomplete.
     has_changes = any(c["change"]["actions"] != ["no-op"] for c in managed) or any(
         o.get("actions") != ["no-op"] for o in plan.get("output_changes", {}).values()
     )
-    if plan.get("errored") or plan.get("complete") is False or (has_changes and plan.get("applyable") is False):
+    if plan.get("errored") or (not r1 and plan.get("complete") is False) or (has_changes and plan.get("applyable") is False):
         problems.append("plan errored, is incomplete, or is not applyable")
     if plan.get("terraform_version") != "1.11.4":
         problems.append(f"terraform_version {plan.get('terraform_version')!r}, expected 1.11.4")
@@ -158,7 +178,9 @@ def main() -> int:
     # does not mark the attribute as relevant to the plan.
     relevant = {(r["resource"], r["attribute"][0]) for r in plan.get("relevant_attributes", []) if r.get("attribute")}
     drift_summary = {}
-    for drift in plan.get("resource_drift", []):
+    # R1 has already checked the entire drift list, including both sides of any
+    # reconciled service revision. It does not inherit these normalization waivers.
+    for drift in ([] if r1 else plan.get("resource_drift", [])):
         address, change = drift["address"], drift["change"]
         before, after_state = change.get("before") or {}, change.get("after") or {}
         # null <-> [] / {} / "" is provider normalization on refresh, not a change.
