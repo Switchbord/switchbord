@@ -185,6 +185,37 @@ Siga estes passos na ordem apresentada. Pular ou reordenar (especialmente os pas
   Clique em **Done**.
 </Step>
 
+<Step title="Registre o número na WhatsApp Cloud API">
+  Um número que o WhatsApp Manager mostra como **Pending** está conectado à sua WABA, mas não consegue enviar nem
+  receber mensagens até ser registrado na Cloud API.
+
+  No Switchbord, abra **Settings → Channels → WhatsApp** e encontre o número em **WhatsApp phone numbers**.
+  O painel **Registro na Cloud API** dele mostra o status em tempo real da Meta:
+
+  - **Pendente · não registrado**: clique em **Registrar número**.
+  - **Requer verificação**: clique em **Enviar código por SMS** ou **Enviar código por ligação**, digite o código que a
+    Meta envia para o número, clique em **Verificar** e depois em **Registrar número**.
+  - **Conectado** ou **Coexistência**: não é preciso fazer nada.
+
+  Se a Meta informar que o número já tem outro PIN de duas etapas, ative **Usar meu PIN atual** e digite-o (ele é
+  usado apenas naquela requisição e nunca é armazenado), ou clique em **Redefinir PIN e registrar** e confirme.
+  A redefinição coloca o número no PIN único de duas etapas que o Switchbord gerencia para o seu workspace.
+
+  <Note>
+    A Meta permite 10 tentativas de registro por número a cada 72 horas. O Switchbord para em 8, mostra quantas
+    tentativas restam e nunca repete automaticamente. Quando você salva um número no wizard de boas-vindas, o
+    Switchbord faz uma tentativa automática se a Meta indicar que o número está pronto. Veja a seção
+    **Registrar um número pendente** em [Meta Embedded Signup e Multi-WABA](/pt-BR/platform/embedded-signup) para a
+    política completa do PIN.
+  </Note>
+
+  <Warning>
+    Se você faz onboarding de clientes como Tech Provider, cada cliente precisa adicionar uma forma de pagamento à
+    própria Messaging account no WhatsApp Manager (**Overview → Add payment method**). Sem ela, os envios falham com o
+    erro `131042` mesmo depois que o número aparece como **Connected**.
+  </Warning>
+</Step>
+
 <Step title="Valide a configuração no Switchbord">
   No Switchbord, abra **Settings** e execute **Validate configuration**.
 
@@ -209,6 +240,10 @@ Siga estes passos na ordem apresentada. Pular ou reordenar (especialmente os pas
 | Falha de callback de webhook `#N/A:WBxP...` | A Meta não consegue completar o handshake de verificação | Verifique: (1) a URL do webhook é exatamente `https://api.switchbord.ai/webhooks/meta`, sem barra final; (2) o verify token na Meta corresponde exatamente ao que está salvo no Switchbord — sem espaços extras; (3) a WABA precisa estar conectada antes de inscrever o webhook. |
 | `workspace_secret_store_unavailable` | `SUPABASE_DB_URL` está faltando no ambiente da Vercel | Contate seu administrador do Switchbord — este é um problema de configuração de infraestrutura, não um problema de credencial da Meta. |
 | Token funciona no Meta API Explorer, mas falha no Switchbord | Incompatibilidade de tipo de token | O API Explorer usa um token de User temporário. O Switchbord requer um token de System User permanente. Gere um token de System User com os passos acima. |
+| Envio falha com `133010` | O número está conectado, mas não registrado na Cloud API (o WhatsApp Manager mostra **Pending**) | Abra **Settings → Channels → WhatsApp** e clique em **Registrar número** no painel **Registro na Cloud API** do número. |
+| `pin_mismatch` (Meta `133005`) | O número já tem outro PIN de duas etapas | Ative **Usar meu PIN atual** e digite-o, ou clique em **Redefinir PIN e registrar** para colocar o número no PIN do workspace. |
+| `registration_budget_exhausted` ou Meta `133016` | Tentativas de registro demais para este número | O Switchbord para em 8 tentativas a cada 72 horas; a Meta bloqueia o registro por 72 horas depois de 10. Aguarde a janela passar. |
+| Envio falha com `131042` | Nenhuma forma de pagamento na Messaging account do cliente | Clientes de um Tech Provider precisam adicionar uma forma de pagamento no WhatsApp Manager (**Overview → Add payment method**). |
 
 ---
 

@@ -34,13 +34,48 @@ import {
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	ChannelRegistrationPanel,
+	RegistrationBadge,
+} from "@/components/channel-registration-panel";
+import {
+	derivePhoneStatusBadge,
+	type ImportRegistrationOutcome,
+	importRegistrationOutcomeKey,
+	importRegistrationOutcomeTone,
+	type PhoneMetaStatusFields,
+	parseImportRegistrationOutcome,
+	type RegistrationMetaValue,
+	registrationBadgeKey,
+	sendFailureRegistrationCode,
+} from "@/lib/channel-registration-view";
 
-interface PhoneOption {
+interface PhoneOption extends PhoneMetaStatusFields {
 	readonly id: string;
 	readonly displayPhoneNumber: string;
 	readonly verifiedName: string;
 	readonly qualityRating: string;
+	// BORD-1133: Meta registration state from GET /api/welcome/phones
+	// (`null` = Meta did not report it).
+	readonly status?: RegistrationMetaValue;
+	readonly platformType?: RegistrationMetaValue;
+	readonly codeVerificationStatus?: RegistrationMetaValue;
+	readonly nameStatus?: RegistrationMetaValue;
+	readonly isOnBizApp?: RegistrationMetaValue;
 }
+
+/** BORD-1133: the saved number and the import's best-effort register outcome. */
+interface SavedPhone {
+	readonly phoneNumberId: string;
+	readonly channelId: string | null;
+	readonly registration: ImportRegistrationOutcome | null;
+	readonly saveId: number;
+}
+
+const metaValueText = (
+	value: RegistrationMetaValue | undefined,
+	fallback: string,
+): string => (typeof value === "string" && value.length > 0 ? value : fallback);
 
 type StepStatus = "pending" | "active" | "done";
 type DeliveryStatus =
@@ -244,6 +279,7 @@ export const WelcomeWizard = ({
 	workspaceId,
 }: WelcomeWizardProps) => {
 	const t = useTranslations("welcome");
+	const tRegistration = useTranslations("settings.channel.registration");
 	const [step, setStep] = useState(1);
 	const [bootstrapped, setBootstrapped] = useState(false);
 
@@ -263,6 +299,7 @@ export const WelcomeWizard = ({
 	const [selectedPhoneId, setSelectedPhoneId] = useState<string | null>(null);
 	const [resolvedWabaId, setResolvedWabaId] = useState<string | null>(null);
 	const [phoneSaving, setPhoneSaving] = useState(false);
+	const [savedPhone, setSavedPhone] = useState<SavedPhone | null>(null);
 
 	// Step 3 — verify token
 	const [verifyToken, setVerifyToken] = useState("");
@@ -279,6 +316,9 @@ export const WelcomeWizard = ({
 	);
 	const [deliveryStatus, setDeliveryStatus] = useState<DeliveryStatus>("idle");
 	const [deliveryError, setDeliveryError] = useState<string | null>(null);
+	const [deliveryRegisterCode, setDeliveryRegisterCode] = useState<
+		string | null
+	>(null);
 	const [confetti, setConfetti] = useState(false);
 
 	const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -379,6 +419,7 @@ export const WelcomeWizard = ({
 		setPhoneError(null);
 		setPhones([]);
 		setSelectedPhoneId(null);
+		setSavedPhone(null);
 		try {
 			const res = await fetch(
 				`/api/welcome/phones?wabaId=${encodeURIComponent(waba)}`,
@@ -430,7 +471,24 @@ export const WelcomeWizard = ({
 				};
 				throw new Error(body.error || t("errors.phoneSaveFailed"));
 			}
-			setStep(3);
+			// BORD-1133: the save auto-registers once when Meta's preflight allows
+			// it and reports the outcome; it never fails the save. Stay on this
+			// step so the operator sees the outcome and can finish registration
+			// in the inline panel, then continue.
+			const body = (await res.json().catch(() => ({}))) as {
+				overview?: { channel?: { id?: unknown } };
+				registration?: unknown;
+			};
+			const channelId = body.overview?.channel?.id;
+			setSavedPhone((current) => ({
+				phoneNumberId: selected.id,
+				channelId:
+					typeof channelId === "string" && channelId.length > 0
+						? channelId
+						: null,
+				registration: parseImportRegistrationOutcome(body.registration),
+				saveId: (current?.saveId ?? 0) + 1,
+			}));
 		} catch (error) {
 			setPhoneError(
 				error instanceof Error ? error.message : t("errors.couldNotSavePhone"),
@@ -505,6 +563,7 @@ export const WelcomeWizard = ({
 		if (!recipient) return;
 		setDeliveryStatus("sending");
 		setDeliveryError(null);
+		setDeliveryRegisterCode(null);
 		try {
 			const res = await fetch("/api/welcome/send-test", {
 				method: "POST",
@@ -556,6 +615,9 @@ export const WelcomeWizard = ({
 			};
 			const code = raw.split(":")[0].trim();
 			setDeliveryError(friendly[code] ?? raw);
+			// BORD-1133: 133010 / 131045 mean the number is not registered on the
+			// Cloud API yet; point the operator at the register action.
+			setDeliveryRegisterCode(sendFailureRegistrationCode(raw));
 		}
 	}, [recipient, demoMode, t]);
 
@@ -787,6 +849,7 @@ export const WelcomeWizard = ({
 										setWabaIdInput(e.target.value);
 										setPhones([]);
 										setPhoneError(null);
+										setSavedPhone(null);
 									}}
 									disabled={phonesLoading}
 									onKeyDown={(e) => {
@@ -838,51 +901,141 @@ export const WelcomeWizard = ({
 						{phones.length > 0 && (
 							<div className="flex flex-col gap-2">
 								<p className="text-sm font-medium">{t("phone.selectPhone")}</p>
-								{phones.map((p) => (
-									<label
-										key={p.id}
-										className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors ${
-											selectedPhoneId === p.id
-												? "border-emerald-500 bg-emerald-50/50 dark:border-emerald-400 dark:bg-emerald-950/20"
-												: "border-border hover:border-border/80 bg-background"
-										}`}
-									>
-										<input
-											type="radio"
-											name="phone"
-											value={p.id}
-											checked={selectedPhoneId === p.id}
-											onChange={() => setSelectedPhoneId(p.id)}
-										/>
-										<div className="flex-1">
-											<div className="font-medium">{p.displayPhoneNumber}</div>
-											<div className="text-xs text-muted-foreground">
-												{p.verifiedName} ·{" "}
-												{t("phone.quality", { rating: p.qualityRating })}
+								{phones.map((p) => {
+									const phoneBadge = derivePhoneStatusBadge(p);
+									const metaStatusKnown =
+										(typeof p.status === "string" && p.status.length > 0) ||
+										(typeof p.platformType === "string" &&
+											p.platformType.length > 0);
+									return (
+										<label
+											key={p.id}
+											className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors ${
+												selectedPhoneId === p.id
+													? "border-emerald-500 bg-emerald-50/50 dark:border-emerald-400 dark:bg-emerald-950/20"
+													: "border-border hover:border-border/80 bg-background"
+											}`}
+										>
+											<input
+												type="radio"
+												name="phone"
+												value={p.id}
+												checked={selectedPhoneId === p.id}
+												onChange={() => setSelectedPhoneId(p.id)}
+											/>
+											<div className="flex-1">
+												<div className="font-medium">
+													{p.displayPhoneNumber}
+												</div>
+												<div className="text-xs text-muted-foreground">
+													{p.verifiedName} ·{" "}
+													{t("phone.quality", { rating: p.qualityRating })}
+												</div>
+												{phoneBadge || metaStatusKnown ? (
+													<div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+														{phoneBadge ? (
+															<RegistrationBadge
+																badge={phoneBadge}
+																label={tRegistration(
+																	registrationBadgeKey(phoneBadge),
+																)}
+															/>
+														) : null}
+														{metaStatusKnown ? (
+															<span>
+																{t("phone.metaStatus", {
+																	status: metaValueText(
+																		p.status,
+																		t("phone.metaUnknown"),
+																	),
+																	platformType: metaValueText(
+																		p.platformType,
+																		t("phone.metaUnknown"),
+																	),
+																	codeVerification: metaValueText(
+																		p.codeVerificationStatus,
+																		t("phone.metaUnknown"),
+																	),
+																})}
+															</span>
+														) : null}
+													</div>
+												) : null}
 											</div>
-										</div>
-									</label>
-								))}
+										</label>
+									);
+								})}
 							</div>
 						)}
+
+						{savedPhone && savedPhone.phoneNumberId === selectedPhoneId ? (
+							<div
+								className="flex flex-col gap-3 rounded-lg border border-border/70 p-4"
+								data-testid="welcome-registration"
+							>
+								{savedPhone.registration ? (
+									<p
+										className={`text-sm ${
+											importRegistrationOutcomeTone(savedPhone.registration) ===
+											"success"
+												? "text-emerald-600 dark:text-emerald-400"
+												: importRegistrationOutcomeTone(
+															savedPhone.registration,
+														) === "warning"
+													? "text-amber-700 dark:text-amber-400"
+													: "text-destructive"
+										}`}
+										role={
+											savedPhone.registration.status === "failed"
+												? "alert"
+												: "status"
+										}
+									>
+										{t(
+											`registration.outcome.${importRegistrationOutcomeKey(savedPhone.registration)}`,
+										)}
+									</p>
+								) : null}
+								{savedPhone.channelId ? (
+									<ChannelRegistrationPanel
+										key={`${savedPhone.channelId}-${savedPhone.saveId}`}
+										channelId={savedPhone.channelId}
+										initialError={
+											savedPhone.registration?.status === "failed"
+												? savedPhone.registration
+												: null
+										}
+									/>
+								) : null}
+								<p className="text-xs text-muted-foreground">
+									{t("registration.continueHint")}
+								</p>
+							</div>
+						) : null}
 
 						<div className="flex gap-2">
 							<Button variant="outline" onClick={() => setStep(1)}>
 								{t("actions.back")}
 							</Button>
-							<Button
-								onClick={savePhone}
-								disabled={!selectedPhoneId || phoneSaving}
-							>
-								{phoneSaving ? (
-									<>
-										<Loader2 className="mr-2 size-4 animate-spin" />{" "}
-										{t("actions.saving")}
-									</>
-								) : (
-									t("actions.useThisNumber")
-								)}
-							</Button>
+							{savedPhone && savedPhone.phoneNumberId === selectedPhoneId ? (
+								<Button onClick={() => setStep(3)}>
+									{t("actions.continue")}
+								</Button>
+							) : (
+								<Button
+									onClick={savePhone}
+									disabled={!selectedPhoneId || phoneSaving}
+								>
+									{phoneSaving ? (
+										<>
+											<Loader2 className="mr-2 size-4 animate-spin" />{" "}
+											{t("actions.saving")}
+										</>
+									) : (
+										t("actions.useThisNumber")
+									)}
+								</Button>
+							)}
 						</div>
 					</CardContent>
 				</Card>
@@ -1009,6 +1162,30 @@ export const WelcomeWizard = ({
 								{deliveryError}
 							</p>
 						)}
+						{deliveryRegisterCode ? (
+							<Alert>
+								<AlertDescription className="flex flex-col items-start gap-2">
+									<span>
+										{t("send.registerHint", { code: deliveryRegisterCode })}
+									</span>
+									{savedPhone?.channelId ? (
+										<Button
+											size="sm"
+											variant="outline"
+											onClick={() => setStep(2)}
+										>
+											{t("actions.registerThisNumber")}
+										</Button>
+									) : (
+										<Button asChild size="sm" variant="outline">
+											<Link href="/settings/integrations/channels/whatsapp">
+												{t("actions.registerThisNumber")}
+											</Link>
+										</Button>
+									)}
+								</AlertDescription>
+							</Alert>
+						) : null}
 						<div className="flex gap-2">
 							<Button variant="outline" onClick={() => setStep(4)}>
 								{t("actions.back")}

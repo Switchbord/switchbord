@@ -47,7 +47,14 @@ import {
 	useState,
 	useTransition,
 } from "react";
+import {
+	type ChannelRegistrationBadge,
+	type ChannelRegistrationStatus,
+	deriveRegistrationBadge,
+	isRegistrableChannel,
+} from "@/lib/channel-registration-view";
 import { formatDate } from "@/lib/format-date";
+import { ChannelRegistrationPanel } from "./channel-registration-panel";
 import { ClickToChatGenerator } from "./click-to-chat-generator";
 import { ConfigField } from "./config-field";
 import { ConfigToggle } from "./config-toggle";
@@ -401,6 +408,23 @@ export const SettingsChannelSection = () => {
 	const { overview, setOverview } = useSettingsOverview();
 	const t = useTranslations("settings.channel");
 	const [, startTransition] = useTransition();
+	// BORD-1133: Meta registration state per channel, reported by the inventory
+	// rows' registration panels (absent = not read yet / not registrable).
+	const [registrationBadges, setRegistrationBadges] = useState<
+		Readonly<Record<string, ChannelRegistrationBadge>>
+	>({});
+
+	const handleRegistrationStatus = useCallback(
+		(channelId: string, status: ChannelRegistrationStatus | null) => {
+			const badge = deriveRegistrationBadge(status);
+			setRegistrationBadges((current) =>
+				current[channelId] === badge
+					? current
+					: { ...current, [channelId]: badge },
+			);
+		},
+		[],
+	);
 
 	// ── Channel field state ───────────────────────────────────────────────
 
@@ -548,6 +572,15 @@ export const SettingsChannelSection = () => {
 			: [overview.channel];
 	const phoneNumberIdIsReal = !isPlaceholder(channel.phoneNumberId);
 	const wabaIdIsReal = !isPlaceholder(channel.wabaId);
+	// BORD-1133: when Meta's status is known, "Connected" also requires the
+	// number to be registered on the Cloud API (or managed via coexistence).
+	const idsConfigured = phoneNumberIdIsReal && wabaIdIsReal;
+	const defaultRegistrationBadge = registrationBadges[channel.id];
+	const awaitingRegistration =
+		idsConfigured &&
+		(defaultRegistrationBadge === "pending" ||
+			defaultRegistrationBadge === "needs_verification");
+	const showConnected = idsConfigured && !awaitingRegistration;
 
 	// ── Render ───────────────────────────────────────────────────────────
 
@@ -572,7 +605,11 @@ export const SettingsChannelSection = () => {
 				{t("header.gettingStarted")}
 			</Link>
 
-			<ChannelInventorySection channels={channels} setOverview={setOverview} />
+			<ChannelInventorySection
+				channels={channels}
+				setOverview={setOverview}
+				onRegistrationStatus={handleRegistrationStatus}
+			/>
 
 			{/* ── Channel identity section ──────────────────────────────────────── */}
 			<section className="rounded-lg border border-border/70 p-4 md:p-6 space-y-8">
@@ -786,17 +823,21 @@ export const SettingsChannelSection = () => {
 					<div className="flex flex-wrap items-center gap-2 text-sm">
 						<CircleIcon
 							className={`size-2.5 fill-current ${
-								phoneNumberIdIsReal && wabaIdIsReal
+								showConnected
 									? "text-emerald-500 dark:text-emerald-400"
-									: "text-muted-foreground"
+									: awaitingRegistration
+										? "text-amber-500 dark:text-amber-400"
+										: "text-muted-foreground"
 							}`}
 						/>
 						<span>
-							{phoneNumberIdIsReal && wabaIdIsReal
+							{showConnected
 								? t("connection.connected")
-								: t("connection.notConnected")}
+								: awaitingRegistration
+									? t("connection.notRegistered")
+									: t("connection.notConnected")}
 						</span>
-						{phoneNumberIdIsReal && wabaIdIsReal && (
+						{showConnected && (
 							<Badge
 								className="ml-1 bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
 								variant="outline"
@@ -996,12 +1037,17 @@ export const SettingsChannelSection = () => {
 const ChannelInventorySection = ({
 	channels,
 	setOverview,
+	onRegistrationStatus,
 }: {
 	readonly channels: readonly ChannelSettingsSummary[];
 	readonly setOverview: (
 		overview:
 			| SettingsOverview
 			| ((current: SettingsOverview) => SettingsOverview),
+	) => void;
+	readonly onRegistrationStatus?: (
+		channelId: string,
+		status: ChannelRegistrationStatus | null,
 	) => void;
 }) => {
 	const t = useTranslations("settings.channel.inventory");
@@ -1361,6 +1407,18 @@ const ChannelInventorySection = ({
 										</Button>
 									</div>
 								</div>
+								{/* BORD-1133: Meta registration status + actions for Cloud API numbers */}
+								{isRegistrableChannel(item) &&
+								!isPlaceholder(item.phoneNumberId) ? (
+									<div className="border-t border-border/70 pt-4">
+										<ChannelRegistrationPanel
+											channelId={item.id}
+											onStatusChange={(status) =>
+												onRegistrationStatus?.(item.id, status)
+											}
+										/>
+									</div>
+								) : null}
 							</div>
 						);
 					})

@@ -6,9 +6,27 @@ import {
 import { captureException } from "@repo/observability/error";
 import { resolveProviderApiVersion } from "@repo/whatsapp";
 import { NextResponse } from "next/server";
+import {
+	autoRegisterChannel,
+	type ImportRegistrationOutcome,
+} from "@/lib/meta-phone-registration";
 import { requireChannelConfigAccess } from "@/lib/settings-auth";
 
 const isDemoMode = () => process.env.SWITCHBORD_DEMO_MODE === "1";
+
+// BORD-1133: request the registration fields explicitly (Meta's default
+// projection omits status / platform_type / is_on_biz_app).
+const WELCOME_PHONE_FIELDS = [
+	"id",
+	"display_phone_number",
+	"verified_name",
+	"quality_rating",
+	"code_verification_status",
+	"name_status",
+	"status",
+	"platform_type",
+	"is_on_biz_app",
+].join(",");
 
 interface MetaPhoneRecord {
 	readonly id: string;
@@ -16,7 +34,29 @@ interface MetaPhoneRecord {
 	readonly verified_name?: string;
 	readonly quality_rating?: string;
 	readonly code_verification_status?: string;
+	readonly name_status?: string;
+	readonly status?: string;
+	readonly platform_type?: string;
+	readonly is_on_biz_app?: boolean;
 }
+
+const textOrNull = (value: unknown): string | null =>
+	typeof value === "string" && value.trim() ? value.trim() : null;
+
+/** Registration is advisory here: it can never fail the wizard save. */
+const autoRegisterSafely = async (
+	input: Parameters<typeof autoRegisterChannel>[0],
+): Promise<ImportRegistrationOutcome> => {
+	try {
+		return await autoRegisterChannel(input);
+	} catch (error) {
+		captureException(error, {
+			area: "meta_phone_registration",
+			stage: "welcome_auto_register",
+		});
+		return { status: "failed", error: "registration_action_failed" };
+	}
+};
 
 interface MetaPhoneListResponse {
 	readonly data?: readonly MetaPhoneRecord[];
@@ -88,6 +128,11 @@ export const GET = async (request: Request) => {
 						displayPhoneNumber: "+1 555 010 4321",
 						verifiedName: "Switchbord Demo",
 						qualityRating: "GREEN",
+						codeVerificationStatus: "VERIFIED",
+						status: "CONNECTED",
+						platformType: "CLOUD_API",
+						nameStatus: "APPROVED",
+						isOnBizApp: false,
 					},
 				],
 			});
@@ -112,7 +157,7 @@ export const GET = async (request: Request) => {
 		}
 
 		const response = await fetch(
-			`https://graph.facebook.com/${apiVersion}/${wabaId}/phone_numbers`,
+			`https://graph.facebook.com/${apiVersion}/${encodeURIComponent(wabaId)}/phone_numbers?fields=${encodeURIComponent(WELCOME_PHONE_FIELDS)}`,
 			{
 				headers: {
 					Authorization: `Bearer ${accessToken}`,
@@ -136,6 +181,11 @@ export const GET = async (request: Request) => {
 			verifiedName: row.verified_name ?? "",
 			qualityRating: row.quality_rating ?? "UNKNOWN",
 			codeVerificationStatus: row.code_verification_status ?? "UNKNOWN",
+			status: textOrNull(row.status),
+			platformType: textOrNull(row.platform_type),
+			nameStatus: textOrNull(row.name_status),
+			isOnBizApp:
+				typeof row.is_on_biz_app === "boolean" ? row.is_on_biz_app : null,
 		}));
 
 		return NextResponse.json({ wabaId, phones });
@@ -158,7 +208,7 @@ export const GET = async (request: Request) => {
 
 export const POST = async (request: Request) => {
 	try {
-		const { workspaceId } = await requireChannelConfigAccess();
+		const { workspaceId, userId } = await requireChannelConfigAccess();
 		const body = (await request.json()) as {
 			wabaId?: string;
 			phoneNumberId?: string;
@@ -181,7 +231,6 @@ export const POST = async (request: Request) => {
 
 		// Best-effort telemetry — don't let this break the happy path.
 		try {
-			const { userId } = await requireChannelConfigAccess();
 			const admin = createAdminClient();
 			await (
 				admin as unknown as {
@@ -202,7 +251,17 @@ export const POST = async (request: Request) => {
 			// Swallow telemetry errors
 		}
 
-		return NextResponse.json({ overview });
+		// BORD-1133: best-effort Cloud API registration of the saved channel
+		// (guarded: preflight → canRegister → ledger → workspace PIN → one
+		// register). The outcome is advisory; the save response stays 200.
+		const registration = await autoRegisterSafely({
+			workspaceId,
+			userId,
+			channelId: overview.channel?.id,
+			source: "wizard",
+		});
+
+		return NextResponse.json({ overview, registration });
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });

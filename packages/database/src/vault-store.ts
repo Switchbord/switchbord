@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import type {
 	CredentialValidationStatus,
 	WorkspaceSecretKind,
@@ -895,6 +895,54 @@ const doReadWorkspaceSecret = async (
 				`Set SELF_HOSTED=true to enable env-var fallback.`,
 		);
 	}
+};
+
+const WORKSPACE_PHONE_PIN_KIND = "meta-phone-pin" satisfies WorkspaceSecretKind;
+const SIX_DIGIT_PIN = /^\d{6}$/;
+
+/**
+ * BORD-1133: the workspace's Switchbord-managed two-step PIN (one per
+ * workspace, applied to every number Switchbord registers).
+ *
+ * - An existing 6-digit `meta-phone-pin` is returned as is: `created: false`,
+ *   no write. A vault read error propagates (fail closed: a PIN that may exist
+ *   is never overwritten because it could not be read).
+ * - Otherwise a CSPRNG 6-digit PIN is stored BEFORE this returns (so before any
+ *   Meta call), then re-read (storeWorkspaceSecret already invalidated the read
+ *   cache) and the STORED value is returned: a concurrent first write wins
+ *   consistently. If it cannot be read back, `meta_phone_pin_unavailable`.
+ *
+ * The PIN is never logged and never part of a thrown error message.
+ */
+export const resolveOrCreateWorkspacePhonePin = async (input: {
+	readonly workspaceId: string;
+	readonly actorUserId?: string;
+}): Promise<{ readonly pin: string; readonly created: boolean }> => {
+	const existing = await readWorkspaceSecret({
+		workspaceId: input.workspaceId,
+		kind: WORKSPACE_PHONE_PIN_KIND,
+		allowMissing: true,
+	});
+	if (existing && SIX_DIGIT_PIN.test(existing)) {
+		return { pin: existing, created: false };
+	}
+
+	await storeWorkspaceSecret({
+		workspaceId: input.workspaceId,
+		actorUserId: input.actorUserId,
+		kind: WORKSPACE_PHONE_PIN_KIND,
+		secret: randomInt(0, 1_000_000).toString().padStart(6, "0"),
+	});
+
+	const stored = await readWorkspaceSecret({
+		workspaceId: input.workspaceId,
+		kind: WORKSPACE_PHONE_PIN_KIND,
+		allowMissing: true,
+	});
+	if (!stored || !SIX_DIGIT_PIN.test(stored)) {
+		throw new Error("meta_phone_pin_unavailable");
+	}
+	return { pin: stored, created: true };
 };
 
 export const updateWorkspaceSecretValidation = async (input: {

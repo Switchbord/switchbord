@@ -2,9 +2,29 @@ import {
 	importMetaPhoneNumberForWorkspace,
 	listMetaPhoneNumbersForWorkspace,
 } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
+import {
+	autoRegisterChannel,
+	type ImportRegistrationOutcome,
+} from "@/lib/meta-phone-registration";
 import { requireChannelConfigAccess } from "@/lib/settings-auth";
 import { metaPhoneNumberImportSchema } from "@/lib/settings-schemas";
+
+/** Registration is advisory here: it can never fail the import. */
+const autoRegisterSafely = async (
+	input: Parameters<typeof autoRegisterChannel>[0],
+): Promise<ImportRegistrationOutcome> => {
+	try {
+		return await autoRegisterChannel(input);
+	} catch (error) {
+		captureException(error, {
+			area: "meta_phone_registration",
+			stage: "import_auto_register",
+		});
+		return { status: "failed", error: "registration_action_failed" };
+	}
+};
 
 const mapSettingsError = (error: unknown, fallback: string) => {
 	if (error instanceof Error && error.message === "unauthenticated") {
@@ -43,13 +63,26 @@ export const GET = async (request: Request): Promise<NextResponse> => {
 
 export const POST = async (request: Request): Promise<NextResponse> => {
 	try {
-		const { workspaceId } = await requireChannelConfigAccess();
+		const { workspaceId, userId } = await requireChannelConfigAccess();
 		const payload = metaPhoneNumberImportSchema.parse(await request.json());
 		const result = await importMetaPhoneNumberForWorkspace({
 			...payload,
 			workspaceId,
 		});
-		return NextResponse.json(result, { status: result.imported ? 201 : 200 });
+		// BORD-1133: a newly imported channel gets one best-effort, guarded
+		// registration attempt. An already-imported channel is left alone.
+		const registration: ImportRegistrationOutcome = result.imported
+			? await autoRegisterSafely({
+					workspaceId,
+					userId,
+					channelId: result.channel?.id,
+					source: "import",
+				})
+			: { status: "skipped", reason: "not_imported" };
+		return NextResponse.json(
+			{ ...result, registration },
+			{ status: result.imported ? 201 : 200 },
+		);
 	} catch (error) {
 		return mapSettingsError(error, "meta_phone_number_import_failed");
 	}

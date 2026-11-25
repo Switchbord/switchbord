@@ -185,6 +185,36 @@ Follow these steps in order. Skipping or reordering them (especially steps 5–7
   Click **Done**.
 </Step>
 
+<Step title="Register the number on the WhatsApp Cloud API">
+  A number that WhatsApp Manager shows as **Pending** is connected to your WABA, but it cannot send or receive
+  messages until it is registered on the Cloud API.
+
+  In Switchbord, open **Settings → Channels → WhatsApp** and find the number under **WhatsApp phone numbers**.
+  Its **Cloud API registration** panel shows Meta's live status:
+
+  - **Pending · not registered**: click **Register number**.
+  - **Needs verification**: click **Send code by SMS** or **Send code by voice call**, enter the code Meta sends
+    to the number, click **Verify**, then click **Register number**.
+  - **Connected** or **Coexistence**: nothing to do.
+
+  If Meta reports that the number already has a different two-step PIN, either turn on **Use my existing PIN** and
+  enter it (it is used for that one request and never stored), or click **Reset PIN and register** and confirm.
+  Reset moves the number onto your workspace's single Switchbord-managed two-step PIN.
+
+  <Note>
+    Meta allows 10 register attempts per number per 72 hours. Switchbord stops at 8, shows how many attempts are
+    left, and never retries automatically. When you save a number in the welcome wizard, Switchbord makes one
+    automatic attempt if Meta says the number is ready. See
+    [Registering a pending number](/platform/embedded-signup#registering-a-pending-number) for the full PIN policy.
+  </Note>
+
+  <Warning>
+    If you onboard clients as a Tech Provider, each client must add a payment method to their Messaging account in
+    WhatsApp Manager (**Overview → Add payment method**). Without it, sends fail with error `131042` even after the
+    number shows **Connected**.
+  </Warning>
+</Step>
+
 <Step title="Validate configuration in Switchbord">
   In Switchbord, open **Settings** and run **Validate configuration**.
 
@@ -209,6 +239,10 @@ Follow these steps in order. Skipping or reordering them (especially steps 5–7
 | Webhook callback failure `#N/A:WBxP...` | Meta cannot complete the verify handshake | Check: (1) webhook URL is exactly `https://api.switchbord.ai/webhooks/meta` with no trailing slash; (2) the verify token in Meta matches exactly what is saved in Switchbord — no extra spaces; (3) the WABA must be connected before subscribing the webhook. |
 | `workspace_secret_store_unavailable` | `SUPABASE_DB_URL` is missing from Vercel environment | Contact your Switchbord administrator — this is an infrastructure configuration issue, not a Meta credential issue. |
 | Token works in Meta API Explorer but fails in Switchbord | Token type mismatch | The API Explorer uses a temporary User token. Switchbord requires a permanent System User token. Generate a System User token with the steps above. |
+| Send fails with `133010` | The number is connected but not registered on the Cloud API (WhatsApp Manager shows **Pending**) | Open **Settings → Channels → WhatsApp** and click **Register number** in the number's **Cloud API registration** panel. |
+| `pin_mismatch` (Meta `133005`) | The number already has a different two-step PIN | Turn on **Use my existing PIN** and enter it, or click **Reset PIN and register** to move the number onto the workspace PIN. |
+| `registration_budget_exhausted` or Meta `133016` | Too many register attempts for this number | Switchbord stops at 8 attempts per 72 hours; Meta blocks registration for 72 hours after 10. Wait until the window has passed. |
+| Send fails with `131042` | No payment method on the client's Messaging account | Tech Provider clients must add a payment method in WhatsApp Manager (**Overview → Add payment method**). |
 
 ---
 

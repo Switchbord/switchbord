@@ -185,6 +185,36 @@ Segui questi passaggi in ordine. Saltarli o riordinarli (specialmente i passaggi
   Clicca **Done**.
 </Step>
 
+<Step title="Registra il numero sulla WhatsApp Cloud API">
+  Un numero che WhatsApp Manager mostra come **Pending** è collegato al tuo WABA, ma non può inviare né ricevere
+  messaggi finché non viene registrato sulla Cloud API.
+
+  In Switchbord, apri **Impostazioni → Canali → WhatsApp** e trova il numero in **WhatsApp phone numbers**.
+  Il suo pannello **Registrazione Cloud API** mostra lo stato in tempo reale di Meta:
+
+  - **In attesa · non registrato**: clicca **Registra numero**.
+  - **Verifica richiesta**: clicca **Invia codice via SMS** o **Invia codice con chiamata vocale**, inserisci il codice
+    che Meta invia al numero, clicca **Verifica**, poi clicca **Registra numero**.
+  - **Connesso** o **Coesistenza**: non serve fare nulla.
+
+  Se Meta segnala che il numero ha già un PIN in due passaggi diverso, attiva **Usa il mio PIN esistente** e
+  inseriscilo (viene usato solo per quella richiesta e non viene mai salvato), oppure clicca **Reimposta PIN e registra**
+  e conferma. La reimpostazione porta il numero sull'unico PIN in due passaggi gestito da Switchbord per il tuo workspace.
+
+  <Note>
+    Meta consente 10 tentativi di registrazione per numero ogni 72 ore. Switchbord si ferma a 8, mostra quanti
+    tentativi restano e non riprova mai automaticamente. Quando salvi un numero nel wizard di benvenuto, Switchbord
+    fa un tentativo automatico se Meta indica che il numero è pronto. Vedi
+    [Registrare un numero in attesa](/it/platform/embedded-signup#registrare-un-numero-in-attesa) per la policy completa del PIN.
+  </Note>
+
+  <Warning>
+    Se fai l'onboarding di clienti come Tech Provider, ogni cliente deve aggiungere un metodo di pagamento al proprio
+    Messaging account in WhatsApp Manager (**Overview → Add payment method**). Senza, gli invii falliscono con l'errore
+    `131042` anche dopo che il numero risulta **Connected**.
+  </Warning>
+</Step>
+
 <Step title="Valida la configurazione in Switchbord">
   In Switchbord, apri **Settings** ed esegui **Validate configuration**.
 
@@ -209,6 +239,10 @@ Segui questi passaggi in ordine. Saltarli o riordinarli (specialmente i passaggi
 | Fallimento del callback webhook `#N/A:WBxP...` | Meta non riesce a completare l'handshake di verifica | Controlla: (1) l'URL del webhook è esattamente `https://api.switchbord.ai/webhooks/meta` senza slash finale; (2) il verify token in Meta corrisponde esattamente a quello salvato in Switchbord — nessuno spazio extra; (3) il WABA deve essere collegato prima di sottoscrivere il webhook. |
 | `workspace_secret_store_unavailable` | `SUPABASE_DB_URL` manca dall'ambiente Vercel | Contatta il tuo amministratore Switchbord — questo è un problema di configurazione dell'infrastruttura, non un problema di credenziali Meta. |
 | Il token funziona nel Meta API Explorer ma fallisce in Switchbord | Mismatch del tipo di token | L'API Explorer usa un token Utente temporaneo. Switchbord richiede un token System User permanente. Genera un token System User con i passaggi sopra. |
+| L'invio fallisce con `133010` | Il numero è collegato ma non registrato sulla Cloud API (WhatsApp Manager mostra **Pending**) | Apri **Impostazioni → Canali → WhatsApp** e clicca **Registra numero** nel pannello **Registrazione Cloud API** del numero. |
+| `pin_mismatch` (Meta `133005`) | Il numero ha già un PIN in due passaggi diverso | Attiva **Usa il mio PIN esistente** e inseriscilo, oppure clicca **Reimposta PIN e registra** per portare il numero sul PIN del workspace. |
+| `registration_budget_exhausted` o Meta `133016` | Troppi tentativi di registrazione per questo numero | Switchbord si ferma a 8 tentativi ogni 72 ore; Meta blocca la registrazione per 72 ore dopo 10. Attendi che la finestra sia trascorsa. |
+| L'invio fallisce con `131042` | Nessun metodo di pagamento sul Messaging account del cliente | I clienti di un Tech Provider devono aggiungere un metodo di pagamento in WhatsApp Manager (**Overview → Add payment method**). |
 
 ---
 

@@ -32,6 +32,7 @@ import {
 	invalidateWorkspaceSecret,
 	listWorkspaceSecretBindings,
 	readWorkspaceSecret,
+	resolveOrCreateWorkspacePhonePin,
 	resolveWorkspaceByVerifyToken,
 	storeWorkspaceSecret,
 	updateWorkspaceSecretValidation,
@@ -394,5 +395,44 @@ describe("misconfiguration fails closed", () => {
 		);
 		await expect(store()).rejects.toThrow(/^vault_kms_config_error/);
 		expect(kms.calls).toEqual({ generateDataKey: 0, decrypt: 0 });
+	});
+});
+
+// ── BORD-1133: resolveOrCreateWorkspacePhonePin (kms backend) ─────────────────
+
+describe("resolveOrCreateWorkspacePhonePin (VAULT_BACKEND=kms)", () => {
+	it("creates, stores and re-reads the workspace PIN through the envelope store", async () => {
+		const created = await resolveOrCreateWorkspacePhonePin({
+			workspaceId: WS_A,
+			actorUserId: "0b0f6f3e-2000-4000-8000-000000000002",
+		});
+
+		expect(created.created).toBe(true);
+		expect(created.pin).toMatch(/^\d{6}$/);
+		const [[, upsert]] = rpcCalls("sb_tenant_secret_upsert");
+		expect(upsert).toMatchObject({
+			p_workspace_id: WS_A,
+			p_secret_kind: "meta-phone-pin",
+		});
+		expect(JSON.stringify(upsert)).not.toContain(created.pin);
+
+		// Second call: the PIN exists → returned with no new write.
+		await expect(
+			resolveOrCreateWorkspacePhonePin({ workspaceId: WS_A }),
+		).resolves.toEqual({ pin: created.pin, created: false });
+		expect(rpcCalls("sb_tenant_secret_upsert")).toHaveLength(1);
+		expect(PoolMock).not.toHaveBeenCalled();
+	});
+
+	it("keeps PINs workspace-scoped", async () => {
+		const a = await resolveOrCreateWorkspacePhonePin({ workspaceId: WS_A });
+		const b = await resolveOrCreateWorkspacePhonePin({ workspaceId: WS_B });
+		expect(rpcCalls("sb_tenant_secret_upsert")).toHaveLength(2);
+		await expect(
+			resolveOrCreateWorkspacePhonePin({ workspaceId: WS_A }),
+		).resolves.toEqual({ pin: a.pin, created: false });
+		await expect(
+			resolveOrCreateWorkspacePhonePin({ workspaceId: WS_B }),
+		).resolves.toEqual({ pin: b.pin, created: false });
 	});
 });

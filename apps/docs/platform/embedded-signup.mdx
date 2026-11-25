@@ -48,13 +48,42 @@ The server-side check is deliberate defense in depth: flipping the client flag a
    - inspects the token with `debugToken` and requires both `whatsapp_business_management` and `whatsapp_business_messaging` scopes;
    - if Meta's granular scopes enumerate granted WABA ids, the supplied `wabaId` **must** be in that list — a client-supplied WABA id is never trusted blindly;
    - confirms the phone number actually belongs to that WABA via `listWabaPhoneNumbers` before doing anything else;
-   - generates and stores a one-time 6-digit registration PIN (`meta-phone-pin` secret) and calls `registerPhoneNumberForCloudApi` — a Meta registration failure (already registered, 2FA mismatch on migrate) is tolerated and reported back as `phoneRegistered: false` rather than failing the whole request;
    - generates a per-workspace verify token and subscribes the Switchbord app to the WABA with a workspace-scoped `override_callback_uri` (`.../webhooks/meta?w=<workspaceId>`);
+   - **then** registers the number on the Cloud API once, through the same guarded path as the **Register number** action in Settings (see [Registering a pending number](#registering-a-pending-number)): it is skipped when Meta already reports the number as `CONNECTED` on `CLOUD_API` or as a coexistence number, it uses the workspace's Switchbord-managed two-step PIN (`meta-phone-pin`, reused rather than overwritten) and it counts against the attempt limit. A registration failure (for example a two-step PIN mismatch on migrate) is tolerated and reported back as `phoneRegistered: false` with a mapped `registrationError` rather than failing the whole request;
    - resolves which credential slot this WABA's token belongs in (see below), stores the token, and imports the phone number into a channel.
-5. The response never contains the access token, the PIN, the verify token, `META_APP_SECRET`, or any `appsecret_proof` — only `channelId`, `wabaId`, `phoneNumberId`, `displayName`, `phoneRegistered`, and `marketingMessagesEnabled`.
+5. The response never contains the access token, the PIN, the verify token, `META_APP_SECRET`, or any `appsecret_proof` — only `channelId`, `wabaId`, `phoneNumberId`, `displayName`, `phoneRegistered`, and `marketingMessagesEnabled`, plus `registrationError` (`error`, and Meta's `metaCode`, `fbtraceId`, `detail` and `retryAfterSec` when known) when `phoneRegistered` is `false`. `phoneRegistered` is `true` when the number was registered now, was already connected, or is a coexistence number.
 
 <Warning>
 The exchange route enforces a strict secret-leak invariant: `detail` fields on error responses may only ever carry Meta's own sanitized error message. Tokens, PINs, verify tokens, and the app secret are never logged, captured in exception telemetry, or echoed back to the browser.
+</Warning>
+
+## Registering a pending number
+
+A number that WhatsApp Manager shows as **Pending** is connected to the WABA but not registered on the WhatsApp Cloud API, so it cannot send or receive messages. You can register it from Switchbord:
+
+1. Open **Settings → Channels → WhatsApp**. Under **WhatsApp phone numbers**, every Cloud API number with a numeric phone number ID has a **Cloud API registration** panel. It shows Meta's live status (status, platform, code verification and display name) and a badge: **Pending · not registered**, **Needs verification**, **Connected**, **Coexistence** or **Status unavailable**. **Refresh status** reads it again; reading the status never changes anything at Meta.
+2. If the badge is **Needs verification**, click **Send code by SMS** or **Send code by voice call**, enter the code that Meta sends to the number, and click **Verify**.
+3. Click **Register number**. Switchbord sends exactly one register request to Meta and then reads the status again. WhatsApp Manager can take a few minutes to show the number as **Connected**.
+4. If Meta answers that the number already has a different two-step PIN, either turn on **Use my existing PIN** and enter that PIN, or click **Reset PIN and register** and confirm the dialog.
+
+Meta can also require a fix in WhatsApp Manager first: a display name that is not approved, or a WhatsApp Business Account review that is not approved. The panel lists these blockers and keeps **Register number** disabled until a refresh shows them resolved. Numbers in **Coexistence** (also running in the WhatsApp Business app) are managed by Meta, so Switchbord never registers them. Every error shows an actionable message plus Meta's error code and `fbtrace_id` when Meta returned them; include both when you contact support.
+
+### Two-step PIN policy
+
+- Switchbord manages **one two-step verification PIN per workspace** (the `meta-phone-pin` secret). It is created once, before the first registration, stored in the Vault, and reused for every number Switchbord registers in that workspace. It is never shown in the UI, returned by the API or logged.
+- **Use my existing PIN** sends the 6-digit PIN you type for that one request only. Switchbord never stores it, and the field is cleared as soon as you submit.
+- **Reset PIN and register** converges a number onto the workspace PIN: it replaces the number's current two-step PIN with the workspace PIN, then registers the number once. Anyone who relied on the old PIN needs the workspace PIN afterwards, so this action always asks for confirmation.
+
+### Attempt limits
+
+Meta allows **10 register attempts per number in any 72-hour window**; after that, registration is blocked for 72 hours (error `133016`). Switchbord keeps its own ledger and stops at **8 attempts per number per 72 hours**, which leaves headroom under Meta's limit. The panel shows how many attempts are left. Each click on **Register number** or **Reset PIN and register** is one attempt: Switchbord never retries a registration automatically, and every action is disabled while a request is in flight. Attempts made outside Switchbord are not in the local ledger but still count at Meta.
+
+### Automatic registration on import
+
+When you save a number in the welcome wizard (**Use this number**) or import one from the WABA's phone number list, Switchbord makes **one** registration attempt when Meta's status check says the number can be registered (not connected yet, not coexistence, no blockers, attempts left). Registration never makes the save fail: the wizard shows the outcome and the same registration panel, so you can finish with **Send code** and **Verify** or **Reset PIN and register** right there, or later in Settings.
+
+<Warning>
+Tech Provider clients must add a payment method to their own Messaging account in WhatsApp Manager (**Overview → Add payment method**), because Meta bills them directly. Without one, sends fail with error `131042` even when the number shows **Connected**. Solution Partners share their credit line instead.
 </Warning>
 
 ## Multi-WABA token isolation
@@ -82,7 +111,7 @@ This is transparent to operators — there is no per-WABA token field to manage 
 
 - Check `whatsapp_provider_accounts` for the workspace: the default row has `is_default = true` and `credential_secret_kind = 'meta-access-token'`; every additional WABA row has its own `credential_secret_kind` slot and `is_default = false`.
 - A send for a non-default WABA that reports the wrong sender number almost always means its provider account's `credential_secret_kind` is missing or points at the wrong slot — check `setProviderAccountCredentialKind` was called during that WABA's onboarding.
-- If Embedded Signup completed but `phoneRegistered` came back `false`, the phone number connected to the channel but is not yet registered for Cloud API sends — finish registration from Settings before expecting sends to go out.
+- If Embedded Signup completed but `phoneRegistered` came back `false`, the phone number is connected to the channel but not yet registered for Cloud API sends. Open **Settings → Channels → WhatsApp** and click **Register number** in that number's **Cloud API registration** panel (see [Registering a pending number](#registering-a-pending-number)); the `registrationError` in the exchange response says why the automatic attempt failed. Meta expects numbers onboarded through Embedded Signup to be registered within 14 days; after that, the signup has to be repeated.
 
 ## See also
 
