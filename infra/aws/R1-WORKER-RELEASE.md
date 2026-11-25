@@ -25,10 +25,16 @@ Rollback and reconcile both create a new Terraform-managed revision of the **pri
 
 The trusted comparator is the privately retained `worker-deploy-96d8843b-t5.json`, **SHA-256 `519b669527d526069bdfcc7421f55d5887dbd886b2287a545785aac147939b0b`**, not a hash calculated from the new plan. Never adopt a fresh candidate as its own reference or re-pin a changed baseline to get a PASS. Any difference not explicitly covered requires new independent review. Record the exact plan invocation below: plan JSON does not attest the argv or prove freshness.
 
-After authorization, use Terraform 1.11.4 and the reviewed provider lock, with refresh and locking enabled. Use a unique private directory `$RUN` (`0700`, `umask 077`), set `$REFERENCE` to the verified archive path, `$MODE` per the table and `$REVISION_ARG` as a Bash array: empty for forward, `(--r1-candidate-revision "$N")` otherwise. Do not run this against the archived binary. From the verified `infra/aws/foundation` checkout, stop on any nonzero exit:
+After authorization, use Terraform 1.11.4 and the reviewed provider lock, with refresh and locking enabled. Use a unique private directory `$RUN` (`0700`, `umask 077`), set `$REFERENCE` to the verified archive path, `$MODE` per the table and `$REVISION_ARG` as a Bash array: empty for forward, `(--r1-candidate-revision "$N")` otherwise. Do not run this against the archived binary. Use the verified Terraform executable, not a shell alias/wrapper. Run this block as a Bash script from the verified `infra/aws/foundation` checkout; it must stop on any nonzero exit:
 
 ```bash
-terraform plan -input=false -out="$RUN/worker.tfplan" \
+set -e
+umask 077
+if [[ -v TF_CLI_ARGS || -v TF_CLI_ARGS_plan || -v TF_CLI_ARGS_show || -v TF_CLI_ARGS_apply ]]; then
+  printf '%s\n' 'NO-GO: inherited Terraform CLI argument overrides' >&2
+  exit 1
+fi
+terraform plan -input=false -refresh=true -lock=true -out="$RUN/worker.tfplan" \
   -target=aws_ecs_task_definition.worker \
   -target=aws_ecs_service.worker \
   -target=aws_cloudwatch_log_metric_filter.worker_errors \
@@ -41,7 +47,7 @@ python3 -B ../scripts/review_worker_plan.py "$RUN/worker.plan.json" --mode "$MOD
   "${REVISION_ARG[@]}" > "$RUN/worker.verdict.json"
 ```
 
-Require a `PASS` and bind the private binary SHA-256 to the same invocation and the gate's `plan_json_sha256` (independently decode the exact binary and verify the JSON hash). Record mode, current/target identities, source/lock/pin hashes, state context, approval and a freshness deadline. Pin the bundle read-only and recheck both hashes, the live image/service identity, and §3 immediately before any separately approved apply. Only that exact binary may be applied; no implicit replan, `-refresh=false`, `-replace`, two-target shortcut, or direct ECS registration. Keep all plan/state artifacts private and untracked; verdicts do not print plan values. A changed/expired plan or interrupted cutover invalidates approval.
+Require a `PASS` and bind the private binary SHA-256 to the same invocation and the gate's `plan_json_sha256` (independently decode the exact binary and verify the JSON hash). Record mode, current/target identities, source/lock/pin hashes, state context, approval and a freshness deadline. Pin the bundle read-only and recheck both hashes, the live image/service identity, and §3 immediately before any separately approved apply. Repeat the argument-override check in the apply environment and require locking (`-lock=true`). Only that exact binary may be applied; no implicit replan, `-refresh=false`, `-replace`, two-target shortcut, or direct ECS registration. Keep all plan/state artifacts private and untracked; verdicts do not print plan values. A changed/expired plan or interrupted cutover invalidates approval.
 
 The comparator covers the entire JSON graph, including variables, checks, prior/planned state, outputs and their unknown/sensitive masks, and every managed action. The three monitors and all dependencies are no-op. No first-start or legacy update behavior changes. R1 allows `complete:false` only for the matched graph (`applyable:true`, `errored:false`). The replacement drops provider-computed ARN, family ARN, ID, revision and fault-injection values; require fault injection false in the before state and on actual readback. The known `ipc_mode`/`pid_mode` empty-string to null and the two omitted empty ECS container defaults (`systemControls`, `volumesFrom`) are the only semantic allowances when establishing the archived task is image-only. The graph comparison ignores only timestamp value, change/relevant-path ordering, container JSON encoding, and empty vs omitted drift list; the archive still pins all actual before/after shapes. ECR digest and runtime identity are outside Terraform's tag-only plan.
 

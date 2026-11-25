@@ -113,6 +113,11 @@ class WorkerR1Test(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout)["plan_json_sha256"],
                          hashlib.sha256(json.dumps(plan).encode()).hexdigest())
 
+    def test_legacy_update_accepts_existing_option_abbreviation(self):
+        plan = fixture()
+        plan["complete"] = True
+        self.assert_verdict(self.run_gate(plan, "update", extra=("--expect-d", "1")), 0)
+
     def test_rollback_and_reconcile_are_separate(self):
         for mode in ("r1-rollback", "r1-reconcile"):
             with self.subTest(mode=mode):

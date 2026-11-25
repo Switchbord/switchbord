@@ -100,7 +100,7 @@ def same_modulo_empty(left, right) -> bool:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser = argparse.ArgumentParser()
     parser.add_argument("plan_json")
     parser.add_argument("--mode", choices=("create", "update", *R1_MODES), default="create")
     parser.add_argument("--expect-desired", type=int, choices=(0, 1))
