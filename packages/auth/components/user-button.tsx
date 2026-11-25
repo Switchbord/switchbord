@@ -17,6 +17,8 @@ import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
+import { getSessionEmailAction, signOutAction } from "../actions";
+import { AUTH_SIGNED_OUT_EVENT, useAuthBackend } from "../backend-context";
 import { createBrowserSupabaseClient } from "../client";
 
 export type UserButtonLabels = {
@@ -71,9 +73,21 @@ export const UserButton = ({
 	);
 	const [error, setError] = useState<string | null>(null);
 	const [isPending, startTransition] = useTransition();
+	const authBackend = useAuthBackend();
 
 	useEffect(() => {
 		if (initialEmail) return;
+		if (authBackend === "cognito") {
+			let active = true;
+			void getSessionEmailAction().then(({ email: sessionEmail }) => {
+				if (active) {
+					setEmail(sessionEmail ?? labels.operatorFallback);
+				}
+			});
+			return () => {
+				active = false;
+			};
+		}
 		const supabase = createBrowserSupabaseClient();
 
 		void supabase.auth.getUser().then(({ data, error: userError }) => {
@@ -84,7 +98,7 @@ export const UserButton = ({
 
 			setEmail(data.user?.email ?? labels.operatorFallback);
 		});
-	}, [initialEmail, labels.operatorFallback]);
+	}, [authBackend, initialEmail, labels.operatorFallback]);
 
 	const accountName = useMemo(() => {
 		const name = displayName?.trim();
@@ -104,6 +118,21 @@ export const UserButton = ({
 			// device gets a clean anonymous session rather than inheriting this
 			// operator's identity.
 			onBeforeSignOut?.();
+
+			if (authBackend === "cognito") {
+				void signOutAction().then((result) => {
+					if (!result.ok) {
+						setError(result.error);
+						return;
+					}
+
+					// httpOnly cookies are gone; tell same-tab listeners (inbox cache).
+					window.dispatchEvent(new CustomEvent(AUTH_SIGNED_OUT_EVENT));
+					router.push("/sign-in" as Route);
+					router.refresh();
+				});
+				return;
+			}
 
 			const supabase = createBrowserSupabaseClient();
 

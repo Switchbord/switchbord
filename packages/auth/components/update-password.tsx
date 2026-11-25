@@ -24,6 +24,11 @@ import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState, useTransition } from "react";
+import {
+	getPasswordRecoveryStateAction,
+	updatePasswordAction,
+} from "../actions";
+import { useAuthBackend } from "../backend-context";
 import { createBrowserSupabaseClient } from "../client";
 
 export type UpdatePasswordLabels = {
@@ -79,8 +84,22 @@ export const UpdatePassword = ({
 	const [success, setSuccess] = useState(false);
 	const [sessionReady, setSessionReady] = useState(false);
 	const [isPending, startTransition] = useTransition();
+	const authBackend = useAuthBackend();
 
 	useEffect(() => {
+		if (authBackend === "cognito") {
+			// The reset code sits in the httpOnly recovery cookie /auth/callback set.
+			let active = true;
+			void getPasswordRecoveryStateAction().then(({ ready }) => {
+				if (active && ready) {
+					setSessionReady(true);
+				}
+			});
+			return () => {
+				active = false;
+			};
+		}
+
 		const supabase = createBrowserSupabaseClient();
 
 		// First check if we already have a session (PKCE path — /auth/callback already set it)
@@ -99,7 +118,7 @@ export const UpdatePassword = ({
 			});
 			return () => subscription.unsubscribe();
 		});
-	}, []);
+	}, [authBackend]);
 
 	const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
@@ -113,6 +132,18 @@ export const UpdatePassword = ({
 			return;
 		}
 		startTransition(() => {
+			if (authBackend === "cognito") {
+				void updatePasswordAction({ password }).then((result) => {
+					if (!result.ok) {
+						setError(result.error);
+						return;
+					}
+					setSuccess(true);
+					// Redirect to root after short delay
+					setTimeout(() => router.push("/"), 2000);
+				});
+				return;
+			}
 			const supabase = createBrowserSupabaseClient();
 			void supabase.auth
 				.updateUser({ password })
