@@ -25,6 +25,8 @@ import type { Route } from "next";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
+import { signInAction } from "../actions";
+import { useAuthBackend } from "../backend-context";
 import { createBrowserSupabaseClient } from "../client";
 import { appendNextParam, sanitizeNextPath } from "./redirect-paths";
 
@@ -79,12 +81,28 @@ export const SignIn = ({
 	);
 	const callbackError = searchParams.get("error");
 	const signUpPath = appendNextParam("/sign-up" as Route, nextPath);
+	const authBackend = useAuthBackend();
 
 	const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
 		setError(null);
 
 		startTransition(() => {
+			if (authBackend === "cognito") {
+				void signInAction({ email, password, next: nextPath }).then(
+					(result) => {
+						if (!result.ok) {
+							setError(result.error);
+							return;
+						}
+
+						router.push(result.redirectTo as Route);
+						router.refresh();
+					},
+				);
+				return;
+			}
+
 			const supabase = createBrowserSupabaseClient();
 
 			void supabase.auth

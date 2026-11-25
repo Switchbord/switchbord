@@ -2,6 +2,46 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.172 — 2026-11-25
+
+### Added
+- **Infra:** Terraform for the Cognito user pool, the trigger Lambda and the admin role, plus a Cognito plan gate. It is not applied (BORD-1112).
+
+## v0.18.171 — 2026-11-19
+
+### Changed
+- **Auth:** the v1 sign-in, sign-up, reset and invite pages and `/auth/callback` now route through the `AUTH_BACKEND` adapter. The markup is byte-identical to v0.18.163, and the Supabase behaviour is unchanged while the flag is unset (BORD-1112).
+
+## v0.18.170 — 2026-11-19
+
+### Added
+- **Auth (Cognito, off by default):** server-side Cognito flows and auth server actions for sign-in, sign-up and confirm, reset, invite acceptance, sign-out and refresh. They are behind `AUTH_BACKEND`, so the Supabase path is unchanged (BORD-1112).
+
+## v0.18.169 — 2026-11-19
+
+### Security
+- **Meta webhooks: a delivery can no longer be stored or processed for a workspace other than the one whose signing secret verified it** (BORD-1131).
+  - Before, an event signed with one workspace's own secret could be routed to another workspace through the WABA id in its payload.
+  - A workspace lookup error used to fall back to the `?w=` hint. It now returns a retriable 503, and the hint's secret is never used.
+  - Storage is pinned to the verified workspace. The payload's phone and WABA must both route to that workspace, otherwise the delivery is rejected with nothing stored.
+  - Lookups now treat database errors as errors, instead of "not found".
+  - Unchanged: payloads with no phone or WABA, `?w=` registrations (BORD-298) and self-hosted `WEBHOOK_SIGNATURE_SECRET`.
+
+## v0.18.168 — 2026-11-18
+
+### Added
+- **Auth:** an `AUTH_BACKEND` flag (default `supabase`, unchanged behaviour) and the Cognito session core: access-token verification against JWKS, `__Host-` httpOnly session cookies and refresh (BORD-1112).
+
+## v0.18.167 — 2026-11-18
+
+### Added
+- **Auth (Cognito, off by default):** the `apps/cognito-triggers` Lambda: user migration that checks existing bcrypt hashes so nobody has to reset a password, pre-sign-up, post-confirmation, pre-token-generation V2 (uid and role claims) and custom messages (BORD-1112). It is not deployed yet.
+
+## v0.18.166 — 2026-11-18
+
+### Added
+- **Auth (Cognito, off by default):** an HMAC-protected identity endpoint and service-role-only identity functions for the upcoming Cognito triggers (BORD-1112). The endpoint returns 404 unless `AUTH_BACKEND=cognito`. The migration targets Aurora and is not applied to the current production database.
+
 ## v0.18.165 — 2026-11-17
 
 ### Fixed

@@ -1,0 +1,23 @@
+{
+	"$schema": "https://turborepo.com/schema.json",
+	"extends": ["//"],
+	"tasks": {
+		"build": {
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/supabase/templates/confirmation.html",
+				"$TURBO_ROOT$/supabase/templates/recovery.html"
+			],
+			"outputs": ["dist/**"]
+		},
+		"test": {
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/scripts/test-hermetic-env.mjs",
+				"$TURBO_ROOT$/supabase/config.toml",
+				"$TURBO_ROOT$/supabase/templates/confirmation.html",
+				"$TURBO_ROOT$/supabase/templates/recovery.html"
+			]
+		}
+	}
+}
