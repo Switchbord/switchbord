@@ -88,7 +88,7 @@ const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
 });
 const writes = () => graph.calls.filter((call) => call.method === "POST");
 
-// Minimal onboarding_events stand-in for the attempt ledger.
+// Minimal audit_logs stand-in for the attempt ledger.
 const ledgerRows: Record<string, unknown>[] = [];
 const ledgerFilter = (onRun: () => unknown) => {
 	const builder: Record<string, unknown> = {
@@ -106,7 +106,7 @@ const fakeAdmin = {
 		select: () =>
 			ledgerFilter(() => ({
 				count: ledgerRows.filter(
-					(row) => row.step_name === "phone_registration_attempt",
+					(row) => row.action === "phone_registration_attempt",
 				).length,
 				error: null,
 			})),

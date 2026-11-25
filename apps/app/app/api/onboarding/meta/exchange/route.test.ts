@@ -118,8 +118,12 @@ const PENDING_STATUS = {
 	healthCanSend: "AVAILABLE",
 };
 
-// Minimal onboarding_events stand-in for the attempt ledger + telemetry.
-type LedgerRow = { step_name: string; metadata: Record<string, unknown> };
+// Minimal stand-in for the audit ledger and separate onboarding telemetry.
+type LedgerRow = {
+	action?: string;
+	step_name?: string;
+	metadata: Record<string, unknown>;
+};
 const ledgerRows: LedgerRow[] = [];
 const ledgerFilter = (onRun: () => unknown) => {
 	const builder: Record<string, unknown> = {
@@ -137,7 +141,7 @@ const fakeAdminClient = () => ({
 		select: () =>
 			ledgerFilter(() => ({
 				count: ledgerRows.filter(
-					(row) => row.step_name === "phone_registration_attempt",
+					(row) => row.action === "phone_registration_attempt",
 				).length,
 				error: null,
 			})),
@@ -525,7 +529,7 @@ describe("POST /api/onboarding/meta/exchange", () => {
 		]);
 		// The attempt is in the ledger with the ES source and no secret.
 		const attempt = ledgerRows.find(
-			(row) => row.step_name === "phone_registration_attempt",
+			(row) => row.action === "phone_registration_attempt",
 		);
 		expect(attempt?.metadata).toMatchObject({
 			phoneNumberId: "phone-1",

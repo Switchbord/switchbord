@@ -36,7 +36,7 @@ const WABA = "2000000000000001";
 const TOKEN = "SLOT_TOKEN_should_never_leak_0001";
 const PIN = "246810";
 
-// ── fake onboarding_events ledger ─────────────────────────────────────────
+// ── fake audit_logs ledger ─────────────────────────────────────────
 type Row = Record<string, unknown> & { metadata: Record<string, unknown> };
 const events: string[] = [];
 const ledger = {
@@ -82,7 +82,7 @@ const filterBuilder = (
 };
 const fakeAdmin = {
 	from: (table: string) => {
-		if (table !== "onboarding_events") throw new Error(`unexpected ${table}`);
+		if (table !== "audit_logs") throw new Error(`unexpected ${table}`);
 		return {
 			select: () =>
 				filterBuilder((rows) => {
@@ -93,11 +93,11 @@ const fakeAdmin = {
 				}),
 			insert: (row: Row) => {
 				const run = () => {
-					events.push(`ledger:insert:${String(row.step_name)}`);
+					events.push(`ledger:insert:${String(row.action)}`);
 					if (ledger.failInsert) return { data: null, error: { message: "x" } };
 					const stored = {
 						id: `row-${ledger.rows.length + 1}`,
-						completed_at: new Date().toISOString(),
+						created_at: new Date().toISOString(),
 						...row,
 					} as Row;
 					ledger.rows.push(stored);
@@ -127,9 +127,11 @@ const seedAttempts = (count: number, outcome = "error") => {
 		ledger.rows.push({
 			id: `seed-${i}`,
 			workspace_id: WS,
-			user_id: USER,
-			step_name: "phone_registration_attempt",
-			completed_at: new Date().toISOString(),
+			actor_user_id: USER,
+			action: "phone_registration_attempt",
+			entity_type: "whatsapp_phone_number",
+			resource_id: PHONE,
+			created_at: new Date().toISOString(),
 			metadata: { phoneNumberId: PHONE, outcome },
 		});
 	}
@@ -458,7 +460,7 @@ describe("autoRegisterChannel", () => {
 			"ledger:insert:phone_registered",
 			"meta:status",
 		]);
-		expect(ledger.rows.map((row) => [row.step_name, row.metadata])).toEqual([
+		expect(ledger.rows.map((row) => [row.action, row.metadata])).toEqual([
 			[
 				"phone_registration_attempt",
 				{
@@ -474,7 +476,7 @@ describe("autoRegisterChannel", () => {
 				{ phoneNumberId: PHONE, channelId: CHANNEL, source: "import" },
 			],
 		]);
-		expect(ledger.rows.every((row) => row.user_id === USER)).toBe(true);
+		expect(ledger.rows.every((row) => row.actor_user_id === USER)).toBe(true);
 		expectNoSecrets(ledger.rows);
 		expectNoSecrets(outcome);
 		expect(storeWorkspaceSecretMock).not.toHaveBeenCalled();

@@ -43,7 +43,7 @@ const SLOT_TOKEN = "SLOT_TOKEN_should_never_leak_0002";
 const WORKSPACE_PIN = "246810";
 const OPERATOR_PIN = "135791";
 
-// ── fake onboarding_events ledger ─────────────────────────────────────────
+// ── fake audit_logs ledger ─────────────────────────────────────────
 type Row = Record<string, unknown> & { metadata: Record<string, unknown> };
 const events: string[] = [];
 const ledger = {
@@ -82,7 +82,7 @@ const filterBuilder = (onRun: (rows: Row[]) => unknown) => {
 };
 const fakeAdmin = {
 	from: (table: string) => {
-		if (table !== "onboarding_events") throw new Error(`unexpected ${table}`);
+		if (table !== "audit_logs") throw new Error(`unexpected ${table}`);
 		return {
 			select: () =>
 				filterBuilder((rows) => {
@@ -93,13 +93,13 @@ const fakeAdmin = {
 				}),
 			insert: (row: Row) => {
 				const run = () => {
-					events.push(`ledger:insert:${String(row.step_name)}`);
+					events.push(`ledger:insert:${String(row.action)}`);
 					if (ledger.failInsert) {
 						return { data: null, error: { message: "db down" } };
 					}
 					const stored = {
 						id: `row-${ledger.rows.length + 1}`,
-						completed_at: new Date().toISOString(),
+						created_at: new Date().toISOString(),
 						...row,
 					} as Row;
 					ledger.rows.push(stored);
@@ -128,9 +128,11 @@ const seedAttempts = (count: number, phoneNumberId = PHONE) => {
 		ledger.rows.push({
 			id: `seed-${i}`,
 			workspace_id: WS,
-			user_id: USER,
-			step_name: "phone_registration_attempt",
-			completed_at: new Date().toISOString(),
+			actor_user_id: USER,
+			action: "phone_registration_attempt",
+			entity_type: "whatsapp_phone_number",
+			resource_id: phoneNumberId,
+			created_at: new Date().toISOString(),
 			metadata: { phoneNumberId, outcome: "error" },
 		});
 	}
@@ -611,9 +613,11 @@ describe("GET preflight (zero writes)", () => {
 		ledger.rows.push({
 			id: "foreign",
 			workspace_id: "another-workspace",
-			user_id: "someone",
-			step_name: "phone_registration_attempt",
-			completed_at: new Date().toISOString(),
+			actor_user_id: "someone",
+			action: "phone_registration_attempt",
+			entity_type: "whatsapp_phone_number",
+			resource_id: PHONE,
+			created_at: new Date().toISOString(),
 			metadata: { phoneNumberId: PHONE, outcome: "error" },
 		});
 		expect((await read(await get())).body).toMatchObject({
@@ -730,7 +734,7 @@ describe("POST register", () => {
 			actorUserId: USER,
 		});
 		expect(storeWorkspaceSecretMock).not.toHaveBeenCalled();
-		expect(ledger.rows.map((row) => [row.step_name, row.metadata])).toEqual([
+		expect(ledger.rows.map((row) => [row.action, row.metadata])).toEqual([
 			[
 				"phone_registration_attempt",
 				{
@@ -870,9 +874,7 @@ describe("POST register", () => {
 		await post({ action: "register" });
 		expect(calls("register")).toHaveLength(2);
 		expect(
-			ledger.rows.filter(
-				(row) => row.step_name === "phone_registration_attempt",
-			),
+			ledger.rows.filter((row) => row.action === "phone_registration_attempt"),
 		).toHaveLength(2);
 	});
 

@@ -440,10 +440,11 @@ const readRegistrationMeta = async (input: {
 	return { ok: true, meta: toMeta(status, wabaReviewStatus) };
 };
 
-// ── Attempt ledger (public.onboarding_events) ─────────────────────────────
-// Rows: step_name = 'phone_registration_attempt', scoped to workspace_id and
-// metadata->>'phoneNumberId', windowed on completed_at (the table has no
-// created_at; user_id is NOT NULL). Rows marked `budget_exhausted` (lost a
+// ── Attempt ledger (public.audit_logs) ──────────────────────────────────
+// audit_logs is server-owned for writes (BORD-1085). Client-writable onboarding
+// telemetry must never be trusted for the budget. Scope by workspace, action,
+// entity and phone resource_id, windowed on created_at. Rows marked
+// `budget_exhausted` (lost a
 // race) or `aborted` (no Meta call was made) are not counted. Count/insert
 // errors FAIL CLOSED; a failed settle update is swallowed. Never the PIN or
 // token in metadata.
@@ -474,7 +475,7 @@ interface LedgerTable {
 }
 
 interface LedgerClient {
-	from(table: "onboarding_events"): LedgerTable;
+	from(table: "audit_logs"): LedgerTable;
 }
 
 class LedgerUnavailableError extends Error {
@@ -503,7 +504,7 @@ interface AttemptMetadata {
 }
 
 const ledgerTable = (): LedgerTable =>
-	(createAdminClient() as unknown as LedgerClient).from("onboarding_events");
+	(createAdminClient() as unknown as LedgerClient).from("audit_logs");
 
 const countAttempts = async (input: {
 	readonly workspaceId: string;
@@ -515,9 +516,10 @@ const countAttempts = async (input: {
 		result = await ledgerTable()
 			.select("id", { count: "exact", head: true })
 			.eq("workspace_id", input.workspaceId)
-			.eq("step_name", PHONE_REGISTRATION_ATTEMPT_STEP)
-			.eq("metadata->>phoneNumberId", input.phoneNumberId)
-			.gte("completed_at", since)
+			.eq("action", PHONE_REGISTRATION_ATTEMPT_STEP)
+			.eq("entity_type", "whatsapp_phone_number")
+			.eq("resource_id", input.phoneNumberId)
+			.gte("created_at", since)
 			.neq("metadata->>outcome", "budget_exhausted")
 			.neq("metadata->>outcome", "aborted");
 	} catch {
@@ -539,8 +541,11 @@ const insertAttempt = async (input: {
 		result = await ledgerTable()
 			.insert({
 				workspace_id: input.workspaceId,
-				user_id: input.userId,
-				step_name: PHONE_REGISTRATION_ATTEMPT_STEP,
+				actor_user_id: input.userId,
+				actor_type: "operator",
+				action: PHONE_REGISTRATION_ATTEMPT_STEP,
+				entity_type: "whatsapp_phone_number",
+				resource_id: input.metadata.phoneNumberId,
 				metadata: input.metadata,
 			})
 			.select("id")
@@ -581,8 +586,11 @@ const recordPhoneRegistered = async (input: {
 	try {
 		await ledgerTable().insert({
 			workspace_id: input.workspaceId,
-			user_id: input.userId,
-			step_name: PHONE_REGISTERED_STEP,
+			actor_user_id: input.userId,
+			actor_type: "operator",
+			action: PHONE_REGISTERED_STEP,
+			entity_type: "whatsapp_phone_number",
+			resource_id: input.phoneNumberId,
 			metadata: {
 				phoneNumberId: input.phoneNumberId,
 				...(input.channelId ? { channelId: input.channelId } : {}),
