@@ -34,6 +34,10 @@ import {
 	MESSAGE_STATUS_UPDATED,
 	TEMPLATE_UPDATED,
 } from "./broadcast-events";
+import {
+	relayBroadcastEvent,
+	resolveServerRealtimeBackend,
+} from "./realtime-relay";
 
 // ---------------------------------------------------------------------------
 // Broadcast message shape
@@ -98,6 +102,15 @@ export const broadcastEvent = async (
 	event: BroadcastEventType,
 	payload: unknown,
 ): Promise<void> => {
+	// BORD-1102 (ADR RT §4.4): REALTIME_BACKEND unset or `supabase` skips this
+	// block, so the Supabase broadcast below runs exactly as before. `both`
+	// adds the AppSync relay flush; `appsync` replaces the Supabase broadcast.
+	// The relay hook never throws and never awaits AWS work.
+	const realtimeBackend = resolveServerRealtimeBackend();
+	if (realtimeBackend !== "supabase") {
+		await relayBroadcastEvent(workspaceId, event, payload);
+		if (realtimeBackend === "appsync") return;
+	}
 	try {
 		const admin: SupabaseClient = createAdminClient();
 

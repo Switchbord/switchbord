@@ -5,12 +5,12 @@ import {
 	timingSafeEqual,
 } from "node:crypto";
 import {
+	lookupWorkspaceByPhoneNumberId,
+	lookupWorkspaceByWabaId,
 	OUTBOX_PRIORITY,
 	queueOutboxJob,
 	recordWebhookEvent,
-	resolveWorkspaceByPhoneNumberId,
 	resolveWorkspaceByVerifyToken,
-	resolveWorkspaceByWabaId,
 	resolveWorkspaceSecret,
 } from "@repo/database";
 import { keys } from "@repo/database/keys";
@@ -507,24 +507,49 @@ const ingestMetaWebhookInner = async (args: IngestInnerArgs) => {
 	// look up the owning workspace so we can fetch the correct signing secret.
 	// This prevents legitimate inbound messages from being rejected as invalid_signature
 	// when the webhook URL was registered without the ?w= query parameter.
+	// BORD-1131: `?w=` is untrusted (any signed-up workspace admin sets its own
+	// signing secret). A workspace that owns the payload's phone/WABA always
+	// replaces it, and a FAILED lookup never falls back to it: it answers a
+	// retriable 503 so Meta redelivers. The hint chooses the secret only when
+	// no workspace owns the payload's phone/WABA (or it carries neither).
 	let resolvedWorkspaceId =
 		workspaceId ?? url.searchParams.get("w") ?? undefined;
-	let resolvedWabaId: string | undefined;
 	markStage("resolve_workspace", resolvedWorkspaceId);
+	let quickParse: unknown;
 	try {
-		const quickParse = JSON.parse(rawBody) as unknown;
-		const earlyPhoneNumberId = extractUnambiguousPhoneNumberId(quickParse);
-		resolvedWabaId = extractTemplateLifecycleWabaId(quickParse);
-		if (earlyPhoneNumberId) {
-			resolvedWorkspaceId =
-				(await resolveWorkspaceByPhoneNumberId(earlyPhoneNumberId)) ??
-				resolvedWorkspaceId;
-		} else if (resolvedWabaId) {
-			resolvedWorkspaceId =
-				(await resolveWorkspaceByWabaId(resolvedWabaId)) ?? resolvedWorkspaceId;
-		}
+		quickParse = JSON.parse(rawBody) as unknown;
 	} catch {
 		// Non-JSON body — signature will fail below; that's correct behaviour.
+	}
+	const earlyPhoneNumberId = extractUnambiguousPhoneNumberId(quickParse);
+	const resolvedWabaId = extractTemplateLifecycleWabaId(quickParse);
+	const routingLookup = earlyPhoneNumberId
+		? await lookupWorkspaceByPhoneNumberId(earlyPhoneNumberId)
+		: resolvedWabaId
+			? await lookupWorkspaceByWabaId(resolvedWabaId)
+			: undefined;
+	if (routingLookup?.kind === "error") {
+		logWebhookIngestionFailure({
+			source,
+			traceId,
+			requestId,
+			bodyHash,
+			bodyLength: rawBody.length,
+			deliveryId,
+			resolvedWorkspaceId: undefined,
+			stage: "resolve_workspace",
+			error: new Error(
+				`workspace lookup by ${earlyPhoneNumberId ? "phone_number_id" : "waba_id"} failed`,
+			),
+		});
+		return buildRetryResponse({
+			requestId,
+			traceId,
+			stage: "resolve_workspace",
+		});
+	}
+	if (routingLookup?.kind === "found") {
+		resolvedWorkspaceId = routingLookup.workspaceId;
 	}
 	markStage("resolve_signature_secret", resolvedWorkspaceId);
 	let signatureSecret: string | undefined;
@@ -645,6 +670,15 @@ const ingestMetaWebhookInner = async (args: IngestInnerArgs) => {
 	// BORD-157: Extract phone_number_id for workspace routing
 	const phoneNumberId = extractUnambiguousPhoneNumberId(payload.data);
 	const wabaId = resolvedWabaId ?? extractTemplateLifecycleWabaId(payload.data);
+	// BORD-1131: storage routes by the payload's phone/WABA. Pin it to the
+	// workspace whose secret verified this delivery so it can never store it
+	// under another one (it throws → 503 instead). Not pinned when unverified,
+	// when no workspace secret was used (self-hosted WEBHOOK_SIGNATURE_SECRET),
+	// or when the payload has no phone/WABA to route by (unchanged).
+	const verifiedWorkspaceId =
+		signatureValid && (phoneNumberId || wabaId)
+			? resolvedWorkspaceId
+			: undefined;
 	markStage("record_webhook_event", resolvedWorkspaceId);
 	const webhookEvent = await recordWebhookEvent({
 		source,
@@ -656,6 +690,7 @@ const ingestMetaWebhookInner = async (args: IngestInnerArgs) => {
 		requestHeaders: normalizedHeaders,
 		rawBody,
 		payload: toJson(payload.data),
+		workspaceId: verifiedWorkspaceId,
 		phoneNumberId,
 		wabaId,
 		traceId, // BORD-207

@@ -1,0 +1,20 @@
+# Switchbord PostgREST bridge: nginx /rest/v1 prefix proxy (BORD-1108, ADR data §3.1).
+#
+# nginx 1.30.7 (stable-alpine, index digest read 2026-11-18). The image ships the njs module
+# that nginx/njs/sb12_bridge.js needs. COPY-only: builds for linux/arm64 and linux/amd64
+# without emulation.
+FROM nginx:stable-alpine@sha256:9e596d26590907ed433eb53c83c4016038025d4e004b15922786ba85c8957264
+
+# The entrypoint renders /etc/nginx/templates/*.template into /etc/nginx/conf.d/ and
+# substitutes only the variables matching NGINX_ENVSUBST_FILTER, so nginx's own $variables
+# stay untouched. Override BRIDGE_UPSTREAM / BRIDGE_LISTEN_PORT at run time if needed.
+ENV BRIDGE_LISTEN_PORT=8080 \
+    BRIDGE_UPSTREAM=127.0.0.1:3000 \
+    NGINX_ENVSUBST_FILTER=^BRIDGE_ \
+    NGINX_ENTRYPOINT_QUIET_LOGS=1
+
+COPY nginx/nginx.conf /etc/nginx/nginx.conf
+COPY nginx/templates/bridge.conf.template /etc/nginx/templates/bridge.conf.template
+COPY nginx/njs/sb12_bridge.js /etc/nginx/njs/sb12_bridge.js
+
+EXPOSE 8080

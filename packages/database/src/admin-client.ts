@@ -10,6 +10,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { keys, resolveSupabaseServerKey } from "../keys";
 import type { Database } from "../types";
+import { createDbBackendFetch } from "./bridge";
 import {
 	instrumentedSupabaseFetch,
 	runOutsideRequestScope,
@@ -32,17 +33,29 @@ import {
  * auto-refresh interval at construction, and an interval registered inside a
  * scope keeps that first request's scope (one tenant's memo) alive for the
  * lifetime of the instance.
+ *
+ * BORD-1108: `createDbBackendFetch` implements DB_BACKEND. Unset/`supabase`
+ * (default) returns `instrumentedSupabaseFetch` itself, so requests are
+ * byte-identical to before. `bridge` sends only /rest/v1 calls to BRIDGE_URL
+ * with a service_role bridge JWT (auth.admin, storage, realtime broadcast and
+ * functions still go to NEXT_PUBLIC_SUPABASE_URL unchanged) and throws here
+ * on any misconfiguration instead of falling back to Supabase.
  */
 let cachedClient: SupabaseClient<Database> | null = null;
 
 export const createAdminClient = (): SupabaseClient<Database> => {
 	if (cachedClient) return cachedClient;
 	const env = keys();
+	const backendFetch = createDbBackendFetch(
+		instrumentedSupabaseFetch,
+		{ role: "service_role" },
+		{ supabaseUrl: env.NEXT_PUBLIC_SUPABASE_URL },
+	);
 	cachedClient = runOutsideRequestScope(() =>
 		createClient<Database>(
 			env.NEXT_PUBLIC_SUPABASE_URL,
 			resolveSupabaseServerKey(env),
-			{ global: { fetch: instrumentedSupabaseFetch } },
+			{ global: { fetch: backendFetch } },
 		),
 	);
 	return cachedClient;

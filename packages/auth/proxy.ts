@@ -1,6 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
+import { resolveAuthBackend, resolveAuthRequestTimeoutMs } from "./backend";
+import type { CookieWrite } from "./cognito/cookies";
 import { keys, resolveSupabasePublicKey } from "./keys";
 
 export interface SessionUpdateResult {
@@ -12,39 +14,15 @@ export interface SessionUpdateResult {
 
 export type AuthDegradedReason = "timeout" | "error";
 
-/**
- * Default hard timeout for `supabase.auth.getUser()` invoked from the edge
- * proxy. Picked to be lower than every Vercel middleware budget (5s on Hobby,
- * 25s on Pro for `nodejs` middleware) so a stalled GoTrue / Supavisor pool
- * never cascades into a `MIDDLEWARE_INVOCATION_TIMEOUT` 504.
- *
- * Tunable via the `AUTH_PROXY_GETUSER_TIMEOUT_MS` env var so we can dial it
- * down further during an incident without a redeploy of every consumer.
- */
-const DEFAULT_GETUSER_TIMEOUT_MS = 2000;
-const MIN_GETUSER_TIMEOUT_MS = 250;
-const MAX_GETUSER_TIMEOUT_MS = 8000;
-
 const HEADER_AUTH_DEGRADED = "x-auth-degraded";
 const HEADER_AUTH_DEGRADED_REASON = "x-auth-degraded-reason";
 
-const resolveGetUserTimeoutMs = (): number => {
-	const raw = process.env.AUTH_PROXY_GETUSER_TIMEOUT_MS;
-	if (!raw) {
-		return DEFAULT_GETUSER_TIMEOUT_MS;
-	}
-	const parsed = Number.parseInt(raw, 10);
-	if (!Number.isFinite(parsed)) {
-		return DEFAULT_GETUSER_TIMEOUT_MS;
-	}
-	if (parsed < MIN_GETUSER_TIMEOUT_MS) {
-		return MIN_GETUSER_TIMEOUT_MS;
-	}
-	if (parsed > MAX_GETUSER_TIMEOUT_MS) {
-		return MAX_GETUSER_TIMEOUT_MS;
-	}
-	return parsed;
-};
+/**
+ * Hard timeout for `supabase.auth.getUser()` (and, in cognito mode, the token
+ * refresh): AUTH_PROXY_GETUSER_TIMEOUT_MS, default 2000 ms, clamped to
+ * 250..8000 ms. See `resolveAuthRequestTimeoutMs` in ./backend.
+ */
+const resolveGetUserTimeoutMs = (): number => resolveAuthRequestTimeoutMs();
 
 const TIMEOUT_SENTINEL = Symbol("auth.getUser.timeout");
 
@@ -75,7 +53,18 @@ const stampDegraded = (
 	response.headers.set(HEADER_AUTH_DEGRADED_REASON, reason);
 };
 
+/**
+ * Refreshes the session for a page request and reports who is signed in.
+ * `AUTH_BACKEND` selects Supabase Auth (default, unchanged) or Cognito.
+ */
 export const updateSession = async (
+	request: NextRequest,
+): Promise<SessionUpdateResult> =>
+	resolveAuthBackend() === "cognito"
+		? updateCognitoSession(request)
+		: updateSupabaseSession(request);
+
+const updateSupabaseSession = async (
 	request: NextRequest,
 ): Promise<SessionUpdateResult> => {
 	let supabaseResponse = NextResponse.next({
@@ -147,6 +136,65 @@ export const updateSession = async (
 		response: supabaseResponse,
 		userId,
 		degraded,
+		degradedReason,
+	};
+};
+
+/**
+ * Cognito (BORD-1112): verify the access cookie locally, refresh it when it is
+ * expired or about to expire. Refreshed or cleared cookies are applied to the
+ * forwarded request (so Server Components see the new token) and to the
+ * response (`Set-Cookie`, copied onto redirects by apps/app/proxy.ts). When
+ * Cognito is unreachable the request is unauthenticated, the cookies are kept
+ * and the degraded headers are stamped, like the Supabase timeout path.
+ */
+const updateCognitoSession = async (
+	request: NextRequest,
+): Promise<SessionUpdateResult> => {
+	let userId: string | null = null;
+	let degradedReason: AuthDegradedReason | null = null;
+	let cookieWrites: readonly CookieWrite[] = [];
+
+	try {
+		const { resolveCognitoSession } = await import("./cognito/session");
+		const result = await resolveCognitoSession({ cookies: request.cookies });
+		userId = result.identity?.uid ?? null;
+		degradedReason = result.degradedReason;
+		cookieWrites = result.cookieWrites;
+	} catch (error) {
+		degradedReason = "error";
+		// Error class only: no token, cookie, config value or path.
+		console.warn(
+			`[auth/proxy] cognito session check failed (${
+				error instanceof Error ? error.name : "unknown"
+			}); treating request as unauthenticated`,
+		);
+	}
+
+	for (const write of cookieWrites) {
+		if (write.options.maxAge === 0) {
+			request.cookies.delete(write.name);
+		} else {
+			request.cookies.set(write.name, write.value);
+		}
+	}
+
+	const response = NextResponse.next({
+		request,
+	});
+
+	for (const write of cookieWrites) {
+		response.cookies.set(write.name, write.value, write.options);
+	}
+
+	if (degradedReason) {
+		stampDegraded(response, degradedReason);
+	}
+
+	return {
+		response,
+		userId,
+		degraded: degradedReason !== null,
 		degradedReason,
 	};
 };
