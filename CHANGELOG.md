@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.191 — 2026-11-25
+
+### Added
+- **Ingress (not deployed):** the `apps/ingress` Lambda for Meta webhooks. It verifies the HMAC signature, stores the raw body in S3, enqueues the C3 ingest message and answers fast, with a 3 MiB body cap (BORD-1110). The Meta webhook URL does not change until cutover.
+
 ## v0.18.190 — 2026-11-25
 
 ### Added

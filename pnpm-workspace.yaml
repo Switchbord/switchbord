@@ -6,6 +6,7 @@ packages:
   - "apps/storybook"
   - "apps/worker"
   - "apps/cognito-triggers"
+  - "apps/ingress"
   - "apps/web"
   - "packages/analytics"
   - "packages/auth"
