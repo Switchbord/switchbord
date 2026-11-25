@@ -520,6 +520,87 @@ describe("bridge mode: /rest/v1 rewrite", () => {
 		).toStrictEqual(["error", "error", "error", "follow"]);
 		expect(base.mock.mock.calls[3][1]).toBe(passthroughInit);
 	});
+
+	// decodeUnreserved makes one pass: "%%32%65" and "%2%65" decode to a new
+	// "%2e", which fetch would resolve as a dot segment of the rewritten URL.
+	it("a decoded path that spells new dot segments never leaves BRIDGE_URL", async () => {
+		const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+		const paths = [
+			"%%32%65%%32%65/%%32%65%%32%65/%%32%65%%32%65/prod/rest/v1/contacts",
+			"%2%65%2%65/x",
+		];
+		for (const env of [
+			bridgeEnv(),
+			bridgeEnv({ BRIDGE_URL: "https://bridge.example.com/sb12" }),
+			bridgeEnv({ BRIDGE_URL: "https://bridge.example.com" }),
+			bridgeEnv({ DB_BRIDGE_TIMING: "log" }),
+		]) {
+			const base = recordingFetch();
+			const bridgeFetch = createDbBackendFetch(
+				base.fetch,
+				{ role: "service_role" },
+				{ env },
+			);
+			for (const path of paths) {
+				const url = `${SUPABASE_URL}/rest/v1/${path}`;
+				await expect(bridgeFetch(url)).rejects.toThrow(TypeError);
+				await expect(bridgeFetch(new URL(url))).rejects.toThrow(TypeError);
+				// A static message: the URL is never echoed.
+				await expect(bridgeFetch(new Request(url))).rejects.toThrow(
+					/^DB_BACKEND=bridge: the REST path leaves BRIDGE_URL$/,
+				);
+			}
+			expect(base.calls).toStrictEqual([]);
+		}
+		// Nothing was sent, so the timing branch logged nothing either.
+		expect(info).not.toHaveBeenCalled();
+	});
+
+	// The same post-condition rejects no legitimate target, whatever the
+	// BRIDGE_URL spelling.
+	it.each([
+		["https://BRIDGE.Example.COM/sb12", "https://bridge.example.com/sb12"],
+		["https://bridge.example.com:443/sb12", "https://bridge.example.com/sb12"],
+		["https://bridge.example.com/sb12/", "https://bridge.example.com/sb12"],
+		["https://bridge.example.com/sb12", "https://bridge.example.com/sb12"],
+		["https://bridge.example.com", "https://bridge.example.com"],
+		["http://127.0.0.1:54329", "http://127.0.0.1:54329"],
+		["http://[::1]:8080", "http://[::1]:8080"],
+		["HTTP://LOCALHOST:3000/sb12/", "http://localhost:3000/sb12"],
+	])("BRIDGE_URL %s: every legitimate target still goes to %s/rest/v1", async (bridgeUrl, bridgeBase) => {
+		const base = recordingFetch();
+		const bridgeFetch = createDbBackendFetch(
+			base.fetch,
+			{ role: "service_role" },
+			{ env: bridgeEnv({ BRIDGE_URL: bridgeUrl }) },
+		);
+		const suffixes = [
+			"",
+			"?select=id",
+			"?",
+			"/",
+			`/contacts?select=id&id=eq.${WS}`,
+			`/contacts?phone_e164=eq.${encodeURIComponent(FICTIONAL_PHONE)}&name=ilike.*a%20b%2Cc*`,
+			"/rpc/claim_next_outbox_job",
+		];
+		for (const suffix of suffixes) {
+			await bridgeFetch(`${SUPABASE_URL}/rest/v1${suffix}`, {
+				headers: {
+					apikey: SERVICE_KEY,
+					Authorization: `Bearer ${SERVICE_KEY}`,
+				},
+			});
+		}
+		expect(base.calls.map((call) => call.input)).toStrictEqual(
+			suffixes.map((suffix) => `${bridgeBase}/rest/v1${suffix}`),
+		);
+		for (const call of base.calls) {
+			expect(call.headers.apikey).toBeUndefined();
+			// Exactly one Authorization value: the bridge JWT.
+			expect(call.headers.authorization).not.toContain(",");
+			verifyBridgeBearer(call.headers.authorization);
+		}
+	});
 });
 
 describe("bridge mode: every other URL passes through untouched", () => {
@@ -614,6 +695,34 @@ describe("bridge mode: every other URL passes through untouched", () => {
 			`${SUPABASE_URL}/storage/v1/object/list/media`,
 		]);
 		expect(base.calls[1].headers.apikey).toBe(SERVICE_KEY);
+	});
+
+	// urlOf, like fetch, stringifies anything but a Request ("[object Object]"),
+	// so a plain { url } object never matches and gets no bridge token.
+	it("a Request-like object that is not a Request: same input and init objects", async () => {
+		const base = vi.fn(
+			async (_input: RequestInfo | URL, _init?: RequestInit) =>
+				new Response("[]", { status: 200 }),
+		);
+		const bridgeFetch = createDbBackendFetch(
+			base as unknown as typeof fetch,
+			{ role: "service_role" },
+			{ env: bridgeEnv() },
+		);
+		const input = { url: `${SUPABASE_URL}/rest/v1/contacts` };
+		const supabaseHeaders = () => ({
+			apikey: SERVICE_KEY,
+			Authorization: `Bearer ${SERVICE_KEY}`,
+		});
+		const init: RequestInit = { headers: supabaseHeaders() };
+		await bridgeFetch(input as unknown as RequestInfo, init);
+		expect(base).toHaveBeenCalledTimes(1);
+		const [call] = base.mock.calls;
+		expect(call).toHaveLength(2);
+		expect(call[0]).toBe(input);
+		expect(call[1]).toBe(init);
+		// The init is not touched: still the Supabase key, no bridge JWT.
+		expect(init).toStrictEqual({ headers: supabaseHeaders() });
 	});
 });
 

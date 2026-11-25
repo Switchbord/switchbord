@@ -12,8 +12,10 @@
  *   a redirect never replays a request elsewhere. The match is decided on
  *   the normalised URL (any spelling of the Supabase REST URL counts); the
  *   path is the normalised remainder and the query string is byte-exact.
- *   Every other URL (auth/v1, storage/v1, realtime/v1, functions/v1, other
- *   hosts) is passed to `baseFetch` untouched, with the same arguments.
+ *   A rewritten URL that would resolve outside `${BRIDGE_URL}/rest/v1` is
+ *   rejected (TypeError) before anything is sent. Every other URL (auth/v1,
+ *   storage/v1, realtime/v1, functions/v1, other hosts) is passed to
+ *   `baseFetch` untouched, with the same arguments.
  *
  * The configuration is resolved when the fetch is created and every error
  * throws there (fail closed, never a silent fallback to Supabase).
@@ -186,6 +188,16 @@ const createBridgeFetch = (
 			return baseFetch(input, init);
 		}
 		const target = `${config.restBase}${suffix}`;
+		// decodeUnreserved can spell new escapes ("%%32%65" -> "%2e") that fetch
+		// resolves as dot segments: the target must stay under BRIDGE_URL.
+		const { href } = new URL(target);
+		if (
+			href !== config.restBase &&
+			!href.startsWith(config.restPrefix) &&
+			!href.startsWith(`${config.restBase}?`)
+		) {
+			throw new TypeError("DB_BACKEND=bridge: the REST path leaves BRIDGE_URL");
+		}
 		const request = input instanceof Request ? input : undefined;
 		// fetch semantics: init.headers, when given, replaces the Request's own.
 		const headers = new Headers(init?.headers ?? request?.headers);
