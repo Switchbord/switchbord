@@ -2,9 +2,29 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Hoisted mocks: createAdminClient must be intercepted before vault-store imports it.
 const rpcMock = vi.hoisted(() => vi.fn());
+const pinClaims = vi.hoisted(() => new Set<string>());
+const claimTable = (table: string) => {
+	if (table !== "audit_logs") throw new Error(`Unexpected table ${table}`);
+	return {
+		insert: async ({ id }: { id: string }) => {
+			if (pinClaims.has(id)) return { error: { code: "23505" } };
+			pinClaims.add(id);
+			return { error: null };
+		},
+		delete: () => ({
+			eq: (_column: string, id: string) => ({
+				eq: async () => {
+					pinClaims.delete(id);
+					return { error: null };
+				},
+			}),
+		}),
+	};
+};
 const createAdminClientMock = vi.hoisted(() =>
 	vi.fn(() => ({
 		rpc: rpcMock,
+		from: claimTable,
 	})),
 );
 
@@ -88,6 +108,7 @@ const setClock = (initial: number) => {
 };
 
 beforeEach(() => {
+	pinClaims.clear();
 	rpcMock.mockReset();
 	createAdminClientMock.mockClear();
 	_resetVaultSecretCache();
@@ -646,9 +667,8 @@ describe("resolveOrCreateWorkspacePhonePin (Vault backend)", () => {
 		expect(bindingInsert?.values).toEqual(
 			expect.arrayContaining([WS, "meta-phone-pin", ACTOR]),
 		);
-		// The first read cached a negative entry; the store invalidated it, so the
-		// re-read hit the vault again instead of the stale "missing" entry.
-		expect(readCalls()).toHaveLength(2);
+		// The lookup is authoritative before and after acquiring the claim, then after storing.
+		expect(readCalls()).toHaveLength(3);
 	});
 
 	it("uses the stored value when a concurrent writer won the race", async () => {
@@ -658,7 +678,8 @@ describe("resolveOrCreateWorkspacePhonePin (Vault backend)", () => {
 
 		await expect(
 			resolveOrCreateWorkspacePhonePin({ workspaceId: WS, actorUserId: ACTOR }),
-		).resolves.toEqual({ pin: "777001", created: true });
+		).resolves.toEqual({ pin: "777001", created: false });
+		expect(pgState.queries).toEqual([]);
 	});
 
 	it("replaces a stored value that is not a 6-digit PIN", async () => {
@@ -705,5 +726,11 @@ describe("resolveOrCreateWorkspacePhonePin (Vault backend)", () => {
 			resolveOrCreateWorkspacePhonePin({ workspaceId: WS, actorUserId: ACTOR }),
 		).rejects.toThrow("meta_phone_pin_unavailable");
 		expect(pgState.storedSecret).toMatch(/^\d{6}$/);
+		const writes = pgState.queries.length;
+		await expect(
+			resolveOrCreateWorkspacePhonePin({ workspaceId: WS }),
+		).rejects.toThrow("meta_phone_pin_unavailable");
+		expect(pgState.queries).toHaveLength(writes);
+		expect(pinClaims.size).toBe(1);
 	});
 });

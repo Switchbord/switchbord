@@ -5,7 +5,7 @@ import type {
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { keys } from "../../keys";
 import type { Database, Json } from "../../types";
-import { readWorkspaceSecret } from "../vault-store";
+import { readStoredWorkspaceSecret, readWorkspaceSecret } from "../vault-store";
 import { expectData, extractPayloadRecord } from "./shared";
 
 export const WHATSAPP_PROVIDER = "meta_whatsapp_cloud" as const;
@@ -394,7 +394,7 @@ export const readWabaManagementCredential = async (input: {
 	const slot = input.credentialKind;
 	const read = async (kind: WabaTokenSecretKind) =>
 		(
-			await readWorkspaceSecret({
+			await readStoredWorkspaceSecret({
 				workspaceId: input.workspaceId,
 				kind,
 				allowMissing: true,

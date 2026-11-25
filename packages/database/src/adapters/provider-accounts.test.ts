@@ -3,6 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // Deterministic vault: token per kind, no pg/Supabase.
 const secretByKind = new Map<string, string | undefined>();
 vi.mock("../vault-store", () => ({
+	readStoredWorkspaceSecret: vi.fn(async (input: { kind: string }) =>
+		secretByKind.get(input.kind),
+	),
 	readWorkspaceSecret: vi.fn(
 		async (input: { kind: string; fallbackValue?: string }) =>
 			secretByKind.has(input.kind)

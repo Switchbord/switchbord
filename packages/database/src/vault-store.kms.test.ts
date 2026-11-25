@@ -5,7 +5,28 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // service-role RPCs are served by an in-memory stand-in; the real SQL is
 // covered by pg-tests/tenant-secrets-kms.pg-test.ts. Synthetic values only.
 const rpcMock = vi.hoisted(() => vi.fn());
-const createAdminClientMock = vi.hoisted(() => vi.fn(() => ({ rpc: rpcMock })));
+const pinClaims = vi.hoisted(() => new Set<string>());
+const claimTable = (table: string) => {
+	if (table !== "audit_logs") throw new Error(`Unexpected table ${table}`);
+	return {
+		insert: async ({ id }: { id: string }) => {
+			if (pinClaims.has(id)) return { error: { code: "23505" } };
+			pinClaims.add(id);
+			return { error: null };
+		},
+		delete: () => ({
+			eq: (_column: string, id: string) => ({
+				eq: async () => {
+					pinClaims.delete(id);
+					return { error: null };
+				},
+			}),
+		}),
+	};
+};
+const createAdminClientMock = vi.hoisted(() =>
+	vi.fn(() => ({ rpc: rpcMock, from: claimTable })),
+);
 const PoolMock = vi.hoisted(() =>
 	vi.fn(function Pool() {
 		throw new Error("pg.Pool must not be used by the kms backend");
@@ -122,6 +143,7 @@ const fakeRpc = async (fn: string, args: Row) => {
 let kms: FakeTenantSecretsKms;
 
 beforeEach(() => {
+	pinClaims.clear();
 	db.envelopes.clear();
 	db.bindings.clear();
 	db.reads.length = 0;
@@ -413,6 +435,7 @@ describe("resolveOrCreateWorkspacePhonePin (VAULT_BACKEND=kms)", () => {
 		expect(upsert).toMatchObject({
 			p_workspace_id: WS_A,
 			p_secret_kind: "meta-phone-pin",
+			p_masked_hint: "••••",
 		});
 		expect(JSON.stringify(upsert)).not.toContain(created.pin);
 
@@ -422,6 +445,38 @@ describe("resolveOrCreateWorkspacePhonePin (VAULT_BACKEND=kms)", () => {
 		).resolves.toEqual({ pin: created.pin, created: false });
 		expect(rpcCalls("sb_tenant_secret_upsert")).toHaveLength(1);
 		expect(PoolMock).not.toHaveBeenCalled();
+	});
+
+	it("blocks a concurrent initializer until the first PIN is visible", async () => {
+		let release = () => {};
+		let entered = () => {};
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const inUpsert = new Promise<void>((resolve) => {
+			entered = resolve;
+		});
+		rpcMock.mockImplementation(async (fn: string, args: Row) => {
+			if (fn === "sb_tenant_secret_upsert") {
+				entered();
+				await gate;
+			}
+			return fakeRpc(fn, args);
+		});
+		const first = resolveOrCreateWorkspacePhonePin({ workspaceId: WS_A });
+		await inUpsert;
+		try {
+			await expect(
+				resolveOrCreateWorkspacePhonePin({ workspaceId: WS_A }),
+			).rejects.toThrow("meta_phone_pin_unavailable");
+		} finally {
+			release();
+		}
+		const created = await first;
+		await expect(
+			resolveOrCreateWorkspacePhonePin({ workspaceId: WS_A }),
+		).resolves.toEqual({ pin: created.pin, created: false });
+		expect(rpcCalls("sb_tenant_secret_upsert")).toHaveLength(1);
 	});
 
 	it("keeps PINs workspace-scoped", async () => {
