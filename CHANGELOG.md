@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.183 — 2026-11-25
+
+### Added
+- **Tenant secrets:** a Vault-to-KMS migration script, dry-run by default, that never overwrites a newer envelope (BORD-1113). It has not been run.
+
 ## v0.18.182 — 2026-11-25
 
 ### Added
