@@ -268,6 +268,100 @@ class ReviewPlanTest(unittest.TestCase):
         self.assert_fail(plan(noop_changes() + vercel_media_creates(json.dumps(trust))), "--allow-noop",
                          expect=f"matches {VERCEL_HOST}:sub with StringLike; only StringEquals is allowed")
 
+    # ADR q §11 (BORD-1110): HTTP API + Lambda ingress through the shared gate. Integrations, routes and
+    # Lambda permissions have no name or tags in the AWS API, an HTTP API's default stage is literally
+    # "$default", and a Lambda's `role` is its execution role ARN. Without these rules every later plan
+    # of the shared root fails on those no-op entries.
+    def review_summary(self, plan_doc, *flags):
+        with tempfile.TemporaryDirectory() as tmp:
+            path, out = os.path.join(tmp, "plan.json"), os.path.join(tmp, "summary.json")
+            with open(path, "w") as handle:
+                json.dump(plan_doc, handle)
+            result = subprocess.run([sys.executable, SCRIPT, path, "--summary-out", out, *flags],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            with open(out) as handle:
+                return json.load(handle)
+
+    def test_ingress_creates_pass(self):
+        self.assert_pass(plan(noop_changes() + ingress_changes()), "--allow-noop")
+
+    def test_ingress_noops_pass_in_later_plans(self):
+        self.assert_pass(plan(noop_changes() + ingress_changes(["no-op"])), "--allow-noop")
+
+    def test_unknown_permission_source_arn_is_deferred_to_readback(self):
+        summary = self.review_summary(plan(noop_changes() + ingress_changes()), "--allow-noop")
+        self.assertEqual(summary["verdict"], "PASS")
+        self.assertIn("aws_lambda_permission.ingress_api[0].source_arn", summary["policies_deferred_to_readback"])
+
+    def test_lambda_permission_without_source_arn_fails(self):
+        for actions in (["create"], ["no-op"]):
+            for missing in (None, ""):
+                changes = ingress_changes(actions)
+                permission = changes[PERMISSION]["change"]
+                permission["after_unknown"].pop("source_arn", None)
+                permission["after"]["source_arn"] = missing
+                self.assert_fail(plan(noop_changes() + changes), "--allow-noop",
+                                 expect="aws_lambda_permission.ingress_api[0]: source_arn must be set")
+
+    def test_lambda_permission_wildcard_source_arn_fails(self):
+        for bad in ("*", "not-an-arn", f"arn:aws:execute-api:*:{ACCOUNT}:a1b2c3d4e5/*/*/webhooks/*",
+                    f"arn:aws:execute-api:{REGION}:*:*/*/*/*", f"arn:aws:execute-api:{REGION}:{ACCOUNT}:"):
+            changes = ingress_changes(["no-op"])
+            changes[PERMISSION]["change"]["after"]["source_arn"] = bad
+            self.assert_fail(plan(noop_changes() + changes), "--allow-noop",
+                             expect=f"aws_lambda_permission.ingress_api[0]: source_arn {bad!r} must be an ARN")
+
+    def test_lambda_permission_principal_must_be_an_aws_service(self):
+        for principal in ("*", ACCOUNT, f"arn:aws:iam::{ACCOUNT}:root", "*.amazonaws.com",
+                          "apigateway.amazonaws.com.example.org", "amazonaws.com"):
+            changes = ingress_changes()
+            changes[PERMISSION]["change"]["after"]["principal"] = principal
+            self.assert_fail(plan(noop_changes() + changes), "--allow-noop",
+                             expect=f"aws_lambda_permission.ingress_api[0]: principal {principal!r} is not an AWS service principal")
+        changes = ingress_changes()
+        unknown(changes[PERMISSION], "principal")
+        self.assert_fail(plan(noop_changes() + changes), "--allow-noop",
+                         expect="aws_lambda_permission.ingress_api[0]: principal None is not an AWS service principal")
+
+    def test_stage_name_other_than_exact_default_needs_prefix(self):
+        for name in ("prod", "$Default", "$default-x", " $default"):
+            changes = ingress_changes()
+            changes[STAGE]["change"]["after"]["name"] = name
+            self.assert_fail(plan(noop_changes() + changes), "--allow-noop",
+                             expect=f"aws_apigatewayv2_stage.ingress[0]: name {name!r} lacks the sb12 prefix")
+        # "$default" is allowed for aws_apigatewayv2_stage only.
+        changes = ingress_changes()
+        changes[0]["change"]["after"]["name"] = "$default"
+        self.assert_fail(plan(noop_changes() + changes), "--allow-noop",
+                         expect="aws_apigatewayv2_api.ingress[0]: name '$default' lacks the sb12 prefix")
+
+    def test_default_stage_still_needs_an_sb12_name_tag(self):
+        changes = ingress_changes()
+        del changes[STAGE]["change"]["after"]["tags"]
+        self.assert_fail(plan(noop_changes() + changes), "--allow-noop",
+                         expect="aws_apigatewayv2_stage.ingress[0]: no sb12 name, bucket, identifier or Name tag")
+
+    def test_lambda_role_arn_must_be_an_sb12_role_of_this_account(self):
+        for role, expect in (
+            (f"arn:aws:iam::{ACCOUNT}:role/OtherRole", "name 'OtherRole' lacks the sb12 prefix"),
+            (f"arn:aws:iam::{ACCOUNT}:role/service-role/other", "name 'other' lacks the sb12 prefix"),
+            ("arn:aws:iam::000000000000:role/sb12-ingress-lambda", "is not an IAM role ARN of account 311011099108"),
+            (f"arn:aws:iam::{ACCOUNT}:user/sb12-ingress-lambda", "is not an IAM role ARN of account 311011099108"),
+        ):
+            changes = ingress_changes(["no-op"])
+            changes[FUNCTION]["change"]["after"]["role"] = role
+            self.assert_fail(plan(noop_changes() + changes), "--allow-noop",
+                             expect=f"aws_lambda_function.ingress[0]: {'name' if 'name' in expect else 'role'}")
+            self.assert_fail(plan(noop_changes() + changes), "--allow-noop", expect=expect)
+
+    def test_function_url_must_use_iam_auth(self):
+        for auth in ("NONE", None):
+            url = change("aws_lambda_function_url.ingress[0]", "aws_lambda_function_url", ["create"],
+                         {"region": REGION, "function_name": "sb12-ingress", "authorization_type": auth})
+            self.assert_fail(plan(noop_changes() + [url]), "--allow-noop",
+                             expect=f"aws_lambda_function_url.ingress[0]: authorization_type {auth!r}")
+
 
 VERCEL_HOST = "oidc.vercel.com/switchbord"
 VERCEL_SUBS = [
@@ -303,6 +397,48 @@ def vercel_media_creates(trust=None):
         change("aws_iam_role_policy.vercel_media[0]", "aws_iam_role_policy", ["create"], {
             "name": "sb12-vercel-media", "role": "sb12-vercel-media", "policy": VERCEL_MEDIA_POLICY}),
     ]
+
+
+# ADR q Appendix A ingress.tf (BORD-1110), as `terraform show -json` renders it.
+INGRESS_ROLE_ARN = f"arn:aws:iam::{ACCOUNT}:role/sb12-ingress-lambda"
+INGRESS_SOURCE_ARN = f"arn:aws:execute-api:{REGION}:{ACCOUNT}:a1b2c3d4e5/*/*/webhooks/*"
+STAGE, FUNCTION, PERMISSION = 4, 5, 6  # indexes into ingress_changes()
+
+
+def unknown(entry, *keys):
+    """Mark keys as known only after apply: absent from `after`, true in `after_unknown`."""
+    for key in keys:
+        entry["change"]["after"].pop(key, None)
+        entry["change"]["after_unknown"][key] = True
+    return entry
+
+
+def ingress_changes(actions=None):
+    """Create entries by default: the role ARN and the permission's source_arn (built from the API's
+    execution_arn) are unknown until apply. With ["no-op"] every value is known, as in later plans."""
+    actions = actions or ["create"]
+    tags = {"Name": "sb12-ingress", "Issue": "BORD-1110"}
+    entries = [
+        change("aws_apigatewayv2_api.ingress[0]", "aws_apigatewayv2_api", actions,
+               {"region": REGION, "name": "sb12-ingress", "protocol_type": "HTTP", "tags": tags}),
+        change("aws_apigatewayv2_integration.ingress[0]", "aws_apigatewayv2_integration", actions,
+               {"region": REGION, "integration_type": "AWS_PROXY", "payload_format_version": "2.0"}),
+        change('aws_apigatewayv2_route.ingress["POST /webhooks/meta"]', "aws_apigatewayv2_route", actions,
+               {"region": REGION, "route_key": "POST /webhooks/meta", "authorization_type": "NONE"}),
+        change('aws_apigatewayv2_route.ingress["GET /webhooks/meta"]', "aws_apigatewayv2_route", actions,
+               {"region": REGION, "route_key": "GET /webhooks/meta", "authorization_type": "NONE"}),
+        change("aws_apigatewayv2_stage.ingress[0]", "aws_apigatewayv2_stage", actions,
+               {"region": REGION, "name": "$default", "auto_deploy": True, "tags": tags}),
+        change("aws_lambda_function.ingress[0]", "aws_lambda_function", actions,
+               {"region": REGION, "function_name": "sb12-ingress", "role": INGRESS_ROLE_ARN, "tags": tags}),
+        change("aws_lambda_permission.ingress_api[0]", "aws_lambda_permission", actions,
+               {"region": REGION, "action": "lambda:InvokeFunction", "function_name": "sb12-ingress",
+                "principal": "apigateway.amazonaws.com", "source_arn": INGRESS_SOURCE_ARN}),
+    ]
+    if actions == ["create"]:
+        unknown(entries[FUNCTION], "role")
+        unknown(entries[PERMISSION], "source_arn")
+    return entries
 
 
 if __name__ == "__main__":

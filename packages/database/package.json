@@ -7,6 +7,7 @@
 	"types": "./src/index.ts",
 	"exports": {
 		".": "./src/index.ts",
+		"./bridge": "./src/bridge/index.ts",
 		"./keys": "./keys.ts",
 		"./read-cache": "./read-cache.ts",
 		"./request-scope": "./request-scope.ts",
@@ -21,6 +22,7 @@
 		"typecheck": "tsc --noEmit --emitDeclarationOnly false"
 	},
 	"dependencies": {
+		"@aws-sdk/client-kms": "3.1036.0",
 		"@openrouter/sdk": "^0.12.26",
 		"@repo/domain": "workspace:*",
 		"@repo/email": "workspace:*",
@@ -30,6 +32,7 @@
 		"@repo/whatsapp": "workspace:*",
 		"@supabase/supabase-js": "^2.104.1",
 		"@t3-oss/env-nextjs": "^0.13.11",
+		"@vercel/oidc-aws-credentials-provider": "3.3.21",
 		"groq-sdk": "^1.1.2",
 		"libphonenumber-js": "^1.12.42",
 		"pg": "^8.16.3",

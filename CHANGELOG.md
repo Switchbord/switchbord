@@ -2,6 +2,51 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.187 — 2026-11-25
+
+### Added
+- **Infra:** Terraform for the PostgREST bridge on ECS behind an API Gateway HTTP API with a private VPC link and a single route, `desired_count = 0` (BORD-1108). It is not applied.
+
+## v0.18.186 — 2026-11-25
+
+### Added
+- **Database (off by default):** `DB_BACKEND=bridge` routes supabase-js PostgREST calls to the Aurora bridge with short-lived server-minted HS256 tokens (BORD-1108). The default `supabase` returns the original fetch unchanged. Bridge mode fails closed, refuses redirects, and keeps every request inside `BRIDGE_URL`'s host and base path.
+
+## v0.18.185 — 2026-11-25
+
+### Added
+- **Infra:** the PostgREST v14.18 bridge image with an nginx/njs request filter serving `/rest/v1` (BORD-1108). The filter accepts only HS256 bridge tokens with an allowlisted role, audience and expiry, and matches stock PostgREST on query-string splitting (`&`, `;`, `#`), duplicate JSON keys and path normalisation (300/300 conformance vectors). It is not deployed.
+
+## v0.18.184 — 2026-11-25
+
+### Added
+- **Infra:** Terraform for the KMS key `alias/sb12-tenant-secrets` with a runtime-scoped key policy and the plan-gate rule for it (BORD-1113). It is not applied.
+
+## v0.18.183 — 2026-11-25
+
+### Added
+- **Tenant secrets:** a Vault-to-KMS migration script, dry-run by default, that never overwrites a newer envelope (BORD-1113). It has not been run.
+
+## v0.18.182 — 2026-11-25
+
+### Added
+- **Tenant secrets (off by default):** `VAULT_BACKEND=kms` stores tenant secrets as KMS envelopes with an audit row on every read, including misses (BORD-1113). Default `supabase` keeps today's Vault behaviour. Its migration targets Aurora and is **not applied** to the current production database (see the migration ledger).
+
+## v0.18.181 — 2026-11-25
+
+### Added
+- **Infra:** Aurora auth-compat SQL (an `authenticator` role, Supabase-equivalent grants, and `auth.uid()`/`auth.jwt()`/`auth.role()` reading the per-request JWT claims), plus a restore-rehearsal harness and its CI workflow (BORD-1107). It is applied to Aurora only, at rehearsal; nothing runs against the production database.
+
+## v0.18.180 — 2026-11-25
+
+### Added
+- **Infra:** Terraform for the SQS doorbell lanes and dead-letter queues, the ingest queue, and the Meta webhook ingress (Lambda at 1024 MB, HTTP API with per-route throttles totalling 50 requests/s), plus alarms on dead-letter depth, the ingress 401 rate and handled 503s, and raw-body lifecycle variables (90 days Standard, then Glacier Instant Retrieval, deleted at 400 days). It is not applied (BORD-1110).
+
+## v0.18.179 — 2026-11-25
+
+### Added
+- **Infra:** Terraform for the AppSync Events API `sb12-events`, the ticket authorizer Lambda and publish roles, plus a plan gate. It is not applied (BORD-1111).
+
 ## v0.18.178 — 2026-11-25
 
 ### Added
