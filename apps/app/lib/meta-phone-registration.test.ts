@@ -639,7 +639,9 @@ describe("autoRegisterChannel", () => {
 	});
 
 	it("never throws: an internal failure becomes registration_action_failed", async () => {
-		listChannelsMock.mockRejectedValue(new Error("db down"));
+		listChannelsMock.mockRejectedValue(
+			new Error(`transport rejected ${TOKEN}`),
+		);
 		await expect(autoRegister()).resolves.toEqual({
 			status: "failed",
 			error: "registration_action_failed",
@@ -647,6 +649,13 @@ describe("autoRegisterChannel", () => {
 		expect(captureExceptionMock).toHaveBeenCalledWith(
 			expect.any(Error),
 			expect.objectContaining({ stage: "auto_register", source: "import" }),
+		);
+		expectNoSecrets(
+			captureExceptionMock.mock.calls.map(([error, context]) => [
+				(error as Error).message,
+				(error as Error).cause,
+				context,
+			]),
 		);
 	});
 });

@@ -1,10 +1,10 @@
-import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import {
 	readChannelRegistrationState,
 	registrationActionSchema,
 	runChannelRegistrationAction,
 } from "@/lib/meta-phone-registration";
+import { captureRegistrationFailure } from "@/lib/registration-observability";
 import { requireChannelConfigAccess } from "@/lib/settings-auth";
 import { settingsAuthErrorResponse } from "@/lib/settings-auth-errors";
 
@@ -30,10 +30,7 @@ export const GET = async (_request: Request, context: RouteContext) => {
 	} catch (error) {
 		const authResponse = settingsAuthErrorResponse(error);
 		if (authResponse) return authResponse;
-		captureException(error, {
-			area: "meta_phone_registration",
-			route: "GET",
-		});
+		captureRegistrationFailure("settings_status", "settings");
 		return NextResponse.json(
 			{ error: "registration_status_failed" },
 			{ status: 500 },
@@ -63,10 +60,7 @@ export const POST = async (request: Request, context: RouteContext) => {
 	} catch (error) {
 		const authResponse = settingsAuthErrorResponse(error);
 		if (authResponse) return authResponse;
-		captureException(error, {
-			area: "meta_phone_registration",
-			route: "POST",
-		});
+		captureRegistrationFailure("settings_action", "settings");
 		return NextResponse.json(
 			{ error: "registration_action_failed" },
 			{ status: 500 },

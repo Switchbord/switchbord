@@ -32,6 +32,7 @@ import {
 	type PhoneRegistrationErrorMapping,
 } from "@repo/whatsapp/phone-registration-errors";
 import { z } from "zod";
+import { captureRegistrationFailure } from "./registration-observability";
 
 export const PHONE_REGISTRATION_LOCAL_CAP = 8;
 export const PHONE_REGISTRATION_WINDOW_HOURS = 72;
@@ -301,7 +302,6 @@ const captureMetaWriteError = (context: {
 		error: mapped.error,
 		metaCode: mapped.metaCode,
 		fbtraceId: mapped.fbtraceId,
-		detail: mapped.detail,
 	});
 };
 
@@ -1065,12 +1065,8 @@ export const autoRegisterChannel = async (input: {
 				action: "register",
 			}),
 		);
-	} catch (error) {
-		captureException(error, {
-			area: OBSERVABILITY_AREA,
-			stage: "auto_register",
-			source: input.source,
-		});
+	} catch {
+		captureRegistrationFailure("auto_register", input.source);
 		return { status: "failed", error: "registration_action_failed" };
 	}
 };
@@ -1129,12 +1125,8 @@ export const registerEmbeddedSignupPhone = async (input: {
 					registrationError: errorSummary(result.mapped),
 				};
 		}
-	} catch (error) {
-		captureException(error, {
-			area: OBSERVABILITY_AREA,
-			stage: "embedded_signup_register",
-			source: "embedded_signup",
-		});
+	} catch {
+		captureRegistrationFailure("embedded_signup_register", "embedded_signup");
 		return {
 			phoneRegistered: false,
 			registrationError: { error: "registration_action_failed" },

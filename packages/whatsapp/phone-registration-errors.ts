@@ -100,6 +100,7 @@ const REGISTRATION_FAILED = rule("registration_failed", 502);
 const MAX_DETAIL_LENGTH = 1000;
 const MIN_REDACT_LENGTH = 4;
 const REDACTED = "[redacted]";
+const TRACE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 type JsonRecord = Record<string, unknown>;
 
@@ -168,7 +169,15 @@ const redactSecrets = (
 	for (const secret of redact ?? []) {
 		const value = secret?.trim();
 		if (!value || value.length < MIN_REDACT_LENGTH) continue;
-		output = output.split(value).join(REDACTED);
+		const spellings = [value, JSON.stringify(value).slice(1, -1)];
+		try {
+			spellings.push(encodeURIComponent(value));
+		} catch {
+			// A malformed surrogate has no URI-encoded representation.
+		}
+		for (const spelling of new Set(spellings)) {
+			output = output.split(spelling).join(REDACTED);
+		}
 	}
 	return output;
 };
@@ -207,7 +216,11 @@ export const mapPhoneRegistrationError = (
 	return {
 		...mapped,
 		...(metaCode !== undefined ? { metaCode } : {}),
-		...(fbtraceId ? { fbtraceId } : {}),
+		...(fbtraceId &&
+		TRACE_ID.test(fbtraceId) &&
+		redactSecrets(fbtraceId, options?.redact) === fbtraceId
+			? { fbtraceId }
+			: {}),
 		...(detail ? { detail } : {}),
 	};
 };

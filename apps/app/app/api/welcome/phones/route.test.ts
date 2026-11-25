@@ -344,8 +344,10 @@ describe("GET /api/welcome/phones registration fields", () => {
 		expect(raw).not.toContain("WIZARD_TOKEN_never_leaks");
 	});
 
-	it("keeps the existing error contract when Meta fails", async () => {
-		fetchMock.mockResolvedValue(new Response("nope", { status: 500 }));
+	it("keeps the error code but omits raw provider text when Meta fails", async () => {
+		fetchMock.mockResolvedValue(
+			new Response("WIZARD_TOKEN_never_leaks", { status: 500 }),
+		);
 		const response = await GET(
 			new Request(
 				"http://localhost/api/welcome/phones?wabaId=2000000000000001",
@@ -354,7 +356,6 @@ describe("GET /api/welcome/phones registration fields", () => {
 		expect(response.status).toBe(502);
 		expect(await response.json()).toEqual({
 			error: "meta_phone_list_failed",
-			detail: "nope",
 		});
 	});
 });

@@ -3,13 +3,13 @@ import {
 	resolveWorkspaceSecret,
 	updateChannelSettings,
 } from "@repo/database";
-import { captureException } from "@repo/observability/error";
 import { resolveProviderApiVersion } from "@repo/whatsapp";
 import { NextResponse } from "next/server";
 import {
 	autoRegisterChannel,
 	type ImportRegistrationOutcome,
 } from "@/lib/meta-phone-registration";
+import { captureRegistrationFailure } from "@/lib/registration-observability";
 import { requireChannelConfigAccess } from "@/lib/settings-auth";
 
 const isDemoMode = () => process.env.SWITCHBORD_DEMO_MODE === "1";
@@ -49,11 +49,8 @@ const autoRegisterSafely = async (
 ): Promise<ImportRegistrationOutcome> => {
 	try {
 		return await autoRegisterChannel(input);
-	} catch (error) {
-		captureException(error, {
-			area: "meta_phone_registration",
-			stage: "welcome_auto_register",
-		});
+	} catch {
+		captureRegistrationFailure("welcome_auto_register", "wizard");
 		return { status: "failed", error: "registration_action_failed" };
 	}
 };
@@ -167,9 +164,8 @@ export const GET = async (request: Request) => {
 		);
 
 		if (!response.ok) {
-			const body = await response.text().catch(() => "");
 			return NextResponse.json(
-				{ error: "meta_phone_list_failed", detail: body.slice(0, 500) },
+				{ error: "meta_phone_list_failed" },
 				{ status: 502 },
 			);
 		}
@@ -196,11 +192,9 @@ export const GET = async (request: Request) => {
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
-		captureException(error);
+		captureRegistrationFailure("welcome_phone_list", "wizard");
 		return NextResponse.json(
-			{
-				error: error instanceof Error ? error.message : "welcome_phones_failed",
-			},
+			{ error: "welcome_phones_failed" },
 			{ status: 500 },
 		);
 	}
@@ -269,11 +263,9 @@ export const POST = async (request: Request) => {
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
+		captureRegistrationFailure("welcome_phone_save", "wizard");
 		return NextResponse.json(
-			{
-				error:
-					error instanceof Error ? error.message : "welcome_phone_save_failed",
-			},
+			{ error: "welcome_phone_save_failed" },
 			{ status: 400 },
 		);
 	}

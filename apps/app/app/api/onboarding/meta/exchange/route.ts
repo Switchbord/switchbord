@@ -9,7 +9,6 @@ import {
 	WHATSAPP_PROVIDER_ACCOUNT_CREDENTIAL_KIND,
 } from "@repo/database";
 import { keys } from "@repo/database/keys";
-import { captureException } from "@repo/observability/error";
 import { listWabaPhoneNumbers } from "@repo/whatsapp";
 import {
 	debugToken,
@@ -21,6 +20,7 @@ import {
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { registerEmbeddedSignupPhone } from "@/lib/meta-phone-registration";
+import { captureRegistrationFailure } from "@/lib/registration-observability";
 import { requireChannelConfigAccess } from "@/lib/settings-auth";
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -72,7 +72,7 @@ export const POST = async (request: Request) => {
 
 		// 4. Exchange the embedded-signup code for a business access token.
 		// A Meta error here (most commonly an expired/already-used code) is a
-		// clean 502 with Meta's sanitized message — not a raw 500.
+		// clean 502 without provider credential-bearing text.
 		let businessToken: string;
 		try {
 			const exchange = await exchangeEmbeddedSignupCode({
@@ -84,7 +84,7 @@ export const POST = async (request: Request) => {
 		} catch (error) {
 			if (error instanceof MetaOnboardingApiError) {
 				return NextResponse.json(
-					{ error: "code_exchange_failed", detail: error.message },
+					{ error: "code_exchange_failed" },
 					{ status: 502 },
 				);
 			}
@@ -102,7 +102,7 @@ export const POST = async (request: Request) => {
 		} catch (error) {
 			if (error instanceof MetaOnboardingApiError) {
 				return NextResponse.json(
-					{ error: "token_debug_failed", detail: error.message },
+					{ error: "token_debug_failed" },
 					{ status: 502 },
 				);
 			}
@@ -148,7 +148,7 @@ export const POST = async (request: Request) => {
 		} catch (error) {
 			if (error instanceof MetaOnboardingApiError) {
 				return NextResponse.json(
-					{ error: "waba_details_failed", detail: error.message },
+					{ error: "waba_details_failed" },
 					{ status: 502 },
 				);
 			}
@@ -193,7 +193,7 @@ export const POST = async (request: Request) => {
 		} catch (error) {
 			if (error instanceof MetaOnboardingApiError) {
 				return NextResponse.json(
-					{ error: "subscribe_failed", detail: error.message },
+					{ error: "subscribe_failed" },
 					{ status: 502 },
 				);
 			}
@@ -332,11 +332,9 @@ export const POST = async (request: Request) => {
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
-		captureException(error);
+		captureRegistrationFailure("exchange", "embedded_signup");
 		return NextResponse.json(
-			{
-				error: error instanceof Error ? error.message : "meta_exchange_failed",
-			},
+			{ error: "meta_exchange_failed" },
 			{ status: 500 },
 		);
 	}

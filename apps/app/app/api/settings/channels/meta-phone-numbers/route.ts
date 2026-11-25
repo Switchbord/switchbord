@@ -2,12 +2,12 @@ import {
 	importMetaPhoneNumberForWorkspace,
 	listMetaPhoneNumbersForWorkspace,
 } from "@repo/database";
-import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import {
 	autoRegisterChannel,
 	type ImportRegistrationOutcome,
 } from "@/lib/meta-phone-registration";
+import { captureRegistrationFailure } from "@/lib/registration-observability";
 import { requireChannelConfigAccess } from "@/lib/settings-auth";
 import { metaPhoneNumberImportSchema } from "@/lib/settings-schemas";
 
@@ -17,11 +17,8 @@ const autoRegisterSafely = async (
 ): Promise<ImportRegistrationOutcome> => {
 	try {
 		return await autoRegisterChannel(input);
-	} catch (error) {
-		captureException(error, {
-			area: "meta_phone_registration",
-			stage: "import_auto_register",
-		});
+	} catch {
+		captureRegistrationFailure("import_auto_register", "import");
 		return { status: "failed", error: "registration_action_failed" };
 	}
 };

@@ -423,17 +423,17 @@ describe("POST /api/onboarding/meta/exchange", () => {
 		expect(order).toEqual(["store-access-token", "import"]);
 	});
 
-	it("surfaces a 502 with sanitized detail on subscribe failure", async () => {
+	it("surfaces a 502 without provider text on subscribe failure", async () => {
 		wireHappyPath();
 		subscribeAppToWabaMock.mockRejectedValue(
-			new MetaOnboardingApiError("Meta subscribe rejected"),
+			new MetaOnboardingApiError(`Meta subscribe rejected ${BUSINESS_TOKEN}`),
 		);
 		const response = await POST(makeRequest(validBody()));
 		expect(response.status).toBe(502);
 		const raw = await response.text();
 		const body = JSON.parse(raw) as { error: string; detail: string };
 		expect(body.error).toBe("subscribe_failed");
-		expect(body.detail).toBe("Meta subscribe rejected");
+		expect(body.detail).toBeUndefined();
 		expect(raw).not.toContain(BUSINESS_TOKEN);
 		// BORD-1133: subscribe runs BEFORE register, so nothing was registered.
 		expect(registerPhoneNumberForCloudApiMock).not.toHaveBeenCalled();
@@ -450,7 +450,7 @@ describe("POST /api/onboarding/meta/exchange", () => {
 		const raw = await response.text();
 		const body = JSON.parse(raw) as { error: string; detail: string };
 		expect(body.error).toBe("code_exchange_failed");
-		expect(body.detail).toBe("Invalid verification code");
+		expect(body.detail).toBeUndefined();
 		expect(raw).not.toContain(BUSINESS_TOKEN);
 		// No secrets were persisted because exchange failed first.
 		expect(storeWorkspaceSecretMock).not.toHaveBeenCalled();

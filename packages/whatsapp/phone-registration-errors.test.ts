@@ -249,6 +249,20 @@ describe("Meta error detection", () => {
 	});
 });
 
+it("omits trace identifiers that carry credentials or extra provider text", () => {
+	const fixturePin = "481637";
+	for (const fbtraceId of [
+		`prefix${fixturePin}`,
+		"invalid trace with spaces",
+	]) {
+		expect(
+			mapPhoneRegistrationError(metaError({ code: 133005, fbtraceId }), {
+				redact: [fixturePin],
+			}),
+		).not.toHaveProperty("fbtraceId");
+	}
+});
+
 describe("browser safety", () => {
 	it("keeps the mapper and the barrel free of node: builtins", () => {
 		for (const file of [
