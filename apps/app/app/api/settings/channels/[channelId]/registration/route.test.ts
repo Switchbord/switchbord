@@ -279,11 +279,20 @@ const url = (channelId: string) =>
 	`http://localhost/api/settings/channels/${channelId}/registration`;
 const get = (channelId = CHANNEL) =>
 	GET(new Request(url(channelId)), routeContext(channelId));
-const post = (body: unknown, channelId = CHANNEL) =>
+const post = (
+	body: unknown,
+	channelId = CHANNEL,
+	target: string | null = channelId === SLOT_CHANNEL
+		? `"${SLOT_PHONE}:${SLOT_WABA}"`
+		: `"${PHONE}:${WABA}"`,
+) =>
 	POST(
 		new Request(url(channelId), {
 			method: "POST",
-			headers: { "Content-Type": "application/json" },
+			headers: {
+				"Content-Type": "application/json",
+				...(target ? { "If-Match": target } : {}),
+			},
 			body: typeof body === "string" ? body : JSON.stringify(body),
 		}),
 		routeContext(channelId),
@@ -405,6 +414,37 @@ beforeEach(() => {
 afterEach(() => {
 	vi.unstubAllGlobals();
 	for (const spy of consoleSpies.splice(0)) spy.mockRestore();
+});
+
+it("rejects a missing or stale target before credential lookup or writes", async () => {
+	const current = await get();
+	expect(current.headers.get("ETag")).toBe(`"${PHONE}:${WABA}"`);
+	resolveWabaManagementAccessTokenMock.mockClear();
+	graphCalls.length = 0;
+	expect(
+		(await post({ action: "reset_pin_and_register" }, CHANNEL, null)).status,
+	).toBe(428);
+	expect(
+		(
+			await post(
+				{ action: "reset_pin_and_register" },
+				CHANNEL,
+				`"${SLOT_PHONE}:${WABA}"`,
+			)
+		).status,
+	).toBe(412);
+	expect(
+		(
+			await post(
+				{ action: "reset_pin_and_register" },
+				CHANNEL,
+				`"${PHONE}:${SLOT_WABA}"`,
+			)
+		).status,
+	).toBe(412);
+	expect(resolveWabaManagementAccessTokenMock).not.toHaveBeenCalled();
+	expect(graphCalls).toEqual([]);
+	expect(ledgerWrites()).toEqual([]);
 });
 
 describe("auth (real requireChannelConfigAccess)", () => {

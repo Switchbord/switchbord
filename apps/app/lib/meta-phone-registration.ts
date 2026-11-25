@@ -91,6 +91,7 @@ export interface ChannelRegistrationState {
 export interface RegistrationHttpResult {
 	readonly httpStatus: number;
 	readonly body: object;
+	readonly targetTag?: string;
 }
 
 export type RegistrationErrorSummary = Pick<
@@ -314,6 +315,9 @@ interface RegistrableChannel {
 	readonly wabaId: string | null;
 }
 
+const registrationTargetTag = (channel: RegistrableChannel): string =>
+	`"${channel.phoneNumberId}:${channel.wabaId ?? ""}"`;
+
 type ChannelLookup =
 	| { readonly ok: true; readonly channel: RegistrableChannel }
 	| {
@@ -382,9 +386,16 @@ type RegistrationContext =
 const resolveRegistrationContext = async (
 	workspaceId: string,
 	channelId: string,
+	expectedTarget?: string,
 ): Promise<RegistrationContext> => {
 	const lookup = await resolveRegistrableChannel(workspaceId, channelId);
 	if (!lookup.ok) return { ok: false, result: lookup.result };
+	if (
+		expectedTarget !== undefined &&
+		expectedTarget !== registrationTargetTag(lookup.channel)
+	) {
+		return { ok: false, result: errorResult(412, "channel_not_registrable") };
+	}
 	const accessToken = await resolveChannelToken(
 		workspaceId,
 		lookup.channel.wabaId,
@@ -885,7 +896,11 @@ export const readChannelRegistrationState = async (input: {
 		...evaluateRegistrationPreflight(read.meta, attempts),
 		attempts,
 	};
-	return { httpStatus: 200, body: state };
+	return {
+		httpStatus: 200,
+		body: state,
+		targetTag: registrationTargetTag(channel),
+	};
 };
 
 const requestCode = async (input: {
@@ -973,12 +988,14 @@ export const runChannelRegistrationAction = async (input: {
 	readonly userId: string;
 	readonly channelId: string;
 	readonly request: RegistrationActionRequest;
+	readonly expectedTarget: string;
 	readonly source?: PhoneRegistrationSource;
 }): Promise<RegistrationHttpResult> => {
 	const source = input.source ?? "settings";
 	const context = await resolveRegistrationContext(
 		input.workspaceId,
 		input.channelId,
+		input.expectedTarget,
 	);
 	if (!context.ok) return context.result;
 	const { channel, accessToken } = context;

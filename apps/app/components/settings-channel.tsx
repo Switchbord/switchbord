@@ -575,7 +575,10 @@ export const SettingsChannelSection = () => {
 	// BORD-1133: when Meta's status is known, "Connected" also requires the
 	// number to be registered on the Cloud API (or managed via coexistence).
 	const idsConfigured = phoneNumberIdIsReal && wabaIdIsReal;
-	const defaultRegistrationBadge = registrationBadges[channel.id];
+	const defaultRegistrationBadge =
+		registrationBadges[
+			`${channel.id}:${channel.phoneNumberId}:${channel.wabaId}`
+		];
 	const awaitingRegistration =
 		idsConfigured &&
 		(defaultRegistrationBadge === "pending" ||
@@ -1412,9 +1415,13 @@ const ChannelInventorySection = ({
 								!isPlaceholder(item.phoneNumberId) ? (
 									<div className="border-t border-border/70 pt-4">
 										<ChannelRegistrationPanel
+											key={`${item.id}:${item.phoneNumberId}:${item.wabaId}`}
 											channelId={item.id}
 											onStatusChange={(status) =>
-												onRegistrationStatus?.(item.id, status)
+												onRegistrationStatus?.(
+													`${item.id}:${item.phoneNumberId}:${item.wabaId}`,
+													status,
+												)
 											}
 										/>
 									</div>

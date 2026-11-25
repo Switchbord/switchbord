@@ -134,6 +134,7 @@ export const ChannelRegistrationPanel = ({
 	const codeInputId = `${fieldId}-code`;
 
 	const [status, setStatus] = useState<ChannelRegistrationStatus | null>(null);
+	const targetTagRef = useRef<string | null>(null);
 	const [statusError, setStatusError] =
 		useState<ChannelRegistrationError | null>(null);
 	const [loaded, setLoaded] = useState(false);
@@ -165,12 +166,14 @@ export const ChannelRegistrationPanel = ({
 	const endpoint = `/api/settings/channels/${encodeURIComponent(channelId)}/registration`;
 
 	const fetchStatus = useCallback(async () => {
+		let nextTag: string | null = null;
 		let next: ChannelRegistrationStatus | null = null;
 		let error: ChannelRegistrationError | null = null;
 		try {
 			const response = await fetch(endpoint, { cache: "no-store" });
 			const body: unknown = await response.json().catch(() => null);
 			next = response.ok ? parseRegistrationStatus(body) : null;
+			if (next) nextTag = response.headers.get("ETag");
 			if (!next) {
 				error = parseRegistrationError(
 					body,
@@ -180,6 +183,14 @@ export const ChannelRegistrationPanel = ({
 		} catch {
 			error = { error: REGISTRATION_STATUS_FALLBACK_ERROR };
 		}
+		if (targetTagRef.current && nextTag !== targetTagRef.current) {
+			setPinMismatch(false);
+			setConfirmResetOpen(false);
+			setPin("");
+			setCode("");
+			setUseExistingPin(false);
+		}
+		targetTagRef.current = nextTag;
 		setStatus(next);
 		setStatusError(error);
 		setLoaded(true);
@@ -212,6 +223,8 @@ export const ChannelRegistrationPanel = ({
 	const runAction = useCallback(
 		(request: ChannelRegistrationActionRequest) =>
 			runExclusive(request.action, async () => {
+				const targetTag = targetTagRef.current;
+				if (!targetTag) return;
 				setNotice(null);
 				setActionError(null);
 				let ok = false;
@@ -219,7 +232,10 @@ export const ChannelRegistrationPanel = ({
 				try {
 					const response = await fetch(endpoint, {
 						method: "POST",
-						headers: { "Content-Type": "application/json" },
+						headers: {
+							"Content-Type": "application/json",
+							"If-Match": targetTag,
+						},
 						body: JSON.stringify(request),
 						cache: "no-store",
 					});
@@ -293,7 +309,9 @@ export const ChannelRegistrationPanel = ({
 	const remaining = remainingRegistrationAttempts(status?.attempts);
 	const cap = status?.attempts?.localCap ?? null;
 	const actionable =
-		status?.needsRegistration === true && badge !== "coexistence";
+		targetTagRef.current !== null &&
+		status?.needsRegistration === true &&
+		badge !== "coexistence";
 	const canRegisterNow =
 		actionable &&
 		status?.canRegister === true &&

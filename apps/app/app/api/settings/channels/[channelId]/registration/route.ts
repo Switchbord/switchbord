@@ -26,7 +26,13 @@ export const GET = async (_request: Request, context: RouteContext) => {
 			workspaceId,
 			channelId,
 		});
-		return NextResponse.json(result.body, { status: result.httpStatus });
+		return NextResponse.json(result.body, {
+			status: result.httpStatus,
+			headers: {
+				"Cache-Control": "private, no-store",
+				...(result.targetTag ? { ETag: result.targetTag } : {}),
+			},
+		});
 	} catch (error) {
 		const authResponse = settingsAuthErrorResponse(error);
 		if (authResponse) return authResponse;
@@ -49,11 +55,16 @@ export const POST = async (request: Request, context: RouteContext) => {
 			// Never echo the body back: it may carry an operator PIN.
 			return NextResponse.json({ error: "invalid_request" }, { status: 400 });
 		}
+		const expectedTarget = request.headers.get("If-Match");
+		if (!expectedTarget) {
+			return NextResponse.json({ error: "invalid_request" }, { status: 428 });
+		}
 		const result = await runChannelRegistrationAction({
 			workspaceId,
 			userId,
 			channelId,
 			request: parsed.data,
+			expectedTarget,
 			source: "settings",
 		});
 		return NextResponse.json(result.body, { status: result.httpStatus });

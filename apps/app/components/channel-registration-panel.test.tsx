@@ -59,7 +59,10 @@ const fill = (template: string, values: Record<string, string | number>) =>
 const jsonResponse = (body: unknown, status = 200) =>
 	new Response(JSON.stringify(body), {
 		status,
-		headers: { "Content-Type": "application/json" },
+		headers: {
+			"Content-Type": "application/json",
+			ETag: `"${PHONE_NUMBER_ID}:2000000000000001"`,
+		},
 	});
 
 const baseMeta = {
