@@ -4,8 +4,17 @@
  * Never import this entry from browser code. Importing it loads no AWS code:
  * credentials and SigV4 are imported on the first publish, and with
  * REALTIME_BACKEND unset (`supabase`) nothing is published at all.
- * Design: impl/adr/rt.md §4.3. The ticket signer lands in a follow-up PR.
+ * Design: impl/adr/rt.md §4.3.
  */
+
+export {
+	type MintRealtimeTicketInput,
+	mintRealtimeTicket,
+	REALTIME_TICKET_KID_PATTERN,
+	type RealtimeTicketPublicKeys,
+	type RealtimeTicketVerification,
+	verifyRealtimeTicket,
+} from "../ticket/ticket";
 export {
 	type RealtimeBackend,
 	realtimePublishesToAppSync,

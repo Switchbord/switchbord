@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.178 — 2026-11-25
+
+### Added
+- **Realtime (off by default):** relay wiring: the `broadcastEvent()` hook, catch-up and ticket routes, a worker safety sweep (every 30 s or more), and `packages/realtime` in the worker image (BORD-1111).
+
 ## v0.18.177 — 2026-11-25
 
 ### Added

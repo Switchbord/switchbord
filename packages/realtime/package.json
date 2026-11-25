@@ -7,8 +7,8 @@
 	"types": "./src/index.ts",
 	"exports": {
 		".": "./src/index.ts",
-		"./v2": "./src/v2/index.ts",
-		"./server": "./src/server/index.ts"
+		"./v2": "./v2.ts",
+		"./server": "./server.ts"
 	},
 	"scripts": {
 		"clean": "git clean -xdf .cache .turbo dist node_modules",
