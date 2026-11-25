@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.190 — 2026-11-25
+
+### Added
+- **Worker (off by default):** SQS doorbell dispatch with a next-due safety sweep (`WORKER_DISPATCH`, default `poll`, unchanged). In SQS mode a burst behind one doorbell wakes the parked loops, repeated claim failures make `/healthz` go stale, and a hung due-time probe is aborted after 10 s (BORD-1091). The ECS worker picks this up only after an image rebuild.
+
 ## v0.18.189 — 2026-11-25
 
 ### Added
