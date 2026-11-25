@@ -6,6 +6,7 @@ import {
 	createAdminClient,
 	executeOutboxJob,
 	failOutboxJobLease,
+	getNextOutboxDueAt,
 	getOutboxBacklogSnapshot,
 	heartbeatOutboxJobLease,
 	type OutboxJobLease,
@@ -17,6 +18,7 @@ import {
 	type WorkerEnv,
 } from "@repo/domain";
 import { createLogger, type Logger } from "@repo/observability";
+import type { DoorbellLane } from "@repo/queue";
 import {
 	parseCampaignResponderDraftJobPayload,
 	runCampaignResponderDraftJob,
@@ -25,6 +27,7 @@ import {
 	parseConnectorDraftRunJobPayload,
 	runConnectorDraftRunJob,
 } from "./connector-draft-run-runtime";
+import { type DispatchSweep, startDispatchSweep } from "./dispatch-sweep";
 import { runProactiveDraftJob } from "./proactive-draft-runtime";
 import {
 	parseResponseAiAgentJobPayload,
@@ -39,7 +42,13 @@ import {
 import { Sentry } from "./sentry";
 import type { DrainResult } from "./shutdown";
 import {
+	type CreateDoorbellTransport,
+	type DoorbellDispatcher,
+	startDoorbellDispatcher,
+} from "./sqs-dispatch";
+import {
 	parseWorkerRuntimeConfig,
+	type WorkerDispatchMode,
 	type WorkerRuntimeConfig,
 } from "./worker-config";
 
@@ -165,6 +174,11 @@ export type WorkerCycleOptions = {
 	readonly onClaimed?: () => void;
 	/** Registers a claimed job until its outcome is written; returns unregister. */
 	readonly trackInFlight?: (job: InFlightJob) => () => void;
+	/**
+	 * Called after a retry or rate-limit outcome was written, with the instant
+	 * the job becomes claimable again (sqs mode arms its one-shot wake timer).
+	 */
+	readonly onRetryScheduled?: (retryAt: string) => void;
 };
 
 type JobRunResult = {
@@ -279,6 +293,7 @@ const recordJobFailure = async (input: {
 	readonly config: WorkerRuntimeConfig;
 	readonly metrics: SafeOutboxJobMetrics;
 	readonly executionDurationMs?: number;
+	readonly onRetryScheduled?: (retryAt: string) => void;
 }) => {
 	const { lease, error, logger, metrics, executionDurationMs } = input;
 	const { job } = lease;
@@ -330,6 +345,7 @@ const recordJobFailure = async (input: {
 	}
 
 	if (decision.outcome === "rate_limited") {
+		input.onRetryScheduled?.(decision.retryAt);
 		logger.info("[RATE_LIMIT] Scheduling rate-limited job for retry", {
 			event: "outbox.job.rate_limited",
 			...metrics,
@@ -345,6 +361,7 @@ const recordJobFailure = async (input: {
 	}
 
 	if (decision.outcome === "retry") {
+		input.onRetryScheduled?.(decision.retryAt);
 		logger.info("Scheduling job retry with backoff", {
 			event: "outbox.job.retry_scheduled",
 			...metrics,
@@ -521,6 +538,7 @@ export const runWorkerCycle = async (
 					executionStartedAt,
 					new Date().toISOString(),
 				),
+				onRetryScheduled: options.onRetryScheduled,
 			});
 			return "processed";
 		}
@@ -574,6 +592,13 @@ export type WorkerHandle = {
 	readonly queue: JobQueue;
 	readonly env: WorkerEnv;
 	readonly config: WorkerRuntimeConfig;
+	readonly dispatch: WorkerDispatchMode;
+	/**
+	 * Internal (sqs mode: the doorbell receiver; tests): wake up to `count`
+	 * parked loops able to claim a doorbell lane and bump their lane epoch.
+	 * Returns how many parked loops were woken.
+	 */
+	readonly wake: (lane: DoorbellLane, count?: number) => number;
 };
 
 type LaneName = "realtime" | "general" | "slow";
@@ -583,6 +608,20 @@ type LaneState = {
 	epoch: number;
 	readonly parked: Set<() => void>;
 };
+
+/**
+ * sqs mode: which worker lanes can claim a doorbell lane's jobs, in wake
+ * order. The realtime picker claims exactly the realtime doorbell lane and the
+ * slow lane exactly the ai lane (@repo/queue lanes.ts); general loops claim
+ * everything.
+ */
+const DOORBELL_WAKE_ORDER: Readonly<Record<DoorbellLane, readonly LaneName[]>> =
+	{
+		realtime: ["realtime", "general"],
+		ai: ["slow", "general"],
+		status: ["general"],
+		bulk: ["general"],
+	};
 
 // Per-loop consecutive-error backoff: a transient DB error must not make every
 // loop hammer a struggling database (thundering herd).
@@ -609,6 +648,16 @@ const jitter = (delayMs: number): number =>
  * others park. A successful claim wakes the parked loops of that lane so a
  * burst drains at full concurrency. WORKER_DRAIN_ENABLED=false restores the
  * legacy loop that sleeps WORKER_POLL_INTERVAL_MS after every cycle.
+ *
+ * WORKER_DISPATCH=sqs (BORD-1091, ADR Q §3.3): the same drain loops, but an
+ * empty claim parks the loop (no idle poller) and loops start parked. Wake-ups
+ * come from the SQS doorbell receiver (one parked loop per doorbell, see
+ * `wake`) and from the next-due sweep (startup, every WORKER_SWEEP_INTERVAL_MS,
+ * plus a one-shot timer for the next due instant and for every retry/rate
+ * limit this worker writes). A successful claim bumps the lane epoch as today;
+ * from a loop's second consecutive job on it also wakes one more parked loop,
+ * so a backlog ramps up to full concurrency while an isolated job costs one
+ * claim plus one empty claim.
  */
 export const startWorker = (
 	envOverride?: Parameters<typeof parseWorkerEnv>[0],
@@ -616,11 +665,21 @@ export const startWorker = (
 		readonly config?: WorkerRuntimeConfig;
 		readonly logger?: Logger;
 		readonly onTick?: () => void;
+		/** sqs mode: SQS transport factory (default: @repo/queue/sqs, task role). */
+		readonly createDoorbellTransport?: CreateDoorbellTransport;
+		/** sqs mode: next-due probe (default: getNextOutboxDueAt). */
+		readonly probeNextDue?: () => Promise<string | null>;
 	} = {},
 ): WorkerHandle => {
 	const env = parseWorkerEnv(envOverride);
 	const config =
 		options.config ?? parseWorkerRuntimeConfig(envOverride ?? process.env);
+	const sqsMode = config.dispatch === "sqs";
+	if (sqsMode && !config.drainEnabled) {
+		// parseWorkerRuntimeConfig rejects this too; a hand-built config must
+		// not fall back to the legacy sleep loop with nobody waking it.
+		throw new Error("WORKER_DISPATCH=sqs requires the drain loop");
+	}
 	const queue = new JobQueue();
 	const logger = options.logger ?? createLogger("worker");
 	const concurrency = Math.max(1, env.WORKER_DISPATCH_CONCURRENCY);
@@ -652,12 +711,43 @@ export const startWorker = (
 		leaseHeartbeatMs: config.leaseHeartbeatMs,
 		shutdownGraceMs: config.shutdownGraceMs,
 		maxSendJobAgeMs: config.maxSendJobAgeMs,
+		dispatch: config.dispatch,
+		...(sqsMode ? { sweepIntervalMs: config.sweepIntervalMs } : {}),
 	});
+	if (
+		sqsMode &&
+		String((envOverride ?? process.env).OUTBOX_DOORBELL ?? "")
+			.trim()
+			.toLowerCase() !== "sqs"
+	) {
+		// Jobs this process enqueues outside a job (campaign scheduler, lease
+		// sweep re-queues) then ring no doorbell and wait for the next probe.
+		logger.warn(
+			"WORKER_DISPATCH=sqs while this worker's doorbell publisher is off",
+			{
+				event: "outbox.doorbell.publisher_off",
+				dispatch: config.dispatch,
+				sweepIntervalMs: config.sweepIntervalMs,
+			},
+		);
+	}
 
 	let stopping = false;
 	const wakers = new Set<() => void>();
 	const inFlight = new Set<InFlightJob>();
 	const lanes = new Map<LaneName, LaneState>();
+	// sqs mode: loops whose last claim threw. While any is failing, receives
+	// and probes do not tick /healthz, so a worker that cannot claim goes stale
+	// as in poll mode (review pr-1649 N1, ADR §3.3 Health).
+	const failingLoops = new Set<number>();
+	const idleTick = options.onTick
+		? () => {
+				if (failingLoops.size === 0) options.onTick?.();
+			}
+		: undefined;
+	let sweep: DispatchSweep | null = null;
+	let dispatcher: DoorbellDispatcher | null = null;
+	let dispatcherStopped: Promise<void> = Promise.resolve();
 
 	const laneOf = (loopId: number): LaneName =>
 		loopId < fastLaneReserved
@@ -708,6 +798,45 @@ export const startWorker = (
 		state.epoch += 1;
 		for (const wake of [...state.parked]) wake();
 	};
+	/** Wakes up to `count` parked loops of a lane (longest-parked first). */
+	const wakeParked = (state: LaneState, count: number): number => {
+		let woken = 0;
+		for (const wake of [...state.parked]) {
+			if (woken >= count) break;
+			wake();
+			woken += 1;
+		}
+		return woken;
+	};
+	const wake = (lane: DoorbellLane, count = 1): number => {
+		if (stopping) return 0;
+		let remaining = Math.max(0, Math.floor(count));
+		let woken = 0;
+		for (const name of DOORBELL_WAKE_ORDER[lane] ?? ["general"]) {
+			const state = lanes.get(name);
+			if (!state) continue;
+			// A loop whose claim is in flight sees the new epoch and claims
+			// again instead of parking past this wake-up (epochAtClaim).
+			state.epoch += 1;
+			const n = wakeParked(state, remaining);
+			woken += n;
+			remaining -= n;
+			if (remaining <= 0) break;
+		}
+		return woken;
+	};
+	/** Sweep / one-shot timer: one parked loop per worker lane. */
+	const wakeEveryLane = () => {
+		if (stopping) return;
+		for (const state of lanes.values()) {
+			state.epoch += 1;
+			wakeParked(state, 1);
+		}
+	};
+	const isRunning = (jobId: string) => {
+		for (const job of inFlight) if (job.jobId === jobId) return true;
+		return false;
+	};
 	const yieldToEventLoop = () =>
 		new Promise<void>((resolve) => setImmediate(resolve));
 	const trackInFlight = (job: InFlightJob) => {
@@ -733,17 +862,36 @@ export const startWorker = (
 			trackInFlight,
 			onClaimed: () => {
 				if (state.pollerLoopId === loopId) state.pollerLoopId = null;
-				nudge(state);
+				if (!sqsMode) {
+					nudge(state);
+					return;
+				}
+				state.epoch += 1;
+				// One doorbell can stand for many jobs (Q1 merges concurrent
+				// rings per lane): every job claimed brings in one more parked
+				// loop, so a burst drains at full concurrency; the chain ends at
+				// the first empty claim.
+				wakeParked(state, 1);
 			},
+			...(sqsMode
+				? {
+						onRetryScheduled: (retryAt: string) => sweep?.armAt(retryAt),
+					}
+				: {}),
 		};
 		let idleStreak = 0;
 		let consecutiveErrors = 0;
 
-		// Stagger the first claims a little so N loops do not hit the claim RPC
-		// in the same tick (SKIP LOCKED makes contention harmless anyway).
-		await sleep(
-			(config.drainEnabled ? 0 : env.WORKER_POLL_INTERVAL_MS) + loopId * 25,
-		);
+		if (sqsMode) {
+			// Parked until a doorbell or the startup sweep finds work.
+			await park(state);
+		} else {
+			// Stagger the first claims a little so N loops do not hit the claim
+			// RPC in the same tick (SKIP LOCKED makes contention harmless anyway).
+			await sleep(
+				(config.drainEnabled ? 0 : env.WORKER_POLL_INTERVAL_MS) + loopId * 25,
+			);
+		}
 
 		while (!stopping) {
 			const epochAtClaim = state.epoch;
@@ -751,8 +899,10 @@ export const startWorker = (
 			try {
 				outcome = await runWorkerCycle(undefined, logger, env, cycleOptions);
 				consecutiveErrors = 0;
+				failingLoops.delete(loopId);
 			} catch (error) {
 				consecutiveErrors += 1;
+				failingLoops.add(loopId);
 				outcome = "error";
 				// runWorkerCycle records per-job failures itself; a throw here is a
 				// claim/complete transport error. Log and keep the loop alive.
@@ -785,6 +935,11 @@ export const startWorker = (
 			}
 			// Empty claim. Work was found by another loop meanwhile: retry now.
 			if (state.epoch !== epochAtClaim) continue;
+			if (sqsMode) {
+				// No idle poller: wait for a doorbell, the sweep or a nudge.
+				await park(state);
+				continue;
+			}
 			if (state.pollerLoopId !== null && state.pollerLoopId !== loopId) {
 				await park(state);
 				continue;
@@ -794,7 +949,30 @@ export const startWorker = (
 			await sleep(jitter(idleBackoffFor(idleStreak)));
 		}
 		if (state.pollerLoopId === loopId) state.pollerLoopId = null;
+		failingLoops.delete(loopId);
 	};
+
+	if (sqsMode) {
+		// Built before the loops start, so a bad queue template fails before
+		// any loop runs. Their first wake-ups are asynchronous (a probe, a
+		// receive), by which time every loop is parked (park() registers
+		// synchronously below).
+		dispatcher = startDoorbellDispatcher({
+			template: config.doorbellQueueUrlTemplate ?? "",
+			wake,
+			isRunning,
+			createTransport: options.createDoorbellTransport,
+			onTick: idleTick,
+			logger,
+		});
+		sweep = startDispatchSweep({
+			intervalMs: config.sweepIntervalMs,
+			probe: options.probeNextDue ?? getNextOutboxDueAt,
+			wakeAll: wakeEveryLane,
+			onTick: idleTick,
+			logger,
+		});
+	}
 
 	const loops = Promise.all(
 		Array.from({ length: concurrency }, (_, loopId) =>
@@ -807,6 +985,9 @@ export const startWorker = (
 	const stop = () => {
 		if (stopping) return;
 		stopping = true;
+		// sqs mode: abort the long polls and clear the sweep timers first.
+		sweep?.stop();
+		dispatcherStopped = dispatcher?.stop() ?? Promise.resolve();
 		for (const wake of [...wakers]) wake();
 	};
 
@@ -824,6 +1005,11 @@ export const startWorker = (
 			loops.then(() => "drained" as const),
 			deadline,
 		]);
+		// sqs mode: stop() already aborted the long polls; wait for them inside
+		// the same deadline, after the drain, so a slow abort can never turn a
+		// finished drain into a timeout (review pr-1649 N7). Undeleted doorbells
+		// reappear after the visibility timeout and only cost an empty claim.
+		if (dispatcher) await Promise.race([dispatcherStopped, deadline]);
 		if (timer) clearTimeout(timer);
 		if (result === "drained") {
 			return { drained: true, inFlight: 0 };
@@ -848,5 +1034,7 @@ export const startWorker = (
 		queue,
 		env,
 		config,
+		dispatch: config.dispatch,
+		wake,
 	};
 };

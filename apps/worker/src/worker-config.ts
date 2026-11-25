@@ -4,8 +4,24 @@
  * WorkerEnv schema in @repo/domain stays unchanged. Every variable is
  * optional; nothing here depends on a hosting provider (Railway variables are
  * ignored).
+ *
+ * BORD-1091 (ADR Q §3.3, §5): WORKER_DISPATCH=poll|sqs (default poll = the
+ * drain loop below, unchanged). `sqs` parks idle loops and wakes them on SQS
+ * doorbells plus the next-due sweep; it needs drain mode and
+ * OUTBOX_DOORBELL_QUEUE_URL_TEMPLATE, and a bad setting fails startup so the
+ * ECS deployment circuit breaker rolls back.
  */
+import { resolveDoorbellQueueUrl } from "@repo/queue";
+
+export type WorkerDispatchMode = "poll" | "sqs";
+
 export type WorkerRuntimeConfig = {
+	/** poll (default): idle loops poll the claim RPC. sqs: doorbells + sweep. */
+	readonly dispatch: WorkerDispatchMode;
+	/** sqs mode: next-due probe period (WORKER_SWEEP_INTERVAL_MS). */
+	readonly sweepIntervalMs: number;
+	/** sqs mode: `https://sqs.<region>.amazonaws.com/<account>/…{lane}…`; null in poll mode. */
+	readonly doorbellQueueUrlTemplate: string | null;
 	/** false restores the legacy loop: sleep WORKER_POLL_INTERVAL_MS after every cycle. */
 	readonly drainEnabled: boolean;
 	/** First idle wait after an empty claim; doubles per empty claim. */
@@ -66,9 +82,42 @@ const readBool = (raw: RawEnv, name: string, fallback: boolean): boolean => {
 const HOUR_MS = 60 * 60_000;
 const DAY_MS = 24 * HOUR_MS;
 
+const readDispatchMode = (raw: RawEnv): WorkerDispatchMode => {
+	const value = raw.WORKER_DISPATCH?.trim().toLowerCase();
+	if (value === undefined || value === "" || value === "poll") return "poll";
+	if (value === "sqs") return "sqs";
+	throw new Error("Invalid WORKER_DISPATCH: expected poll or sqs");
+};
+
+const readDoorbellQueueUrlTemplate = (raw: RawEnv): string => {
+	const template = raw.OUTBOX_DOORBELL_QUEUE_URL_TEMPLATE?.trim() ?? "";
+	if (!template) {
+		throw new Error(
+			"WORKER_DISPATCH=sqs requires OUTBOX_DOORBELL_QUEUE_URL_TEMPLATE",
+		);
+	}
+	// Validates the template for every lane; the message names the setting
+	// and the expected shape, never the configured value.
+	resolveDoorbellQueueUrl(template, "realtime");
+	return template;
+};
+
 export const parseWorkerRuntimeConfig = (
 	raw: RawEnv = process.env,
 ): WorkerRuntimeConfig => {
+	const dispatch = readDispatchMode(raw);
+	const drainEnabled = readBool(raw, "WORKER_DRAIN_ENABLED", true);
+	if (dispatch === "sqs" && !drainEnabled) {
+		throw new Error(
+			"WORKER_DISPATCH=sqs requires the drain loop (WORKER_DRAIN_ENABLED must not be false)",
+		);
+	}
+	const sweepIntervalMs = readInt(raw, "WORKER_SWEEP_INTERVAL_MS", 60_000, {
+		min: 30_000,
+		max: 15 * 60_000,
+	});
+	const doorbellQueueUrlTemplate =
+		dispatch === "sqs" ? readDoorbellQueueUrlTemplate(raw) : null;
 	const idleBackoffMinMs = readInt(raw, "WORKER_IDLE_BACKOFF_MIN_MS", 1_000, {
 		min: 10,
 		max: 60_000,
@@ -84,7 +133,10 @@ export const parseWorkerRuntimeConfig = (
 		{ min: 1_000, max: 60 * 60_000 },
 	);
 	return {
-		drainEnabled: readBool(raw, "WORKER_DRAIN_ENABLED", true),
+		dispatch,
+		sweepIntervalMs,
+		doorbellQueueUrlTemplate,
+		drainEnabled,
 		idleBackoffMinMs,
 		idleBackoffMaxMs: Math.max(
 			idleBackoffMinMs,
