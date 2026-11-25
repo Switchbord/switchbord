@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.176 — 2026-11-25
+
+### Added
+- **Realtime (off by default):** a ticket-verified AppSync subscribe authorizer. Each ticket authorizes exactly one workspace channel, and tenant-isolation tests prove it (BORD-1111).
+
 ## v0.18.175 — 2026-11-25
 
 ### Added
