@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.177 — 2026-11-25
+
+### Added
+- **Realtime (off by default):** the AppSync Events client adapter, with sequence-gap detection and catch-up instead of whole-conversation refetches (BORD-1102).
+
 ## v0.18.176 — 2026-11-25
 
 ### Added
