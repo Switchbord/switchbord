@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.175 — 2026-11-25
+
+### Added
+- **Realtime (off by default):** a SigV4 publisher for AppSync Events and a change relay with at-least-once delivery and lease/cursor flushing (BORD-1111).
+
 ## v0.18.174 — 2026-11-25
 
 ### Added
