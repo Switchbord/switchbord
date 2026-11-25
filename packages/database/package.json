@@ -7,6 +7,7 @@
 	"types": "./src/index.ts",
 	"exports": {
 		".": "./src/index.ts",
+		"./bridge": "./src/bridge/index.ts",
 		"./keys": "./keys.ts",
 		"./read-cache": "./read-cache.ts",
 		"./request-scope": "./request-scope.ts",

@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.186 — 2026-11-25
+
+### Added
+- **Database (off by default):** `DB_BACKEND=bridge` routes supabase-js PostgREST calls to the Aurora bridge with short-lived server-minted HS256 tokens (BORD-1108). The default `supabase` returns the original fetch unchanged. Bridge mode fails closed, refuses redirects, and keeps every request inside `BRIDGE_URL`'s host and base path.
+
 ## v0.18.185 — 2026-11-25
 
 ### Added
