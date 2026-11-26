@@ -51,6 +51,7 @@ import {
 	sendFailureRegistrationCode,
 } from "@/lib/channel-registration-view";
 import { phoneDiscoveryDiagnostics } from "@/lib/phone-discovery-diagnostics";
+import { KnownPhoneCheck } from "./known-phone-check";
 
 const phoneListErrorKey = (error: unknown) => {
 	switch (error) {
@@ -764,6 +765,8 @@ export const WelcomeWizard = ({
 					<AlertDescription>{t("demoMode.description")}</AlertDescription>
 				</Alert>
 			)}
+
+			<KnownPhoneCheck key={`${workspaceId}:${step}`} />
 
 			{/* Step tracker card with visual indicators */}
 			<Card className="border-border/70">

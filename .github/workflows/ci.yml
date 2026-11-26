@@ -107,7 +107,7 @@ jobs:
           META_SEND_GUARD: "true"
           WEBHOOK_EFFECT_LEDGER: "true"
         run: |
-          node --test scripts/test-hermetic-env.test.mjs
+          node --test scripts/test-hermetic-env.test.mjs scripts/known-phone-cli.test.mjs scripts/lib/known-phone-discovery.test.mjs
           pnpm exec turbo run test --cache=local:,remote: --continue
 
       - name: Build

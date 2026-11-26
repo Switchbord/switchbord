@@ -1140,6 +1140,25 @@
 		}
 	},
 	"welcome": {
+		"knownPhone": {
+			"title": "I already know my Phone Number ID",
+			"description": "Read-only check. Compare your details with the account’s phone list without selecting, saving or registering a number.",
+			"wabaId": "WhatsApp Business Account ID (WABA ID)",
+			"phoneId": "Phone Number ID to check",
+			"expectedNumber": "Expected international phone number (include + and country code)",
+			"verify": "Check phone number",
+			"checking": "Checking the account’s phone list…",
+			"match": "Match confirmed: the account lists this Phone Number ID with the expected number. Nothing was changed.",
+			"invalid_input": "Use digits only for both IDs. Enter the full expected number, starting with + and the country code.",
+			"wrong_waba": "The returned list belongs to a different account. Check the WABA ID and try again.",
+			"not_listed": "This Phone Number ID is not in the account’s phone list.",
+			"number_mismatch": "The account lists this Phone Number ID, but its number does not match the expected number.",
+			"incomplete": "Could not verify the complete phone list. Try again.",
+			"access": "Sign in to a workspace where you can manage WhatsApp channel settings.",
+			"missing_token": "No Meta access token is saved for this workspace. Save one before checking again.",
+			"token_rejected": "Meta rejected the token. Check its validity and replace it in the settings for this account.",
+			"waba_unavailable": "Cannot read this account’s phone list. Check the WABA ID and your access to the account."
+		},
 		"page": {
 			"breadcrumb": "Welcome",
 			"title": "Welcome",
