@@ -312,16 +312,206 @@ describe("GET /api/welcome/phones discovery", () => {
 		});
 	});
 
-	it("bounds optional status reads without dropping members or following paging URLs", async () => {
+	const next = "https://example.invalid/not-a-graph-edge?ignored=1";
+	const page = (ids: string[], after: unknown) =>
+		Response.json({
+			data: ids.map((id) => ({ id })),
+			paging: { next, cursors: { after } },
+		});
+
+	it("uses only the escaped cursor on the original edge and keeps both pages when optional status times out", async () => {
+		vi.useFakeTimers();
+		try {
+			const cursor = "a+/=&fields=other#fragment";
+			fetchMock
+				.mockResolvedValueOnce(page([firstId], cursor))
+				.mockResolvedValueOnce(
+					Response.json({
+						data: [{ id: firstId }, { id: secondId }],
+						paging: { cursors: { after: "terminal" } },
+					}),
+				)
+				.mockResolvedValueOnce(
+					Response.json({ id: firstId, status: "CONNECTED" }),
+				)
+				.mockImplementation(() => new Promise(() => {}));
+			const pending = GET(listRequest());
+			await vi.advanceTimersByTimeAsync(0);
+			const urls = fetchMock.mock.calls.map(([url]) => new URL(url));
+			expect(urls.map((url) => url.pathname)).toEqual(
+				[
+					`${wabaId}/phone_numbers`,
+					`${wabaId}/phone_numbers`,
+					firstId,
+					secondId,
+				].map((p) => `/${resolveProviderApiVersion()}/${p}`),
+			);
+			const expected = new URL(urls[0]);
+			expected.searchParams.set("after", cursor);
+			expect(urls[1].href).toBe(expected.href);
+			for (const [url, init] of fetchMock.mock.calls) {
+				expect(new URL(url).origin).toBe("https://graph.facebook.com");
+				expect(init.redirect).toBe("error");
+				expect(new Headers(init.headers).get("authorization")).toBe(
+					`Bearer ${secret}`,
+				);
+			}
+			expect(fetchMock.mock.calls[0][1].signal).toBe(
+				fetchMock.mock.calls[1][1].signal,
+			);
+			await vi.advanceTimersByTimeAsync(2_000);
+			const res = await pending;
+			expect(res.status).toBe(200);
+			expect(await res.json()).toMatchObject({
+				phones: [
+					{ id: firstId, status: "CONNECTED" },
+					{ id: secondId, status: null },
+				],
+			});
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it.each([
+		undefined,
+		"",
+		" ",
+		123,
+		"a".repeat(2049),
+	])("rejects an unusable continuation without echoing it", async (after) => {
+		fetchMock.mockResolvedValueOnce(page([], after));
+		const res = await GET(listRequest());
+		expect(res.status).toBe(502);
+		expect(await res.json()).toEqual({
+			error: "meta_phone_list_incomplete",
+			diagnostics: { httpStatus: 200 },
+		});
+		expect(fetchMock).toHaveBeenCalledOnce();
+	});
+
+	it("rejects a repeated cursor without returning a partial list", async () => {
+		fetchMock.mockImplementation(() => page([firstId], "same"));
+		const res = await GET(listRequest());
+		expect(res.status).toBe(502);
+		expect(await res.json()).toMatchObject({
+			error: "meta_phone_list_incomplete",
+		});
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+	});
+
+	it("bounds advancing pages and counts rows before deduplication", async () => {
+		let count = 0;
+		fetchMock.mockImplementation(() =>
+			++count <= 16 ? page([], String(count)) : Response.json({ data: [] }),
+		);
+		const pages = await GET(listRequest());
+		expect(await pages.json()).toMatchObject({
+			error: "meta_phone_list_incomplete",
+		});
+		expect(count).toBeLessThanOrEqual(16);
+		fetchMock.mockReset().mockResolvedValueOnce(
+			Response.json({
+				data: Array.from({ length: 1001 }, () => ({ id: firstId })),
+			}),
+		);
+		const rows = await GET(listRequest());
+		expect(await rows.json()).toMatchObject({
+			error: "meta_phone_list_incomplete",
+		});
+		expect(fetchMock).toHaveBeenCalledOnce();
+	});
+
+	it("reports a failed second page as incomplete with numeric diagnostics only", async () => {
+		fetchMock
+			.mockResolvedValueOnce(page([firstId], "continue"))
+			.mockResolvedValueOnce(
+				Response.json(
+					{
+						error: {
+							code: 100,
+							error_subcode: 33,
+							message: secret,
+							fbtrace_id: next,
+						},
+					},
+					{ status: 400 },
+				),
+			);
+		const res = await GET(listRequest());
+		expect(res.status).toBe(502);
+		expect(await res.json()).toEqual({
+			error: "meta_phone_list_incomplete",
+			diagnostics: { httpStatus: 400, metaCode: 100, metaSubcode: 33 },
+		});
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+	});
+
+	it("reports a stalled continuation at the original required deadline without using its late body", async () => {
+		vi.useFakeTimers();
+		try {
+			let release!: (body: unknown) => void;
+			const stalled = new Response();
+			vi.spyOn(stalled, "json").mockImplementation(
+				() =>
+					new Promise((resolve) => {
+						release = resolve;
+					}),
+			);
+			fetchMock
+				.mockImplementationOnce(
+					() =>
+						new Promise((resolve) =>
+							setTimeout(() => resolve(page([firstId], "continue")), 9_000),
+						),
+				)
+				.mockResolvedValueOnce(stalled);
+			const pending = GET(listRequest());
+			await vi.advanceTimersByTimeAsync(9_999);
+			expect(fetchMock).toHaveBeenCalledTimes(2);
+			expect(fetchMock.mock.calls[1][1].signal.aborted).toBe(false);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(fetchMock.mock.calls[1][1].signal.aborted).toBe(true);
+			const response = await pending;
+			expect(response.status).toBe(502);
+			expect(await response.json()).toEqual({
+				error: "meta_phone_list_incomplete",
+				diagnostics: { httpStatus: 200 },
+			});
+			release({
+				data: [{ id: secondId }],
+				paging: { next, cursors: { after: "late" } },
+			});
+			await vi.advanceTimersByTimeAsync(0);
+			expect(fetchMock).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("does not build a phone edge for a malformed configured account", async () => {
+		vi.stubEnv("DEFAULT_CHANNEL_WABA_ID", "..");
+		const res = await GET(new Request("http://localhost/api/welcome/phones"));
+		expect(res.status).toBe(502);
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it("continues empty discovery pages before concluding no account was returned", async () => {
+		for (const id of ["303", wabaId]) {
+			fetchMock
+				.mockResolvedValueOnce(page([], "continue"))
+				.mockResolvedValueOnce(Response.json({ data: [{ id }] }));
+		}
+		fetchMock.mockResolvedValueOnce(Response.json({ data: [] }));
+		const res = await GET(new Request("http://localhost/api/welcome/phones"));
+		expect(await res.json()).toEqual({ wabaId, phones: [] });
+	});
+
+	it("bounds optional status reads without dropping members", async () => {
 		const members = Array.from({ length: 12 }, (_, index) => ({
 			id: String(1_000_000_000_000_000 + index),
 		}));
-		fetchMock.mockResolvedValueOnce(
-			Response.json({
-				data: members,
-				paging: { next: "https://example.test/next" },
-			}),
-		);
+		fetchMock.mockResolvedValueOnce(Response.json({ data: members }));
 		// A successful response for the wrong phone must not describe any listed phone.
 		fetchMock.mockImplementation(async () =>
 			Response.json({

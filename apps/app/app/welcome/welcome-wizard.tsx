@@ -50,6 +50,30 @@ import {
 	registrationBadgeKey,
 	sendFailureRegistrationCode,
 } from "@/lib/channel-registration-view";
+import { phoneDiscoveryDiagnostics } from "@/lib/phone-discovery-diagnostics";
+
+const phoneListErrorKey = (error: unknown) => {
+	switch (error) {
+		case "meta_access_token_missing":
+			return "errors.metaAccessTokenMissing";
+		case "meta_phone_token_rejected":
+			return "errors.phoneTokenRejected";
+		case "meta_phone_access_denied":
+			return "errors.phoneAccessDenied";
+		case "invalid_waba_id":
+			return "errors.invalidWabaId";
+		case "waba_not_found":
+			return "errors.wabaNotFound";
+		case "meta_phone_waba_unavailable":
+			return "errors.phoneWabaUnavailable";
+		case "meta_phone_list_incomplete":
+			return "errors.phoneListIncomplete";
+		case "meta_phone_retry":
+			return "errors.phoneListRetry";
+		default:
+			return "errors.couldNotLoadPhones";
+	}
+};
 
 interface PhoneOption extends PhoneMetaStatusFields {
 	readonly id: string;
@@ -104,7 +128,6 @@ interface PersistedState {
 	recipient: string;
 	verifyToken: string;
 	wabaIdInput: string;
-	resolvedWabaId: string;
 }
 
 const readPersisted = (): PersistedState | null => {
@@ -127,7 +150,6 @@ const writePersisted = (patch: Partial<PersistedState>) => {
 			recipient: "",
 			verifyToken: "",
 			wabaIdInput: "",
-			resolvedWabaId: "",
 		};
 		const next = { ...current, ...patch };
 		window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(next));
@@ -330,7 +352,6 @@ export const WelcomeWizard = ({
 			if (p.recipient) setRecipient(p.recipient);
 			if (p.verifyToken) setVerifyToken(p.verifyToken);
 			if (p.wabaIdInput) setWabaIdInput(p.wabaIdInput);
-			if (p.resolvedWabaId) setResolvedWabaId(p.resolvedWabaId);
 			if (p.step > 1 && p.step <= 6) setStep(p.step);
 		}
 		setBootstrapped(true);
@@ -344,9 +365,8 @@ export const WelcomeWizard = ({
 			recipient,
 			verifyToken,
 			wabaIdInput,
-			resolvedWabaId: resolvedWabaId ?? "",
 		});
-	}, [bootstrapped, step, recipient, verifyToken, wabaIdInput, resolvedWabaId]);
+	}, [bootstrapped, step, recipient, verifyToken, wabaIdInput]);
 
 	const stepLabels = STEP_LABEL_KEYS.map((key) => t(`steps.${key}`));
 	const progressPct = Math.round(((step - 1) / 6) * 100);
@@ -419,28 +439,24 @@ export const WelcomeWizard = ({
 			if (!res.ok) {
 				const body = (await res.json().catch(() => null)) as {
 					error?: unknown;
+					diagnostics?: unknown;
 				} | null;
-				switch (body?.error) {
-					case "meta_access_token_missing":
-						setPhoneError(t("errors.metaAccessTokenMissing"));
-						break;
-					case "meta_phone_token_rejected":
-						setPhoneError(t("errors.phoneTokenRejected"));
-						break;
-					case "meta_phone_access_denied":
-						setPhoneError(t("errors.phoneAccessDenied"));
-						break;
-					case "invalid_waba_id":
-					case "waba_not_found":
-					case "meta_phone_waba_unavailable":
-						setPhoneError(t("errors.phoneWabaUnavailable"));
-						break;
-					case "meta_phone_retry":
-						setPhoneError(t("errors.phoneListRetry"));
-						break;
-					default:
-						setPhoneError(t("errors.couldNotLoadPhones"));
-				}
+				const { httpStatus, metaCode, metaSubcode } = phoneDiscoveryDiagnostics(
+					body?.diagnostics,
+				);
+				const details = [
+					httpStatus && t("errors.graphHttp", { value: String(httpStatus) }),
+					metaCode && t("errors.graphCode", { value: String(metaCode) }),
+					metaSubcode &&
+						t("errors.graphSubcode", { value: String(metaSubcode) }),
+				]
+					.filter(Boolean)
+					.join(" · ");
+				setPhoneError(
+					[t(phoneListErrorKey(body?.error)), details]
+						.filter(Boolean)
+						.join(" "),
+				);
 				return;
 			}
 			const body = (await res.json()) as {
@@ -1025,7 +1041,7 @@ export const WelcomeWizard = ({
 								onClick={() => setStep(1)}
 								disabled={phonesLoading || phoneSaving}
 							>
-								{t("actions.back")}
+								{t("phone.back")}
 							</Button>
 							{savedPhone && savedPhone.phoneNumberId === selectedPhoneId ? (
 								<Button onClick={() => setStep(3)}>

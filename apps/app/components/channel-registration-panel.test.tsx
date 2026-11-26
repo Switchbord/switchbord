@@ -41,11 +41,11 @@ const WABA_ID = "2000000000000001";
 
 const intlErrors: unknown[] = [];
 
-const renderWithIntl = (children: ReactNode) =>
+const renderWithIntl = (children: ReactNode, locale = "en", messages = en) =>
 	render(
 		<NextIntlClientProvider
-			locale="en"
-			messages={en}
+			locale={locale}
+			messages={messages}
 			onError={(error) => {
 				intlErrors.push(error);
 			}}
@@ -654,13 +654,15 @@ const installRouter = (table: Record<string, Responder[]>) => {
 	return fetchMock;
 };
 
-const renderWizard = () =>
+const renderWizard = (locale = "en", messages = en) =>
 	renderWithIntl(
 		<WelcomeWizard
 			demoMode={false}
 			webhookUrl="https://api.example.test/webhooks/meta"
 			workspaceId="workspace-0001"
 		/>,
+		locale,
+		messages,
 	);
 
 describe("WelcomeWizard onboarding", () => {
@@ -747,6 +749,119 @@ describe("WelcomeWizard onboarding", () => {
 		);
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 		expect(screen.queryByText(raw)).toBeNull();
+	});
+
+	it("shows only bounded diagnostics from a discovery 502 and clears them on retry and edit", async () => {
+		seedWizard({ step: 2, wabaIdInput: WABA_ID });
+		const retry = deferred();
+		installRouter({
+			"GET /api/welcome/phones": [
+				() =>
+					jsonResponse(
+						{
+							error: "meta_phone_waba_unavailable",
+							diagnostics: { httpStatus: 400, metaCode: 100, metaSubcode: 33 },
+						},
+						502,
+					),
+				() => retry.promise,
+			],
+		});
+		renderWizard();
+		fireEvent.click(
+			await screen.findByRole("button", { name: w.actions.loadPhones }),
+		);
+		const message = (await screen.findByRole("alert")).textContent;
+		expect(message).toContain("HTTP 400");
+		expect(message).toContain("Meta 100");
+		expect(message).toContain("Subcode 33");
+		expect(message).toMatch(/phone number ID/i);
+		expect(message).toMatch(/access/i);
+		expect(message).toContain("whatsapp_business_management");
+		expect(message).toMatch(/support/i);
+		fireEvent.click(button(w.actions.loadPhones));
+		expect(screen.queryByRole("alert")).toBeNull();
+		const unsafe = `https://example.invalid/${"x".repeat(8192)}`;
+		retry.resolve(
+			jsonResponse(
+				{
+					error: "meta_phone_list_incomplete",
+					detail: unsafe,
+					diagnostics: {
+						httpStatus: 999,
+						metaCode: 12345678,
+						metaSubcode: "33",
+						message: unsafe,
+					},
+				},
+				502,
+			),
+		);
+		const incomplete = (await screen.findByRole("alert")).textContent;
+		expect(incomplete).toMatch(/complete.*try again/i);
+		expect(incomplete).not.toMatch(/HTTP|12345678|33|999|example\.invalid/);
+		expect(screen.queryByText(w.phone.noneFound)).toBeNull();
+		fireEvent.change(screen.getByLabelText(w.phone.wabaIdLabel), {
+			target: { value: "123" },
+		});
+		expect(screen.queryByRole("alert")).toBeNull();
+	});
+
+	it.each([
+		[
+			"invalid_waba_id",
+			/numeric.*WhatsApp Business Account.*not.*phone number ID/i,
+		],
+		["waba_not_found", /no WhatsApp Business Account.*returned/i],
+		["meta_phone_access_denied", /whatsapp_business_management/],
+		["meta_phone_token_rejected", /step 1.*workspace.*dedicated/i],
+	] as const)("gives a specific next step for %s", async (error, message) => {
+		seedWizard({ step: 2, wabaIdInput: WABA_ID });
+		installRouter({
+			"GET /api/welcome/phones": [() => jsonResponse({ error }, 502)],
+		});
+		renderWizard();
+		fireEvent.click(
+			await screen.findByRole("button", { name: w.actions.loadPhones }),
+		);
+		expect((await screen.findByRole("alert")).textContent).toMatch(message);
+		if (error === "meta_phone_token_rejected") {
+			fireEvent.click(button(w.actions.back));
+			expect(
+				(screen.getByPlaceholderText("EAAG…") as HTMLInputElement).type,
+			).toBe("password");
+		}
+	});
+
+	it.each([
+		["fr", "Retour"],
+		["pt", "Voltar"],
+		["zh", "返回"],
+	])("names the visible recovery button in %s", async (locale, back) => {
+		const messages = JSON.parse(
+			readFileSync(join(process.cwd(), "messages", `${locale}.json`), "utf8"),
+		) as typeof en;
+		seedWizard({ step: 2, wabaIdInput: WABA_ID });
+		installRouter({
+			"GET /api/welcome/phones": [
+				() => jsonResponse({ error: "meta_phone_token_rejected" }, 502),
+			],
+		});
+		renderWizard(locale, messages);
+		fireEvent.click(
+			await screen.findByRole("button", {
+				name: messages.welcome.actions.loadPhones,
+			}),
+		);
+		expect((await screen.findByRole("alert")).textContent).toContain(back);
+		expect(screen.queryByRole("button", { name: back })).not.toBeNull();
+	});
+
+	it("does not report an empty list from a persisted WABA ID alone", async () => {
+		seedWizard({ step: 2, wabaIdInput: WABA_ID, resolvedWabaId: WABA_ID });
+		renderWizard();
+		await screen.findByLabelText(w.phone.wabaIdLabel);
+		expect(screen.queryByText(w.phone.noneFound)).toBeNull();
 	});
 
 	it("lists the Meta status, then shows the save outcome and mounts the panel for the saved channel", async () => {
