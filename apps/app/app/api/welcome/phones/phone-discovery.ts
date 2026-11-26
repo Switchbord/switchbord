@@ -76,10 +76,42 @@ const classifyFailure = (status: number, error: unknown) => {
 	return new PhoneDiscoveryError(code, diagnostics);
 };
 
+const DEADLINE = Symbol("phone_discovery_deadline");
+
+// Fetch's abort signal requests cancellation; the race settles the caller even
+// if the transport or a pending body reader does not honor cancellation.
+const withDeadline = async <T>(
+	timeoutMs: number,
+	run: (signal: AbortSignal) => Promise<T>,
+): Promise<T | typeof DEADLINE> => {
+	const controller = new AbortController();
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const deadline = new Promise<typeof DEADLINE>((resolve) => {
+		timer = setTimeout(() => {
+			resolve(DEADLINE);
+			controller.abort();
+		}, timeoutMs);
+	});
+	try {
+		return await Promise.race([deadline, run(controller.signal)]);
+	} finally {
+		clearTimeout(timer);
+	}
+};
+
 const graphFetch =
 	(signal: AbortSignal): typeof fetch =>
-	(input, init) =>
-		fetch(input, { ...init, signal, cache: "no-store", redirect: "error" });
+	async (input, init) => {
+		signal.throwIfAborted();
+		const response = await fetch(input, {
+			...init,
+			signal,
+			cache: "no-store",
+			redirect: "error",
+		});
+		signal.throwIfAborted();
+		return response;
+	};
 
 export const discoverWelcomePhones = async (input: {
 	accessToken: string;
@@ -87,82 +119,101 @@ export const discoverWelcomePhones = async (input: {
 	wabaId: string | undefined;
 }) => {
 	const { accessToken, apiVersion } = input;
-	const discoverySignal = AbortSignal.timeout(DISCOVERY_TIMEOUT_MS);
-	const fetchRequired = graphFetch(discoverySignal);
-	const readEdge = async (path: string) => {
-		let response: Response;
-		try {
-			response = await fetchRequired(
-				`https://graph.facebook.com/${apiVersion}/${path}`,
-				{
-					headers: { Authorization: `Bearer ${accessToken}` },
-				},
+	let requiredHttpStatus: number | undefined;
+	const list = await withDeadline(DISCOVERY_TIMEOUT_MS, async (signal) => {
+		const fetchRequired = graphFetch(signal);
+		const readEdge = async (path: string) => {
+			requiredHttpStatus = undefined;
+			let response: Response;
+			try {
+				response = await fetchRequired(
+					`https://graph.facebook.com/${apiVersion}/${path}`,
+					{ headers: { Authorization: `Bearer ${accessToken}` } },
+				);
+			} catch {
+				throw new PhoneDiscoveryError("meta_phone_retry");
+			}
+			requiredHttpStatus = response.status;
+			const body: unknown = await response.json().catch(() => undefined);
+			// Do not let a late body start another step of WABA discovery.
+			signal.throwIfAborted();
+			const error = record(body)?.error;
+			if (!response.ok || error != null)
+				throw classifyFailure(response.status, error);
+			const data = record(body)?.data;
+			if (!Array.isArray(data))
+				throw classifyFailure(response.status, undefined);
+			return { data: data as unknown[], status: response.status };
+		};
+
+		// Preserve the existing explicit → configured → first-business discovery
+		// order. This never selects a new credential or follows a paging URL.
+		let wabaId = input.wabaId ?? process.env.DEFAULT_CHANNEL_WABA_ID?.trim();
+		if (!wabaId) {
+			const businesses = await readEdge("me/businesses");
+			const businessId = record(businesses.data[0])?.id;
+			if (!isGraphId(businessId)) return null;
+			const accounts = await readEdge(
+				`${businessId}/owned_whatsapp_business_accounts`,
 			);
-		} catch {
-			throw new PhoneDiscoveryError("meta_phone_retry");
+			const accountId = record(accounts.data[0])?.id;
+			if (!isGraphId(accountId)) return null;
+			wabaId = accountId;
 		}
-		const body: unknown = await response.json().catch(() => undefined);
-		if (discoverySignal.aborted) {
-			throw new PhoneDiscoveryError("meta_phone_retry", {
-				httpStatus: response.status,
-			});
-		}
-		const error = record(body)?.error;
-		if (!response.ok || error != null)
-			throw classifyFailure(response.status, error);
-		const data = record(body)?.data;
-		if (!Array.isArray(data)) throw classifyFailure(response.status, undefined);
-		return { data: data as unknown[], status: response.status };
-	};
 
-	// Preserve the existing explicit → configured → first-business discovery
-	// order. This never selects a new credential or follows a paging URL.
-	let wabaId = input.wabaId ?? process.env.DEFAULT_CHANNEL_WABA_ID?.trim();
-	if (!wabaId) {
-		const businesses = await readEdge("me/businesses");
-		const businessId = record(businesses.data[0])?.id;
-		if (!isGraphId(businessId)) return null;
-		const accounts = await readEdge(
-			`${businessId}/owned_whatsapp_business_accounts`,
+		const { data, status } = await readEdge(
+			`${encodeURIComponent(wabaId)}/phone_numbers?fields=${encodeURIComponent(LIST_FIELDS)}`,
 		);
-		const accountId = record(accounts.data[0])?.id;
-		if (!isGraphId(accountId)) return null;
-		wabaId = accountId;
-	}
-
-	const { data, status } = await readEdge(
-		`${encodeURIComponent(wabaId)}/phone_numbers?fields=${encodeURIComponent(LIST_FIELDS)}`,
-	);
-	const fetchStatus = graphFetch(AbortSignal.timeout(STATUS_TIMEOUT_MS));
-	const members = data.map((value) => {
-		const row = record(value);
-		if (!row || !isGraphId(row.id)) throw classifyFailure(status, undefined);
-		return { row, id: row.id };
+		const members = data.map((value) => {
+			const row = record(value);
+			if (!row || !isGraphId(row.id)) throw classifyFailure(status, undefined);
+			return { row, id: row.id };
+		});
+		return { wabaId, members };
 	});
-	const phones = await Promise.all(
-		members.map(async ({ row, id }, index) => {
-			const result =
-				index < MAX_STATUS_LOOKUPS
-					? await getPhoneNumberStatus({
-							phoneNumberId: id,
-							accessToken,
-							apiVersion,
-							fetchFn: fetchStatus,
-						}).catch(() => null)
-					: null;
-			const meta = result?.id === id ? result : null;
-			return {
-				id,
-				displayPhoneNumber: text(row.display_phone_number) ?? "",
-				verifiedName: text(row.verified_name) ?? "",
-				qualityRating: text(row.quality_rating) ?? "UNKNOWN",
-				codeVerificationStatus: meta?.codeVerificationStatus ?? null,
-				status: meta?.status ?? null,
-				platformType: meta?.platformType ?? null,
-				nameStatus: meta?.nameStatus ?? null,
-				isOnBizApp: meta?.isOnBizApp ?? null,
-			};
-		}),
-	);
+	if (list === DEADLINE) {
+		throw new PhoneDiscoveryError(
+			"meta_phone_retry",
+			requiredHttpStatus === undefined
+				? {}
+				: { httpStatus: requiredHttpStatus },
+		);
+	}
+	if (!list) return null;
+
+	const { wabaId, members } = list;
+	const completed = new Map<
+		number,
+		Awaited<ReturnType<typeof getPhoneNumberStatus>>
+	>();
+	await withDeadline(STATUS_TIMEOUT_MS, async (signal) => {
+		const fetchStatus = graphFetch(signal);
+		await Promise.all(
+			members.slice(0, MAX_STATUS_LOOKUPS).map(async ({ id }, index) => {
+				const meta = await getPhoneNumberStatus({
+					phoneNumberId: id,
+					accessToken,
+					apiVersion,
+					fetchFn: fetchStatus,
+				}).catch(() => null);
+				// Late results must not enrich the completed list.
+				if (!signal.aborted && meta?.id === id) completed.set(index, meta);
+			}),
+		);
+	});
+	const phones = members.map(({ row, id }, index) => {
+		const meta = completed.get(index);
+		return {
+			id,
+			displayPhoneNumber: text(row.display_phone_number) ?? "",
+			verifiedName: text(row.verified_name) ?? "",
+			qualityRating: text(row.quality_rating) ?? "UNKNOWN",
+			codeVerificationStatus: meta?.codeVerificationStatus ?? null,
+			status: meta?.status ?? null,
+			platformType: meta?.platformType ?? null,
+			nameStatus: meta?.nameStatus ?? null,
+			isOnBizApp: meta?.isOnBizApp ?? null,
+		};
+	});
 	return { wabaId, phones };
 };
