@@ -663,13 +663,90 @@ const renderWizard = () =>
 		/>,
 	);
 
-describe("WelcomeWizard registration wiring", () => {
+describe("WelcomeWizard onboarding", () => {
 	afterEach(() => {
 		cleanup();
 		vi.unstubAllGlobals();
 		window.localStorage.clear();
 		expect(intlErrors).toEqual([]);
 		intlErrors.length = 0;
+	});
+
+	it("saves the token and opens step 2 without calling the phone-node validator", async () => {
+		const fetchMock = installRouter({
+			"POST /api/settings/secrets": [() => jsonResponse({ overview: {} })],
+			"POST /api/settings/secrets/validate": [
+				() => jsonResponse({ overview: { validationStatus: "invalid" } }),
+			],
+			"POST /api/welcome/events": [() => jsonResponse({})],
+		});
+		renderWizard();
+		const input = screen.getByPlaceholderText("EAAG…");
+		fireEvent.change(input, { target: { value: "synthetic wizard token" } });
+		fireEvent.click(screen.getByRole("button", { name: /^save/i }));
+
+		expect(await screen.findByLabelText(w.phone.wabaIdLabel)).toBeTruthy();
+		expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+			"/api/settings/secrets",
+			"/api/welcome/events",
+		]);
+		fireEvent.click(screen.getByRole("button", { name: w.actions.back }));
+		expect(
+			(screen.getByPlaceholderText("EAAG…") as HTMLInputElement).value,
+		).toBe("");
+		expect(screen.queryByText(/token validated/i)).toBeNull();
+	});
+
+	it("stays on step 1 after a failed token save and does not display its raw error", async () => {
+		const raw = "synthetic secret-store error";
+		const fetchMock = installRouter({
+			"POST /api/settings/secrets": [() => jsonResponse({ error: raw }, 503)],
+		});
+		renderWizard();
+		fireEvent.change(screen.getByPlaceholderText("EAAG…"), {
+			target: { value: "synthetic wizard token" },
+		});
+		fireEvent.click(
+			screen.getByRole("button", { name: w.actions.saveAndContinue }),
+		);
+		expect((await screen.findByRole("alert")).textContent).toBe(
+			w.errors.saveFailed,
+		);
+		expect(screen.queryByLabelText(w.phone.wabaIdLabel)).toBeNull();
+		expect(screen.queryByText(raw)).toBeNull();
+		expect(fetchMock).toHaveBeenCalledOnce();
+	});
+
+	it("translates discovery errors and never displays provider or unknown error text", async () => {
+		seedWizard({ step: 2, wabaIdInput: WABA_ID });
+		const raw = "synthetic provider detail https://example.test/trace";
+		const fetchMock = installRouter({
+			"GET /api/welcome/phones": [
+				() =>
+					jsonResponse(
+						{ error: "meta_phone_waba_unavailable", detail: raw },
+						502,
+					),
+				() => jsonResponse({ error: raw }, 502),
+			],
+		});
+		renderWizard();
+		const load = await screen.findByRole("button", {
+			name: w.actions.loadPhones,
+		});
+		fireEvent.click(load);
+		expect((await screen.findByRole("alert")).textContent).toMatch(
+			/check the waba id/i,
+		);
+		expect(screen.queryByText(raw)).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: w.actions.loadPhones }));
+		await waitFor(() =>
+			expect(screen.getByRole("alert").textContent).toBe(
+				w.errors.couldNotLoadPhones,
+			),
+		);
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+		expect(screen.queryByText(raw)).toBeNull();
 	});
 
 	it("lists the Meta status, then shows the save outcome and mounts the panel for the saved channel", async () => {

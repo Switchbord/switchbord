@@ -1,3 +1,4 @@
+import { resolveProviderApiVersion } from "@repo/whatsapp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const requireSettingsAccessMock = vi.hoisted(() => vi.fn());
@@ -24,10 +25,6 @@ vi.mock("@repo/database", () => ({
 	resolveWabaManagementAccessToken: resolveWabaManagementAccessTokenMock,
 	updateChannelSettings: updateChannelSettingsMock,
 	createAdminClient: createAdminClientMock,
-}));
-
-vi.mock("@repo/whatsapp", () => ({
-	resolveProviderApiVersion: () => "v25.0",
 }));
 
 import { GET, POST } from "./route";
@@ -249,56 +246,155 @@ describe("POST /api/welcome/phones", () => {
 	});
 });
 
-describe("GET /api/welcome/phones registration fields", () => {
+describe("GET /api/welcome/phones discovery", () => {
 	const fetchMock = vi.fn();
+	const wabaId = "2000000000000001";
+	const firstId = "1000000000000001";
+	const secondId = "1000000000000002";
+	const secret = "WIZARD_TOKEN_never_leaks";
+	const listRequest = () =>
+		new Request(`http://localhost/api/welcome/phones?wabaId=${wabaId}`);
 
 	beforeEach(() => {
 		requireSettingsAccessMock.mockReset();
 		resolveWabaManagementAccessTokenMock.mockReset();
+		captureExceptionMock.mockClear();
+		autoRegisterChannelMock.mockClear();
+		updateChannelSettingsMock.mockClear();
+		createAdminClientMock.mockReturnValue({});
 		fetchMock.mockReset();
 		vi.stubGlobal("fetch", fetchMock);
-		delete process.env.SWITCHBORD_DEMO_MODE;
+		vi.stubEnv("SWITCHBORD_DEMO_MODE", undefined);
+		vi.stubEnv("DEFAULT_CHANNEL_WABA_ID", undefined);
 		requireSettingsAccessMock.mockResolvedValue({
 			workspaceId: "ws-1",
 			userId: "u-1",
 		});
-		resolveWabaManagementAccessTokenMock.mockResolvedValue(
-			"WIZARD_TOKEN_never_leaks",
-		);
+		resolveWabaManagementAccessTokenMock.mockResolvedValue(secret);
 	});
 
 	afterEach(() => {
 		vi.unstubAllGlobals();
+		vi.unstubAllEnvs();
 	});
 
-	it("requests and returns status, platformType, nameStatus and isOnBizApp", async () => {
-		fetchMock.mockResolvedValue(
-			new Response(
-				JSON.stringify({
+	it("does not resolve credentials or call Graph for a forbidden session or invalid WABA ID", async () => {
+		requireSettingsAccessMock.mockRejectedValueOnce(new Error("forbidden"));
+		expect((await GET(listRequest())).status).toBe(403);
+		const invalid = await GET(
+			new Request("http://localhost/api/welcome/phones?wabaId=.."),
+		);
+		expect(invalid.status).toBe(400);
+		expect(await invalid.json()).toEqual({ error: "invalid_waba_id" });
+		expect(resolveWabaManagementAccessTokenMock).not.toHaveBeenCalled();
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it("preserves WABA discovery without switching credentials", async () => {
+		const businessId = "3000000000000001";
+		fetchMock.mockResolvedValueOnce(
+			Response.json({ data: [{ id: businessId }] }),
+		);
+		fetchMock.mockResolvedValueOnce(Response.json({ data: [{ id: wabaId }] }));
+		fetchMock.mockResolvedValueOnce(Response.json({ data: [] }));
+		const res = await GET(new Request("http://localhost/api/welcome/phones"));
+		expect(await res.json()).toEqual({ wabaId, phones: [] });
+		expect(fetchMock.mock.calls.map(([url]) => new URL(url).pathname)).toEqual([
+			`/${resolveProviderApiVersion()}/me/businesses`,
+			`/${resolveProviderApiVersion()}/${businessId}/owned_whatsapp_business_accounts`,
+			`/${resolveProviderApiVersion()}/${wabaId}/phone_numbers`,
+		]);
+		expect(
+			resolveWabaManagementAccessTokenMock,
+		).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+			workspaceId: "ws-1",
+			wabaId: undefined,
+		});
+	});
+
+	it("bounds optional status reads without dropping members or following paging URLs", async () => {
+		const members = Array.from({ length: 12 }, (_, index) => ({
+			id: String(1_000_000_000_000_000 + index),
+		}));
+		fetchMock.mockResolvedValueOnce(
+			Response.json({
+				data: members,
+				paging: { next: "https://example.test/next" },
+			}),
+		);
+		// A successful response for the wrong phone must not describe any listed phone.
+		fetchMock.mockImplementation(async () =>
+			Response.json({
+				id: "9",
+				status: "CONNECTED",
+				platform_type: "CLOUD_API",
+			}),
+		);
+		const response = await GET(listRequest());
+		expect(response.status).toBe(200);
+		const { phones } = await response.json();
+		expect(
+			phones.map((phone: { id: string; status: string | null }) => [
+				phone.id,
+				phone.status,
+			]),
+		).toEqual(members.map(({ id }) => [id, null]));
+		expect(fetchMock).toHaveBeenCalledTimes(9);
+		expect(
+			fetchMock.mock.calls.slice(1).map(([url]) => new URL(url).pathname),
+		).toEqual(
+			members
+				.slice(0, 8)
+				.map(({ id }) => `/${resolveProviderApiVersion()}/${id}`),
+		);
+	});
+
+	it("lists basic WABA fields; separately reads status only for listed IDs, with unknown on failure", async () => {
+		fetchMock.mockImplementation(async (input: string) => {
+			const url = new URL(input);
+			const fields = url.searchParams.get("fields")?.split(",");
+			const path = url.pathname;
+			const version = resolveProviderApiVersion();
+			if (path === `/${version}/${wabaId}/phone_numbers`) {
+				if (fields?.includes("is_on_biz_app")) {
+					return Response.json({ error: { code: 100 } }, { status: 400 });
+				}
+				expect(fields).toEqual([
+					"id",
+					"display_phone_number",
+					"verified_name",
+					"quality_rating",
+				]);
+				return Response.json({
 					data: [
 						{
-							id: "1000000000000001",
+							id: firstId,
 							display_phone_number: "+1 555-010-0000",
 							verified_name: "Example Support",
 							quality_rating: "GREEN",
-							code_verification_status: "VERIFIED",
-							status: "PENDING",
-							platform_type: "NOT_APPLICABLE",
-							name_status: "APPROVED",
-							is_on_biz_app: false,
 						},
-						{ id: "1000000000000002" },
+						{ id: secondId, status: "CONNECTED", platform_type: "CLOUD_API" },
 					],
-				}),
-				{ status: 200, headers: { "Content-Type": "application/json" } },
-			),
-		);
+				});
+			}
+			if (path === `/${version}/${firstId}`) {
+				expect(fields).toContain("is_on_biz_app");
+				return Response.json({
+					id: firstId,
+					status: "PENDING",
+					platform_type: "NOT_APPLICABLE",
+					name_status: "APPROVED",
+					code_verification_status: "VERIFIED",
+					is_on_biz_app: false,
+				});
+			}
+			return Response.json(
+				{ error: { code: 100, message: secret } },
+				{ status: 400 },
+			);
+		});
 
-		const response = await GET(
-			new Request(
-				"http://localhost/api/welcome/phones?wabaId=2000000000000001",
-			),
-		);
+		const response = await GET(listRequest());
 
 		expect(response.status).toBe(200);
 		const raw = await response.text();
@@ -321,7 +417,7 @@ describe("GET /api/welcome/phones registration fields", () => {
 					displayPhoneNumber: "",
 					verifiedName: "",
 					qualityRating: "UNKNOWN",
-					codeVerificationStatus: "UNKNOWN",
+					codeVerificationStatus: null,
 					status: null,
 					platformType: null,
 					nameStatus: null,
@@ -329,36 +425,112 @@ describe("GET /api/welcome/phones registration fields", () => {
 				},
 			],
 		});
-		const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-		const fields = new URL(url).searchParams.get("fields")?.split(",");
-		expect(fields).toEqual(
-			expect.arrayContaining([
-				"status",
-				"platform_type",
-				"name_status",
-				"is_on_biz_app",
-				"code_verification_status",
-			]),
-		);
-		expect(url).not.toContain("WIZARD_TOKEN_never_leaks");
-		expect((init.headers as Record<string, string>).Authorization).toBe(
-			"Bearer WIZARD_TOKEN_never_leaks",
-		);
-		expect(raw).not.toContain("WIZARD_TOKEN_never_leaks");
+		expect(fetchMock.mock.calls.map(([url]) => new URL(url).pathname)).toEqual([
+			`/${resolveProviderApiVersion()}/${wabaId}/phone_numbers`,
+			`/${resolveProviderApiVersion()}/${firstId}`,
+			`/${resolveProviderApiVersion()}/${secondId}`,
+		]);
+		for (const [url, init] of fetchMock.mock.calls as [string, RequestInit][]) {
+			expect(url).not.toContain(secret);
+			expect(new Headers(init.headers).get("Authorization")).toBe(
+				`Bearer ${secret}`,
+			);
+			expect(init.method ?? "GET").toBe("GET");
+		}
+		expect(
+			resolveWabaManagementAccessTokenMock,
+		).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+			workspaceId: "ws-1",
+			wabaId,
+		});
+		expect(raw).not.toContain(secret);
+		expect(updateChannelSettingsMock).not.toHaveBeenCalled();
+		expect(autoRegisterChannelMock).not.toHaveBeenCalled();
 	});
 
-	it("keeps the error code but omits raw provider text when Meta fails", async () => {
+	it.each([
+		[400, 190, 463, "meta_phone_token_rejected"],
+		[403, 200, 33, "meta_phone_access_denied"],
+		[400, 100, 33, "meta_phone_waba_unavailable"],
+		[400, 4, 2446079, "meta_phone_retry"],
+		[503, 100, 33, "meta_phone_retry"],
+	] as const)("maps HTTP %i / Graph %i without forwarding provider text or retrying", async (httpStatus, metaCode, metaSubcode, error) => {
+		const privateText = `${secret} +1 555-010-0000 PIN 123456 https://example.test/trace`;
 		fetchMock.mockResolvedValue(
-			new Response("WIZARD_TOKEN_never_leaks", { status: 500 }),
-		);
-		const response = await GET(
-			new Request(
-				"http://localhost/api/welcome/phones?wabaId=2000000000000001",
+			Response.json(
+				{
+					error: {
+						code: metaCode,
+						error_subcode: metaSubcode,
+						message: privateText,
+						fbtrace_id: privateText,
+					},
+				},
+				{ status: httpStatus },
 			),
 		);
+
+		const response = await GET(listRequest());
 		expect(response.status).toBe(502);
+		const diagnostics = { httpStatus, metaCode, metaSubcode };
+		expect(await response.json()).toEqual({ error, diagnostics });
+		expect(captureExceptionMock).toHaveBeenCalledExactlyOnceWith(
+			expect.any(Error),
+			expect.objectContaining(diagnostics),
+		);
+		expect(JSON.stringify(captureExceptionMock.mock.calls)).not.toContain(
+			privateText,
+		);
+		expect(String(captureExceptionMock.mock.calls[0][0])).not.toContain(
+			privateText,
+		);
+		expect(fetchMock).toHaveBeenCalledOnce();
+	});
+
+	it("distinguishes an empty WABA from a malformed success or transport failure", async () => {
+		fetchMock.mockResolvedValueOnce(Response.json({ data: [] }));
+		fetchMock.mockResolvedValueOnce(Response.json({ unexpected: [] }));
+		fetchMock.mockRejectedValueOnce(new Error(secret));
+
+		expect(await (await GET(listRequest())).json()).toEqual({
+			wabaId,
+			phones: [],
+		});
+		const malformed = await GET(listRequest());
+		expect(malformed.status).toBe(502);
+		expect(await malformed.json()).toEqual({
+			error: "meta_phone_list_failed",
+			diagnostics: { httpStatus: 200 },
+		});
+		const transport = await GET(listRequest());
+		expect(transport.status).toBe(502);
+		expect(await transport.json()).toEqual({
+			error: "meta_phone_retry",
+			diagnostics: {},
+		});
+		expect(JSON.stringify(captureExceptionMock.mock.calls)).not.toContain(
+			secret,
+		);
+		expect(fetchMock).toHaveBeenCalledTimes(3);
+	});
+
+	it("drops diagnostics that are not bounded numeric fields", async () => {
+		fetchMock.mockResolvedValue(
+			Response.json(
+				{
+					error: {
+						code: "190",
+						error_subcode: 1e12,
+						error_data: { details: secret },
+					},
+				},
+				{ status: 400 },
+			),
+		);
+		const response = await GET(listRequest());
 		expect(await response.json()).toEqual({
 			error: "meta_phone_list_failed",
+			diagnostics: { httpStatus: 400 },
 		});
 	});
 });

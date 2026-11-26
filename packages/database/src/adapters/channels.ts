@@ -1589,11 +1589,14 @@ export const validateWorkspaceSecretsInSupabase = async (
 		}),
 	]);
 
-	if (metaAccessToken) {
+	// Until a phone is configured there is no phone node to validate against.
+	// Do not write a token verdict based on a request to the Graph root.
+	const phoneNumberId = channel.phone_number_id?.trim();
+	if (metaAccessToken && phoneNumberId && /^\d+$/.test(phoneNumberId)) {
 		try {
 			const apiVersion = resolveEffectiveProviderApiVersion();
 			const response = await fetch(
-				`https://graph.facebook.com/${apiVersion}/${channel.phone_number_id}?fields=verified_name,display_phone_number`,
+				`https://graph.facebook.com/${apiVersion}/${phoneNumberId}?fields=verified_name,display_phone_number`,
 				{
 					headers: {
 						Authorization: `Bearer ${metaAccessToken}`,

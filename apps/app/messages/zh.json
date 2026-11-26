@@ -1164,7 +1164,7 @@
 		},
 		"actions": {
 			"validating": "Validieren",
-			"saveAndValidate": "保存并验证",
+			"saveAndContinue": "保存并继续",
 			"loadPhones": "Telefonnummern laden",
 			"back": "Zurück",
 			"saving": "Speichern",
@@ -1180,25 +1180,27 @@
 			"registerThisNumber": "注册此号码"
 		},
 		"errors": {
-			"tokenTooShort": "Token sieht zu kurz aus.",
-			"saveFailed": "save_failed",
+			"tokenTooShort": "令牌似乎太短。",
+			"saveFailed": "无法保存 Meta 访问令牌。请重试。",
 			"validateFailed": "validate_failed",
-			"couldNotValidateToken": "Token konnte nicht validiert werden.",
 			"enterWabaId": "Bitte gib deine WABA ID ein.",
-			"phonesFailed": "phones_failed",
-			"couldNotLoadPhones": "Telefonnummern konnten nicht geladen werden.",
+			"couldNotLoadPhones": "无法加载电话号码。请重试；如果问题仍然存在，请联系支持团队。",
+			"phoneTokenRejected": "Meta 拒绝了访问令牌。请返回第 1 步并保存有效的系统用户令牌。",
+			"phoneAccessDenied": "Meta 拒绝访问。请确认系统用户已分配到此 WhatsApp Business 账户并有权管理该账户。",
+			"phoneWabaUnavailable": "请在 Meta 业务设置中核对 WABA ID，并确认系统用户有权访问该账户。",
+			"phoneListRetry": "Meta 暂时不可用或正在限制请求。请稍等片刻，再尝试加载电话号码。",
 			"phoneSaveFailed": "phone_save_failed",
 			"couldNotSavePhone": "Telefonauswahl konnte nicht gespeichert werden.",
 			"couldNotGenerateToken": "Token konnte nicht generiert werden.",
 			"validationFailed": "Validierung fehlgeschlagen.",
 			"couldNotSendMessage": "Nachricht konnte nicht gesendet werden.",
 			"channelNotConfigured": "Noch kein Kanal konfiguriert. Schließe Schritt 2 ab, um zuerst eine Telefonnummer auszuwählen.",
-			"metaAccessTokenMissing": "Meta-Zugriffstoken nicht gespeichert. Gehe zurück zu Schritt 1 und speichere dein Token erneut.",
+			"metaAccessTokenMissing": "尚未保存 Meta 访问令牌。请返回第 1 步保存令牌。",
 			"metaRejectedSend": "Meta hat den Versand abgelehnt"
 		},
 		"token": {
 			"title": "粘贴 Meta 访问令牌",
-			"description": "我们会加密保存并通过 Meta 验证。",
+			"description": "我们会加密存储令牌。下一步加载电话号码时，我们会检查你是否能访问 WhatsApp Business 账户。",
 			"whereLabel": "Wo finde ich den Zugriffstoken?",
 			"whereSteps": {
 				"openDashboard": "Öffne dein Meta App Dashboard.",
@@ -1206,8 +1208,7 @@
 				"selectUser": "Wähle den deinem WABA zugewiesenen System User und klicke auf „Generate new token“.",
 				"grantScopes": "Wähle deine WhatsApp-App und erteile whatsapp_business_management + whatsapp_business_messaging.",
 				"copyToken": "Kopiere den Token (beginnt mit EAAG…) und füge ihn oben ein."
-			},
-			"validated": "Token validated: {first4}…{last4}"
+			}
 		},
 		"phone": {
 			"title": "连接你的 WhatsApp 账号",
@@ -1217,7 +1218,7 @@
 			"whereLabel": "Wo finde ich die WABA ID?",
 			"whereSteps": {
 				"openSettings": "Öffne business.facebook.com/settings.",
-				"expandAccounts": "Erweitere links Accounts → WhatsApp Accounts.",
+				"expandAccounts": "在左侧菜单中打开「账户 → 消息账户」（也可能显示为「WhatsApp 账户」）。",
 				"selectWaba": "Wähle dein WABA — die numerische ID steht unter dem Kontonamen und in der URL.",
 				"copyId": "Kopiere die numerische ID in das Feld oben."
 			},
