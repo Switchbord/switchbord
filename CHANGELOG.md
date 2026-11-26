@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.198 — 2026-11-26
+
+### Fixed
+
+- Getting Started distinguishes an incorrectly formatted WhatsApp Business Account ID from a Meta access or request error. The phone picker shows safe numeric diagnostic codes and either finishes listing the account’s numbers or explains that the list could not be completed.
+
 ## v0.18.197 — 2026-11-26
 
 ### Fixed

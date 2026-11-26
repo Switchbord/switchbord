@@ -1,8 +1,12 @@
 import { getPhoneNumberStatus } from "@repo/whatsapp/phone-numbers";
+import { phoneDiscoveryDiagnostics } from "@/lib/phone-discovery-diagnostics";
 
 // Use the basic WABA edge fields. Registration status belongs to the phone node
 // and is advisory during discovery; saving still uses the existing preflight.
 const LIST_FIELDS = "id,display_phone_number,verified_name,quality_rating";
+const MAX_EDGE_PAGES = 16;
+const MAX_EDGE_ROWS = 1_000;
+const MAX_CURSOR_LENGTH = 2_048;
 const MAX_STATUS_LOOKUPS = 8;
 const DISCOVERY_TIMEOUT_MS = 10_000;
 const STATUS_TIMEOUT_MS = 2_000;
@@ -19,16 +23,9 @@ const text = (value: unknown) =>
 export const isGraphId = (value: unknown): value is string =>
 	typeof value === "string" && /^\d+$/.test(value);
 
-const graphCode = (value: unknown) =>
-	typeof value === "number" &&
-	Number.isInteger(value) &&
-	value > 0 &&
-	value <= 9_999_999
-		? value
-		: undefined;
-
 type DiscoveryErrorCode =
 	| "meta_phone_list_failed"
+	| "meta_phone_list_incomplete"
 	| "meta_phone_token_rejected"
 	| "meta_phone_access_denied"
 	| "meta_phone_waba_unavailable"
@@ -49,9 +46,12 @@ export class PhoneDiscoveryError extends Error {
 
 const classifyFailure = (status: number, error: unknown) => {
 	const provider = record(error);
-	const metaCode = graphCode(provider?.code);
-	const metaSubcode = graphCode(provider?.error_subcode);
-	const diagnostics = { httpStatus: status, metaCode, metaSubcode };
+	const diagnostics = phoneDiscoveryDiagnostics({
+		httpStatus: status,
+		metaCode: provider?.code,
+		metaSubcode: provider?.error_subcode,
+	});
+	const { metaCode } = diagnostics;
 	let code: DiscoveryErrorCode = "meta_phone_list_failed";
 	if (
 		status >= 500 ||
@@ -120,60 +120,99 @@ export const discoverWelcomePhones = async (input: {
 }) => {
 	const { accessToken, apiVersion } = input;
 	let requiredHttpStatus: number | undefined;
+	let readingContinuation = false;
 	const list = await withDeadline(DISCOVERY_TIMEOUT_MS, async (signal) => {
 		const fetchRequired = graphFetch(signal);
-		const readEdge = async (path: string) => {
-			requiredHttpStatus = undefined;
-			let response: Response;
-			try {
-				response = await fetchRequired(
-					`https://graph.facebook.com/${apiVersion}/${path}`,
-					{ headers: { Authorization: `Bearer ${accessToken}` } },
-				);
-			} catch {
-				throw new PhoneDiscoveryError("meta_phone_retry");
+		const readEdge = async (path: string, firstOnly = false) => {
+			const url = new URL(`https://graph.facebook.com/${apiVersion}/${path}`);
+			const cursors = new Set<string>();
+			const members = new Map<
+				string,
+				{ id: string; row: Record<string, unknown> }
+			>();
+			let rowCount = 0;
+			for (;;) {
+				readingContinuation = cursors.size > 0;
+				requiredHttpStatus = undefined;
+				const incomplete = () =>
+					new PhoneDiscoveryError("meta_phone_list_incomplete", {
+						httpStatus: requiredHttpStatus,
+					});
+				let response: Response;
+				try {
+					response = await fetchRequired(url.href, {
+						headers: { Authorization: `Bearer ${accessToken}` },
+					});
+				} catch {
+					throw cursors.size
+						? incomplete()
+						: new PhoneDiscoveryError("meta_phone_retry");
+				}
+				requiredHttpStatus = response.status;
+				const body = record(await response.json().catch(() => undefined));
+				signal.throwIfAborted();
+				if (!response.ok || body?.error != null || !Array.isArray(body?.data)) {
+					const failure = classifyFailure(response.status, body?.error);
+					throw cursors.size
+						? new PhoneDiscoveryError(
+								"meta_phone_list_incomplete",
+								failure.diagnostics,
+							)
+						: failure;
+				}
+				rowCount += body.data.length;
+				if (rowCount > MAX_EDGE_ROWS) throw incomplete();
+				for (const value of body.data) {
+					const row = record(value);
+					if (!row || !isGraphId(row.id)) throw incomplete();
+					if (!members.has(row.id)) members.set(row.id, { id: row.id, row });
+					if (firstOnly) return [...members.values()];
+				}
+				// Meta can return cursors on the last page. Only next signals more
+				// data; it is never parsed or used as a request destination.
+				const paging = record(body.paging);
+				if (body.paging != null && !paging) throw incomplete();
+				if (paging?.next == null) return [...members.values()];
+				const after = record(paging.cursors)?.after;
+				if (
+					typeof paging.next !== "string" ||
+					!paging.next ||
+					typeof after !== "string" ||
+					after.length > MAX_CURSOR_LENGTH ||
+					!/^[!-~]+$/.test(after) ||
+					cursors.has(after) ||
+					cursors.size + 1 >= MAX_EDGE_PAGES
+				)
+					throw incomplete();
+				cursors.add(after);
+				url.searchParams.set("after", after);
 			}
-			requiredHttpStatus = response.status;
-			const body: unknown = await response.json().catch(() => undefined);
-			// Do not let a late body start another step of WABA discovery.
-			signal.throwIfAborted();
-			const error = record(body)?.error;
-			if (!response.ok || error != null)
-				throw classifyFailure(response.status, error);
-			const data = record(body)?.data;
-			if (!Array.isArray(data))
-				throw classifyFailure(response.status, undefined);
-			return { data: data as unknown[], status: response.status };
 		};
 
 		// Preserve the existing explicit → configured → first-business discovery
 		// order. This never selects a new credential or follows a paging URL.
 		let wabaId = input.wabaId ?? process.env.DEFAULT_CHANNEL_WABA_ID?.trim();
 		if (!wabaId) {
-			const businesses = await readEdge("me/businesses");
-			const businessId = record(businesses.data[0])?.id;
-			if (!isGraphId(businessId)) return null;
-			const accounts = await readEdge(
-				`${businessId}/owned_whatsapp_business_accounts`,
+			const [business] = await readEdge("me/businesses", true);
+			if (!business) return null;
+			const [account] = await readEdge(
+				`${business.id}/owned_whatsapp_business_accounts`,
+				true,
 			);
-			const accountId = record(accounts.data[0])?.id;
-			if (!isGraphId(accountId)) return null;
-			wabaId = accountId;
+			if (!account) return null;
+			wabaId = account.id;
 		}
 
-		const { data, status } = await readEdge(
-			`${encodeURIComponent(wabaId)}/phone_numbers?fields=${encodeURIComponent(LIST_FIELDS)}`,
+		if (!isGraphId(wabaId))
+			throw new PhoneDiscoveryError("meta_phone_waba_unavailable");
+		const members = await readEdge(
+			`${wabaId}/phone_numbers?fields=${encodeURIComponent(LIST_FIELDS)}`,
 		);
-		const members = data.map((value) => {
-			const row = record(value);
-			if (!row || !isGraphId(row.id)) throw classifyFailure(status, undefined);
-			return { row, id: row.id };
-		});
 		return { wabaId, members };
 	});
 	if (list === DEADLINE) {
 		throw new PhoneDiscoveryError(
-			"meta_phone_retry",
+			readingContinuation ? "meta_phone_list_incomplete" : "meta_phone_retry",
 			requiredHttpStatus === undefined
 				? {}
 				: { httpStatus: requiredHttpStatus },
