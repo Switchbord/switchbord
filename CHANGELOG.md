@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.199 — 2026-11-26
+
+### Added
+
+- Operators who already know their WhatsApp Business Account ID, Phone Number ID and full international number can now check them in Getting Started or from the terminal. The read-only check confirms a match only after reading the complete account list. It does not select or register the number.
+
 ## v0.18.198 — 2026-11-26
 
 ### Fixed
