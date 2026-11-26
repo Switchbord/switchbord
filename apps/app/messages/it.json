@@ -1164,7 +1164,7 @@
 		},
 		"actions": {
 			"validating": "Validazione",
-			"saveAndValidate": "Salva e valida",
+			"saveAndContinue": "Salva e continua",
 			"loadPhones": "Carica telefoni",
 			"back": "Indietro",
 			"saving": "Salvataggio",
@@ -1180,25 +1180,27 @@
 			"registerThisNumber": "Registra questo numero"
 		},
 		"errors": {
-			"saveFailed": "salvataggio_fallito",
+			"saveFailed": "Impossibile salvare il token di accesso Meta. Riprova.",
 			"validateFailed": "validazione_fallita",
-			"phonesFailed": "telefoni_falliti",
 			"phoneSaveFailed": "salvataggio_telefono_fallito",
 			"tokenTooShort": "Il token sembra troppo corto.",
-			"couldNotValidateToken": "Impossibile validare il token.",
 			"enterWabaId": "Inserisci il tuo WABA ID.",
-			"couldNotLoadPhones": "Impossibile caricare i numeri di telefono.",
+			"couldNotLoadPhones": "Impossibile caricare i numeri di telefono. Riprova o contatta l’assistenza se il problema persiste.",
+			"phoneTokenRejected": "Meta ha rifiutato il token di accesso. Torna al passaggio 1 e salva un token valido dell’utente di sistema.",
+			"phoneAccessDenied": "Meta ha negato l’accesso. Verifica che l’utente di sistema sia assegnato a questo account WhatsApp Business e possa gestirlo.",
+			"phoneWabaUnavailable": "Controlla l’ID WABA nelle impostazioni aziendali di Meta e verifica che l’utente di sistema possa accedere all’account.",
+			"phoneListRetry": "Meta è temporaneamente non disponibile o sta limitando le richieste. Attendi un momento e riprova a caricare i numeri.",
 			"couldNotSavePhone": "Impossibile salvare la selezione del telefono.",
 			"couldNotGenerateToken": "Impossibile generare il token.",
 			"validationFailed": "Validazione non riuscita.",
 			"couldNotSendMessage": "Impossibile inviare il messaggio.",
 			"channelNotConfigured": "Nessun canale configurato. Completa il passaggio 2 per selezionare prima un numero di telefono.",
-			"metaAccessTokenMissing": "Token di accesso Meta non salvato. Torna al passaggio 1 e salva di nuovo il token.",
+			"metaAccessTokenMissing": "Il token di accesso Meta non è stato salvato. Torna al passaggio 1 e salvalo.",
 			"metaRejectedSend": "Meta ha rifiutato l'invio"
 		},
 		"token": {
 			"title": "Incolla il tuo token di accesso Meta",
-			"description": "Lo salveremo cifrato e lo valideremo con Meta.",
+			"description": "Salveremo il token cifrato. Verificheremo l’accesso al tuo account WhatsApp Business quando caricherai i numeri di telefono nel passaggio successivo.",
 			"whereLabel": "Dove trovo il token di accesso?",
 			"whereSteps": {
 				"openDashboard": "Apri il tuo Meta App Dashboard.",
@@ -1206,18 +1208,17 @@
 				"selectUser": "Seleziona il System User assegnato al tuo WABA e fai clic su “Generate new token”.",
 				"grantScopes": "Seleziona la tua app WhatsApp e concedi gli scope whatsapp_business_management + whatsapp_business_messaging.",
 				"copyToken": "Copia il token (inizia con EAAG…) e incollalo sopra."
-			},
-			"validated": "Token validato: {first4}…{last4}"
+			}
 		},
 		"phone": {
 			"title": "Collega il tuo account WhatsApp",
-			"description": "Inserisci il WhatsApp Business Account (WABA) ID per caricare i tuoi numeri di telefono. Lo trovi in Meta Business Manager → Business Settings → Accounts → WhatsApp Accounts.",
+			"description": "Inserisci il WhatsApp Business Account (WABA) ID per caricare i tuoi numeri di telefono. Lo trovi in Meta Business Manager → Business Settings → Accounts → Messaging Accounts.",
 			"wabaIdLabel": "ID WABA",
 			"numericHint": "ID numerico, ad es. 123456789012345",
 			"whereLabel": "Dove trovo il WABA ID?",
 			"whereSteps": {
 				"openSettings": "Apri business.facebook.com/settings.",
-				"expandAccounts": "Nella navigazione a sinistra espandi Accounts → WhatsApp Accounts.",
+				"expandAccounts": "Nel menu a sinistra, apri Account → Account di messaggistica (anche indicato come Account WhatsApp).",
 				"selectWaba": "Seleziona il tuo WABA: l'ID numerico è mostrato sotto il nome dell'account (e nell'URL).",
 				"copyId": "Copia l'ID numerico nel campo sopra."
 			},

@@ -1164,7 +1164,7 @@
 		},
 		"actions": {
 			"validating": "Validieren",
-			"saveAndValidate": "Salvar e validar",
+			"saveAndContinue": "Salvar e continuar",
 			"loadPhones": "Telefonnummern laden",
 			"back": "Zurück",
 			"saving": "Speichern",
@@ -1180,25 +1180,27 @@
 			"registerThisNumber": "Registrar este número"
 		},
 		"errors": {
-			"tokenTooShort": "Token sieht zu kurz aus.",
-			"saveFailed": "save_failed",
+			"tokenTooShort": "O token parece curto demais.",
+			"saveFailed": "Não foi possível salvar o token de acesso da Meta. Tente novamente.",
 			"validateFailed": "validate_failed",
-			"couldNotValidateToken": "Token konnte nicht validiert werden.",
 			"enterWabaId": "Bitte gib deine WABA ID ein.",
-			"phonesFailed": "phones_failed",
-			"couldNotLoadPhones": "Telefonnummern konnten nicht geladen werden.",
+			"couldNotLoadPhones": "Não foi possível carregar os números de telefone. Tente novamente ou fale com o suporte se o problema continuar.",
+			"phoneTokenRejected": "A Meta rejeitou o token de acesso. Volte à etapa 1 e salve um token de usuário do sistema válido.",
+			"phoneAccessDenied": "A Meta negou o acesso. Verifique se o usuário do sistema está atribuído à conta do WhatsApp Business e pode gerenciá-la.",
+			"phoneWabaUnavailable": "Confira o ID da WABA nas configurações do negócio da Meta e confirme se o usuário do sistema tem acesso à conta.",
+			"phoneListRetry": "A Meta está temporariamente indisponível ou limitando as solicitações. Aguarde um momento e tente carregar os números novamente.",
 			"phoneSaveFailed": "phone_save_failed",
 			"couldNotSavePhone": "Telefonauswahl konnte nicht gespeichert werden.",
 			"couldNotGenerateToken": "Token konnte nicht generiert werden.",
 			"validationFailed": "Validierung fehlgeschlagen.",
 			"couldNotSendMessage": "Nachricht konnte nicht gesendet werden.",
 			"channelNotConfigured": "Noch kein Kanal konfiguriert. Schließe Schritt 2 ab, um zuerst eine Telefonnummer auszuwählen.",
-			"metaAccessTokenMissing": "Meta-Zugriffstoken nicht gespeichert. Gehe zurück zu Schritt 1 und speichere dein Token erneut.",
+			"metaAccessTokenMissing": "O token de acesso da Meta não foi salvo. Volte à etapa 1 e salve-o.",
 			"metaRejectedSend": "Meta hat den Versand abgelehnt"
 		},
 		"token": {
 			"title": "Cole seu token de acesso Meta",
-			"description": "Nós o armazenamos criptografado e validamos com a Meta.",
+			"description": "Vamos armazenar o token de forma criptografada. Verificaremos o acesso à sua conta do WhatsApp Business ao carregar os números na próxima etapa.",
 			"whereLabel": "Wo finde ich den Zugriffstoken?",
 			"whereSteps": {
 				"openDashboard": "Öffne dein Meta App Dashboard.",
@@ -1206,8 +1208,7 @@
 				"selectUser": "Wähle den deinem WABA zugewiesenen System User und klicke auf „Generate new token“.",
 				"grantScopes": "Wähle deine WhatsApp-App und erteile whatsapp_business_management + whatsapp_business_messaging.",
 				"copyToken": "Kopiere den Token (beginnt mit EAAG…) und füge ihn oben ein."
-			},
-			"validated": "Token validated: {first4}…{last4}"
+			}
 		},
 		"phone": {
 			"title": "Conectar sua conta WhatsApp",
@@ -1217,7 +1218,7 @@
 			"whereLabel": "Wo finde ich die WABA ID?",
 			"whereSteps": {
 				"openSettings": "Öffne business.facebook.com/settings.",
-				"expandAccounts": "Erweitere links Accounts → WhatsApp Accounts.",
+				"expandAccounts": "No menu à esquerda, abra Contas → Contas de mensagens (também exibido como Contas do WhatsApp).",
 				"selectWaba": "Wähle dein WABA — die numerische ID steht unter dem Kontonamen und in der URL.",
 				"copyId": "Kopiere die numerische ID in das Feld oben."
 			},

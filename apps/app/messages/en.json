@@ -1164,7 +1164,7 @@
 		},
 		"actions": {
 			"validating": "Validating",
-			"saveAndValidate": "Save and validate",
+			"saveAndContinue": "Save and continue",
 			"loadPhones": "Load phones",
 			"back": "Back",
 			"saving": "Saving",
@@ -1181,12 +1181,14 @@
 		},
 		"errors": {
 			"tokenTooShort": "Token looks too short.",
-			"saveFailed": "save_failed",
+			"saveFailed": "Could not save the Meta access token. Try again.",
 			"validateFailed": "validate_failed",
-			"couldNotValidateToken": "Could not validate token.",
 			"enterWabaId": "Please enter your WABA ID.",
-			"phonesFailed": "phones_failed",
-			"couldNotLoadPhones": "Could not load phone numbers.",
+			"couldNotLoadPhones": "Could not load phone numbers. Try again or contact support if the problem continues.",
+			"phoneTokenRejected": "Meta rejected the access token. Go back to step 1 and save a current system-user token.",
+			"phoneAccessDenied": "Meta denied access. Check that the system user is assigned to this WhatsApp Business Account and can manage it.",
+			"phoneWabaUnavailable": "Check the WABA ID in Meta Business Settings and confirm that the system user can access that account.",
+			"phoneListRetry": "Meta is temporarily unavailable or limiting requests. Wait a moment and try loading phones again.",
 			"phoneSaveFailed": "phone_save_failed",
 			"couldNotSavePhone": "Could not save phone selection.",
 			"couldNotGenerateToken": "Could not generate token.",
@@ -1198,7 +1200,7 @@
 		},
 		"token": {
 			"title": "Paste your Meta access token",
-			"description": "We'll store it encrypted and validate it against Meta.",
+			"description": "We’ll store it encrypted. We’ll check access to your WhatsApp Business Account when you load phone numbers in the next step.",
 			"whereLabel": "Where do I find the access token?",
 			"whereSteps": {
 				"openDashboard": "Open your Meta App Dashboard.",
@@ -1206,18 +1208,17 @@
 				"selectUser": "Select the System User assigned to your WABA and click “Generate new token”.",
 				"grantScopes": "Select your WhatsApp app and grant whatsapp_business_management + whatsapp_business_messaging scopes.",
 				"copyToken": "Copy the token (starts with EAAG…) and paste it above."
-			},
-			"validated": "Token validated: {first4}…{last4}"
+			}
 		},
 		"phone": {
 			"title": "Connect your WhatsApp account",
-			"description": "Enter your WhatsApp Business Account (WABA) ID to load your phone numbers. Find it in Meta Business Manager → Business Settings → Accounts → WhatsApp Accounts.",
+			"description": "Enter your WhatsApp Business Account (WABA) ID to load your phone numbers. Find it in Meta Business Manager → Business Settings → Accounts → Messaging Accounts.",
 			"wabaIdLabel": "WABA ID",
 			"numericHint": "Numeric ID, e.g. 123456789012345",
 			"whereLabel": "Where do I find the WABA ID?",
 			"whereSteps": {
 				"openSettings": "Open business.facebook.com/settings.",
-				"expandAccounts": "In the left nav, expand Accounts → WhatsApp Accounts.",
+				"expandAccounts": "In the left navigation, open Accounts → Messaging Accounts (also shown as WhatsApp Accounts).",
 				"selectWaba": "Select your WABA — the numeric ID is shown under the account name (and in the URL).",
 				"copyId": "Copy the numeric ID into the field above."
 			},

@@ -3,6 +3,7 @@ import {
 	resolveWabaManagementAccessToken,
 	updateChannelSettings,
 } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { resolveProviderApiVersion } from "@repo/whatsapp";
 import { NextResponse } from "next/server";
 import { formatRegistrationTarget } from "@/lib/channel-registration-view";
@@ -12,37 +13,13 @@ import {
 } from "@/lib/meta-phone-registration";
 import { captureRegistrationFailure } from "@/lib/registration-observability";
 import { requireChannelConfigAccess } from "@/lib/settings-auth";
+import {
+	discoverWelcomePhones,
+	isGraphId,
+	PhoneDiscoveryError,
+} from "./phone-discovery";
 
 const isDemoMode = () => process.env.SWITCHBORD_DEMO_MODE === "1";
-
-// BORD-1133: request the registration fields explicitly (Meta's default
-// projection omits status / platform_type / is_on_biz_app).
-const WELCOME_PHONE_FIELDS = [
-	"id",
-	"display_phone_number",
-	"verified_name",
-	"quality_rating",
-	"code_verification_status",
-	"name_status",
-	"status",
-	"platform_type",
-	"is_on_biz_app",
-].join(",");
-
-interface MetaPhoneRecord {
-	readonly id: string;
-	readonly display_phone_number?: string;
-	readonly verified_name?: string;
-	readonly quality_rating?: string;
-	readonly code_verification_status?: string;
-	readonly name_status?: string;
-	readonly status?: string;
-	readonly platform_type?: string;
-	readonly is_on_biz_app?: boolean;
-}
-
-const textOrNull = (value: unknown): string | null =>
-	typeof value === "string" && value.trim() ? value.trim() : null;
 
 /** Registration is advisory here: it can never fail the wizard save. */
 const autoRegisterSafely = async (
@@ -53,60 +30,6 @@ const autoRegisterSafely = async (
 	} catch {
 		captureRegistrationFailure("welcome_auto_register", "wizard");
 		return { status: "failed", error: "registration_action_failed" };
-	}
-};
-
-interface MetaPhoneListResponse {
-	readonly data?: readonly MetaPhoneRecord[];
-}
-
-interface MetaAccountsResponse {
-	readonly data?: readonly { readonly id: string; readonly name?: string }[];
-}
-
-/**
- * Discover a WABA id for the given access token, either from env
- * (DEFAULT_CHANNEL_WABA_ID) or by calling `GET /me/businesses` +
- * `GET /{business_id}/owned_whatsapp_business_accounts`. The first WABA
- * found is used.
- */
-const resolveWabaId = async (
-	accessToken: string,
-	apiVersion: string,
-): Promise<string | undefined> => {
-	const envWaba = process.env.DEFAULT_CHANNEL_WABA_ID?.trim();
-	if (envWaba) return envWaba;
-
-	// Fallback: Business discovery via the Graph API
-	try {
-		const businessesRes = await fetch(
-			`https://graph.facebook.com/${apiVersion}/me/businesses`,
-			{
-				headers: {
-					Authorization: `Bearer ${accessToken}`,
-					"Content-Type": "application/json",
-				},
-			},
-		);
-		if (!businessesRes.ok) return undefined;
-		const body = (await businessesRes.json()) as MetaAccountsResponse;
-		const firstBusiness = body.data?.[0]?.id;
-		if (!firstBusiness) return undefined;
-
-		const wabaRes = await fetch(
-			`https://graph.facebook.com/${apiVersion}/${firstBusiness}/owned_whatsapp_business_accounts`,
-			{
-				headers: {
-					Authorization: `Bearer ${accessToken}`,
-					"Content-Type": "application/json",
-				},
-			},
-		);
-		if (!wabaRes.ok) return undefined;
-		const wabaBody = (await wabaRes.json()) as MetaAccountsResponse;
-		return wabaBody.data?.[0]?.id;
-	} catch {
-		return undefined;
 	}
 };
 
@@ -136,6 +59,9 @@ export const GET = async (request: Request) => {
 			});
 		}
 
+		if (wabaIdParam !== undefined && !isGraphId(wabaIdParam)) {
+			return NextResponse.json({ error: "invalid_waba_id" }, { status: 400 });
+		}
 		const accessToken = await resolveWabaManagementAccessToken(
 			createAdminClient(),
 			{
@@ -150,46 +76,27 @@ export const GET = async (request: Request) => {
 			);
 		}
 
-		const apiVersion = resolveProviderApiVersion();
-		const wabaId =
-			wabaIdParam ?? (await resolveWabaId(accessToken, apiVersion));
-		if (!wabaId) {
+		const result = await discoverWelcomePhones({
+			accessToken,
+			apiVersion: resolveProviderApiVersion(),
+			wabaId: wabaIdParam,
+		});
+		if (!result) {
 			return NextResponse.json({ error: "waba_not_found" }, { status: 400 });
 		}
-
-		const response = await fetch(
-			`https://graph.facebook.com/${apiVersion}/${encodeURIComponent(wabaId)}/phone_numbers?fields=${encodeURIComponent(WELCOME_PHONE_FIELDS)}`,
-			{
-				headers: {
-					Authorization: `Bearer ${accessToken}`,
-					"Content-Type": "application/json",
-				},
-			},
-		);
-
-		if (!response.ok) {
+		return NextResponse.json(result);
+	} catch (error) {
+		if (error instanceof PhoneDiscoveryError) {
+			captureException(new Error("welcome_meta_phone_list_failed"), {
+				area: "welcome_phone_discovery",
+				category: error.code,
+				...error.diagnostics,
+			});
 			return NextResponse.json(
-				{ error: "meta_phone_list_failed" },
+				{ error: error.code, diagnostics: error.diagnostics },
 				{ status: 502 },
 			);
 		}
-
-		const body = (await response.json()) as MetaPhoneListResponse;
-		const phones = (body.data ?? []).map((row) => ({
-			id: row.id,
-			displayPhoneNumber: row.display_phone_number ?? "",
-			verifiedName: row.verified_name ?? "",
-			qualityRating: row.quality_rating ?? "UNKNOWN",
-			codeVerificationStatus: row.code_verification_status ?? "UNKNOWN",
-			status: textOrNull(row.status),
-			platformType: textOrNull(row.platform_type),
-			nameStatus: textOrNull(row.name_status),
-			isOnBizApp:
-				typeof row.is_on_biz_app === "boolean" ? row.is_on_biz_app : null,
-		}));
-
-		return NextResponse.json({ wabaId, phones });
-	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
 		}

@@ -2,6 +2,13 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.196 — 2026-11-26
+
+### Fixed
+
+- WhatsApp Getting Started now shows that the access token was saved, without claiming it was verified before a phone number is configured.
+- Phone discovery now gives actionable Meta errors and returns available phone numbers even when optional status checks stall. Unavailable status remains unknown.
+
 ## v0.18.195 — 2026-11-26
 
 ### Added

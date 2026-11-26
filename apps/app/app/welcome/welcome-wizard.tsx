@@ -287,9 +287,7 @@ export const WelcomeWizard = ({
 
 	// Step 1 — token
 	const [token, setToken] = useState("");
-	const [tokenValid, setTokenValid] = useState(false);
-	const [tokenLast4, setTokenLast4] = useState<string | null>(null);
-	const [tokenFirst4, setTokenFirst4] = useState<string | null>(null);
+
 	const [tokenBusy, setTokenBusy] = useState(false);
 	const [tokenError, setTokenError] = useState<string | null>(null);
 
@@ -378,33 +376,23 @@ export const WelcomeWizard = ({
 				}),
 			});
 			if (!saveRes.ok) {
-				const body = (await saveRes.json().catch(() => ({}))) as {
-					error?: string;
-				};
-				throw new Error(body.error || t("errors.saveFailed"));
+				setTokenError(t("errors.saveFailed"));
+				return;
 			}
 
-			const validateRes = await fetch("/api/settings/secrets/validate", {
-				method: "POST",
-			});
-			if (!validateRes.ok) {
-				const body = (await validateRes.json().catch(() => ({}))) as {
-					error?: string;
-				};
-				throw new Error(body.error || t("errors.validateFailed"));
-			}
-
-			setTokenValid(true);
-			setTokenFirst4(trimmed.slice(0, 4));
-			setTokenLast4(trimmed.slice(-4));
-			await recordEvent("token_saved");
+			// Saving is not verification. Recheck WABA access before showing
+			// numbers, including when the operator replaces the token.
+			setToken("");
+			setPhones([]);
+			setPhoneError(null);
+			setSelectedPhoneId(null);
+			setResolvedWabaId(null);
+			setSavedPhone(null);
+			setValidationOk(false);
+			void recordEvent("token_saved");
 			setStep(2);
-		} catch (error) {
-			setTokenError(
-				error instanceof Error
-					? error.message
-					: t("errors.couldNotValidateToken"),
-			);
+		} catch {
+			setTokenError(t("errors.saveFailed"));
 		} finally {
 			setTokenBusy(false);
 		}
@@ -412,6 +400,7 @@ export const WelcomeWizard = ({
 
 	// Fetch phone list using a user-supplied WABA ID.
 	const loadPhones = useCallback(async () => {
+		if (phonesLoading || phoneSaving) return;
 		const waba = wabaIdInput.trim();
 		if (!waba) {
 			setPhoneError(t("errors.enterWabaId"));
@@ -421,16 +410,38 @@ export const WelcomeWizard = ({
 		setPhoneError(null);
 		setPhones([]);
 		setSelectedPhoneId(null);
+		setResolvedWabaId(null);
 		setSavedPhone(null);
 		try {
 			const res = await fetch(
 				`/api/welcome/phones?wabaId=${encodeURIComponent(waba)}`,
 			);
 			if (!res.ok) {
-				const body = (await res.json().catch(() => ({}))) as {
-					error?: string;
-				};
-				throw new Error(body.error || t("errors.phonesFailed"));
+				const body = (await res.json().catch(() => null)) as {
+					error?: unknown;
+				} | null;
+				switch (body?.error) {
+					case "meta_access_token_missing":
+						setPhoneError(t("errors.metaAccessTokenMissing"));
+						break;
+					case "meta_phone_token_rejected":
+						setPhoneError(t("errors.phoneTokenRejected"));
+						break;
+					case "meta_phone_access_denied":
+						setPhoneError(t("errors.phoneAccessDenied"));
+						break;
+					case "invalid_waba_id":
+					case "waba_not_found":
+					case "meta_phone_waba_unavailable":
+						setPhoneError(t("errors.phoneWabaUnavailable"));
+						break;
+					case "meta_phone_retry":
+						setPhoneError(t("errors.phoneListRetry"));
+						break;
+					default:
+						setPhoneError(t("errors.couldNotLoadPhones"));
+				}
+				return;
 			}
 			const body = (await res.json()) as {
 				wabaId: string;
@@ -441,14 +452,12 @@ export const WelcomeWizard = ({
 			if (body.phones.length === 1) {
 				setSelectedPhoneId(body.phones[0].id);
 			}
-		} catch (error) {
-			setPhoneError(
-				error instanceof Error ? error.message : t("errors.couldNotLoadPhones"),
-			);
+		} catch {
+			setPhoneError(t("errors.couldNotLoadPhones"));
 		} finally {
 			setPhonesLoading(false);
 		}
-	}, [wabaIdInput, t]);
+	}, [wabaIdInput, phonesLoading, phoneSaving, t]);
 
 	const savePhone = useCallback(async () => {
 		if (!selectedPhoneId || !resolvedWabaId) return;
@@ -759,7 +768,7 @@ export const WelcomeWizard = ({
 				<CardContent className="flex flex-col gap-0">
 					{stepLabels.map((label, i) => {
 						const status = stepStatus(i + 1);
-						const canNavigate = i + 1 < step;
+						const canNavigate = i + 1 < step && !phonesLoading && !phoneSaving;
 						return (
 							<StepDot
 								key={label}
@@ -806,24 +815,15 @@ export const WelcomeWizard = ({
 								{tokenError}
 							</p>
 						)}
-						{tokenValid && tokenFirst4 && tokenLast4 && (
-							<p className="text-sm text-emerald-600 dark:text-emerald-400">
-								<CheckCircle2 className="inline size-4 mr-1" />
-								{t("token.validated", {
-									first4: tokenFirst4,
-									last4: tokenLast4,
-								})}
-							</p>
-						)}
 						<div className="flex gap-2">
 							<Button onClick={saveToken} disabled={tokenBusy || !token}>
 								{tokenBusy ? (
 									<>
 										<Loader2 className="mr-2 size-4 animate-spin" />{" "}
-										{t("actions.validating")}
+										{t("actions.saving")}
 									</>
 								) : (
-									t("actions.saveAndValidate")
+									t("actions.saveAndContinue")
 								)}
 							</Button>
 						</div>
@@ -852,9 +852,11 @@ export const WelcomeWizard = ({
 										setWabaIdInput(e.target.value);
 										setPhones([]);
 										setPhoneError(null);
+										setSelectedPhoneId(null);
+										setResolvedWabaId(null);
 										setSavedPhone(null);
 									}}
-									disabled={phonesLoading}
+									disabled={phonesLoading || phoneSaving}
 									onKeyDown={(e) => {
 										if (e.key === "Enter") void loadPhones();
 									}}
@@ -862,7 +864,7 @@ export const WelcomeWizard = ({
 								<Button
 									variant="outline"
 									onClick={loadPhones}
-									disabled={phonesLoading || !wabaIdInput.trim()}
+									disabled={phonesLoading || phoneSaving || !wabaIdInput.trim()}
 								>
 									{phonesLoading ? (
 										<Loader2 className="size-4 animate-spin" />
@@ -1018,7 +1020,11 @@ export const WelcomeWizard = ({
 						) : null}
 
 						<div className="flex gap-2">
-							<Button variant="outline" onClick={() => setStep(1)}>
+							<Button
+								variant="outline"
+								onClick={() => setStep(1)}
+								disabled={phonesLoading || phoneSaving}
+							>
 								{t("actions.back")}
 							</Button>
 							{savedPhone && savedPhone.phoneNumberId === selectedPhoneId ? (
