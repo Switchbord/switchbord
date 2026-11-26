@@ -16,7 +16,8 @@ concurrency:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    # Opt in only after the repo has access to this GitHub-hosted runner.
+    runs-on: ${{ vars.SWITCHBORD_FAST_VERIFY == 'true' && 'switchbord-verify-8core' || 'ubuntu-latest' }}
     timeout-minutes: 30
 
     env:
