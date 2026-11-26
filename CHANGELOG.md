@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.195 — 2026-11-26
+
+### Added
+
+- **WhatsApp number registration:** Workspace owners and admins can see Meta’s registration status in Settings and the welcome wizard, verify eligible numbers, and register them for Cloud API. If registration fails after import, the channel stays saved so they can recover without reconnecting it.
+
 ## v0.18.194 — 2026-11-25
 
 ### Fixed
