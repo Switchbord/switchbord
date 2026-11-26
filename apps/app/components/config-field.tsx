@@ -32,8 +32,8 @@ interface ConfigFieldProps {
 	error?: string;
 	successMessage?: string;
 	placeholder?: string;
+	/** Resolve after persistence; reject if the update was not accepted. */
 	onSave: (value: string) => Promise<unknown>;
-	onReveal?: () => void;
 	onGenerate?: () => Promise<string | undefined>;
 }
 
@@ -53,25 +53,24 @@ export const ConfigField = ({
 	successMessage,
 	placeholder,
 	onSave,
-	onReveal,
 	onGenerate,
 }: ConfigFieldProps) => {
-	const [draft, setDraft] = useState(value);
+	const [draft, setDraft] = useState(isSecret ? "" : value);
 	const [revealed, setRevealed] = useState(false);
+	const [generatedAndSaved, setGeneratedAndSaved] = useState(false);
 	const [localSaving, setLocalSaving] = useState(false);
 	const [generating, setGenerating] = useState(false);
-	const [localError, setLocalError] = useState<string | undefined>(error);
-	const [localSuccess, setLocalSuccess] = useState<string | undefined>(
-		successMessage,
-	);
+	const [localError, setLocalError] = useState<string>();
+	const [localSuccess, setLocalSuccess] = useState<string>();
 	const inputRef = useRef<HTMLInputElement>(null);
-	const isDirty = draft !== value;
+	const isDirty = !generatedAndSaved && draft !== (isSecret ? "" : value);
 	const saving = isSaving || localSaving;
 	const busy = saving || generating || isGenerating;
 
-	// When the external value changes (e.g. after save), sync the draft
 	const handleValueChange = useCallback((newVal: string) => {
 		setDraft(newVal);
+		if (!newVal) setRevealed(false);
+		setGeneratedAndSaved(false);
 		setLocalError(undefined);
 		setLocalSuccess(undefined);
 	}, []);
@@ -84,6 +83,10 @@ export const ConfigField = ({
 		setLocalSuccess(undefined);
 		try {
 			await onSave(trimmed);
+			if (isSecret) {
+				setDraft("");
+				setRevealed(false);
+			}
 			setLocalSuccess("Saved");
 			// Clear the success message after 3 seconds
 			setTimeout(() => setLocalSuccess(undefined), 3000);
@@ -94,7 +97,7 @@ export const ConfigField = ({
 		} finally {
 			setLocalSaving(false);
 		}
-	}, [draft, onSave]);
+	}, [draft, isSecret, onSave]);
 
 	const handleGenerate = useCallback(async () => {
 		if (!onGenerate) return;
@@ -105,7 +108,8 @@ export const ConfigField = ({
 			const generated = await onGenerate();
 			if (generated) {
 				setDraft(generated);
-				// The generated value is auto-saved by the caller, so mark as not dirty
+				setRevealed(false);
+				setGeneratedAndSaved(true);
 				setLocalSuccess("Generated & saved");
 				setTimeout(() => setLocalSuccess(undefined), 3000);
 			}
@@ -118,15 +122,6 @@ export const ConfigField = ({
 		}
 	}, [onGenerate]);
 
-	const handleReveal = useCallback(() => {
-		if (onReveal) {
-			onReveal();
-			setRevealed(true);
-			return;
-		}
-		setRevealed((prev) => !prev);
-	}, [onReveal]);
-
 	const handleKeyDown = useCallback(
 		(e: React.KeyboardEvent) => {
 			if (e.key === "Enter" && isDirty && draft.trim()) {
@@ -137,17 +132,8 @@ export const ConfigField = ({
 		[isDirty, draft, handleSave],
 	);
 
-	// What to show in the input
-	const displayValue = (() => {
-		if (isSecret && !revealed && isConfigured && maskedValue) {
-			return maskedValue;
-		}
-		if (isSecret && !revealed && isConfigured && !maskedValue) {
-			// Show bullet masking if we have a configured secret but no explicit maskedValue
-			return "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022";
-		}
-		return draft;
-	})();
+	const inputHint =
+		isSecret && isConfigured ? maskedValue || "••••••••" : placeholder;
 
 	const statusMessage = localError ? (
 		<span className="text-destructive">{localError}</span>
@@ -158,7 +144,7 @@ export const ConfigField = ({
 		</span>
 	) : error ? (
 		<span className="text-destructive">{error}</span>
-	) : successMessage ? (
+	) : successMessage && !(isSecret && isDirty) ? (
 		<span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
 			<CheckCircle2Icon className="size-3" />
 			{successMessage}
@@ -185,23 +171,24 @@ export const ConfigField = ({
 					<Input
 						ref={inputRef}
 						id={id}
-						type={isSecret && !revealed ? "text" : "text"}
-						value={displayValue}
+						type={isSecret && !revealed ? "password" : "text"}
+						autoComplete={isSecret ? "new-password" : undefined}
+						value={draft}
 						onChange={(e) => handleValueChange(e.target.value)}
 						onKeyDown={handleKeyDown}
-						placeholder={placeholder}
+						placeholder={inputHint}
 						disabled={busy}
 						className={isSecret && !revealed && isConfigured ? "font-mono" : ""}
 					/>
 				</div>
-				{isSecret && isConfigured && (
+				{isSecret && draft.length > 0 && (
 					<Tooltip>
 						<TooltipTrigger asChild>
 							<Button
 								type="button"
 								variant="ghost"
 								size="icon-sm"
-								onClick={handleReveal}
+								onClick={() => setRevealed((prev) => !prev)}
 								aria-label={revealed ? "Hide value" : "Reveal value"}
 							>
 								{revealed ? (

@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.197 — 2026-11-26
+
+### Fixed
+
+- WhatsApp Settings now saves the replacement you type rather than the masked hint for an existing credential. Failed saves preserve the draft for retry, and replacing a token no longer shows its previous validation as successful.
+
 ## v0.18.196 — 2026-11-26
 
 ### Fixed
