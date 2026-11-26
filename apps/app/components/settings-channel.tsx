@@ -767,8 +767,8 @@ export const SettingsChannelSection = () => {
 						const isInvalid = existing?.validationStatus === "invalid";
 
 						let successMsg: string | undefined;
-						if (existing?.lastValidatedAt) {
-							if (isValid && existing.validationDetails?.verified_name) {
+						if (isValid && existing.lastValidatedAt) {
+							if (existing.validationDetails?.verified_name) {
 								successMsg = t("providerCredentials.savedVerified", {
 									name: existing.validationDetails.verified_name,
 								});
@@ -930,11 +930,12 @@ export const SettingsChannelSection = () => {
 														: cred.validationStatus}
 												</Badge>
 											)}
-										{cred.lastValidatedAt && (
-											<span className="text-xs text-muted-foreground">
-												{cred.lastValidatedAt}
-											</span>
-										)}
+										{cred.validationStatus !== "unknown" &&
+											cred.lastValidatedAt && (
+												<span className="text-xs text-muted-foreground">
+													{cred.lastValidatedAt}
+												</span>
+											)}
 									</div>
 								))}
 						</div>
