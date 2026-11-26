@@ -1140,6 +1140,25 @@
 		}
 	},
 	"welcome": {
+		"knownPhone": {
+			"title": "Ich kenne meine Telefonnummern-ID bereits",
+			"description": "Schreibgeschützte Prüfung. Vergleiche deine Angaben mit der Telefonnummernliste des Kontos, ohne eine Nummer auszuwählen, zu speichern oder zu registrieren.",
+			"wabaId": "WhatsApp Business Account-ID (WABA-ID)",
+			"phoneId": "Zu prüfende Telefonnummern-ID",
+			"expectedNumber": "Erwartete internationale Telefonnummer (mit + und Landesvorwahl)",
+			"verify": "Telefonnummer prüfen",
+			"checking": "Telefonnummernliste des Kontos wird geprüft…",
+			"match": "Übereinstimmung bestätigt: Im Konto ist dieser ID die erwartete Nummer zugeordnet. Es wurde nichts geändert.",
+			"invalid_input": "Verwende für beide IDs nur Ziffern. Gib die vollständige erwartete Nummer mit + und Landesvorwahl ein.",
+			"wrong_waba": "Die zurückgegebene Liste gehört zu einem anderen Konto. Prüfe die WABA-ID und versuche es erneut.",
+			"not_listed": "Diese Telefonnummern-ID ist in der Telefonnummernliste des Kontos nicht enthalten.",
+			"number_mismatch": "Diese Telefonnummern-ID ist im Konto vorhanden, aber die zugehörige Nummer stimmt nicht mit der erwarteten Nummer überein.",
+			"incomplete": "Die vollständige Telefonnummernliste konnte nicht geprüft werden. Versuche es erneut.",
+			"access": "Melde dich in einem Arbeitsbereich an, in dem du die Einstellungen des WhatsApp-Kanals verwalten kannst.",
+			"missing_token": "Für diesen Arbeitsbereich ist kein Meta-Zugriffstoken gespeichert. Speichere eines, bevor du die Prüfung wiederholst.",
+			"token_rejected": "Meta hat das Token abgelehnt. Prüfe seine Gültigkeit und ersetze es in den Einstellungen dieses Kontos.",
+			"waba_unavailable": "Die Telefonnummernliste dieses Kontos konnte nicht gelesen werden. Prüfe die WABA-ID und deine Zugriffsrechte für das Konto."
+		},
 		"page": {
 			"breadcrumb": "Willkommen",
 			"title": "Willkommen",

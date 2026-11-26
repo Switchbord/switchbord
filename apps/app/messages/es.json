@@ -1140,6 +1140,25 @@
 		}
 	},
 	"welcome": {
+		"knownPhone": {
+			"title": "Ya conozco el ID de mi número de teléfono",
+			"description": "Comprobación de solo lectura. Compara tus datos con la lista de teléfonos de la cuenta sin seleccionar, guardar ni registrar ningún número.",
+			"wabaId": "ID de la cuenta de WhatsApp Business (ID de WABA)",
+			"phoneId": "ID del número de teléfono que quieres comprobar",
+			"expectedNumber": "Número de teléfono internacional esperado (incluye + y el prefijo del país)",
+			"verify": "Comprobar número de teléfono",
+			"checking": "Comprobando la lista de teléfonos de la cuenta…",
+			"match": "Coincidencia confirmada: este ID figura en la cuenta con el número esperado. No se ha cambiado nada.",
+			"invalid_input": "Usa solo dígitos para ambos ID. Introduce el número esperado completo, empezando por + y el prefijo del país.",
+			"wrong_waba": "La lista recibida pertenece a otra cuenta. Comprueba el ID de WABA y vuelve a intentarlo.",
+			"not_listed": "Este ID de número de teléfono no figura en la lista de teléfonos de la cuenta.",
+			"number_mismatch": "Este ID de número de teléfono figura en la cuenta, pero el número asociado no coincide con el esperado.",
+			"incomplete": "No se pudo comprobar la lista completa de teléfonos. Vuelve a intentarlo.",
+			"access": "Inicia sesión en un espacio de trabajo donde puedas gestionar la configuración del canal de WhatsApp.",
+			"missing_token": "No hay un token de acceso de Meta guardado para este espacio de trabajo. Guarda uno antes de volver a comprobarlo.",
+			"token_rejected": "Meta rechazó el token. Comprueba su validez y sustitúyelo en la configuración de esta cuenta.",
+			"waba_unavailable": "No se puede leer la lista de teléfonos de esta cuenta. Comprueba el ID de WABA y tus permisos de acceso a la cuenta."
+		},
 		"page": {
 			"breadcrumb": "Bienvenida",
 			"title": "Bienvenida",

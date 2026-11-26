@@ -1140,6 +1140,25 @@
 		}
 	},
 	"welcome": {
+		"knownPhone": {
+			"title": "Je connais déjà l’identifiant de mon numéro de téléphone",
+			"description": "Vérification en lecture seule. Comparez vos informations avec la liste des numéros du compte sans sélectionner, enregistrer ni inscrire de numéro.",
+			"wabaId": "Identifiant du compte WhatsApp Business (ID WABA)",
+			"phoneId": "Identifiant du numéro de téléphone à vérifier",
+			"expectedNumber": "Numéro de téléphone international attendu (avec + et l’indicatif du pays)",
+			"verify": "Vérifier le numéro de téléphone",
+			"checking": "Vérification de la liste des numéros du compte…",
+			"match": "Correspondance confirmée : dans ce compte, cet identifiant est associé au numéro attendu. Aucune modification effectuée.",
+			"invalid_input": "Utilisez uniquement des chiffres pour les deux identifiants. Saisissez le numéro attendu en entier, en commençant par + et l’indicatif du pays.",
+			"wrong_waba": "La liste reçue appartient à un autre compte. Vérifiez l’ID WABA et réessayez.",
+			"not_listed": "Cet identifiant ne figure pas dans la liste des numéros de téléphone du compte.",
+			"number_mismatch": "Cet identifiant figure dans le compte, mais le numéro associé ne correspond pas au numéro attendu.",
+			"incomplete": "Impossible de vérifier la liste complète des numéros. Réessayez.",
+			"access": "Connectez-vous à un espace de travail où vous pouvez gérer les paramètres du canal WhatsApp.",
+			"missing_token": "Aucun jeton d’accès Meta n’est enregistré pour cet espace de travail. Enregistrez-en un avant de réessayer.",
+			"token_rejected": "Meta a refusé le jeton. Vérifiez sa validité et remplacez-le dans les paramètres de ce compte.",
+			"waba_unavailable": "Impossible de lire la liste des numéros de ce compte. Vérifiez l’ID WABA et vos droits d’accès au compte."
+		},
 		"page": {
 			"breadcrumb": "Bienvenue",
 			"title": "Bienvenue",

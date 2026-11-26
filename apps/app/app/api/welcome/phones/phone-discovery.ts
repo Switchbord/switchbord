@@ -1,3 +1,8 @@
+import {
+	boundedKnownPhoneDisplay,
+	hasPartialKnownPhoneEvidence,
+	knownPhoneContinuation,
+} from "@repo/whatsapp/known-phone";
 import { getPhoneNumberStatus } from "@repo/whatsapp/phone-numbers";
 import { phoneDiscoveryDiagnostics } from "@/lib/phone-discovery-diagnostics";
 
@@ -6,7 +11,6 @@ import { phoneDiscoveryDiagnostics } from "@/lib/phone-discovery-diagnostics";
 const LIST_FIELDS = "id,display_phone_number,verified_name,quality_rating";
 const MAX_EDGE_PAGES = 16;
 const MAX_EDGE_ROWS = 1_000;
-const MAX_CURSOR_LENGTH = 2_048;
 const MAX_STATUS_LOOKUPS = 8;
 const DISCOVERY_TIMEOUT_MS = 10_000;
 const STATUS_TIMEOUT_MS = 2_000;
@@ -44,7 +48,11 @@ export class PhoneDiscoveryError extends Error {
 	}
 }
 
-const classifyFailure = (status: number, error: unknown) => {
+const classifyFailure = (
+	status: number,
+	error: unknown,
+	identityOnly = false,
+) => {
 	const provider = record(error);
 	const diagnostics = phoneDiscoveryDiagnostics({
 		httpStatus: status,
@@ -54,6 +62,7 @@ const classifyFailure = (status: number, error: unknown) => {
 	const { metaCode } = diagnostics;
 	let code: DiscoveryErrorCode = "meta_phone_list_failed";
 	if (
+		(identityOnly && status === 408) ||
 		status >= 500 ||
 		status === 429 ||
 		provider?.is_transient === true ||
@@ -74,6 +83,22 @@ const classifyFailure = (status: number, error: unknown) => {
 		code = "meta_phone_waba_unavailable";
 	}
 	return new PhoneDiscoveryError(code, diagnostics);
+};
+
+// The picker ignores unused cursors on a terminal page. Identity reads instead
+// require structurally valid paging before allowing a membership decision.
+const pickerContinuation = (value: unknown) => {
+	const paging = record(value);
+	if (value != null && !paging) return undefined;
+	if (paging?.next == null) return null;
+	const after = record(paging.cursors)?.after;
+	return typeof paging.next === "string" &&
+		paging.next &&
+		typeof after === "string" &&
+		after.length <= 2_048 &&
+		/^[!-~]+$/.test(after)
+		? after
+		: undefined;
 };
 
 const DEADLINE = Symbol("phone_discovery_deadline");
@@ -117,12 +142,14 @@ export const discoverWelcomePhones = async (input: {
 	accessToken: string;
 	apiVersion: string;
 	wabaId: string | undefined;
+	identityOnly?: boolean;
 }) => {
 	const { accessToken, apiVersion } = input;
 	let requiredHttpStatus: number | undefined;
 	let readingContinuation = false;
 	const list = await withDeadline(DISCOVERY_TIMEOUT_MS, async (signal) => {
 		const fetchRequired = graphFetch(signal);
+		const identityPhones: { id: string; displayPhoneNumber: string }[] = [];
 		const readEdge = async (path: string, firstOnly = false) => {
 			const url = new URL(`https://graph.facebook.com/${apiVersion}/${path}`);
 			const cursors = new Set<string>();
@@ -151,8 +178,20 @@ export const discoverWelcomePhones = async (input: {
 				requiredHttpStatus = response.status;
 				const body = record(await response.json().catch(() => undefined));
 				signal.throwIfAborted();
+				if (
+					input.identityOnly &&
+					response.ok &&
+					(response.status !== 200 ||
+						hasPartialKnownPhoneEvidence(body) ||
+						(body && Object.hasOwn(body, "error") && body.error == null))
+				)
+					throw incomplete();
 				if (!response.ok || body?.error != null || !Array.isArray(body?.data)) {
-					const failure = classifyFailure(response.status, body?.error);
+					const failure = classifyFailure(
+						response.status,
+						body?.error,
+						input.identityOnly,
+					);
 					throw cursors.size
 						? new PhoneDiscoveryError(
 								"meta_phone_list_incomplete",
@@ -165,21 +204,29 @@ export const discoverWelcomePhones = async (input: {
 				for (const value of body.data) {
 					const row = record(value);
 					if (!row || !isGraphId(row.id)) throw incomplete();
+					// The caller alone knows the target. Keep only bounded identity
+					// fields, including duplicates, for its exact matcher.
+					if (input.identityOnly && !firstOnly) {
+						if (row.id.length > 32) throw incomplete();
+						identityPhones.push({
+							id: row.id,
+							displayPhoneNumber: boundedKnownPhoneDisplay(
+								row.display_phone_number,
+							),
+						});
+						continue;
+					}
 					if (!members.has(row.id)) members.set(row.id, { id: row.id, row });
 					if (firstOnly) return [...members.values()];
 				}
 				// Meta can return cursors on the last page. Only next signals more
 				// data; it is never parsed or used as a request destination.
-				const paging = record(body.paging);
-				if (body.paging != null && !paging) throw incomplete();
-				if (paging?.next == null) return [...members.values()];
-				const after = record(paging.cursors)?.after;
+				const after = input.identityOnly
+					? knownPhoneContinuation(body.paging)
+					: pickerContinuation(body.paging);
+				if (after === null) return [...members.values()];
 				if (
-					typeof paging.next !== "string" ||
-					!paging.next ||
-					typeof after !== "string" ||
-					after.length > MAX_CURSOR_LENGTH ||
-					!/^[!-~]+$/.test(after) ||
+					after === undefined ||
 					cursors.has(after) ||
 					cursors.size + 1 >= MAX_EDGE_PAGES
 				)
@@ -206,9 +253,9 @@ export const discoverWelcomePhones = async (input: {
 		if (!isGraphId(wabaId))
 			throw new PhoneDiscoveryError("meta_phone_waba_unavailable");
 		const members = await readEdge(
-			`${wabaId}/phone_numbers?fields=${encodeURIComponent(LIST_FIELDS)}`,
+			`${wabaId}/phone_numbers?fields=${encodeURIComponent(input.identityOnly ? "id,display_phone_number" : LIST_FIELDS)}`,
 		);
-		return { wabaId, members };
+		return { wabaId, members, identityPhones };
 	});
 	if (list === DEADLINE) {
 		throw new PhoneDiscoveryError(
@@ -221,6 +268,7 @@ export const discoverWelcomePhones = async (input: {
 	if (!list) return null;
 
 	const { wabaId, members } = list;
+	if (input.identityOnly) return { wabaId, phones: list.identityPhones };
 	const completed = new Map<
 		number,
 		Awaited<ReturnType<typeof getPhoneNumberStatus>>
