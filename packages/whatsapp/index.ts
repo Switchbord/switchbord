@@ -57,21 +57,44 @@ export type {
 	MetaPhoneNumberCodeVerifyInput,
 	MetaPhoneNumberOperationResult,
 	MetaPhoneNumberRegisterInput,
+	MetaPhoneNumberStatus,
+	MetaPhoneNumberStatusInput,
+	MetaPhoneNumberTwoStepPinInput,
 	MetaWabaPhoneNumber,
 	MetaWabaPhoneNumberAddInput,
 	MetaWabaPhoneNumberAddResult,
 	MetaWabaPhoneNumberListResponse,
+	MetaWabaReviewStatus,
+	MetaWabaReviewStatusInput,
 } from "./phone-numbers";
 export {
 	addWabaPhoneNumber,
 	extractPhoneNumberCapLimits,
+	getPhoneNumberStatus,
+	getWabaReviewStatus,
 	listWabaPhoneNumbers,
 	MetaPhoneNumberApiError,
+	PHONE_NUMBER_STATUS_FIELDS,
 	registerPhoneNumberForCloudApi,
 	requestPhoneNumberVerificationCode,
 	resolvePhoneNumberCapAwareness,
+	setPhoneNumberTwoStepPin,
 	verifyPhoneNumberCode,
 } from "./phone-numbers";
+// Phone-number registration error mapper (BORD-1133) — pure, browser-safe.
+export type {
+	MapPhoneRegistrationErrorOptions,
+	PhoneRegistrationErrorCode,
+	PhoneRegistrationErrorMapping,
+	PhoneRegistrationErrorRule,
+} from "./phone-registration-errors";
+export {
+	extractMetaErrorDetails,
+	isMetaPhoneNumberApiErrorLike,
+	mapPhoneRegistrationError,
+	PHONE_REGISTRATION_ERROR_TABLE,
+	resolvePhoneRegistrationErrorRule,
+} from "./phone-registration-errors";
 // WhatsApp text renderer — mini-markdown + variable substitution (BORD-2xx)
 export type {
 	OrderableButton,

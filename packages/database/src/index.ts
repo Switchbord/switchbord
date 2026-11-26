@@ -380,6 +380,7 @@ export * from "./adapters/outbox-lease";
 export {
 	allocateWabaTokenSlotKind,
 	resolveChannelAccessToken,
+	resolveWabaManagementAccessToken,
 	setProviderAccountCredentialKind,
 	WABA_TOKEN_SLOT_KINDS,
 	WHATSAPP_PROVIDER_ACCOUNT_CREDENTIAL_KIND,
@@ -643,4 +644,9 @@ export { readPrimaryChannel } from "./supabase-adapter";
 // Workspace secret writes (Vault). storeWorkspaceSecret persists plaintext to
 // Vault + an app_private.workspace_secret_bindings row; used by onboarding /
 // settings routes that capture Meta credentials.
-export { storeWorkspaceSecret } from "./vault-store";
+// BORD-1133: resolveOrCreateWorkspacePhonePin reads (or creates + stores) the
+// workspace's two-step PIN for Cloud API registration.
+export {
+	resolveOrCreateWorkspacePhonePin,
+	storeWorkspaceSecret,
+} from "./vault-store";

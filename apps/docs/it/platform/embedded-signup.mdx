@@ -48,13 +48,42 @@ Il controllo lato server è deliberatamente una difesa a più livelli: attivare 
    - ispeziona il token con `debugToken` e richiede sia lo scope `whatsapp_business_management` che `whatsapp_business_messaging`;
    - se gli scope granulari di Meta enumerano gli ID WABA concessi, il `wabaId` fornito **deve** trovarsi in quella lista — un WABA id fornito dal client non è mai considerato attendibile alla cieca;
    - conferma che il numero di telefono appartenga effettivamente a quel WABA tramite `listWabaPhoneNumbers` prima di fare qualsiasi altra cosa;
-   - genera e memorizza un PIN di registrazione a 6 cifre usa e getta (segreto `meta-phone-pin`) e chiama `registerPhoneNumberForCloudApi` — un fallimento di registrazione Meta (già registrato, mismatch 2FA in migrazione) viene tollerato e riportato come `phoneRegistered: false` invece di far fallire l'intera richiesta;
    - genera un token di verifica per workspace e sottoscrive l'app Switchbord al WABA con un `override_callback_uri` ambitato per workspace (`.../webhooks/meta?w=<workspaceId>`);
+   - **poi** registra il numero sulla Cloud API una sola volta, con lo stesso percorso protetto dell'azione **Registra numero** nelle Impostazioni (vedi [Registrare un numero in attesa](#registrare-un-numero-in-attesa)): la registrazione viene saltata se Meta riporta già il numero come `CONNECTED` su `CLOUD_API` o come numero in coesistenza, usa il PIN di verifica in due passaggi gestito da Switchbord per il workspace (`meta-phone-pin`, riutilizzato e mai sovrascritto) e conta nel limite di tentativi. Un fallimento della registrazione (per esempio un PIN in due passaggi diverso in migrazione) viene tollerato e riportato come `phoneRegistered: false` con un `registrationError` mappato, invece di far fallire l'intera richiesta;
    - risolve in quale slot di credenziali rientra il token di questo WABA (vedi sotto), memorizza il token e importa il numero di telefono in un canale.
-5. La risposta non contiene mai l'access token, il PIN, il verify token, `META_APP_SECRET`, né alcun `appsecret_proof` — solo `channelId`, `wabaId`, `phoneNumberId`, `displayName`, `phoneRegistered` e `marketingMessagesEnabled`.
+5. La risposta non contiene mai l'access token, il PIN, il verify token, `META_APP_SECRET`, né alcun `appsecret_proof` — solo `channelId`, `wabaId`, `phoneNumberId`, `displayName`, `phoneRegistered` e `marketingMessagesEnabled`, più `registrationError` (`error` e, quando noti, `metaCode`, `fbtraceId`, `detail` e `retryAfterSec` di Meta) quando `phoneRegistered` è `false`. `phoneRegistered` è `true` se il numero è stato registrato ora, era già connesso o è un numero in coesistenza.
 
 <Warning>
 La route di scambio applica un invariante rigoroso contro la fuoriuscita di segreti: i campi `detail` nelle risposte di errore possono contenere esclusivamente il messaggio di errore già sanificato di Meta. Token, PIN, verify token e l'app secret non vengono mai registrati nei log, catturati nella telemetria delle eccezioni, né rimandati al browser.
+</Warning>
+
+## Registrare un numero in attesa
+
+Un numero che WhatsApp Manager mostra come **Pending** è collegato al WABA ma non è registrato sulla WhatsApp Cloud API, quindi non può inviare né ricevere messaggi. Puoi registrarlo da Switchbord:
+
+1. Apri **Impostazioni → Canali → WhatsApp**. In **WhatsApp phone numbers**, ogni numero Cloud API con un ID numero di telefono numerico ha un pannello **Registrazione Cloud API**. Il pannello mostra lo stato in tempo reale di Meta (stato, piattaforma, verifica del codice e nome visualizzato) e un badge: **In attesa · non registrato**, **Verifica richiesta**, **Connesso**, **Coesistenza** o **Stato non disponibile**. **Aggiorna stato** lo rilegge; leggere lo stato non modifica mai nulla su Meta.
+2. Se il badge è **Verifica richiesta**, clicca **Invia codice via SMS** o **Invia codice con chiamata vocale**, inserisci il codice che Meta invia al numero e clicca **Verifica**.
+3. Clicca **Registra numero**. Switchbord invia a Meta esattamente una richiesta di registrazione e poi rilegge lo stato. WhatsApp Manager può impiegare qualche minuto per mostrare il numero come **Connected**.
+4. Se Meta risponde che il numero ha già un PIN in due passaggi diverso, attiva **Usa il mio PIN esistente** e inserisci quel PIN, oppure clicca **Reimposta PIN e registra** e conferma la finestra di dialogo.
+
+Meta può anche richiedere prima una correzione in WhatsApp Manager: un nome visualizzato non approvato, oppure una revisione del WhatsApp Business Account non approvata. Il pannello elenca questi blocchi e tiene **Registra numero** disattivato finché un aggiornamento non li mostra risolti. I numeri in **Coesistenza** (attivi anche nell'app WhatsApp Business) sono gestiti da Meta, quindi Switchbord non li registra mai. Ogni errore mostra un messaggio con l'azione da compiere, più il codice di errore Meta e il `fbtrace_id` quando Meta li restituisce; includili entrambi quando contatti il supporto.
+
+### Policy del PIN in due passaggi
+
+- Switchbord gestisce **un solo PIN di verifica in due passaggi per workspace** (il segreto `meta-phone-pin`). Viene creato una volta, prima della prima registrazione, memorizzato nel Vault e riutilizzato per ogni numero che Switchbord registra in quel workspace. Non viene mai mostrato nella UI, restituito dall'API né scritto nei log.
+- **Usa il mio PIN esistente** invia il PIN a 6 cifre che digiti solo per quella richiesta. Switchbord non lo memorizza mai e il campo viene svuotato appena invii.
+- **Reimposta PIN e registra** allinea un numero al PIN del workspace: sostituisce il PIN in due passaggi attuale del numero con il PIN del workspace, poi registra il numero una volta. Chi usava il vecchio PIN avrà bisogno del PIN del workspace, per questo l'azione chiede sempre una conferma.
+
+### Limiti di tentativi
+
+Meta consente **10 tentativi di registrazione per numero in qualsiasi finestra di 72 ore**; dopo, la registrazione viene bloccata per 72 ore (errore `133016`). Switchbord tiene un proprio registro e si ferma a **8 tentativi per numero ogni 72 ore**, lasciando margine sotto il limite di Meta. Il pannello mostra quanti tentativi restano. Ogni clic su **Registra numero** o **Reimposta PIN e registra** è un tentativo: Switchbord non riprova mai una registrazione automaticamente e ogni azione è disattivata mentre una richiesta è in corso. I tentativi fatti fuori da Switchbord non sono nel registro locale ma contano comunque per Meta.
+
+### Registrazione automatica all'importazione
+
+Quando salvi un numero nel wizard di benvenuto o ne importi uno dall'elenco dei numeri del WABA, Switchbord fa **un** tentativo di registrazione se il controllo di stato di Meta indica che il numero può essere registrato (non ancora connesso, non in coesistenza, nessun blocco, tentativi disponibili). La registrazione non fa mai fallire il salvataggio: il wizard mostra l'esito e lo stesso pannello di registrazione, così puoi completare con **Invia codice** e **Verifica** o con **Reimposta PIN e registra** direttamente lì, oppure più tardi nelle Impostazioni.
+
+<Warning>
+I clienti di un Tech Provider devono aggiungere un metodo di pagamento al proprio Messaging account in WhatsApp Manager (**Overview → Add payment method**), perché Meta li fattura direttamente. Senza metodo di pagamento gli invii falliscono con l'errore `131042` anche quando il numero risulta **Connected**. I Solution Partner condividono invece la propria linea di credito.
 </Warning>
 
 ## Isolamento del token Multi-WABA
@@ -82,7 +111,7 @@ Questo è trasparente per gli operatori — non esiste un campo token per WABA d
 
 - Controlla `whatsapp_provider_accounts` per il workspace: la riga predefinita ha `is_default = true` e `credential_secret_kind = 'meta-access-token'`; ogni WABA aggiuntivo ha il proprio slot `credential_secret_kind` e `is_default = false`.
 - Un invio per un WABA non predefinito che segnala il numero mittente sbagliato significa quasi sempre che il `credential_secret_kind` del suo account provider è mancante o punta allo slot sbagliato — verifica che `setProviderAccountCredentialKind` sia stato chiamato durante l'onboarding di quel WABA.
-- Se Embedded Signup è stato completato ma `phoneRegistered` è tornato `false`, il numero di telefono è collegato al canale ma non è ancora registrato per gli invii Cloud API — completa la registrazione dalle Impostazioni prima di aspettarti che gli invii vengano effettuati.
+- Se Embedded Signup è stato completato ma `phoneRegistered` è tornato `false`, il numero di telefono è collegato al canale ma non è ancora registrato per gli invii Cloud API. Apri **Impostazioni → Canali → WhatsApp** e clicca **Registra numero** nel pannello **Registrazione Cloud API** di quel numero (vedi [Registrare un numero in attesa](#registrare-un-numero-in-attesa)); il `registrationError` nella risposta di scambio indica perché il tentativo automatico è fallito. Meta richiede che i numeri aggiunti tramite Embedded Signup vengano registrati entro 14 giorni; dopo, il signup va ripetuto.
 
 ## Vedi anche
 

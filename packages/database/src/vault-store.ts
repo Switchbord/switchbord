@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomInt, randomUUID } from "node:crypto";
 import type {
 	CredentialValidationStatus,
 	WorkspaceSecretKind,
@@ -520,9 +520,17 @@ const maskSecret = (secret: string) => {
 	return `••••${trimmed.slice(-4)}`;
 };
 
+const WORKSPACE_PHONE_PIN_KIND =
+	"meta-phone-pin" as const satisfies WorkspaceSecretKind;
+const maskWorkspaceSecret = (kind: WorkspaceSecretKind, secret: string) =>
+	kind === WORKSPACE_PHONE_PIN_KIND ? "••••" : maskSecret(secret);
+
 const toBinding = (row: SecretBindingRow): WorkspaceSecretBinding => ({
 	kind: row.secret_kind,
-	maskedHint: row.masked_hint ?? undefined,
+	maskedHint:
+		row.secret_kind === WORKSPACE_PHONE_PIN_KIND
+			? "••••"
+			: (row.masked_hint ?? undefined),
 	lastValidatedAt: row.last_validated_at ?? undefined,
 	validationStatus: row.validation_status,
 	lastErrorCode: row.last_error_code ?? undefined,
@@ -601,7 +609,7 @@ export const storeWorkspaceSecret = async (input: {
 			[input.workspaceId, input.kind],
 		);
 
-		const maskedHint = maskSecret(secret);
+		const maskedHint = maskWorkspaceSecret(input.kind, secret);
 		const vaultName = secretVaultName(input.workspaceId, input.kind);
 		const description = describeSecret(input.workspaceId, input.kind);
 
@@ -897,6 +905,115 @@ const doReadWorkspaceSecret = async (
 	}
 };
 
+const SIX_DIGIT_PIN = /^\d{6}$/;
+
+/** Stored values only: never consume the legacy read cache or env fallback. */
+export const readStoredWorkspaceSecret = async (input: {
+	readonly workspaceId: string;
+	readonly kind: WorkspaceSecretKind;
+}): Promise<string | undefined> => {
+	if (!hasSupabaseConfig()) {
+		if (isSelfHosted()) return undefined;
+		throw new Error("vault_unavailable");
+	}
+	if (resolveVaultBackend() === "kms") {
+		return (await getKmsTenantSecretStore().read(input))?.trim() || undefined;
+	}
+	const admin = createAdminClient();
+	const rpc = admin.rpc.bind(admin) as (
+		fn: string,
+		args: Record<string, unknown>,
+	) => ReturnType<typeof admin.rpc>;
+	const { data, error } = await rpc("sb_read_workspace_secret", {
+		p_workspace_id: input.workspaceId,
+		p_secret_kind: input.kind,
+	});
+	if (error) throw new Error("vault_read_error");
+	return (data as string | null)?.trim() || undefined;
+};
+
+const phonePinClaimId = (workspaceId: string) => {
+	const digest = createHash("sha256")
+		.update(`switchbord:workspace-phone-pin-init:${workspaceId}`)
+		.digest("hex");
+	// The bigint identity emits positive IDs. Reserved IDs are negative and
+	// within JS's exact integer range. A hash collision fails closed: a loser
+	// cannot release the claim and only reads its own workspace secret.
+	return -(Number.parseInt(digest.slice(0, 13), 16) + 1);
+};
+
+/**
+ * A unique server-owned audit row serializes PIN initialization across app
+ * processes and both vault backends. A stale miss cannot cause rotation: the
+ * winner rechecks the stored value after acquiring the claim. Release only
+ * before an attempted write, or after authoritative readback. An ambiguous
+ * write keeps the claim and fails closed until the stored PIN is readable;
+ * if no PIN ever materializes, this requires controlled operator recovery.
+ */
+export const resolveOrCreateWorkspacePhonePin = async (input: {
+	readonly workspaceId: string;
+	readonly actorUserId?: string;
+}): Promise<{ readonly pin: string; readonly created: boolean }> => {
+	const lookup = {
+		workspaceId: input.workspaceId,
+		kind: WORKSPACE_PHONE_PIN_KIND,
+	};
+	const readPin = async () => {
+		const value = await readStoredWorkspaceSecret(lookup);
+		return value && SIX_DIGIT_PIN.test(value) ? value : undefined;
+	};
+	const existing = await readPin();
+	if (existing) return { pin: existing, created: false };
+
+	const id = phonePinClaimId(input.workspaceId);
+	const admin = createAdminClient();
+	const claimed = await admin.from("audit_logs").insert({
+		id,
+		workspace_id: input.workspaceId,
+		actor_user_id: input.actorUserId ?? null,
+		actor_type: "operator",
+		action: "workspace_phone_pin_initializing",
+		entity_type: "workspace",
+		entity_id: input.workspaceId,
+	});
+	if (claimed.error) {
+		if (claimed.error.code === "23505") {
+			const pin = await readPin();
+			if (pin) return { pin, created: false };
+		}
+		throw new Error("meta_phone_pin_unavailable");
+	}
+
+	let safeToRelease = true;
+	try {
+		const winnerObserved = await readPin();
+		if (winnerObserved) return { pin: winnerObserved, created: false };
+		const secret = randomInt(0, 1_000_000).toString().padStart(6, "0");
+		safeToRelease = false;
+		await storeWorkspaceSecret({
+			...lookup,
+			actorUserId: input.actorUserId,
+			secret,
+		});
+		const pin = await readPin();
+		if (!pin) throw new Error("meta_phone_pin_unavailable");
+		safeToRelease = true;
+		return { pin, created: true };
+	} finally {
+		if (safeToRelease) {
+			try {
+				await admin
+					.from("audit_logs")
+					.delete()
+					.eq("id", id)
+					.eq("workspace_id", input.workspaceId);
+			} catch {
+				// An already verified PIN is usable even if the reservation remains.
+			}
+		}
+	}
+};
+
 export const updateWorkspaceSecretValidation = async (input: {
 	readonly workspaceId: string;
 	readonly kind: WorkspaceSecretKind;
@@ -1073,7 +1190,7 @@ const storeWorkspaceSecretInKms = async (input: {
 		workspaceId: input.workspaceId,
 		kind: input.kind,
 		secret,
-		maskedHint: maskSecret(secret),
+		maskedHint: maskWorkspaceSecret(input.kind, secret),
 		actorUserId: input.actorUserId,
 	});
 	// The upsert RPC is one transaction: it returned, so the write committed.

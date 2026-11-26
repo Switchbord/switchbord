@@ -1,4 +1,21 @@
 import { resolveProviderApiVersion } from "./index";
+import { extractMetaErrorDetails } from "./phone-registration-errors";
+
+// BORD-1133: the pure, browser-safe registration error mapper is reachable
+// through this subpath too (`@repo/whatsapp/phone-numbers`).
+export type {
+	MapPhoneRegistrationErrorOptions,
+	PhoneRegistrationErrorCode,
+	PhoneRegistrationErrorMapping,
+	PhoneRegistrationErrorRule,
+} from "./phone-registration-errors";
+export {
+	extractMetaErrorDetails,
+	isMetaPhoneNumberApiErrorLike,
+	mapPhoneRegistrationError,
+	PHONE_REGISTRATION_ERROR_TABLE,
+	resolvePhoneRegistrationErrorRule,
+} from "./phone-registration-errors";
 
 const META_GRAPH_BASE = "https://graph.facebook.com";
 const DEFAULT_PHONE_NUMBER_CAP = 2;
@@ -12,7 +29,26 @@ const WABA_PHONE_NUMBER_FIELDS = [
 	"name_status",
 	"messaging_limit_tier",
 	"throughput",
+	"status",
+	"platform_type",
 ] as const;
+
+/** BORD-1133: `GET /{PHONE_NUMBER_ID}` registration preflight fields. */
+export const PHONE_NUMBER_STATUS_FIELDS = [
+	"status",
+	"code_verification_status",
+	"name_status",
+	"new_name_status",
+	"verified_name",
+	"display_phone_number",
+	"platform_type",
+	"is_on_biz_app",
+	"account_mode",
+	"quality_rating",
+	"health_status",
+] as const;
+
+const TWO_STEP_PIN_PATTERN = /^\d{6}$/;
 
 type FetchFn = typeof globalThis.fetch;
 
@@ -27,6 +63,56 @@ export interface MetaWabaPhoneNumber {
 	readonly name_status?: string;
 	readonly messaging_limit_tier?: string;
 	readonly throughput?: string | JsonRecord;
+	readonly status?: string;
+	readonly platform_type?: string;
+}
+
+/**
+ * Normalised `GET /{PHONE_NUMBER_ID}` registration status. Every field is
+ * `null` when Meta did not return it (unknown), never a guessed default.
+ */
+export interface MetaPhoneNumberStatus {
+	readonly id: string | null;
+	readonly status: string | null;
+	readonly codeVerificationStatus: string | null;
+	readonly nameStatus: string | null;
+	readonly newNameStatus: string | null;
+	readonly verifiedName: string | null;
+	readonly displayPhoneNumber: string | null;
+	readonly platformType: string | null;
+	readonly isOnBizApp: boolean | null;
+	readonly accountMode: string | null;
+	readonly qualityRating: string | null;
+	/** `health_status.can_send_message` (AVAILABLE / LIMITED / BLOCKED). */
+	readonly healthCanSend: string | null;
+}
+
+export interface MetaPhoneNumberStatusInput {
+	readonly phoneNumberId: string;
+	readonly accessToken: string;
+	readonly apiVersion?: string;
+	readonly fetchFn?: FetchFn;
+}
+
+export interface MetaWabaReviewStatusInput {
+	readonly wabaId: string;
+	readonly accessToken: string;
+	readonly apiVersion?: string;
+	readonly fetchFn?: FetchFn;
+}
+
+export interface MetaWabaReviewStatus {
+	/** APPROVED / PENDING / DEFERRED / REJECTED, or null when not returned. */
+	readonly accountReviewStatus: string | null;
+}
+
+export interface MetaPhoneNumberTwoStepPinInput {
+	readonly phoneNumberId: string;
+	readonly accessToken: string;
+	/** Exactly 6 digits. Never logged, never echoed. */
+	readonly pin: string;
+	readonly apiVersion?: string;
+	readonly fetchFn?: FetchFn;
 }
 
 export interface MetaWabaPhoneNumberListResponse {
@@ -76,7 +162,11 @@ export interface MetaPhoneNumberCodeVerifyInput {
 export interface MetaPhoneNumberRegisterInput {
 	readonly phoneNumberId: string;
 	readonly accessToken: string;
-	readonly pin?: string;
+	/**
+	 * Required 6-digit two-step PIN (Meta: the existing PIN when 2FA is on,
+	 * otherwise it becomes the PIN). Always sent; never logged or echoed.
+	 */
+	readonly pin: string;
 	readonly apiVersion?: string;
 	readonly fetchFn?: FetchFn;
 }
@@ -135,6 +225,14 @@ export class MetaPhoneNumberApiError extends Error {
 		this.fbtraceId = input.fbtraceId;
 		this.raw = input.raw;
 	}
+
+	/**
+	 * Meta's `error.error_data.details` (the documented handling key, CL L63),
+	 * or undefined. A getter, so the error's own enumerable shape is unchanged.
+	 */
+	get details(): string | undefined {
+		return extractMetaErrorDetails(this.raw);
+	}
 }
 
 const asRecord = (value: unknown): JsonRecord | null =>
@@ -186,6 +284,34 @@ const normalizePhoneNumberRecord = (
 		name_status: asString(raw.name_status),
 		messaging_limit_tier: asString(raw.messaging_limit_tier),
 		throughput: normalizeThroughput(raw.throughput),
+		status: asString(raw.status),
+		platform_type: asString(raw.platform_type),
+	};
+};
+
+const asBoolean = (value: unknown): boolean | null => {
+	if (typeof value === "boolean") return value;
+	if (value === "true") return true;
+	if (value === "false") return false;
+	return null;
+};
+
+const normalizePhoneNumberStatus = (record: unknown): MetaPhoneNumberStatus => {
+	const raw = asRecord(record) ?? {};
+	const health = asRecord(raw.health_status);
+	return {
+		id: asString(raw.id) ?? null,
+		status: asString(raw.status) ?? null,
+		codeVerificationStatus: asString(raw.code_verification_status) ?? null,
+		nameStatus: asString(raw.name_status) ?? null,
+		newNameStatus: asString(raw.new_name_status) ?? null,
+		verifiedName: asString(raw.verified_name) ?? null,
+		displayPhoneNumber: asString(raw.display_phone_number) ?? null,
+		platformType: asString(raw.platform_type) ?? null,
+		isOnBizApp: asBoolean(raw.is_on_biz_app),
+		accountMode: asString(raw.account_mode) ?? null,
+		qualityRating: asString(raw.quality_rating) ?? null,
+		healthCanSend: asString(health?.can_send_message) ?? null,
 	};
 };
 
@@ -259,6 +385,93 @@ const assertRequired = (value: string, errorCode: string): string => {
 	const normalized = value.trim();
 	if (!normalized) throw new Error(errorCode);
 	return normalized;
+};
+
+/** The PIN value itself never appears in the thrown error. */
+const assertTwoStepPin = (pin: unknown): string => {
+	const normalized = typeof pin === "string" ? pin.trim() : "";
+	if (!TWO_STEP_PIN_PATTERN.test(normalized)) {
+		throw new Error("two_step_pin_invalid");
+	}
+	return normalized;
+};
+
+/** BORD-1133: read-only registration preflight for one phone number. */
+export const getPhoneNumberStatus = async (
+	input: MetaPhoneNumberStatusInput,
+): Promise<MetaPhoneNumberStatus> => {
+	const phoneNumberId = assertRequired(
+		input.phoneNumberId,
+		"phone_number_id_required",
+	);
+	const accessToken = assertRequired(
+		input.accessToken,
+		"access_token_required",
+	);
+	const fetchFn = input.fetchFn ?? globalThis.fetch;
+	const params = new URLSearchParams({
+		fields: PHONE_NUMBER_STATUS_FIELDS.join(","),
+	});
+	const body = await requestJson<unknown>(
+		`${graphUrl(encodeURIComponent(phoneNumberId), input.apiVersion)}?${params.toString()}`,
+		{ method: "GET", headers: authHeaders(accessToken) },
+		fetchFn,
+	);
+	return normalizePhoneNumberStatus(body);
+};
+
+/**
+ * BORD-1133: `GET /{WABA_ID}?fields=account_review_status`. Plain bearer token
+ * (no appsecret_proof), so it works for pasted tokens too.
+ */
+export const getWabaReviewStatus = async (
+	input: MetaWabaReviewStatusInput,
+): Promise<MetaWabaReviewStatus> => {
+	const wabaId = assertRequired(input.wabaId, "waba_id_required");
+	const accessToken = assertRequired(
+		input.accessToken,
+		"access_token_required",
+	);
+	const fetchFn = input.fetchFn ?? globalThis.fetch;
+	const params = new URLSearchParams({ fields: "account_review_status" });
+	const body = await requestJson<unknown>(
+		`${graphUrl(encodeURIComponent(wabaId), input.apiVersion)}?${params.toString()}`,
+		{ method: "GET", headers: authHeaders(accessToken) },
+		fetchFn,
+	);
+	return {
+		accountReviewStatus:
+			asString(asRecord(body)?.account_review_status) ?? null,
+	};
+};
+
+/**
+ * BORD-1133: set / reset the two-step PIN, `POST /{PHONE_NUMBER_ID} {pin}`
+ * (Meta's documented 133005 recovery, CL L87). One call, no retry.
+ */
+export const setPhoneNumberTwoStepPin = async (
+	input: MetaPhoneNumberTwoStepPinInput,
+): Promise<MetaPhoneNumberOperationResult> => {
+	const phoneNumberId = assertRequired(
+		input.phoneNumberId,
+		"phone_number_id_required",
+	);
+	const accessToken = assertRequired(
+		input.accessToken,
+		"access_token_required",
+	);
+	const pin = assertTwoStepPin(input.pin);
+	const fetchFn = input.fetchFn ?? globalThis.fetch;
+
+	return requestJson<MetaPhoneNumberOperationResult>(
+		graphUrl(encodeURIComponent(phoneNumberId), input.apiVersion),
+		{
+			method: "POST",
+			headers: jsonHeaders(accessToken),
+			body: JSON.stringify({ pin }),
+		},
+		fetchFn,
+	);
 };
 
 export const listWabaPhoneNumbers = async (input: {
@@ -411,6 +624,7 @@ export const registerPhoneNumberForCloudApi = async (
 		input.accessToken,
 		"access_token_required",
 	);
+	const pin = assertTwoStepPin(input.pin);
 	const fetchFn = input.fetchFn ?? globalThis.fetch;
 
 	return requestJson<MetaPhoneNumberOperationResult>(
@@ -420,7 +634,7 @@ export const registerPhoneNumberForCloudApi = async (
 			headers: jsonHeaders(accessToken),
 			body: JSON.stringify({
 				messaging_product: "whatsapp",
-				...(input.pin?.trim() ? { pin: input.pin.trim() } : {}),
+				pin,
 			}),
 		},
 		fetchFn,

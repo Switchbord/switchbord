@@ -489,7 +489,8 @@
 				"active": "Active",
 				"webhookEndpoint": "Webhook endpoint:",
 				"phoneNumberQuality": "Phone number quality:",
-				"throughputTier": "Throughput tier:"
+				"throughputTier": "Throughput tier:",
+				"notRegistered": "Lié à Meta, mais pas encore enregistré sur la WhatsApp Cloud API. Enregistrez-le dans la liste des numéros ci-dessus."
 			},
 			"badges": {
 				"saved": "Saved",
@@ -644,6 +645,112 @@
 					"wabaIdPlaceholder": "987654321098765",
 					"channelType": "Channel type",
 					"activeDescription": "Active numbers can be selected as the default sender."
+				}
+			},
+			"registration": {
+				"title": "Enregistrement Cloud API",
+				"loading": "Vérification du statut du numéro auprès de Meta…",
+				"badge": {
+					"pending": "En attente · non enregistré",
+					"needsVerification": "Vérification requise",
+					"connected": "Connecté",
+					"coexistence": "Coexistence",
+					"unavailable": "Statut indisponible"
+				},
+				"fields": {
+					"metaStatus": "Statut Meta",
+					"platformType": "Plateforme",
+					"codeVerification": "Vérification du code",
+					"nameStatus": "Nom d’affichage",
+					"unknown": "Inconnu"
+				},
+				"summary": {
+					"connected": "Ce numéro est enregistré sur la WhatsApp Cloud API.",
+					"coexistence": "Ce numéro fonctionne aussi dans l’application WhatsApp Business (coexistence). Meta gère sa connexion, Switchbord ne l’enregistre donc pas.",
+					"pending": "Ce numéro n’est pas encore enregistré sur la WhatsApp Cloud API : Switchbord ne peut donc pas envoyer de messages depuis ce numéro.",
+					"needsVerification": "Meta doit vérifier ce numéro avec un code à usage unique avant de pouvoir l’enregistrer."
+				},
+				"blockersTitle": "Corrigez d’abord ceci dans WhatsApp Manager :",
+				"attempts": {
+					"remaining": "Il reste {remaining} tentatives d’enregistrement sur {cap} pour les dernières 72 heures.",
+					"exhausted": "Les {cap} tentatives d’enregistrement des dernières 72 heures sont épuisées. Réessayez plus tard."
+				},
+				"actions": {
+					"refresh": "Actualiser le statut",
+					"register": "Enregistrer le numéro",
+					"sendCodeSms": "Envoyer le code par SMS",
+					"sendCodeVoice": "Envoyer le code par appel vocal",
+					"verify": "Vérifier",
+					"resetPinAndRegister": "Réinitialiser le PIN et enregistrer"
+				},
+				"register": {
+					"help": "Enregistre le numéro avec le PIN de vérification en deux étapes géré par Switchbord pour votre workspace. Chaque clic utilise une tentative ; Switchbord ne réessaie jamais automatiquement."
+				},
+				"pin": {
+					"toggle": "Utiliser mon PIN existant",
+					"help": "Uniquement si ce numéro a déjà un PIN de vérification en deux étapes. Il sert uniquement pour cette requête et n’est jamais conservé.",
+					"label": "PIN existant à 6 chiffres",
+					"invalid": "Saisissez exactement 6 chiffres."
+				},
+				"code": {
+					"label": "Code de vérification",
+					"help": "Meta envoie le code à ce numéro de téléphone. Saisissez-le ici, puis enregistrez le numéro."
+				},
+				"reset": {
+					"hint": "Ce numéro a déjà un autre PIN de vérification en deux étapes. Saisissez-le avec « Utiliser mon PIN existant » ou réinitialisez-le avec le PIN de votre workspace."
+				},
+				"resetDialog": {
+					"title": "Réinitialiser le PIN de vérification en deux étapes et enregistrer ?",
+					"description": "Switchbord remplace le PIN de vérification en deux étapes de ce numéro par le PIN géré par Switchbord pour votre workspace, puis enregistre le numéro une fois. Toute personne qui utilise l’ancien PIN aura besoin du nouveau. Cette action utilise une tentative d’enregistrement.",
+					"cancel": "Annuler",
+					"confirm": "Réinitialiser le PIN et enregistrer"
+				},
+				"notices": {
+					"registered": "Numéro enregistré. WhatsApp Manager peut mettre quelques minutes à l’afficher comme connecté.",
+					"alreadyRegistered": "Ce numéro était déjà enregistré. Aucune tentative n’a été utilisée.",
+					"codeRequested": "Code demandé. Saisissez-le ci-dessous dès sa réception.",
+					"alreadyVerified": "Ce numéro est déjà vérifié. Vous pouvez maintenant l’enregistrer.",
+					"verified": "Numéro vérifié. Vous pouvez maintenant l’enregistrer."
+				},
+				"errorMeta": {
+					"metaCode": "Code d’erreur Meta : {code}",
+					"fbtraceId": "fbtrace_id : {id}",
+					"detail": "Meta : {detail}",
+					"retryAfterMinutes": "Réessayez dans environ {minutes} min.",
+					"retryAfterHours": "Réessayez dans environ {hours} h."
+				},
+				"errors": {
+					"invalidRequest": "Switchbord n’a pas pu accepter cette requête. Vérifiez le format du PIN ou du code, puis réessayez.",
+					"unauthenticated": "Votre session a expiré. Reconnectez-vous pour gérer l’enregistrement.",
+					"forbidden": "Seuls les propriétaires et administrateurs du workspace peuvent enregistrer des numéros de téléphone.",
+					"channelNotFound": "Ce numéro de téléphone ne fait pas partie de ce workspace. Actualisez la page.",
+					"channelNotRegistrable": "Seuls les numéros WhatsApp Cloud API dotés d’un ID de numéro de téléphone Meta numérique peuvent être enregistrés.",
+					"metaAccessTokenMissing": "Aucun jeton d’accès Meta n’est configuré pour ce numéro. Ajoutez le jeton dans les paramètres du canal, puis réessayez.",
+					"coexistenceNumberSkipRegister": "Ce numéro fonctionne dans l’application WhatsApp Business (coexistence) : Switchbord ne l’enregistre donc pas.",
+					"verificationRequired": "Meta doit d’abord vérifier ce numéro. Envoyez un code par SMS ou appel vocal, saisissez-le, puis enregistrez le numéro.",
+					"displayNameUnavailable": "Meta n’a pas approuvé de nom d’affichage pour ce numéro. Définissez-le ou corrigez-le dans WhatsApp Manager, puis actualisez.",
+					"wabaReviewNotApproved": "Meta n’a pas encore approuvé l’examen du compte WhatsApp Business. Attendez l’approbation dans WhatsApp Manager, puis actualisez.",
+					"registrationBudgetExhausted": "La limite de tentatives d’enregistrement de Switchbord pour ce numéro sur les dernières 72 heures est atteinte (elle reste inférieure à la limite de 10 de Meta). Réessayez plus tard.",
+					"registrationLedgerUnavailable": "Switchbord n’a pas pu vérifier la limite de tentatives : rien n’a été envoyé à Meta. Réessayez dans un instant.",
+					"registrationStatusFailed": "Switchbord n’a pas pu lire le statut de ce numéro auprès de Meta. Actualisez pour réessayer.",
+					"registrationActionFailed": "La demande d’enregistrement n’a pas abouti. Actualisez le statut avant de réessayer.",
+					"pinMismatch": "Ce numéro a déjà un autre PIN de vérification en deux étapes. Saisissez le PIN existant ou réinitialisez-le avec le PIN de votre workspace.",
+					"pinAttemptsLocked": "Trop de tentatives de PIN incorrectes. Meta a bloqué la saisie du PIN pour ce numéro ; attendez le délai indiqué par Meta ci-dessous.",
+					"pinEnteredTooQuickly": "Le PIN a été saisi trop rapidement. Patientez un instant, puis réessayez une fois.",
+					"recentlyDeletedRetryLater": "Ce numéro a été supprimé récemment. Réessayez dans environ 5 minutes.",
+					"registrationRateLimited": "Meta a bloqué l’enregistrement de ce numéro pendant 72 heures après trop de tentatives. Attendez la fin du blocage.",
+					"incompleteDeregistration": "Une précédente désinscription de ce numéro n’a pas abouti. Contactez le support Switchbord pour la terminer avant l’enregistrement.",
+					"metaTemporarilyUnavailable": "Meta est temporairement indisponible. Réessayez plus tard ; Switchbord ne réessaie pas automatiquement.",
+					"numberInMaintenance": "Meta effectue une maintenance sur ce numéro. Réessayez dans quelques minutes.",
+					"capiCompanionLinked": "Ce numéro est associé à un appareil compagnon Cloud API. Contactez le support Switchbord.",
+					"alreadyVerified": "Ce numéro est déjà vérifié.",
+					"verificationCodeInvalid": "Le code de vérification est incorrect ou a expiré. Demandez un nouveau code et réessayez.",
+					"accountRestricted": "Meta a restreint ce compte WhatsApp. Vérifiez son statut et son état dans WhatsApp Manager.",
+					"migrationNotSupported": "Meta ne prend pas en charge la migration de ce numéro. Vérifiez-le plutôt avec un code, puis enregistrez-le.",
+					"metaPermissionDenied": "Le jeton Meta n’est pas autorisé à gérer ce numéro. Il lui faut les deux autorisations WhatsApp et l’accès à ce compte WhatsApp Business.",
+					"metaTokenInvalid": "Meta a refusé le jeton d’accès. Reconnectez ou remplacez le jeton, puis réessayez.",
+					"metaInvalidRequest": "Meta a refusé la requête. Vérifiez que l’ID du numéro de téléphone appartient à ce compte WhatsApp Business.",
+					"registrationFailed": "L’enregistrement a échoué. Communiquez le code d’erreur Meta et le fbtrace_id ci-dessous au support Switchbord."
 				}
 			}
 		},
@@ -1069,7 +1176,8 @@
 			"openInbox": "Ouvrir la boîte de réception",
 			"resend": "Erneut senden",
 			"retry": "Wiederholen",
-			"backToWebhookSetup": "Zurück zur Webhook-Einrichtung"
+			"backToWebhookSetup": "Zurück zur Webhook-Einrichtung",
+			"registerThisNumber": "Enregistrer ce numéro"
 		},
 		"errors": {
 			"tokenTooShort": "Token sieht zu kurz aus.",
@@ -1115,7 +1223,24 @@
 			},
 			"noneFound": "Keine Telefonnummern in diesem WABA gefunden. Prüfe deine Meta Business Manager-Konfiguration.",
 			"selectPhone": "Telefonnummer auswählen",
-			"quality": "Qualität {rating}"
+			"quality": "Qualität {rating}",
+			"metaStatus": "Statut Meta : {status} · Plateforme : {platformType} · Vérification du code : {codeVerification}",
+			"metaUnknown": "inconnu"
+		},
+		"registration": {
+			"outcome": {
+				"registered": "Numéro sauvegardé et enregistré sur la WhatsApp Cloud API.",
+				"alreadyRegistered": "Numéro sauvegardé. Il était déjà enregistré sur la WhatsApp Cloud API.",
+				"skippedCoexistence": "Numéro sauvegardé. Il fonctionne dans l’application WhatsApp Business (coexistence) : Switchbord ne l’a donc pas enregistré.",
+				"skippedBlocked": "Numéro sauvegardé. Switchbord ne l’a pas encore enregistré, car Meta signale d’abord un point à corriger (voir ci-dessous).",
+				"skippedBudgetExhausted": "Numéro sauvegardé. L’enregistrement automatique a été ignoré, car les tentatives d’enregistrement des dernières 72 heures sont épuisées.",
+				"skippedTokenMissing": "Numéro sauvegardé. L’enregistrement automatique a été ignoré, car aucun jeton d’accès Meta n’est disponible pour ce numéro.",
+				"skippedNotRegistrable": "Numéro sauvegardé. Il ne peut pas être enregistré depuis Switchbord, car ce n’est pas un ID de numéro de téléphone Cloud API.",
+				"skippedNotImported": "Numéro sauvegardé. L’enregistrement automatique a été ignoré, car le numéro n’a pas été importé.",
+				"skipped": "Numéro sauvegardé. L’enregistrement automatique a été ignoré.",
+				"failed": "Numéro sauvegardé, mais l’enregistrement automatique a échoué. Consultez les détails ci-dessous."
+			},
+			"continueHint": "Terminez l’enregistrement ici, ou continuez et enregistrez le numéro plus tard dans les paramètres du canal WhatsApp."
 		},
 		"webhook": {
 			"title": "Configurer le webhook",
@@ -1130,7 +1255,8 @@
 		},
 		"send": {
 			"title": "hello_world senden",
-			"description": "Wir senden das Template `hello_world` (en_US) an {recipient}."
+			"description": "Wir senden das Template `hello_world` (en_US) an {recipient}.",
+			"registerHint": "Selon Meta, ce numéro n’est pas encore enregistré sur la WhatsApp Cloud API (erreur {code})."
 		},
 		"delivery": {
 			"title": "Statut de livraison",

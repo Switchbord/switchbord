@@ -2,15 +2,78 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Hoisted mocks: createAdminClient must be intercepted before vault-store imports it.
 const rpcMock = vi.hoisted(() => vi.fn());
+const pinClaims = vi.hoisted(() => new Set<number>());
+const claimTable = (table: string) => {
+	if (table !== "audit_logs") throw new Error(`Unexpected table ${table}`);
+	return {
+		insert: async ({ id }: { id: number }) => {
+			if (pinClaims.has(id)) return { error: { code: "23505" } };
+			pinClaims.add(id);
+			return { error: null };
+		},
+		delete: () => ({
+			eq: (_column: string, id: number) => ({
+				eq: async () => {
+					pinClaims.delete(id);
+					return { error: null };
+				},
+			}),
+		}),
+	};
+};
 const createAdminClientMock = vi.hoisted(() =>
 	vi.fn(() => ({
 		rpc: rpcMock,
+		from: claimTable,
 	})),
 );
 
 vi.mock("./admin-client", () => ({
 	createAdminClient: createAdminClientMock,
 }));
+
+// BORD-1133: an in-memory stand-in for the pg write path so
+// resolveOrCreateWorkspacePhonePin can be exercised end to end (store →
+// cache invalidation → re-read). Synthetic values only.
+const pgState = vi.hoisted(() => ({
+	queries: [] as { readonly text: string; readonly values: unknown[] }[],
+	storedSecret: undefined as string | undefined,
+	failCreate: false,
+}));
+const PoolMock = vi.hoisted(() =>
+	vi.fn(function Pool() {
+		return {
+			connect: async () => ({
+				query: async (text: string, values: unknown[] = []) => {
+					pgState.queries.push({ text, values });
+					if (text.includes("vault.create_secret")) {
+						if (pgState.failCreate) throw new Error("pg_create_failed");
+						pgState.storedSecret = String(values[0]);
+						return { rows: [{ create_secret: "vault-secret-1" }], rowCount: 1 };
+					}
+					if (text.includes("vault.update_secret")) {
+						pgState.storedSecret = String(values[1]);
+						return { rows: [], rowCount: 1 };
+					}
+					if (text.includes("for update")) {
+						return pgState.storedSecret === undefined
+							? { rows: [], rowCount: 0 }
+							: {
+									rows: [
+										{ id: "binding-1", vault_secret_id: "vault-secret-1" },
+									],
+									rowCount: 1,
+								};
+					}
+					return { rows: [], rowCount: 0 };
+				},
+				release: () => undefined,
+			}),
+			query: async () => ({ rows: [], rowCount: 0 }),
+		};
+	}),
+);
+vi.mock("pg", () => ({ Pool: PoolMock }));
 
 // Ensure SUPABASE config keys are present so hasSupabaseConfig() returns true.
 // SELF_HOSTED is left unset for most tests; specific tests stub it.
@@ -28,6 +91,7 @@ import {
 	invalidateAllWorkspaceSecrets,
 	invalidateWorkspaceSecret,
 	readWorkspaceSecret,
+	resolveOrCreateWorkspacePhonePin,
 } from "./vault-store";
 
 const setClock = (initial: number) => {
@@ -44,6 +108,7 @@ const setClock = (initial: number) => {
 };
 
 beforeEach(() => {
+	pinClaims.clear();
 	rpcMock.mockReset();
 	createAdminClientMock.mockClear();
 	_resetVaultSecretCache();
@@ -541,5 +606,131 @@ describe("readWorkspaceSecret cache", () => {
 		// Critically, the generation guard must have suppressed the
 		// post-RPC setCachedSecret — otherwise this regression test fails.
 		expect(_getVaultSecretCacheSize()).toBe(0);
+	});
+});
+
+// ── BORD-1133: resolveOrCreateWorkspacePhonePin (Vault backend) ────────────────
+
+describe("resolveOrCreateWorkspacePhonePin (Vault backend)", () => {
+	const WS = "0b0f6f3e-1000-4000-8000-000000000001";
+	const ACTOR = "0b0f6f3e-2000-4000-8000-000000000002";
+	const readCalls = () =>
+		rpcMock.mock.calls.filter(([fn]) => fn === "sb_read_workspace_secret");
+
+	beforeEach(() => {
+		pgState.queries.length = 0;
+		pgState.storedSecret = undefined;
+		pgState.failCreate = false;
+		vi.stubEnv("SUPABASE_DB_URL", "postgres://synthetic-test-db/none");
+		rpcMock.mockImplementation(async (fn: string) =>
+			fn === "sb_read_workspace_secret"
+				? { data: pgState.storedSecret ?? null, error: null }
+				: { data: null, error: null },
+		);
+	});
+
+	it("returns an existing 6-digit PIN with no write", async () => {
+		pgState.storedSecret = "482913";
+
+		await expect(
+			resolveOrCreateWorkspacePhonePin({ workspaceId: WS, actorUserId: ACTOR }),
+		).resolves.toEqual({ pin: "482913", created: false });
+
+		expect(readCalls()).toEqual([
+			[
+				"sb_read_workspace_secret",
+				{ p_workspace_id: WS, p_secret_kind: "meta-phone-pin" },
+			],
+		]);
+		expect(pgState.queries).toEqual([]);
+	});
+
+	it("creates a CSPRNG 6-digit PIN, stores it before returning and re-reads the stored value", async () => {
+		const result = await resolveOrCreateWorkspacePhonePin({
+			workspaceId: WS,
+			actorUserId: ACTOR,
+		});
+
+		expect(result.created).toBe(true);
+		expect(result.pin).toMatch(/^\d{6}$/);
+		// Stored (vault.create_secret + binding insert, committed) before return.
+		expect(pgState.storedSecret).toBe(result.pin);
+		const texts = pgState.queries.map((query) => query.text.trim());
+		expect(texts[0]).toBe("begin");
+		expect(texts.some((text) => text.includes("vault.create_secret"))).toBe(
+			true,
+		);
+		expect(texts.at(-1)).toBe("commit");
+		const bindingInsert = pgState.queries.find((query) =>
+			query.text.includes("insert into app_private.workspace_secret_bindings"),
+		);
+		expect(bindingInsert?.values).toEqual(
+			expect.arrayContaining([WS, "meta-phone-pin", ACTOR]),
+		);
+		// The lookup is authoritative before and after acquiring the claim, then after storing.
+		expect(readCalls()).toHaveLength(3);
+	});
+
+	it("uses the stored value when a concurrent writer won the race", async () => {
+		rpcMock
+			.mockResolvedValueOnce({ data: null, error: null })
+			.mockResolvedValueOnce({ data: "777001", error: null });
+
+		await expect(
+			resolveOrCreateWorkspacePhonePin({ workspaceId: WS, actorUserId: ACTOR }),
+		).resolves.toEqual({ pin: "777001", created: false });
+		expect(pgState.queries).toEqual([]);
+	});
+
+	it("replaces a stored value that is not a 6-digit PIN", async () => {
+		pgState.storedSecret = "12ab";
+
+		const result = await resolveOrCreateWorkspacePhonePin({
+			workspaceId: WS,
+			actorUserId: ACTOR,
+		});
+
+		expect(result).toEqual({ pin: pgState.storedSecret, created: true });
+		expect(result.pin).toMatch(/^\d{6}$/);
+		expect(
+			pgState.queries.some((query) =>
+				query.text.includes("vault.update_secret"),
+			),
+		).toBe(true);
+	});
+
+	it("fails closed (no write) when the vault read errors", async () => {
+		rpcMock.mockResolvedValue({ data: null, error: { message: "boom" } });
+
+		await expect(
+			resolveOrCreateWorkspacePhonePin({ workspaceId: WS, actorUserId: ACTOR }),
+		).rejects.toThrow(/^vault_/);
+		expect(pgState.queries).toEqual([]);
+	});
+
+	it("propagates a failed store and never returns an unstored PIN", async () => {
+		pgState.failCreate = true;
+
+		await expect(
+			resolveOrCreateWorkspacePhonePin({ workspaceId: WS, actorUserId: ACTOR }),
+		).rejects.toThrow("pg_create_failed");
+		expect(pgState.queries.map((query) => query.text.trim())).toContain(
+			"rollback",
+		);
+	});
+
+	it("throws meta_phone_pin_unavailable when the stored PIN cannot be read back", async () => {
+		rpcMock.mockResolvedValue({ data: null, error: null });
+
+		await expect(
+			resolveOrCreateWorkspacePhonePin({ workspaceId: WS, actorUserId: ACTOR }),
+		).rejects.toThrow("meta_phone_pin_unavailable");
+		expect(pgState.storedSecret).toMatch(/^\d{6}$/);
+		const writes = pgState.queries.length;
+		await expect(
+			resolveOrCreateWorkspacePhonePin({ workspaceId: WS }),
+		).rejects.toThrow("meta_phone_pin_unavailable");
+		expect(pgState.queries).toHaveLength(writes);
+		expect(pinClaims.size).toBe(1);
 	});
 });

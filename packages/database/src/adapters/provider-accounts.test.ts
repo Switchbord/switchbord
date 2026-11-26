@@ -3,6 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // Deterministic vault: token per kind, no pg/Supabase.
 const secretByKind = new Map<string, string | undefined>();
 vi.mock("../vault-store", () => ({
+	readStoredWorkspaceSecret: vi.fn(async (input: { kind: string }) =>
+		secretByKind.get(input.kind),
+	),
 	readWorkspaceSecret: vi.fn(
 		async (input: { kind: string; fallbackValue?: string }) =>
 			secretByKind.has(input.kind)
@@ -12,12 +15,14 @@ vi.mock("../vault-store", () => ({
 }));
 
 // keys() supplies the env fallback token.
-const envKeys: { WHATSAPP_META_ACCESS_TOKEN?: string } = {};
+const envKeys: { WHATSAPP_META_ACCESS_TOKEN?: string; SELF_HOSTED?: string } =
+	{};
 vi.mock("../../keys", () => ({ keys: () => envKeys }));
 
 import {
 	allocateWabaTokenSlotKind,
 	resolveChannelAccessToken,
+	resolveWabaManagementAccessToken,
 	WABA_TOKEN_SLOT_KINDS,
 } from "./provider-accounts";
 
@@ -56,6 +61,61 @@ const WABA = "waba-1";
 beforeEach(() => {
 	secretByKind.clear();
 	envKeys.WHATSAPP_META_ACCESS_TOKEN = undefined;
+	envKeys.SELF_HOSTED = undefined;
+});
+
+describe("WABA management credentials", () => {
+	const adminWithAccount = (options: { fail?: boolean } = {}) => {
+		const account = {
+			id: "slot-account",
+			workspace_id: WS,
+			waba_id: WABA,
+			is_active: true,
+			credential_secret_kind: "meta-access-token-2",
+		};
+		const chain = {
+			select: () => chain,
+			eq: () => chain,
+			order: (column: string) =>
+				column === "created_at"
+					? Promise.resolve({
+							data: [account],
+							error: options.fail ? { message: "lookup failed" } : null,
+						})
+					: chain,
+		};
+		return { from: () => chain } as unknown as Parameters<
+			typeof resolveWabaManagementAccessToken
+		>[0];
+	};
+
+	it("prefers the WABA slot, then the workspace default, never hosted env", async () => {
+		envKeys.WHATSAPP_META_ACCESS_TOKEN = "synthetic-env";
+		secretByKind.set("meta-access-token-2", "synthetic-slot");
+		const resolve = () =>
+			resolveWabaManagementAccessToken(adminWithAccount(), {
+				workspaceId: WS,
+				wabaId: WABA,
+			});
+		await expect(resolve()).resolves.toBe("synthetic-slot");
+		secretByKind.set("meta-access-token-2", "  ");
+		secretByKind.set("meta-access-token", "synthetic-default");
+		await expect(resolve()).resolves.toBe("synthetic-default");
+		secretByKind.clear();
+		await expect(resolve()).resolves.toBeUndefined();
+		envKeys.SELF_HOSTED = "true";
+		await expect(resolve()).resolves.toBe("synthetic-env");
+	});
+
+	it("fails closed if the WABA-account lookup fails", async () => {
+		secretByKind.set("meta-access-token", "synthetic-default");
+		await expect(
+			resolveWabaManagementAccessToken(adminWithAccount({ fail: true }), {
+				workspaceId: WS,
+				wabaId: WABA,
+			}),
+		).rejects.toThrow("lookup failed");
+	});
 });
 
 describe("allocateWabaTokenSlotKind", () => {

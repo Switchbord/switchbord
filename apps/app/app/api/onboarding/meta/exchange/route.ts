@@ -1,4 +1,4 @@
-import { randomBytes, randomInt } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import {
 	allocateWabaTokenSlotKind,
 	createAdminClient,
@@ -9,12 +9,7 @@ import {
 	WHATSAPP_PROVIDER_ACCOUNT_CREDENTIAL_KIND,
 } from "@repo/database";
 import { keys } from "@repo/database/keys";
-import { captureException } from "@repo/observability/error";
-import {
-	listWabaPhoneNumbers,
-	MetaPhoneNumberApiError,
-	registerPhoneNumberForCloudApi,
-} from "@repo/whatsapp";
+import { listWabaPhoneNumbers } from "@repo/whatsapp";
 import {
 	debugToken,
 	exchangeEmbeddedSignupCode,
@@ -24,16 +19,19 @@ import {
 } from "@repo/whatsapp/onboarding";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { registerEmbeddedSignupPhone } from "@/lib/meta-phone-registration";
+import { captureRegistrationFailure } from "@/lib/registration-observability";
 import { requireChannelConfigAccess } from "@/lib/settings-auth";
 
 // ──────────────────────────────────────────────────────────────────────────
 // SECURITY INVARIANT (do not weaken):
-// The business access token, the generated phone-registration PIN, the
+// The business access token, the workspace two-step PIN, the
 // per-workspace verify token, the META_APP_SECRET, and any appsecret_proof
 // MUST NEVER appear in a response body, an error `detail`, a log line, or a
 // captureException extra. `detail` fields may ONLY carry Meta's own sanitized
-// error message (err.message). Secrets are persisted exclusively via
-// storeWorkspaceSecret (Vault) and never echoed back to the caller.
+// error message (err.message, + error_data.details for registration errors).
+// Secrets are persisted exclusively via storeWorkspaceSecret (Vault) and never
+// echoed back to the caller.
 // ──────────────────────────────────────────────────────────────────────────
 
 const WHATSAPP_BUSINESS_MANAGEMENT = "whatsapp_business_management";
@@ -74,7 +72,7 @@ export const POST = async (request: Request) => {
 
 		// 4. Exchange the embedded-signup code for a business access token.
 		// A Meta error here (most commonly an expired/already-used code) is a
-		// clean 502 with Meta's sanitized message — not a raw 500.
+		// clean 502 without provider credential-bearing text.
 		let businessToken: string;
 		try {
 			const exchange = await exchangeEmbeddedSignupCode({
@@ -86,7 +84,7 @@ export const POST = async (request: Request) => {
 		} catch (error) {
 			if (error instanceof MetaOnboardingApiError) {
 				return NextResponse.json(
-					{ error: "code_exchange_failed", detail: error.message },
+					{ error: "code_exchange_failed" },
 					{ status: 502 },
 				);
 			}
@@ -104,7 +102,7 @@ export const POST = async (request: Request) => {
 		} catch (error) {
 			if (error instanceof MetaOnboardingApiError) {
 				return NextResponse.json(
-					{ error: "token_debug_failed", detail: error.message },
+					{ error: "token_debug_failed" },
 					{ status: 502 },
 				);
 			}
@@ -150,7 +148,7 @@ export const POST = async (request: Request) => {
 		} catch (error) {
 			if (error instanceof MetaOnboardingApiError) {
 				return NextResponse.json(
-					{ error: "waba_details_failed", detail: error.message },
+					{ error: "waba_details_failed" },
 					{ status: 502 },
 				);
 			}
@@ -169,38 +167,10 @@ export const POST = async (request: Request) => {
 		const verifiedName = phone.verified_name;
 		const displayName = verifiedName || wabaDetails.name || "WhatsApp channel";
 
-		// 9. Generate + store a 6-digit registration PIN. (PIN never leaves here.)
-		const pin = randomInt(0, 1_000_000).toString().padStart(6, "0");
-		await storeWorkspaceSecret({
-			workspaceId,
-			actorUserId: userId,
-			kind: "meta-phone-pin",
-			secret: pin,
-		});
-
-		// 10. Register the phone for Cloud API. Tolerate Meta registration errors
-		// (e.g. already-registered / 2FA mismatch in the migrate path) — we record
-		// phoneRegistered=false and continue rather than hard-failing.
-		let phoneRegistered = true;
-		try {
-			await registerPhoneNumberForCloudApi({
-				phoneNumberId: body.phoneNumberId,
-				accessToken: businessToken,
-				pin,
-			});
-		} catch (error) {
-			if (error instanceof MetaPhoneNumberApiError) {
-				phoneRegistered = false;
-				// Captured without secrets — the error carries only Meta metadata.
-				captureException(error);
-			} else {
-				throw error;
-			}
-		}
-
-		// 11. Generate + store a per-workspace verify token, then subscribe our
+		// 9. Generate + store a per-workspace verify token, then subscribe our
 		// app to the WABA with a workspace-scoped override callback URI so the
-		// webhook can be routed back to this workspace.
+		// webhook can be routed back to this workspace. Meta's order is
+		// subscribed_apps BEFORE register (BORD-1133).
 		const verifyToken = randomBytes(24).toString("hex");
 		await storeWorkspaceSecret({
 			workspaceId,
@@ -223,12 +193,27 @@ export const POST = async (request: Request) => {
 		} catch (error) {
 			if (error instanceof MetaOnboardingApiError) {
 				return NextResponse.json(
-					{ error: "subscribe_failed", detail: error.message },
+					{ error: "subscribe_failed" },
 					{ status: 502 },
 				);
 			}
 			throw error;
 		}
+
+		// 10. Register the phone for Cloud API through the shared guarded helper
+		// (BORD-1133): read-only preflight, skip when already CONNECTED on Cloud
+		// API or a coexistence number, attempt ledger, the workspace PIN
+		// (resolve-or-create, never a fresh overwrite), exactly one /register.
+		// Failures stay non-fatal: phoneRegistered=false + a mapped
+		// registrationError, and onboarding continues.
+		const registration = await registerEmbeddedSignupPhone({
+			workspaceId,
+			userId,
+			phoneNumberId: body.phoneNumberId,
+			wabaId: body.wabaId,
+			accessToken: businessToken,
+		});
+		const phoneRegistered = registration.phoneRegistered;
 
 		// 12. Decide which secret kind holds THIS WABA's token (Wave 3 multi-WABA).
 		// The first/default WABA in a workspace uses 'meta-access-token'; an
@@ -318,6 +303,10 @@ export const POST = async (request: Request) => {
 						wabaId: body.wabaId,
 						phoneNumberId: body.phoneNumberId,
 						path: body.path,
+						phoneRegistered,
+						...(registration.registrationError
+							? { registrationError: registration.registrationError.error }
+							: {}),
 					},
 				});
 		} catch {
@@ -332,6 +321,9 @@ export const POST = async (request: Request) => {
 			displayName,
 			phoneRegistered,
 			marketingMessagesEnabled: !!body.includeMarketingMessages,
+			...(!phoneRegistered && registration.registrationError
+				? { registrationError: registration.registrationError }
+				: {}),
 		});
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {
@@ -340,11 +332,9 @@ export const POST = async (request: Request) => {
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
-		captureException(error);
+		captureRegistrationFailure("exchange", "embedded_signup");
 		return NextResponse.json(
-			{
-				error: error instanceof Error ? error.message : "meta_exchange_failed",
-			},
+			{ error: "meta_exchange_failed" },
 			{ status: 500 },
 		);
 	}

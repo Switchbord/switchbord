@@ -5,14 +5,26 @@ import { z } from "zod";
 import { requireChannelConfigAccess } from "@/lib/settings-auth";
 
 const bodySchema = z.object({
-	step_name: z.string().trim().min(1).max(64),
+	// The browser may report wizard milestones, never server-owned outcomes.
+	step_name: z.enum([
+		"token_saved",
+		"webhook_validated",
+		"test_message_sent",
+		"recipient_selected",
+		"welcome_completed",
+	]),
 	metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const POST = async (request: Request) => {
 	try {
 		const { workspaceId, userId } = await requireChannelConfigAccess();
-		const parsed = bodySchema.parse(await request.json());
+		const parsed = bodySchema.safeParse(
+			await request.json().catch(() => undefined),
+		);
+		if (!parsed.success) {
+			return NextResponse.json({ error: "invalid_request" }, { status: 400 });
+		}
 
 		const admin = createAdminClient();
 		const { error } = await (
@@ -28,8 +40,8 @@ export const POST = async (request: Request) => {
 			.insert({
 				workspace_id: workspaceId,
 				user_id: userId,
-				step_name: parsed.step_name,
-				metadata: parsed.metadata ?? {},
+				step_name: parsed.data.step_name,
+				metadata: parsed.data.metadata ?? {},
 			});
 
 		if (error) {

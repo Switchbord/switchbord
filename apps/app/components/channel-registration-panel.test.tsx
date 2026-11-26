@@ -1,0 +1,917 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { SettingsOverview } from "@repo/domain";
+import {
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+	within,
+} from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { WelcomeWizard } from "../app/welcome/welcome-wizard";
+import en from "../messages/en.json";
+import { ChannelRegistrationPanel } from "./channel-registration-panel";
+import { SettingsChannelSection } from "./settings-channel";
+import { SettingsOverviewProvider } from "./settings-context";
+
+// The welcome wizard (rendered in the wiring tests at the bottom) pulls in the
+// browser Supabase client and realtime helpers; neither is used before step 6.
+vi.mock("@repo/auth/client", () => ({
+	createBrowserSupabaseClient: vi.fn(() => ({
+		channel: vi.fn(),
+		removeChannel: vi.fn(),
+	})),
+}));
+vi.mock("@repo/realtime", () => ({
+	MESSAGE_STATUS_UPDATED: "message.status_updated",
+	subscribeToWorkspaceGeneric: vi.fn(),
+}));
+
+type JsonObject = Record<string, unknown>;
+
+const m = en.settings.channel.registration;
+const CHANNEL_ID = "channel-0001";
+const ENDPOINT = `/api/settings/channels/${CHANNEL_ID}/registration`;
+const PHONE_NUMBER_ID = "1000000000000001";
+const WABA_ID = "2000000000000001";
+
+const intlErrors: unknown[] = [];
+
+const renderWithIntl = (children: ReactNode) =>
+	render(
+		<NextIntlClientProvider
+			locale="en"
+			messages={en}
+			onError={(error) => {
+				intlErrors.push(error);
+			}}
+		>
+			{children}
+		</NextIntlClientProvider>,
+	);
+
+const fill = (template: string, values: Record<string, string | number>) =>
+	template.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name]));
+
+const jsonResponse = (body: unknown, status = 200) =>
+	new Response(JSON.stringify(body), {
+		status,
+		headers: {
+			"Content-Type": "application/json",
+			ETag: `"${PHONE_NUMBER_ID}:${WABA_ID}"`,
+		},
+	});
+
+const baseMeta = {
+	status: "PENDING",
+	codeVerificationStatus: "VERIFIED",
+	nameStatus: "APPROVED",
+	newNameStatus: null,
+	platformType: "NOT_APPLICABLE",
+	isOnBizApp: false,
+	accountMode: "LIVE",
+	qualityRating: "NA",
+	healthCanSend: "AVAILABLE",
+	verifiedName: "Example Travel",
+	displayPhoneNumber: "+1 555 0100",
+	wabaReviewStatus: "APPROVED",
+};
+
+const statusBody = (overrides: JsonObject = {}) => ({
+	channelId: CHANNEL_ID,
+	phoneNumberId: PHONE_NUMBER_ID,
+	meta: baseMeta,
+	needsRegistration: true,
+	canRegister: true,
+	blockers: [],
+	attempts: { used72h: 2, localCap: 8 },
+	...overrides,
+});
+
+const connectedBody = statusBody({
+	meta: { ...baseMeta, status: "CONNECTED", platformType: "CLOUD_API" },
+	needsRegistration: false,
+	canRegister: false,
+	attempts: { used72h: 3, localCap: 8 },
+});
+
+const verificationBody = statusBody({
+	meta: { ...baseMeta, codeVerificationStatus: "NOT_VERIFIED" },
+	canRegister: false,
+	blockers: ["verification_required"],
+});
+
+type Responder = () => Response | Promise<Response>;
+
+/** Answers fetch calls in order; fails the test on an unexpected extra call. */
+const installFetch = (queue: Responder[]) => {
+	const fetchMock = vi.fn(
+		async (_input: RequestInfo | URL, _init?: RequestInit) => {
+			const next = queue.shift();
+			if (!next) throw new Error("unexpected extra fetch call");
+			return next();
+		},
+	);
+	vi.stubGlobal("fetch", fetchMock);
+	return fetchMock;
+};
+
+const postBodies = (fetchMock: ReturnType<typeof installFetch>) =>
+	fetchMock.mock.calls
+		.filter(([, init]) => init?.method === "POST")
+		.map(([, init]) => JSON.parse(String(init?.body)) as JsonObject);
+
+const deferred = () => {
+	let resolve: (response: Response) => void = () => {};
+	const promise = new Promise<Response>((done) => {
+		resolve = done;
+	});
+	return { promise, resolve };
+};
+
+const badgeText = async () =>
+	(await screen.findByTestId("channel-registration-badge")).textContent;
+
+const button = (name: string) =>
+	screen.getByRole("button", { name }) as HTMLButtonElement;
+
+describe("ChannelRegistrationPanel", () => {
+	afterEach(() => {
+		cleanup();
+		vi.unstubAllGlobals();
+		expect(intlErrors).toEqual([]);
+		intlErrors.length = 0;
+	});
+
+	it("reads the status lazily (no-store) and renders the badge and remaining attempts", async () => {
+		const fetchMock = installFetch([() => jsonResponse(statusBody())]);
+
+		renderWithIntl(<ChannelRegistrationPanel channelId={CHANNEL_ID} />);
+
+		expect(await badgeText()).toBe(m.badge.pending);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(fetchMock.mock.calls[0]?.[0]).toBe(ENDPOINT);
+		expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ cache: "no-store" });
+		expect(screen.getByText("PENDING")).toBeTruthy();
+		expect(screen.getByText(m.summary.pending)).toBeTruthy();
+		expect(
+			screen.getByTestId("channel-registration-attempts").textContent,
+		).toBe(fill(m.attempts.remaining, { remaining: 6, cap: 8 }));
+		expect(button(m.actions.register).disabled).toBe(false);
+		// Reset PIN is only offered after a pin_mismatch error.
+		expect(
+			screen.queryByRole("button", { name: m.actions.resetPinAndRegister }),
+		).toBeNull();
+	});
+
+	it.each([
+		["connected", connectedBody, m.badge.connected],
+		[
+			"coexistence",
+			statusBody({
+				meta: { ...baseMeta, isOnBizApp: true },
+				needsRegistration: false,
+				canRegister: false,
+			}),
+			m.badge.coexistence,
+		],
+		["needs verification", verificationBody, m.badge.needsVerification],
+	])("renders the %s badge without register actions when not applicable", async (_label, body, expected) => {
+		installFetch([() => jsonResponse(body)]);
+		renderWithIntl(<ChannelRegistrationPanel channelId={CHANNEL_ID} />);
+		expect(await badgeText()).toBe(expected);
+		if (expected === m.badge.needsVerification) {
+			expect(button(m.actions.register).disabled).toBe(true);
+		} else {
+			expect(
+				screen.queryByRole("button", { name: m.actions.register }),
+			).toBeNull();
+		}
+	});
+
+	it("shows Status unavailable with the mapped message when the status read fails", async () => {
+		installFetch([
+			() => jsonResponse({ error: "meta_access_token_missing" }, 412),
+		]);
+		renderWithIntl(<ChannelRegistrationPanel channelId={CHANNEL_ID} />);
+		expect(await badgeText()).toBe(m.badge.unavailable);
+		expect(screen.getByText(m.errors.metaAccessTokenMissing)).toBeTruthy();
+		expect(
+			screen.queryByRole("button", { name: m.actions.register }),
+		).toBeNull();
+	});
+
+	it("shows the generic message plus metaCode and fbtrace_id for an unknown error", async () => {
+		installFetch([
+			() =>
+				jsonResponse(
+					{
+						error: "brand_new_meta_error",
+						metaCode: 987654,
+						fbtraceId: "TraceUnknown1",
+					},
+					502,
+				),
+		]);
+		renderWithIntl(<ChannelRegistrationPanel channelId={CHANNEL_ID} />);
+		expect(await badgeText()).toBe(m.badge.unavailable);
+		expect(screen.getByText(m.errors.registrationFailed)).toBeTruthy();
+		expect(
+			screen.getByText(fill(m.errorMeta.metaCode, { code: "987654" })),
+		).toBeTruthy();
+		expect(
+			screen.getByText(fill(m.errorMeta.fbtraceId, { id: "TraceUnknown1" })),
+		).toBeTruthy();
+	});
+
+	it("Register POSTs {action:'register'} once, disables every action in flight, then re-reads the status", async () => {
+		const pendingPost = deferred();
+		const fetchMock = installFetch([
+			() => jsonResponse(statusBody()),
+			() => pendingPost.promise,
+			() => jsonResponse(connectedBody),
+		]);
+		renderWithIntl(<ChannelRegistrationPanel channelId={CHANNEL_ID} />);
+		expect(await badgeText()).toBe(m.badge.pending);
+
+		fireEvent.click(button(m.actions.register));
+		// A double click must not send a second request.
+		fireEvent.click(button(m.actions.register));
+
+		await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+		expect(button(m.actions.register).disabled).toBe(true);
+		expect(button(m.actions.refresh).disabled).toBe(true);
+		expect(
+			(screen.getByRole("switch", { name: m.pin.toggle }) as HTMLButtonElement)
+				.disabled,
+		).toBe(true);
+		expect(fetchMock.mock.calls[1]?.[0]).toBe(ENDPOINT);
+		expect(postBodies(fetchMock)).toEqual([{ action: "register" }]);
+
+		pendingPost.resolve(
+			jsonResponse({
+				registered: true,
+				alreadyRegistered: false,
+				meta: connectedBody.meta,
+				attempts: { used72h: 3, localCap: 8 },
+			}),
+		);
+
+		expect(await screen.findByText(m.notices.registered)).toBeTruthy();
+		await waitFor(async () =>
+			expect(await badgeText()).toBe(m.badge.connected),
+		);
+		expect(fetchMock).toHaveBeenCalledTimes(3);
+		expect(fetchMock.mock.calls[2]?.[1]?.method).toBeUndefined();
+		expect(button(m.actions.refresh).disabled).toBe(false);
+	});
+
+	it("does not attach an earlier wizard PIN mismatch to a new target on the first status read", async () => {
+		const fetchMock = installFetch([() => jsonResponse(statusBody())]);
+		renderWithIntl(
+			<ChannelRegistrationPanel
+				channelId={CHANNEL_ID}
+				initialError={{ error: "pin_mismatch" }}
+				expectedTarget={`"1000000000000099:${WABA_ID}"`}
+			/>,
+		);
+		expect(await badgeText()).toBe(m.badge.unavailable);
+		expect(
+			screen.queryByRole("button", { name: m.actions.resetPinAndRegister }),
+		).toBeNull();
+		expect(screen.queryByText(m.errors.pinMismatch)).toBeNull();
+		expect(postBodies(fetchMock)).toEqual([]);
+	});
+
+	it("after pin_mismatch offers Reset PIN and register, which POSTs only after an explicit confirm", async () => {
+		const fetchMock = installFetch([
+			() => jsonResponse(statusBody()),
+			() =>
+				jsonResponse(
+					{
+						error: "pin_mismatch",
+						metaCode: 133005,
+						fbtraceId: "TracePin133005",
+						attempts: { used72h: 3, localCap: 8 },
+					},
+					409,
+				),
+			() => jsonResponse(statusBody({ attempts: { used72h: 3, localCap: 8 } })),
+			() =>
+				jsonResponse({
+					registered: true,
+					alreadyRegistered: false,
+					meta: connectedBody.meta,
+					attempts: { used72h: 4, localCap: 8 },
+				}),
+			() => jsonResponse(connectedBody),
+		]);
+		renderWithIntl(<ChannelRegistrationPanel channelId={CHANNEL_ID} />);
+		expect(await badgeText()).toBe(m.badge.pending);
+
+		fireEvent.click(button(m.actions.register));
+
+		expect(await screen.findByText(m.errors.pinMismatch)).toBeTruthy();
+		expect(
+			screen.getByText(fill(m.errorMeta.metaCode, { code: "133005" })),
+		).toBeTruthy();
+		expect(
+			screen.getByText(fill(m.errorMeta.fbtraceId, { id: "TracePin133005" })),
+		).toBeTruthy();
+		await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+		await waitFor(() =>
+			expect(
+				screen.getByTestId("channel-registration-attempts").textContent,
+			).toBe(fill(m.attempts.remaining, { remaining: 5, cap: 8 })),
+		);
+
+		const resetButton = await screen.findByRole("button", {
+			name: m.actions.resetPinAndRegister,
+		});
+		await waitFor(() =>
+			expect((resetButton as HTMLButtonElement).disabled).toBe(false),
+		);
+
+		// Opening the dialog sends nothing; cancelling sends nothing.
+		fireEvent.click(resetButton);
+		let dialog = await screen.findByRole("alertdialog");
+		expect(within(dialog).getByText(m.resetDialog.title)).toBeTruthy();
+		expect(postBodies(fetchMock)).toEqual([{ action: "register" }]);
+		fireEvent.click(
+			within(dialog).getByRole("button", { name: m.resetDialog.cancel }),
+		);
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		expect(postBodies(fetchMock)).toEqual([{ action: "register" }]);
+
+		fireEvent.click(
+			screen.getByRole("button", { name: m.actions.resetPinAndRegister }),
+		);
+		dialog = await screen.findByRole("alertdialog");
+		fireEvent.click(
+			within(dialog).getByRole("button", { name: m.resetDialog.confirm }),
+		);
+
+		await waitFor(() =>
+			expect(postBodies(fetchMock)).toEqual([
+				{ action: "register" },
+				{ action: "reset_pin_and_register" },
+			]),
+		);
+		expect(await screen.findByText(m.notices.registered)).toBeTruthy();
+		await waitFor(async () =>
+			expect(await badgeText()).toBe(m.badge.connected),
+		);
+		expect(fetchMock).toHaveBeenCalledTimes(5);
+	});
+
+	it("verification_required shows Send code and Verify and POSTs request_code then verify_code", async () => {
+		const fetchMock = installFetch([
+			() => jsonResponse(verificationBody),
+			() => jsonResponse({ codeRequested: true }),
+			() => jsonResponse(verificationBody),
+			() =>
+				jsonResponse({
+					verified: true,
+					meta: { ...baseMeta, codeVerificationStatus: "VERIFIED" },
+				}),
+			() => jsonResponse(statusBody()),
+		]);
+		renderWithIntl(<ChannelRegistrationPanel channelId={CHANNEL_ID} />);
+		expect(await badgeText()).toBe(m.badge.needsVerification);
+		expect(screen.getByText(m.summary.needsVerification)).toBeTruthy();
+		expect(button(m.actions.register).disabled).toBe(true);
+
+		fireEvent.click(button(m.actions.sendCodeSms));
+		expect(await screen.findByText(m.notices.codeRequested)).toBeTruthy();
+		expect(postBodies(fetchMock)).toEqual([
+			{ action: "request_code", codeMethod: "SMS" },
+		]);
+		await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+
+		const codeInput = screen.getByLabelText(m.code.label) as HTMLInputElement;
+		expect(button(m.actions.verify).disabled).toBe(true);
+		fireEvent.change(codeInput, { target: { value: "123-456" } });
+		await waitFor(() => expect(button(m.actions.verify).disabled).toBe(false));
+		fireEvent.click(button(m.actions.verify));
+
+		expect(await screen.findByText(m.notices.verified)).toBeTruthy();
+		expect(postBodies(fetchMock)).toEqual([
+			{ action: "request_code", codeMethod: "SMS" },
+			{ action: "verify_code", code: "123456" },
+		]);
+		await waitFor(async () => expect(await badgeText()).toBe(m.badge.pending));
+		expect(fetchMock).toHaveBeenCalledTimes(5);
+		expect(button(m.actions.register).disabled).toBe(false);
+		expect(screen.queryByLabelText(m.code.label)).toBeNull();
+	});
+
+	it("requests a voice code with codeMethod VOICE and shows alreadyVerified", async () => {
+		const fetchMock = installFetch([
+			() => jsonResponse(verificationBody),
+			() => jsonResponse({ alreadyVerified: true }),
+			() => jsonResponse(statusBody()),
+		]);
+		renderWithIntl(<ChannelRegistrationPanel channelId={CHANNEL_ID} />);
+		expect(await badgeText()).toBe(m.badge.needsVerification);
+		fireEvent.click(button(m.actions.sendCodeVoice));
+		expect(await screen.findByText(m.notices.alreadyVerified)).toBeTruthy();
+		expect(postBodies(fetchMock)).toEqual([
+			{ action: "request_code", codeMethod: "VOICE" },
+		]);
+	});
+
+	it("sends an operator PIN once as `pin` and never leaves it in the DOM", async () => {
+		const operatorPin = "246810";
+		const fetchMock = installFetch([
+			() => jsonResponse(statusBody()),
+			() =>
+				jsonResponse({
+					registered: true,
+					alreadyRegistered: false,
+					meta: connectedBody.meta,
+				}),
+			() => jsonResponse(connectedBody),
+		]);
+		renderWithIntl(<ChannelRegistrationPanel channelId={CHANNEL_ID} />);
+		expect(await badgeText()).toBe(m.badge.pending);
+
+		fireEvent.click(screen.getByRole("switch", { name: m.pin.toggle }));
+		const pinInput = (await screen.findByLabelText(
+			m.pin.label,
+		)) as HTMLInputElement;
+		expect(pinInput.type).toBe("password");
+
+		fireEvent.change(pinInput, { target: { value: "24681" } });
+		expect(button(m.actions.register).disabled).toBe(true);
+		expect(screen.getByText(m.pin.invalid)).toBeTruthy();
+
+		fireEvent.change(pinInput, { target: { value: operatorPin } });
+		expect(button(m.actions.register).disabled).toBe(false);
+		fireEvent.click(button(m.actions.register));
+
+		// Cleared synchronously on submit, before the response arrives.
+		expect(pinInput.value).toBe("");
+		expect(document.body.innerHTML).not.toContain(operatorPin);
+
+		expect(await screen.findByText(m.notices.registered)).toBeTruthy();
+		expect(postBodies(fetchMock)).toEqual([
+			{ action: "register", pin: operatorPin },
+		]);
+		expect(document.body.innerHTML).not.toContain(operatorPin);
+	});
+
+	it("explains other blockers and keeps Register disabled", async () => {
+		installFetch([
+			() =>
+				jsonResponse(
+					statusBody({
+						meta: { ...baseMeta, nameStatus: "NONE" },
+						canRegister: false,
+						blockers: ["display_name_unavailable"],
+					}),
+				),
+		]);
+		renderWithIntl(<ChannelRegistrationPanel channelId={CHANNEL_ID} />);
+		expect(await badgeText()).toBe(m.badge.pending);
+		expect(screen.getByText(m.blockersTitle)).toBeTruthy();
+		expect(screen.getByText(m.errors.displayNameUnavailable)).toBeTruthy();
+		expect(button(m.actions.register).disabled).toBe(true);
+	});
+
+	it("shows the exhausted budget and keeps Register disabled", async () => {
+		installFetch([
+			() =>
+				jsonResponse(
+					statusBody({
+						canRegister: false,
+						attempts: { used72h: 9, localCap: 8 },
+					}),
+				),
+		]);
+		renderWithIntl(<ChannelRegistrationPanel channelId={CHANNEL_ID} />);
+		expect(await badgeText()).toBe(m.badge.pending);
+		expect(
+			screen.getByTestId("channel-registration-attempts").textContent,
+		).toBe(fill(m.attempts.exhausted, { cap: 8 }));
+		expect(button(m.actions.register).disabled).toBe(true);
+	});
+
+	it("shows a retry hint for rate-limited errors and refreshes on demand", async () => {
+		const fetchMock = installFetch([
+			() => jsonResponse(statusBody()),
+			() =>
+				jsonResponse(
+					{
+						error: "recently_deleted_retry_later",
+						metaCode: 133015,
+						retryAfterSec: 300,
+					},
+					409,
+				),
+			() => jsonResponse(statusBody({ attempts: { used72h: 3, localCap: 8 } })),
+			() => jsonResponse(connectedBody),
+		]);
+		renderWithIntl(<ChannelRegistrationPanel channelId={CHANNEL_ID} />);
+		expect(await badgeText()).toBe(m.badge.pending);
+		fireEvent.click(button(m.actions.register));
+		expect(
+			await screen.findByText(m.errors.recentlyDeletedRetryLater),
+		).toBeTruthy();
+		expect(
+			screen.getByText(fill(m.errorMeta.retryAfterMinutes, { minutes: 5 })),
+		).toBeTruthy();
+		await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+		await waitFor(() => expect(button(m.actions.refresh).disabled).toBe(false));
+
+		fireEvent.click(button(m.actions.refresh));
+		await waitFor(async () =>
+			expect(await badgeText()).toBe(m.badge.connected),
+		);
+		expect(fetchMock).toHaveBeenCalledTimes(4);
+		expect(fetchMock.mock.calls[3]?.[1]).toMatchObject({ cache: "no-store" });
+	});
+
+	it("seeds a pin_mismatch error from initialError and offers the reset", async () => {
+		installFetch([() => jsonResponse(statusBody())]);
+		renderWithIntl(
+			<ChannelRegistrationPanel
+				channelId={CHANNEL_ID}
+				initialError={{ error: "pin_mismatch", metaCode: 133005 }}
+			/>,
+		);
+		expect(await badgeText()).toBe(m.badge.pending);
+		expect(screen.getByText(m.errors.pinMismatch)).toBeTruthy();
+		expect(
+			screen.getByRole("button", { name: m.actions.resetPinAndRegister }),
+		).toBeTruthy();
+	});
+
+	it("reports every status read to onStatusChange", async () => {
+		installFetch([() => jsonResponse(connectedBody)]);
+		const onStatusChange = vi.fn();
+		renderWithIntl(
+			<ChannelRegistrationPanel
+				channelId={CHANNEL_ID}
+				onStatusChange={onStatusChange}
+			/>,
+		);
+		expect(await badgeText()).toBe(m.badge.connected);
+		expect(onStatusChange).toHaveBeenCalledTimes(1);
+		expect(onStatusChange.mock.calls[0]?.[0]).toMatchObject({
+			channelId: CHANNEL_ID,
+			needsRegistration: false,
+		});
+	});
+});
+
+// next-intl degrades a wrong-namespace key to a console error instead of
+// throwing, so guard every literal key against the real en messages.
+const resolveMessage = (root: unknown, key: string): unknown =>
+	key.split(".").reduce<unknown>((node, segment) => {
+		if (!node || typeof node !== "object") return undefined;
+		return (node as JsonObject)[segment];
+	}, root);
+
+const literalKeys = (source: string, callee: string) =>
+	[
+		...source.matchAll(
+			new RegExp(`\\b${callee}\\(\\s*"([a-zA-Z0-9_.]+)"`, "g"),
+		),
+	].map((match) => match[1] as string);
+
+describe("registration i18n key contract", () => {
+	it("every literal t() key in channel-registration-panel.tsx resolves under settings.channel.registration", () => {
+		const source = readFileSync(
+			join(__dirname, "channel-registration-panel.tsx"),
+			"utf8",
+		);
+		expect(source.match(/useTranslations\(/g)).toHaveLength(1);
+		expect(
+			source.includes('useTranslations("settings.channel.registration")'),
+		).toBe(true);
+		const keys = literalKeys(source, "t");
+		expect(keys.length).toBeGreaterThan(30);
+		const missing = keys.filter(
+			(key) => typeof resolveMessage(m, key) !== "string",
+		);
+		expect(missing).toEqual([]);
+	});
+
+	it("every literal key in welcome-wizard.tsx resolves under its bound namespace", () => {
+		const source = readFileSync(
+			join(__dirname, "..", "app", "welcome", "welcome-wizard.tsx"),
+			"utf8",
+		);
+		expect(source.includes('useTranslations("welcome")')).toBe(true);
+		expect(
+			source.includes('useTranslations("settings.channel.registration")'),
+		).toBe(true);
+		const missingWelcome = literalKeys(source, "t").filter(
+			(key) => typeof resolveMessage(en.welcome, key) !== "string",
+		);
+		const missingRegistration = literalKeys(source, "tRegistration").filter(
+			(key) => typeof resolveMessage(m, key) !== "string",
+		);
+		expect(missingWelcome).toEqual([]);
+		expect(missingRegistration).toEqual([]);
+	});
+});
+
+// ── Welcome wizard wiring (BORD-1133) ──────────────────────────────────────
+
+const w = en.welcome;
+const WIZARD_STATE_KEY = "sb-welcome-state-v1";
+
+const seedWizard = (state: JsonObject) => {
+	window.localStorage.setItem(
+		WIZARD_STATE_KEY,
+		JSON.stringify({
+			step: 1,
+			recipient: "",
+			verifyToken: "",
+			wabaIdInput: "",
+			resolvedWabaId: "",
+			...state,
+		}),
+	);
+};
+
+/** Routes fetch calls by `METHOD path` (query string ignored), in order. */
+const installRouter = (table: Record<string, Responder[]>) => {
+	const fetchMock = vi.fn(
+		async (input: RequestInfo | URL, init?: RequestInit) => {
+			const key = `${init?.method ?? "GET"} ${String(input).split("?")[0]}`;
+			const next = table[key]?.shift();
+			if (!next) throw new Error(`unexpected fetch ${key}`);
+			return next();
+		},
+	);
+	vi.stubGlobal("fetch", fetchMock);
+	return fetchMock;
+};
+
+const renderWizard = () =>
+	renderWithIntl(
+		<WelcomeWizard
+			demoMode={false}
+			webhookUrl="https://api.example.test/webhooks/meta"
+			workspaceId="workspace-0001"
+		/>,
+	);
+
+describe("WelcomeWizard registration wiring", () => {
+	afterEach(() => {
+		cleanup();
+		vi.unstubAllGlobals();
+		window.localStorage.clear();
+		expect(intlErrors).toEqual([]);
+		intlErrors.length = 0;
+	});
+
+	it("lists the Meta status, then shows the save outcome and mounts the panel for the saved channel", async () => {
+		seedWizard({ step: 2, wabaIdInput: WABA_ID });
+		const fetchMock = installRouter({
+			"GET /api/welcome/phones": [
+				() =>
+					jsonResponse({
+						wabaId: WABA_ID,
+						phones: [
+							{
+								id: PHONE_NUMBER_ID,
+								displayPhoneNumber: "+1 555 0100",
+								verifiedName: "Example Travel",
+								qualityRating: "GREEN",
+								status: "PENDING",
+								platformType: "NOT_APPLICABLE",
+								codeVerificationStatus: "VERIFIED",
+								nameStatus: "APPROVED",
+								isOnBizApp: false,
+							},
+						],
+					}),
+			],
+			"POST /api/welcome/phones": [
+				() =>
+					jsonResponse({
+						overview: { channel: { id: CHANNEL_ID } },
+						registration: {
+							status: "failed",
+							error: "pin_mismatch",
+							metaCode: 133005,
+							fbtraceId: "TraceWizard1",
+						},
+					}),
+			],
+			[`GET ${ENDPOINT}`]: [
+				() =>
+					jsonResponse(statusBody({ attempts: { used72h: 1, localCap: 8 } })),
+			],
+		});
+
+		renderWizard();
+
+		const loadButton = await screen.findByRole("button", {
+			name: w.actions.loadPhones,
+		});
+		await waitFor(() =>
+			expect((loadButton as HTMLButtonElement).disabled).toBe(false),
+		);
+		fireEvent.click(loadButton);
+
+		expect(await screen.findByText("+1 555 0100")).toBeTruthy();
+		expect(screen.getByText(m.badge.pending)).toBeTruthy();
+		expect(
+			screen.getByText(
+				fill(w.phone.metaStatus, {
+					status: "PENDING",
+					platformType: "NOT_APPLICABLE",
+					codeVerification: "VERIFIED",
+				}),
+			),
+		).toBeTruthy();
+
+		fireEvent.click(
+			screen.getByRole("button", { name: w.actions.useThisNumber }),
+		);
+
+		expect(await screen.findByText(w.registration.outcome.failed)).toBeTruthy();
+		expect(await badgeText()).toBe(m.badge.pending);
+		expect(screen.getByText(m.errors.pinMismatch)).toBeTruthy();
+		expect(
+			screen.getByText(fill(m.errorMeta.fbtraceId, { id: "TraceWizard1" })),
+		).toBeTruthy();
+		expect(
+			screen.getByRole("button", { name: m.actions.resetPinAndRegister }),
+		).toBeTruthy();
+		expect(
+			screen.getByRole("button", { name: w.actions.continue }),
+		).toBeTruthy();
+		expect(
+			screen.queryByRole("button", { name: w.actions.useThisNumber }),
+		).toBeNull();
+
+		const saveCall = fetchMock.mock.calls.find(
+			([input, init]) =>
+				String(input) === "/api/welcome/phones" && init?.method === "POST",
+		);
+		expect(JSON.parse(String(saveCall?.[1]?.body))).toMatchObject({
+			wabaId: WABA_ID,
+			phoneNumberId: PHONE_NUMBER_ID,
+		});
+		// The import attempt already used the auto-register; the panel only read.
+		expect(postBodies(fetchMock)).toHaveLength(1);
+	});
+
+	it("offers Register this number when the test send fails with 133010", async () => {
+		seedWizard({ step: 5, recipient: "+15550100" });
+		installRouter({
+			"POST /api/welcome/send-test": [
+				() =>
+					jsonResponse(
+						{
+							error: "meta_send_failed",
+							detail:
+								'{"error":{"code":133010,"message":"Account not registered"}}',
+						},
+						502,
+					),
+			],
+		});
+
+		renderWizard();
+
+		fireEvent.click(
+			await screen.findByRole("button", { name: w.actions.sendTestMessage }),
+		);
+		expect(
+			await screen.findByText(fill(w.send.registerHint, { code: "133010" })),
+		).toBeTruthy();
+		expect(
+			screen
+				.getByRole("link", { name: w.actions.registerThisNumber })
+				.getAttribute("href"),
+		).toBe("/settings/integrations/channels/whatsapp");
+	});
+});
+
+// ── Settings → Channels inventory wiring (BORD-1133) ───────────────────────
+
+const inventoryChannel = (overrides: JsonObject = {}) => ({
+	id: CHANNEL_ID,
+	provider: "meta_whatsapp_cloud",
+	channelType: "production",
+	displayName: "Main line",
+	phoneNumberId: PHONE_NUMBER_ID,
+	wabaId: WABA_ID,
+	phoneNumberE164: "+15550100",
+	isActive: true,
+	isDefault: true,
+	marketingSendMode: "cloud_api",
+	mmApiTosSigned: false,
+	mmApiTosSignedAt: null,
+	mmApiMessageActivitySharing: false,
+	...overrides,
+});
+
+const renderSettingsChannels = (channels: JsonObject[]) => {
+	const overview = {
+		workspace: { id: "workspace-0001", name: "Example", slug: "example" },
+		channel: channels[0],
+		channels,
+		developer: { credentials: [], endpoints: [] },
+		onboarding: {
+			complete: true,
+			completedCount: 0,
+			totalCount: 0,
+			checklist: [],
+		},
+	} as unknown as SettingsOverview;
+	return renderWithIntl(
+		<SettingsOverviewProvider
+			overview={overview}
+			currentRole="owner"
+			currentUserId="user-0001"
+			runtimeProviderApiVersion="v23.0"
+		>
+			<SettingsChannelSection />
+		</SettingsOverviewProvider>,
+	);
+};
+
+describe("Settings channel inventory registration wiring", () => {
+	afterEach(() => {
+		cleanup();
+		vi.unstubAllGlobals();
+		// Other settings sections are out of scope here; only fail on
+		// registration-namespace lookups.
+		const registrationErrors = intlErrors.filter((error) =>
+			String(error).includes("registration"),
+		);
+		intlErrors.length = 0;
+		expect(registrationErrors).toEqual([]);
+	});
+
+	it("mounts the panel only for Cloud API rows with a numeric phone id and uses Meta's status for the connection indicator", async () => {
+		const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+			if (String(input) === ENDPOINT) return jsonResponse(statusBody());
+			return jsonResponse({ error: "not_mocked_in_test" }, 404);
+		});
+		vi.stubGlobal("fetch", fetchMock);
+
+		renderSettingsChannels([
+			inventoryChannel(),
+			inventoryChannel({
+				id: "channel-0002",
+				displayName: "Draft line",
+				phoneNumberId: "default-phone",
+				isDefault: false,
+			}),
+			inventoryChannel({
+				id: "channel-0003",
+				displayName: "Website chat",
+				provider: "website_widget",
+				phoneNumberId: "1000000000000003",
+				isDefault: false,
+			}),
+		]);
+
+		expect(await badgeText()).toBe(m.badge.pending);
+		expect(screen.getAllByTestId("channel-registration-panel")).toHaveLength(1);
+		const registrationReads = fetchMock.mock.calls.filter(([input]) =>
+			String(input).endsWith("/registration"),
+		);
+		expect(registrationReads.map(([input]) => String(input))).toEqual([
+			ENDPOINT,
+		]);
+		expect(
+			await screen.findByText(en.settings.channel.connection.notRegistered),
+		).toBeTruthy();
+		expect(
+			screen.queryByText(en.settings.channel.connection.connected),
+		).toBeNull();
+	});
+
+	it("keeps the Connected indicator when Meta reports the number as connected", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async (input: RequestInfo | URL) => {
+				if (String(input) === ENDPOINT) return jsonResponse(connectedBody);
+				return jsonResponse({ error: "not_mocked_in_test" }, 404);
+			}),
+		);
+
+		renderSettingsChannels([inventoryChannel()]);
+
+		expect(await badgeText()).toBe(m.badge.connected);
+		expect(
+			screen.getByText(en.settings.channel.connection.connected),
+		).toBeTruthy();
+		expect(
+			screen.queryByText(en.settings.channel.connection.notRegistered),
+		).toBeNull();
+	});
+});

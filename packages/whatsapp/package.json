@@ -21,6 +21,10 @@
 		"./phone-numbers": {
 			"types": "./phone-numbers.ts",
 			"default": "./phone-numbers.ts"
+		},
+		"./phone-registration-errors": {
+			"types": "./phone-registration-errors.ts",
+			"default": "./phone-registration-errors.ts"
 		}
 	},
 	"scripts": {

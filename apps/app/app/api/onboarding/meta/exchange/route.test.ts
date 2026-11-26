@@ -15,6 +15,11 @@ const listWhatsappProviderAccountsForWorkspaceMock = vi.hoisted(() => vi.fn());
 const setProviderAccountCredentialKindMock = vi.hoisted(() => vi.fn());
 const allocateWabaTokenSlotKindMock = vi.hoisted(() => vi.fn());
 const captureExceptionMock = vi.hoisted(() => vi.fn());
+// BORD-1133: the shared guarded register (real lib/meta-phone-registration).
+const getPhoneNumberStatusMock = vi.hoisted(() => vi.fn());
+const getWabaReviewStatusMock = vi.hoisted(() => vi.fn());
+const setPhoneNumberTwoStepPinMock = vi.hoisted(() => vi.fn());
+const resolveOrCreateWorkspacePhonePinMock = vi.hoisted(() => vi.fn());
 
 // Error classes mirroring @repo/whatsapp shapes so `instanceof` checks pass.
 // Hoisted so they are available inside the (hoisted) vi.mock factory below.
@@ -29,10 +34,19 @@ const { MetaOnboardingApiError, MetaPhoneNumberApiError } = vi.hoisted(() => {
 	}
 	class MetaPhoneNumberApiError extends Error {
 		httpStatus: number;
-		constructor(message: string) {
+		code?: number;
+		fbtraceId?: string;
+		raw?: unknown;
+		constructor(
+			message: string,
+			extra: { code?: number; fbtraceId?: string; raw?: unknown } = {},
+		) {
 			super(message);
 			this.name = "MetaPhoneNumberApiError";
 			this.httpStatus = 400;
+			this.code = extra.code;
+			this.fbtraceId = extra.fbtraceId;
+			this.raw = extra.raw;
 		}
 	}
 	return { MetaOnboardingApiError, MetaPhoneNumberApiError };
@@ -55,11 +69,19 @@ vi.mock("@repo/database", () => ({
 	setProviderAccountCredentialKind: setProviderAccountCredentialKindMock,
 	allocateWabaTokenSlotKind: allocateWabaTokenSlotKindMock,
 	WHATSAPP_PROVIDER_ACCOUNT_CREDENTIAL_KIND: "meta-access-token",
+	resolveOrCreateWorkspacePhonePin: resolveOrCreateWorkspacePhonePinMock,
+	listChannels: vi.fn(),
+	resolveChannelAccessToken: vi.fn(),
 }));
 
 vi.mock("@repo/whatsapp", () => ({
 	listWabaPhoneNumbers: listWabaPhoneNumbersMock,
 	registerPhoneNumberForCloudApi: registerPhoneNumberForCloudApiMock,
+	getPhoneNumberStatus: getPhoneNumberStatusMock,
+	getWabaReviewStatus: getWabaReviewStatusMock,
+	setPhoneNumberTwoStepPin: setPhoneNumberTwoStepPinMock,
+	requestPhoneNumberVerificationCode: vi.fn(),
+	verifyPhoneNumberCode: vi.fn(),
 	MetaPhoneNumberApiError,
 }));
 
@@ -78,6 +100,68 @@ vi.mock("@repo/observability/error", () => ({
 import { POST } from "./route";
 
 const BUSINESS_TOKEN = "SECRET_BUSINESS_TOKEN_should_never_leak";
+const WORKSPACE_PIN = "246810";
+
+// Phone status as normalised by @repo/whatsapp getPhoneNumberStatus.
+const PENDING_STATUS = {
+	id: "phone-1",
+	status: "PENDING",
+	codeVerificationStatus: "VERIFIED",
+	nameStatus: "APPROVED",
+	newNameStatus: null,
+	verifiedName: "Acme Support",
+	displayPhoneNumber: "+1 555 010 0000",
+	platformType: "NOT_APPLICABLE",
+	isOnBizApp: false,
+	accountMode: "LIVE",
+	qualityRating: "NA",
+	healthCanSend: "AVAILABLE",
+};
+
+// Minimal stand-in for the audit ledger and separate onboarding telemetry.
+type LedgerRow = {
+	action?: string;
+	step_name?: string;
+	metadata: Record<string, unknown>;
+};
+const ledgerRows: LedgerRow[] = [];
+const ledgerFilter = (onRun: () => unknown) => {
+	const builder: Record<string, unknown> = {
+		eq: () => builder,
+		neq: () => builder,
+		gte: () => builder,
+		// biome-ignore lint/suspicious/noThenProperty: fake Supabase query builders are awaitable in tests.
+		then: (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
+			Promise.resolve().then(onRun).then(resolve, reject),
+	};
+	return builder;
+};
+const fakeAdminClient = () => ({
+	from: () => ({
+		select: () =>
+			ledgerFilter(() => ({
+				count: ledgerRows.filter(
+					(row) => row.action === "phone_registration_attempt",
+				).length,
+				error: null,
+			})),
+		insert: (row: LedgerRow) => {
+			const run = () => {
+				ledgerRows.push(row);
+				return { data: { id: ledgerRows.length }, error: null };
+			};
+			return {
+				select: () => ({ single: async () => run() }),
+				// biome-ignore lint/suspicious/noThenProperty: fake Supabase query builders are awaitable in tests.
+				then: (
+					resolve: (v: unknown) => unknown,
+					reject: (e: unknown) => unknown,
+				) => Promise.resolve().then(run).then(resolve, reject),
+			};
+		},
+		update: () => ledgerFilter(() => ({ error: null })),
+	}),
+});
 
 const makeRequest = (body: unknown) =>
 	new Request("http://localhost/api/onboarding/meta/exchange", {
@@ -127,8 +211,15 @@ const wireHappyPath = () => {
 		channel: { id: "channel-1" },
 		imported: true,
 	});
-	createAdminClientMock.mockReturnValue({
-		from: () => ({ insert: async () => ({ error: null }) }),
+	createAdminClientMock.mockReturnValue(fakeAdminClient());
+	getPhoneNumberStatusMock.mockResolvedValue(PENDING_STATUS);
+	getWabaReviewStatusMock.mockResolvedValue({
+		accountReviewStatus: "APPROVED",
+	});
+	setPhoneNumberTwoStepPinMock.mockResolvedValue({ success: true });
+	resolveOrCreateWorkspacePhonePinMock.mockResolvedValue({
+		pin: WORKSPACE_PIN,
+		created: false,
 	});
 	// Default-WABA path: no existing provider accounts → token stored under
 	// 'meta-access-token', no slot allocation, no credential-kind update.
@@ -141,6 +232,7 @@ const wireHappyPath = () => {
 describe("POST /api/onboarding/meta/exchange", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		ledgerRows.length = 0;
 		delete process.env.NEXT_PUBLIC_API_URL;
 	});
 
@@ -164,12 +256,18 @@ describe("POST /api/onboarding/meta/exchange", () => {
 		expect(raw).not.toContain(BUSINESS_TOKEN);
 		expect(raw.toLowerCase()).not.toContain("token");
 		expect(raw).not.toContain("app-secret");
-		// The 6-digit PIN that was stored must not be in the response.
-		const storedPin = storeWorkspaceSecretMock.mock.calls.find(
-			(c) => (c[0] as { kind: string }).kind === "meta-phone-pin",
-		)?.[0] as { secret: string } | undefined;
-		expect(storedPin?.secret).toMatch(/^\d{6}$/);
-		expect(raw).not.toContain(storedPin?.secret ?? "__no_pin__");
+		// BORD-1133: the PIN is the workspace PIN from the shared helper (never a
+		// fresh overwrite); it is used for the register call and never returned.
+		expect(resolveOrCreateWorkspacePhonePinMock).toHaveBeenCalledWith({
+			workspaceId: "ws-1",
+			actorUserId: "u-1",
+		});
+		expect(registerPhoneNumberForCloudApiMock).toHaveBeenCalledWith({
+			phoneNumberId: "phone-1",
+			accessToken: BUSINESS_TOKEN,
+			pin: WORKSPACE_PIN,
+		});
+		expect(raw).not.toContain(WORKSPACE_PIN);
 	});
 
 	it("(b) completes the migrate path", async () => {
@@ -329,18 +427,21 @@ describe("POST /api/onboarding/meta/exchange", () => {
 		expect(order).toEqual(["store-access-token", "import"]);
 	});
 
-	it("surfaces a 502 with sanitized detail on subscribe failure", async () => {
+	it("surfaces a 502 without provider text on subscribe failure", async () => {
 		wireHappyPath();
 		subscribeAppToWabaMock.mockRejectedValue(
-			new MetaOnboardingApiError("Meta subscribe rejected"),
+			new MetaOnboardingApiError(`Meta subscribe rejected ${BUSINESS_TOKEN}`),
 		);
 		const response = await POST(makeRequest(validBody()));
 		expect(response.status).toBe(502);
 		const raw = await response.text();
 		const body = JSON.parse(raw) as { error: string; detail: string };
 		expect(body.error).toBe("subscribe_failed");
-		expect(body.detail).toBe("Meta subscribe rejected");
+		expect(body.detail).toBeUndefined();
 		expect(raw).not.toContain(BUSINESS_TOKEN);
+		// BORD-1133: subscribe runs BEFORE register, so nothing was registered.
+		expect(registerPhoneNumberForCloudApiMock).not.toHaveBeenCalled();
+		expect(getPhoneNumberStatusMock).not.toHaveBeenCalled();
 	});
 
 	it("surfaces a 502 code_exchange_failed when the code exchange is rejected", async () => {
@@ -353,7 +454,7 @@ describe("POST /api/onboarding/meta/exchange", () => {
 		const raw = await response.text();
 		const body = JSON.parse(raw) as { error: string; detail: string };
 		expect(body.error).toBe("code_exchange_failed");
-		expect(body.detail).toBe("Invalid verification code");
+		expect(body.detail).toBeUndefined();
 		expect(raw).not.toContain(BUSINESS_TOKEN);
 		// No secrets were persisted because exchange failed first.
 		expect(storeWorkspaceSecretMock).not.toHaveBeenCalled();
@@ -374,5 +475,161 @@ describe("POST /api/onboarding/meta/exchange", () => {
 	it("returns 400 on an invalid body", async () => {
 		const response = await POST(makeRequest({ code: "x" }));
 		expect(response.status).toBe(400);
+	});
+
+	it("(i) reuses the existing workspace PIN: no new meta-phone-pin write", async () => {
+		wireHappyPath();
+		const response = await POST(makeRequest(validBody()));
+		expect(response.status).toBe(200);
+		expect(
+			storeWorkspaceSecretMock.mock.calls.some(
+				(c) => (c[0] as { kind: string }).kind === "meta-phone-pin",
+			),
+		).toBe(false);
+		expect(registerPhoneNumberForCloudApiMock).toHaveBeenCalledTimes(1);
+		expect(registerPhoneNumberForCloudApiMock.mock.calls[0]?.[0]).toMatchObject(
+			{ pin: WORKSPACE_PIN },
+		);
+	});
+
+	it("(j) subscribes BEFORE registering, then stores the token and imports", async () => {
+		wireHappyPath();
+		const order: string[] = [];
+		subscribeAppToWabaMock.mockImplementation(async () => {
+			order.push("subscribe");
+			return { success: true };
+		});
+		getPhoneNumberStatusMock.mockImplementation(async () => {
+			order.push("status");
+			return PENDING_STATUS;
+		});
+		registerPhoneNumberForCloudApiMock.mockImplementation(async () => {
+			order.push("register");
+			return { success: true };
+		});
+		storeWorkspaceSecretMock.mockImplementation(
+			async (input: { kind: string }) => {
+				order.push(`store:${input.kind}`);
+			},
+		);
+		importMetaPhoneNumberForWorkspaceMock.mockImplementation(async () => {
+			order.push("import");
+			return { channel: { id: "channel-1" }, imported: true };
+		});
+		const response = await POST(makeRequest(validBody()));
+		expect(response.status).toBe(200);
+		expect(order).toEqual([
+			"store:meta-verify-token",
+			"subscribe",
+			"status",
+			"register",
+			"status",
+			"store:meta-access-token",
+			"import",
+		]);
+		// The attempt is in the ledger with the ES source and no secret.
+		const attempt = ledgerRows.find(
+			(row) => row.action === "phone_registration_attempt",
+		);
+		expect(attempt?.metadata).toMatchObject({
+			phoneNumberId: "phone-1",
+			source: "embedded_signup",
+		});
+		expect(JSON.stringify(ledgerRows)).not.toContain(BUSINESS_TOKEN);
+		expect(JSON.stringify(ledgerRows)).not.toContain(WORKSPACE_PIN);
+	});
+
+	it("(k) skips register when the number is already CONNECTED on Cloud API", async () => {
+		wireHappyPath();
+		getPhoneNumberStatusMock.mockResolvedValue({
+			...PENDING_STATUS,
+			status: "CONNECTED",
+			platformType: "CLOUD_API",
+		});
+		const response = await POST(makeRequest(validBody({ path: "migrate" })));
+		expect(response.status).toBe(200);
+		const body = (await response.json()) as Record<string, unknown>;
+		expect(body.phoneRegistered).toBe(true);
+		expect(body.registrationError).toBeUndefined();
+		expect(registerPhoneNumberForCloudApiMock).not.toHaveBeenCalled();
+		expect(resolveOrCreateWorkspacePhonePinMock).not.toHaveBeenCalled();
+		expect(importMetaPhoneNumberForWorkspaceMock).toHaveBeenCalled();
+	});
+
+	it("(l) skips register for a coexistence (is_on_biz_app) number", async () => {
+		wireHappyPath();
+		getPhoneNumberStatusMock.mockResolvedValue({
+			...PENDING_STATUS,
+			isOnBizApp: true,
+		});
+		const response = await POST(makeRequest(validBody()));
+		expect(response.status).toBe(200);
+		const body = (await response.json()) as Record<string, unknown>;
+		expect(body.phoneRegistered).toBe(true);
+		expect(registerPhoneNumberForCloudApiMock).not.toHaveBeenCalled();
+		expect(setPhoneNumberTwoStepPinMock).not.toHaveBeenCalled();
+	});
+
+	it("(m) returns a mapped registrationError without leaking secrets", async () => {
+		wireHappyPath();
+		registerPhoneNumberForCloudApiMock.mockRejectedValue(
+			new MetaPhoneNumberApiError(`PIN ${WORKSPACE_PIN} mismatch`, {
+				code: 133005,
+				fbtraceId: "trace-es-1",
+				raw: {
+					error: {
+						message: `PIN ${WORKSPACE_PIN} mismatch`,
+						code: 133005,
+						error_data: { details: `token ${BUSINESS_TOKEN} rejected` },
+					},
+				},
+			}),
+		);
+		const response = await POST(makeRequest(validBody()));
+		expect(response.status).toBe(200);
+		const raw = await response.text();
+		const body = JSON.parse(raw) as Record<string, unknown>;
+		expect(body.phoneRegistered).toBe(false);
+		expect(body.registrationError).toEqual({
+			error: "pin_mismatch",
+			metaCode: 133005,
+			fbtraceId: "trace-es-1",
+			detail: "PIN [redacted] mismatch — token [redacted] rejected",
+		});
+		expect(registerPhoneNumberForCloudApiMock).toHaveBeenCalledTimes(1);
+		expect(raw).not.toContain(BUSINESS_TOKEN);
+		expect(raw).not.toContain(WORKSPACE_PIN);
+		const captured = JSON.stringify(
+			captureExceptionMock.mock.calls.map(([error, context]) => [
+				error instanceof Error ? error.message : error,
+				error,
+				context,
+			]),
+		);
+		expect(captured).not.toContain(BUSINESS_TOKEN);
+		expect(captured).not.toContain(WORKSPACE_PIN);
+		// Onboarding still completes (non-fatal), and the event records the code.
+		expect(importMetaPhoneNumberForWorkspaceMock).toHaveBeenCalled();
+		expect(
+			ledgerRows.find((row) => row.step_name === "embedded_signup_completed")
+				?.metadata,
+		).toMatchObject({
+			phoneRegistered: false,
+			registrationError: "pin_mismatch",
+		});
+	});
+
+	it("(n) reports a preflight blocker instead of registering", async () => {
+		wireHappyPath();
+		getPhoneNumberStatusMock.mockResolvedValue({
+			...PENDING_STATUS,
+			codeVerificationStatus: "NOT_VERIFIED",
+		});
+		const response = await POST(makeRequest(validBody()));
+		expect(response.status).toBe(200);
+		const body = (await response.json()) as Record<string, unknown>;
+		expect(body.phoneRegistered).toBe(false);
+		expect(body.registrationError).toEqual({ error: "verification_required" });
+		expect(registerPhoneNumberForCloudApiMock).not.toHaveBeenCalled();
 	});
 });

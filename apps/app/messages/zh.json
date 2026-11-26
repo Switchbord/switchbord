@@ -489,7 +489,8 @@
 				"active": "Active",
 				"webhookEndpoint": "Webhook endpoint:",
 				"phoneNumberQuality": "Phone number quality:",
-				"throughputTier": "Throughput tier:"
+				"throughputTier": "Throughput tier:",
+				"notRegistered": "已关联 Meta，但尚未在 WhatsApp Cloud API 上注册。请在上方的号码列表中注册。"
 			},
 			"badges": {
 				"saved": "Saved",
@@ -644,6 +645,112 @@
 					"wabaIdPlaceholder": "987654321098765",
 					"channelType": "Channel type",
 					"activeDescription": "Active numbers can be selected as the default sender."
+				}
+			},
+			"registration": {
+				"title": "Cloud API 注册",
+				"loading": "正在向 Meta 查询号码状态…",
+				"badge": {
+					"pending": "待处理 · 未注册",
+					"needsVerification": "需要验证",
+					"connected": "已连接",
+					"coexistence": "共存",
+					"unavailable": "状态不可用"
+				},
+				"fields": {
+					"metaStatus": "Meta 状态",
+					"platformType": "平台",
+					"codeVerification": "验证码验证",
+					"nameStatus": "显示名称",
+					"unknown": "未知"
+				},
+				"summary": {
+					"connected": "此号码已在 WhatsApp Cloud API 上注册。",
+					"coexistence": "此号码同时在 WhatsApp Business 应用中使用（共存模式）。其连接由 Meta 管理，因此 Switchbord 不会注册它。",
+					"pending": "此号码尚未在 WhatsApp Cloud API 上注册，因此 Switchbord 无法通过它发送消息。",
+					"needsVerification": "Meta 需要先通过一次性验证码验证此号码，之后才能注册。"
+				},
+				"blockersTitle": "请先在 WhatsApp Manager 中处理以下问题：",
+				"attempts": {
+					"remaining": "过去 72 小时内还剩 {remaining}/{cap} 次注册尝试。",
+					"exhausted": "过去 72 小时内的 {cap} 次注册尝试已全部用完。请稍后再试。"
+				},
+				"actions": {
+					"refresh": "刷新状态",
+					"register": "注册号码",
+					"sendCodeSms": "通过短信发送验证码",
+					"sendCodeVoice": "通过语音电话发送验证码",
+					"verify": "验证",
+					"resetPinAndRegister": "重置 PIN 并注册"
+				},
+				"register": {
+					"help": "使用 Switchbord 为你的工作区管理的两步验证 PIN 注册此号码。每次点击都会消耗一次尝试；Switchbord 从不自动重试。"
+				},
+				"pin": {
+					"toggle": "使用我现有的 PIN",
+					"help": "仅当此号码已设置两步验证 PIN 时使用。该 PIN 只用于本次请求，绝不会被存储。",
+					"label": "现有的 6 位 PIN",
+					"invalid": "请输入正好 6 位数字。"
+				},
+				"code": {
+					"label": "验证码",
+					"help": "Meta 会将验证码发送到此电话号码。在此输入验证码，然后注册号码。"
+				},
+				"reset": {
+					"hint": "此号码已设置了不同的两步验证 PIN。请通过“使用我现有的 PIN”输入该 PIN，或将其重置为工作区 PIN。"
+				},
+				"resetDialog": {
+					"title": "重置两步验证 PIN 并注册？",
+					"description": "Switchbord 会将此号码的两步验证 PIN 替换为 Switchbord 为你的工作区管理的 PIN，然后注册该号码一次。使用旧 PIN 的人需要改用新 PIN。此操作会消耗一次注册尝试。",
+					"cancel": "取消",
+					"confirm": "重置 PIN 并注册"
+				},
+				"notices": {
+					"registered": "号码已注册。WhatsApp Manager 可能需要几分钟才会显示为已连接。",
+					"alreadyRegistered": "此号码此前已注册，未消耗任何尝试次数。",
+					"codeRequested": "已请求验证码。收到后请在下方输入。",
+					"alreadyVerified": "此号码已通过验证，现在可以注册。",
+					"verified": "号码已验证，现在可以注册。"
+				},
+				"errorMeta": {
+					"metaCode": "Meta 错误代码：{code}",
+					"fbtraceId": "fbtrace_id：{id}",
+					"detail": "Meta：{detail}",
+					"retryAfterMinutes": "请在约 {minutes} 分钟后重试。",
+					"retryAfterHours": "请在约 {hours} 小时后重试。"
+				},
+				"errors": {
+					"invalidRequest": "Switchbord 无法接受此请求。请检查 PIN 或验证码的格式后重试。",
+					"unauthenticated": "你的会话已过期。请重新登录以管理注册。",
+					"forbidden": "只有工作区所有者和管理员可以注册电话号码。",
+					"channelNotFound": "此电话号码不属于当前工作区。请刷新页面。",
+					"channelNotRegistrable": "只有带数字 Meta 电话号码 ID 的 WhatsApp Cloud API 号码才能注册。",
+					"metaAccessTokenMissing": "此号码没有已保存的 Meta 访问令牌。请在渠道设置中保存令牌后重试。",
+					"coexistenceNumberSkipRegister": "此号码在 WhatsApp Business 应用中使用（共存模式），因此 Switchbord 不会注册它。",
+					"verificationRequired": "Meta 需要先验证此号码。请通过短信或语音电话发送验证码，输入后再注册号码。",
+					"displayNameUnavailable": "Meta 尚未批准此号码的显示名称。请在 WhatsApp Manager 中设置或修改显示名称，然后刷新。",
+					"wabaReviewNotApproved": "Meta 尚未批准该 WhatsApp Business Account 的审核。请在 WhatsApp Manager 中等待批准，然后刷新。",
+					"registrationBudgetExhausted": "此号码在过去 72 小时内的 Switchbord 注册尝试次数已达上限（该上限低于 Meta 的 10 次限制）。请稍后再试。",
+					"registrationLedgerUnavailable": "Switchbord 无法检查尝试次数上限，因此未向 Meta 发送任何请求。请稍后重试。",
+					"registrationStatusFailed": "Switchbord 无法从 Meta 读取此号码的状态。请刷新重试。",
+					"registrationActionFailed": "注册请求未完成。请先刷新状态，再重试。",
+					"pinMismatch": "此号码已设置了不同的两步验证 PIN。请输入现有 PIN，或将其重置为工作区 PIN。",
+					"pinAttemptsLocked": "PIN 输错次数过多。Meta 已暂时锁定此号码的 PIN 输入；请按下方 Meta 给出的时间等待。",
+					"pinEnteredTooQuickly": "PIN 输入过快。请稍等片刻，然后再试一次。",
+					"recentlyDeletedRetryLater": "此号码最近被删除过。请在约 5 分钟后重试。",
+					"registrationRateLimited": "由于尝试次数过多，Meta 已将此号码的注册封锁 72 小时。请等待封锁结束。",
+					"incompleteDeregistration": "此号码之前的注销未完成。请联系 Switchbord 支持完成注销后再注册。",
+					"metaTemporarilyUnavailable": "Meta 暂时不可用。请稍后重试；Switchbord 不会自动重试。",
+					"numberInMaintenance": "Meta 正在对此号码进行维护。请几分钟后重试。",
+					"capiCompanionLinked": "此号码已关联 Cloud API 配套设备。请联系 Switchbord 支持。",
+					"alreadyVerified": "此号码已通过验证。",
+					"verificationCodeInvalid": "验证码错误或已过期。请重新请求验证码后重试。",
+					"accountRestricted": "Meta 已限制此 WhatsApp 账号。请在 WhatsApp Manager 中检查账号状态和健康状况。",
+					"migrationNotSupported": "Meta 不支持迁移此号码。请改为通过验证码验证并注册。",
+					"metaPermissionDenied": "该 Meta 令牌无权管理此号码。它需要两项 WhatsApp 权限，以及对此 WhatsApp Business Account 的访问权限。",
+					"metaTokenInvalid": "Meta 拒绝了访问令牌。请重新连接或更换令牌后重试。",
+					"metaInvalidRequest": "Meta 拒绝了此请求。请确认该电话号码 ID 属于此 WhatsApp Business Account。",
+					"registrationFailed": "注册失败。请将下方的 Meta 错误代码和 fbtrace_id 提供给 Switchbord 支持。"
 				}
 			}
 		},
@@ -1069,7 +1176,8 @@
 			"openInbox": "打开收件箱",
 			"resend": "Erneut senden",
 			"retry": "Wiederholen",
-			"backToWebhookSetup": "Zurück zur Webhook-Einrichtung"
+			"backToWebhookSetup": "Zurück zur Webhook-Einrichtung",
+			"registerThisNumber": "注册此号码"
 		},
 		"errors": {
 			"tokenTooShort": "Token sieht zu kurz aus.",
@@ -1115,7 +1223,24 @@
 			},
 			"noneFound": "Keine Telefonnummern in diesem WABA gefunden. Prüfe deine Meta Business Manager-Konfiguration.",
 			"selectPhone": "Telefonnummer auswählen",
-			"quality": "Qualität {rating}"
+			"quality": "Qualität {rating}",
+			"metaStatus": "Meta 状态：{status} · 平台：{platformType} · 验证码验证：{codeVerification}",
+			"metaUnknown": "未知"
+		},
+		"registration": {
+			"outcome": {
+				"registered": "号码已保存，并已在 WhatsApp Cloud API 上注册。",
+				"alreadyRegistered": "号码已保存。它此前已在 WhatsApp Cloud API 上注册。",
+				"skippedCoexistence": "号码已保存。它在 WhatsApp Business 应用中使用（共存模式），因此 Switchbord 未注册它。",
+				"skippedBlocked": "号码已保存。Switchbord 尚未注册它，因为 Meta 报告需要先处理一些问题（见下方）。",
+				"skippedBudgetExhausted": "号码已保存。由于过去 72 小时内的注册尝试次数已用完，已跳过自动注册。",
+				"skippedTokenMissing": "号码已保存。由于没有可用于该号码的 Meta 访问令牌，已跳过自动注册。",
+				"skippedNotRegistrable": "号码已保存。它不是 Cloud API 电话号码 ID，因此无法通过 Switchbord 注册。",
+				"skippedNotImported": "号码已保存。由于号码未导入，已跳过自动注册。",
+				"skipped": "号码已保存。已跳过自动注册。",
+				"failed": "号码已保存，但自动注册失败。请查看下方详情。"
+			},
+			"continueHint": "你可以在此完成注册，也可以继续，稍后在 WhatsApp 渠道设置中注册该号码。"
 		},
 		"webhook": {
 			"title": "配置 webhook",
@@ -1130,7 +1255,8 @@
 		},
 		"send": {
 			"title": "hello_world senden",
-			"description": "Wir senden das Template `hello_world` (en_US) an {recipient}."
+			"description": "Wir senden das Template `hello_world` (en_US) an {recipient}.",
+			"registerHint": "Meta 报告此号码尚未在 WhatsApp Cloud API 上注册（错误 {code}）。"
 		},
 		"delivery": {
 			"title": "送达状态",
