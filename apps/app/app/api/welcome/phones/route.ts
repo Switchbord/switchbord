@@ -39,6 +39,10 @@ export const GET = async (request: Request) => {
 
 		const { searchParams } = new URL(request.url);
 		const wabaIdParam = searchParams.get("wabaId")?.trim();
+		const identityOnly = searchParams.get("view") === "identity";
+		if (identityOnly && (!isGraphId(wabaIdParam) || wabaIdParam.length > 32)) {
+			return NextResponse.json({ error: "invalid_waba_id" }, { status: 400 });
+		}
 
 		if (isDemoMode()) {
 			return NextResponse.json({
@@ -80,6 +84,7 @@ export const GET = async (request: Request) => {
 			accessToken,
 			apiVersion: resolveProviderApiVersion(),
 			wabaId: wabaIdParam,
+			identityOnly,
 		});
 		if (!result) {
 			return NextResponse.json({ error: "waba_not_found" }, { status: 400 });

@@ -51,6 +51,147 @@ describe("GET /api/welcome/phones", () => {
 		delete process.env.DEFAULT_CHANNEL_WABA_ID;
 	});
 
+	it("identity view requires an explicit WABA, never falling back to the default", async () => {
+		requireSettingsAccessMock.mockResolvedValue({ workspaceId: "ws-1" });
+		const res = await GET(
+			new Request("http://localhost/api/welcome/phones?view=identity"),
+		);
+		expect(res.status).toBe(400);
+		expect(await res.json()).toEqual({ error: "invalid_waba_id" });
+		expect(resolveWabaManagementAccessTokenMock).not.toHaveBeenCalled();
+	});
+
+	it("identity view reads only the minimal account edge and never writes", async () => {
+		requireSettingsAccessMock.mockResolvedValue({ workspaceId: "ws-1" });
+		resolveWabaManagementAccessTokenMock.mockResolvedValue("synthetic");
+		const fetchMock = vi
+			.spyOn(globalThis, "fetch")
+			.mockImplementation(async () =>
+				Response.json({
+					data: [
+						{
+							id: "222",
+							display_phone_number: "+1 202 555 0111",
+							verified_name: "not for identity view",
+						},
+					],
+				}),
+			);
+		try {
+			const res = await GET(
+				new Request(
+					"http://localhost/api/welcome/phones?wabaId=111&view=identity",
+				),
+			);
+			expect(res.status).toBe(200);
+			expect(fetchMock).toHaveBeenCalledTimes(1);
+			const url = new URL(String(fetchMock.mock.calls[0][0]));
+			expect(url.origin).toBe("https://graph.facebook.com");
+			expect(url.pathname).toBe(
+				`/${resolveProviderApiVersion()}/111/phone_numbers`,
+			);
+			expect(url.searchParams.get("fields")).toBe("id,display_phone_number");
+			expect(await res.json()).toEqual({
+				wabaId: "111",
+				phones: [{ id: "222", displayPhoneNumber: "+1 202 555 0111" }],
+			});
+			expect(updateChannelSettingsMock).not.toHaveBeenCalled();
+			expect(autoRegisterChannelMock).not.toHaveBeenCalled();
+		} finally {
+			fetchMock.mockRestore();
+		}
+	});
+
+	it.each([
+		{ label: "partial HTTP response", status: 206, extra: {} },
+		{
+			label: "malformed cursors",
+			status: 200,
+			extra: { paging: { cursors: 7 } },
+		},
+		{ label: "null paging", status: 200, extra: { paging: null } },
+		{
+			label: "invalid terminal cursor",
+			status: 200,
+			extra: { paging: { cursors: { after: 7 } } },
+		},
+		{
+			label: "blank next URL",
+			status: 200,
+			extra: { paging: { next: " ", cursors: { after: "1" } } },
+		},
+		{ label: "unexpected error marker", status: 200, extra: { error: null } },
+	])("identity mode refuses $label before reporting membership or absence", async ({
+		status,
+		extra,
+	}) => {
+		requireSettingsAccessMock.mockResolvedValue({ workspaceId: "ws-1" });
+		resolveWabaManagementAccessTokenMock.mockResolvedValue("synthetic");
+		const fetchMock = vi
+			.spyOn(globalThis, "fetch")
+			.mockImplementation(async () =>
+				Response.json(
+					{
+						data: [{ id: "222", display_phone_number: "+1 202 555 0111" }],
+						...extra,
+					},
+					{ status },
+				),
+			);
+		try {
+			const res = await GET(
+				new Request(
+					"http://localhost/api/welcome/phones?wabaId=111&view=identity",
+				),
+			);
+			expect(res.status).toBe(502);
+			expect((await res.json()).error).toBe("meta_phone_list_incomplete");
+			expect(fetchMock).toHaveBeenCalledOnce();
+		} finally {
+			fetchMock.mockRestore();
+		}
+	});
+
+	it.each([
+		"390000000000",
+		"+1 202 555 0112",
+	])("identity view forwards both bounded rows to the caller, including duplicate display %s", async (display) => {
+		requireSettingsAccessMock.mockResolvedValue({ workspaceId: "ws-1" });
+		resolveWabaManagementAccessTokenMock.mockResolvedValue("synthetic");
+		const fetchMock = vi
+			.spyOn(globalThis, "fetch")
+			.mockResolvedValueOnce(
+				Response.json({
+					data: [{ id: "222", display_phone_number: "+39 000 000 0000" }],
+					paging: { next: "more", cursors: { after: "more" } },
+				}),
+			)
+			.mockResolvedValueOnce(
+				Response.json({
+					data: [{ id: "222", display_phone_number: display }],
+					paging: { cursors: { after: "terminal" } },
+				}),
+			);
+		try {
+			const res = await GET(
+				new Request(
+					"http://localhost/api/welcome/phones?wabaId=111&view=identity",
+				),
+			);
+			expect(res.status).toBe(200);
+			expect(await res.json()).toEqual({
+				wabaId: "111",
+				phones: [
+					{ id: "222", displayPhoneNumber: "+39 000 000 0000" },
+					{ id: "222", displayPhoneNumber: display },
+				],
+			});
+			expect(fetchMock).toHaveBeenCalledTimes(2);
+		} finally {
+			fetchMock.mockRestore();
+		}
+	});
+
 	it("returns a canned phone list in demo mode", async () => {
 		requireSettingsAccessMock.mockResolvedValue({
 			workspaceId: "ws-1",
@@ -387,6 +528,18 @@ describe("GET /api/welcome/phones discovery", () => {
 			error: "meta_phone_list_incomplete",
 			diagnostics: { httpStatus: 200 },
 		});
+		expect(fetchMock).toHaveBeenCalledOnce();
+	});
+
+	it.each([
+		null,
+		{ cursors: 7 },
+		{ cursors: { after: [] } },
+	])("ordinary picker ignores unused terminal cursor metadata (%j)", async (paging) => {
+		fetchMock.mockResolvedValueOnce(Response.json({ data: [], paging }));
+		const res = await GET(listRequest());
+		expect(res.status).toBe(200);
+		expect(await res.json()).toEqual({ wabaId, phones: [] });
 		expect(fetchMock).toHaveBeenCalledOnce();
 	});
 

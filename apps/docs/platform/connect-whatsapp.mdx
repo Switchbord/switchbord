@@ -16,6 +16,40 @@ diagnose the most common errors.
 
 ---
 
+## Already have the WABA and Phone Number ID?
+
+In **Settings → Getting Started**, choose **I already know my Phone Number ID**. Enter the WABA ID,
+Phone Number ID and full international number. This uses the token already saved for your workspace.
+It does not select the phone, register it or advance setup.
+
+To check the same pair from a Switchbord checkout with Node 22.18 or later,
+Python 3 and curl, run this in your own terminal (example IDs only):
+
+```bash
+node scripts/whatsapp-check.mjs --plan --waba 123456 --phone-id 987654 --number '+1 202 555 0100'
+```
+
+`--plan` makes no requests. Remove it for the read-only check. Enter a fresh system-user access token
+at the hidden prompt, never in the command, a ticket or a chat. No PIN, ad account ID, client token
+or app secret is needed. The token must have `whatsapp_business_management` and its system user
+must have access to that Messaging Account. The command does not save the token to Switchbord.
+
+| Result | What to do |
+| --- | --- |
+| `match` | The complete account list contains the exact Phone Number ID and full international number. This proves discovery, not registration or delivery. |
+| `token_rejected` | Check that the replacement system-user token is valid and issued for the intended app. |
+| `access_denied` or `waba_unavailable` | Check asset assignment and management permission for this system user. An ambiguous provider error does not establish that the ID is wrong. A readable phone alone is not proof of account membership. |
+| `not_listed` or `number_mismatch` | Stop. Check the account-to-phone assignment and the full displayed number; do not connect a substitute. |
+| `incomplete`, `retry` or `request_failed` | No membership conclusion. Retry the read later; do not register or rotate a PIN to fix a list error. |
+
+After a match, verify the phone's current registration and coexistence state. Skip registration
+for an already connected number; handle coexistence separately. For a standard verified number
+that needs registration, obtain approval before registering it once and read its status back.
+Then verify the intended app's webhook subscription, callback challenge and a signed event.
+The final delivery check uses this exact sender and a consenting recipient: match the provider
+message ID from the send to the delivered status. Neither a successful settings save nor an
+accepted send establishes delivery. The terminal check performs none of these writes.
+
 ## Complete Setup — Step by Step
 
 Follow these steps in order. Skipping or reordering them (especially steps 5–7) is the most common source of errors.
@@ -51,7 +85,7 @@ Follow these steps in order. Skipping or reordering them (especially steps 5–7
 
   **Accounts → WhatsApp Accounts → [your WABA] → Settings tab**
 
-  Copy the **Account ID** — it is a 15-digit numeric string. This is your **WABA ID**.
+  Copy the **Account ID** exactly as shown; it is a numeric string. This is your **WABA ID**.
 
   <Warning>
     Do not enter the WABA *name* (e.g. "My Business"). You need the numeric Account ID.
@@ -64,11 +98,11 @@ Follow these steps in order. Skipping or reordering them (especially steps 5–7
 
   **Accounts → WhatsApp Accounts → [your WABA] → Phone Numbers tab**
 
-  Click on your phone number and copy the **Phone Number ID** — a 15-digit numeric string.
+  Click on your phone number and copy the numeric **Phone Number ID** exactly as shown.
 
   <Warning>
     This is NOT the display phone number like `+1 555 123 4567`. It is the internal Meta ID
-    for that number, a long numeric string. Using the display number will cause `meta_graph_100` errors.
+    for that number. Copy the exact numeric ID from the Phone Numbers tab; do not derive it from the display number.
   </Warning>
 </Step>
 
@@ -91,9 +125,9 @@ Follow these steps in order. Skipping or reordering them (especially steps 5–7
 
 <Step title="Assign the System User to your WABA">
   <Warning>
-    **This is the most commonly missed step.** Skipping it causes `meta_graph_190` (OAuthException)
-    even when your token is valid, has correct scopes, and has never expired.
-    The token is fine — the System User just isn't authorized for the WABA yet.
+    A valid token can still lack access to this account. Check the system user’s assignment and
+    management permission if Meta denies the account read. If Meta rejects the token itself,
+    check the token first; the error alone does not prove an assignment is missing.
   </Warning>
 
   In [Meta Business Settings](https://business.facebook.com/settings):
@@ -142,8 +176,8 @@ Follow these steps in order. Skipping or reordering them (especially steps 5–7
 <Step title="Configure Switchbord — Channel settings">
   In Switchbord, open **Settings → Channel**:
 
-  - **Phone Number ID**: paste the 15-digit numeric ID from Step 4
-  - **WABA ID**: paste the 15-digit numeric ID from Step 3
+  - **Phone Number ID**: paste the numeric ID from Step 4
+  - **WABA ID**: paste the numeric ID from Step 3
 
   Save the channel settings.
 </Step>
@@ -234,8 +268,8 @@ Follow these steps in order. Skipping or reordering them (especially steps 5–7
 
 | Error | Meaning | Fix |
 | --- | --- | --- |
-| `meta_graph_190` | OAuthException — System User not assigned to WABA, or token expired | **Most likely:** assign the System User to the WABA (Step 6 above). If already assigned, check the token hasn't expired. If using a User token instead of a System User token, generate a proper System User token. |
-| `meta_graph_100` | Invalid Phone Number ID | Your Phone Number ID in Settings → Channel is wrong or still a placeholder. Get the real 15-digit numeric ID from Meta Business Settings → Phone Numbers tab. Do not use the display number (+1 555...). |
+| `meta_graph_190` | Meta rejected the access token. | Check that the system-user token is valid and was issued for the intended app. If it expired or was revoked, replace it in the settings for this account, then retry the read. This code alone does not establish a missing WABA assignment. |
+| `meta_graph_100` | Meta could not complete the request. This code alone does not prove an ID is wrong. | Identify the failed read. For the phone list, check the exact numeric WABA ID and the system user's access to that account. For a single phone, check the exact numeric Phone Number ID and access to that phone. A readable phone alone does not prove it belongs to the WABA. |
 | Webhook callback failure `#N/A:WBxP...` | Meta cannot complete the verify handshake | Check: (1) webhook URL is exactly `https://api.switchbord.ai/webhooks/meta` with no trailing slash; (2) the verify token in Meta matches exactly what is saved in Switchbord — no extra spaces; (3) the WABA must be connected before subscribing the webhook. |
 | `workspace_secret_store_unavailable` | `SUPABASE_DB_URL` is missing from Vercel environment | Contact your Switchbord administrator — this is an infrastructure configuration issue, not a Meta credential issue. |
 | Token works in Meta API Explorer but fails in Switchbord | Token type mismatch | The API Explorer uses a temporary User token. Switchbord requires a permanent System User token. Generate a System User token with the steps above. |
@@ -250,7 +284,7 @@ Follow these steps in order. Skipping or reordering them (especially steps 5–7
 
 Even experienced operators hit these. Do not feel bad — the Meta Business Suite UI makes all of them easy to do by accident.
 
-- **Entering the display phone number** (+1 555 123 4567) instead of the Phone Number ID (15-digit numeric). These look completely different; the ID does not contain country code formatting.
+- **Entering the display phone number instead of the Phone Number ID.** Copy the exact numeric ID shown in Meta Business Settings → Phone Numbers. Do not use the phone number or add or remove digits to reach a particular length.
 - **Entering the WABA name** instead of the WABA Account ID. The name is a human label; the ID is the numeric string.
 - **Generating the System User token before assigning it to the WABA.** Always assign first, then generate. If you did it in the wrong order, generate a fresh token after assigning.
 - **Using a User token or Page token** instead of a permanent System User token. User tokens expire or break when the user's account changes. System User tokens are persistent.

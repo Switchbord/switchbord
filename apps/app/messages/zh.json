@@ -1140,6 +1140,25 @@
 		}
 	},
 	"welcome": {
+		"knownPhone": {
+			"title": "我已知道我的电话号码 ID",
+			"description": "只读检查。将你输入的信息与账户的电话号码列表进行比对，不会选择、保存或注册任何号码。",
+			"wabaId": "WhatsApp 业务账户 ID（WABA ID）",
+			"phoneId": "要核对的电话号码 ID",
+			"expectedNumber": "预期的国际电话号码（包含 + 和国家代码）",
+			"verify": "核对电话号码",
+			"checking": "正在核对账户的电话号码列表…",
+			"match": "匹配成功：此账户中的电话号码 ID 对应预期的号码。未做任何更改。",
+			"invalid_input": "两个 ID 均只能包含数字。请输入完整的预期号码，以 + 和国家代码开头。",
+			"wrong_waba": "返回的列表属于其他账户。请检查 WABA ID 后重试。",
+			"not_listed": "该电话号码 ID 不在此账户的电话号码列表中。",
+			"number_mismatch": "该电话号码 ID 在此账户中，但对应的号码与预期号码不符。",
+			"incomplete": "无法核对完整的电话号码列表。请重试。",
+			"access": "请登录有权管理 WhatsApp 渠道设置的工作区。",
+			"missing_token": "此工作区未保存 Meta 访问令牌。请先保存令牌，再重新检查。",
+			"token_rejected": "Meta 拒绝了该令牌。请检查令牌是否有效，并在此账户的设置中更换令牌。",
+			"waba_unavailable": "无法读取此账户的电话号码列表。请检查 WABA ID 及你对此账户的访问权限。"
+		},
 		"page": {
 			"breadcrumb": "欢迎",
 			"title": "欢迎",
