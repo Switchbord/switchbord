@@ -431,6 +431,25 @@
 				"title": "Click-to-Chat Link",
 				"description": "Generate a direct WhatsApp link with an optional pre-filled message for customers."
 			},
+			"pairing": {
+				"action": "Token zum Laden der Telefonnummern koppeln",
+				"scope": "Wenn du die Telefonnummern mit dem Bearer-Token allein laden kannst, überspringe die Kopplung. Die Signatur im Web ist nur für das manuell hinterlegte Standard-Token des Arbeitsbereichs verfügbar. Für WABA-spezifische Token, Token aus der Umgebung oder einen Webhook-Schlüssel einer anderen App nutze die signierte Prüfung im Terminal. Ändere den Schlüssel für eingehende Webhooks nicht.",
+				"signerHelp": "Prüfe, ob unter „{signerLabel}“ das App Secret der Meta-App gespeichert ist, die das Token ausgestellt hat. Stimmt es, kann es verdeckt bleiben. Fehlt es, speichere es zuerst, aber nur, wenn es auch der richtige Schlüssel für eingehende Webhooks ist. Kopple Token und Schlüssel erneut, sobald du eines von beiden wieder speicherst. Die Validierung allein koppelt sie nicht.",
+				"token": "Aktuelles Standard-Token des Arbeitsbereichs (Meta Access Token) erneut eingeben",
+				"confirm": "Ich bestätige, dass {hint} das App Secret der Meta-App ist, die dieses Token ausgestellt hat.",
+				"save": "Speichern und koppeln",
+				"cancel": "Abbrechen",
+				"loading": "Details zum Signaturschlüssel werden geladen…",
+				"missing": "Der Signaturschlüssel lässt sich nicht bestätigen. Fehlt der Schlüssel, speichere das App Secret der ausstellenden App nur, wenn es der richtige Schlüssel für eingehende Webhooks ist. Ist ein Schlüssel gespeichert, aber seine Version nicht verfügbar, lade die Details neu. Alternativ kannst du die signierte Prüfung im Terminal nutzen.",
+				"unavailable": "Die Vorschau des Signaturschlüssels konnte nicht geladen werden. Lade sie erneut.",
+				"refresh": "Schlüsseldetails neu laden",
+				"saving": "Kopplung wird gespeichert…",
+				"maskedInput": "Gib den Zugangswert selbst ein, nicht die maskierte Anzeige.",
+				"conflict": "Die Zugangsdaten haben sich geändert. Die Kopplung wurde nicht bestätigt. Prüfe die aktuellen Zugangsdaten und bestätige die Kopplung erneut. Das Token wurde möglicherweise bereits gespeichert.",
+				"workspaceChanged": "Der Arbeitsbereich hat sich geändert. Öffnen Sie vor dem Koppeln die Einstellungen im gewünschten Arbeitsbereich erneut.",
+				"failed": "Die Kopplung wurde nicht bestätigt. Das Token wurde möglicherweise gespeichert. Prüfe die aktuellen Zugangsdaten, bevor du es erneut versuchst.",
+				"success": "Kopplung gespeichert. Meta hat sie nicht überprüft."
+			},
 			"providerCredentials": {
 				"title": "Provider credentials",
 				"warningTitle": "Your System User must be assigned to this WABA",
@@ -1205,6 +1224,7 @@
 			"enterWabaId": "Bitte gib deine WABA ID ein.",
 			"couldNotLoadPhones": "Telefonnummern konnten nicht geladen werden. Versuche es erneut oder wende dich an den Support, wenn das Problem bestehen bleibt.",
 			"phoneTokenRejected": "Meta hat das Token abgelehnt. Mit „Zurück“ kannst du in Schritt 1 ein aktuelles Workspace-Token speichern. Verwendet das Konto ein eigenes Token, aktualisiere es separat.",
+			"phoneAppProof": "Meta verlangt einen App-Secret-Nachweis. Prüfe unter {settingsPath}, ob „{signerLabel}“ das App Secret der ausstellenden App enthält. Stimmt es, kann es verdeckt bleiben. Ersetze nie den Webhook-Schlüssel einer anderen App. Kannst du nicht bestätigen, dass der Schlüssel zur ausstellenden App gehört, nutze die Prüfung im Terminal (siehe unten). Öffne andernfalls „{action}“ und gib das aktuelle Standard-Token des Arbeitsbereichs erneut ein. Setze das Häkchen zur Bestätigung, speichere die Kopplung und lade die Nummern noch einmal. Kopple Token und Schlüssel erneut, wenn du einen der beiden Werte ersetzt oder wieder speicherst. Eine Validierung allein koppelt sie nicht.\n\nFür WABA-spezifische Token und Token aus der Umgebung ist die Signatur im Web nicht verfügbar. Ergänze im Terminal den Aufruf von scripts/whatsapp-check.mjs um --app-secret-proof (ohne Wert). Gib das Token und danach das App Secret der ausstellenden App nur an den verdeckten Eingabeaufforderungen ein, nie im Chat. Das prüft nur, ob die Nummer zum WABA gehört, und aktiviert keine Signatur im Web.",
 			"phoneAccessDenied": "Meta hat den Zugriff verweigert. Prüfe, ob der Systemnutzer diesem Konto zugewiesen ist und sein Token die Berechtigung whatsapp_business_management hat.",
 			"phoneWabaUnavailable": "Meta konnte die Nummern nicht auflisten. Verwende die ID des WhatsApp Business-Kontos, nicht die Telefonnummern-ID oder die Business-Portfolio-ID. Prüfe den Kontozugriff und die Berechtigung whatsapp_business_management. Ist beides korrekt, wende dich mit den angezeigten Codes an den Support.",
 			"phoneListRetry": "Die Anfrage an Meta wurde nicht abgeschlossen. Warte kurz und versuche es erneut.",

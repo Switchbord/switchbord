@@ -52,6 +52,7 @@ import {
 } from "@/lib/channel-registration-view";
 import { phoneDiscoveryDiagnostics } from "@/lib/phone-discovery-diagnostics";
 import { KnownPhoneCheck } from "./known-phone-check";
+import { usePhoneProofRecovery } from "./use-phone-proof-recovery";
 
 const phoneListErrorKey = (error: unknown) => {
 	switch (error) {
@@ -59,6 +60,8 @@ const phoneListErrorKey = (error: unknown) => {
 			return "errors.metaAccessTokenMissing";
 		case "meta_phone_token_rejected":
 			return "errors.phoneTokenRejected";
+		case "meta_phone_app_proof":
+			return "errors.phoneAppProof";
 		case "meta_phone_access_denied":
 			return "errors.phoneAccessDenied";
 		case "invalid_waba_id":
@@ -305,6 +308,7 @@ export const WelcomeWizard = ({
 }: WelcomeWizardProps) => {
 	const t = useTranslations("welcome");
 	const tRegistration = useTranslations("settings.channel.registration");
+	const proofRecovery = usePhoneProofRecovery();
 	const [step, setStep] = useState(1);
 	const [bootstrapped, setBootstrapped] = useState(false);
 
@@ -453,11 +457,9 @@ export const WelcomeWizard = ({
 				]
 					.filter(Boolean)
 					.join(" · ");
-				setPhoneError(
-					[t(phoneListErrorKey(body?.error)), details]
-						.filter(Boolean)
-						.join(" "),
-				);
+				const key = phoneListErrorKey(body?.error);
+				const message = key === "errors.phoneAppProof" ? proofRecovery : t(key);
+				setPhoneError([message, details].filter(Boolean).join(" "));
 				return;
 			}
 			const body = (await res.json()) as {
@@ -474,7 +476,7 @@ export const WelcomeWizard = ({
 		} finally {
 			setPhonesLoading(false);
 		}
-	}, [wabaIdInput, phonesLoading, phoneSaving, t]);
+	}, [wabaIdInput, phonesLoading, phoneSaving, proofRecovery, t]);
 
 	const savePhone = useCallback(async () => {
 		if (!selectedPhoneId || !resolvedWabaId) return;
@@ -910,7 +912,10 @@ export const WelcomeWizard = ({
 
 						{/* Phone list — shown after successful load */}
 						{phoneError && (
-							<p className="text-sm text-destructive" role="alert">
+							<p
+								className="whitespace-pre-line text-sm text-destructive"
+								role="alert"
+							>
 								{phoneError}
 							</p>
 						)}

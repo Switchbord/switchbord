@@ -16,6 +16,52 @@ diagnosticar os erros mais comuns.
 
 ---
 
+## Verificar a qual WABA um número pertence
+
+Durante a configuração inicial, se você for proprietário ou administrador do workspace, abra **Settings → Getting started**. Se a configuração inicial já tiver sido concluída ou o canal já estiver configurado, a página redireciona para `/inbox`. Nesse caso, use a consulta somente de leitura pelo terminal descrita abaixo, sem alterar as credenciais do workspace.
+
+- **Se você souber o Phone Number ID**, a opção **Já sei o ID do meu número de telefone** está disponível desde a etapa 1. Informe o ID da WABA, o Phone Number ID e o número esperado completo, com `+` e código do país. **Verificar número de telefone** usa o token já configurado e não seleciona, salva nem registra nenhum número.
+- **Se já estiver na etapa 2**, informe o ID da WABA e escolha **Carregar números de telefone**. Se a lista for válida e contiver apenas um número, ele pode aparecer pré-selecionado na tela. Carregar a lista não salva nem registra o número. Se quiser apenas conferir, pare antes de confirmar o uso do número: esse botão salva o número e pode iniciar o registro automático.
+
+Na etapa 1, **Salvar e continuar** grava o token padrão do workspace. Não salve o token de novo nem o substitua só para abrir a lista da etapa 2. Use a consulta por ID conhecido ou a verificação pelo terminal.
+
+Só é possível confirmar que o número pertence à WABA se a lista estiver completa e a mesma linha contiver o Phone Number ID e o número esperado. Essa correspondência não comprova o registro na Cloud API nem a entrega de mensagens.
+
+### Quando a Meta exige `appsecret_proof`
+
+A mensagem da Meta `API calls from the server require an appsecret_proof argument` indica que faltou a prova exigida pelo app que emitiu o token. O código `100`, por si só, não permite esse diagnóstico.
+
+Mantenha **Require App Secret** ativado na Meta. Para uma consulta somente de leitura, use o comando de terminal abaixo. Os prompts ocultam as credenciais; não é preciso abrir as configurações nem salvar as credenciais de novo.
+
+Só siga estes passos se quiser assinar as consultas no app web e tiver permissão para configurar o canal. No workspace correto, abra **Settings → Channels → WhatsApp → Provider credentials**:
+
+1. Confira se o **Webhook Signing Secret** salvo é o App Secret do app da Meta que emitiu o token padrão do workspace. Se estiver correto, deixe o valor mascarado. Se não houver segredo salvo, salve primeiro o App Secret do emissor, mas só se ele também for a chave correta para os webhooks recebidos. Não substitua a chave de outro app nem troque credenciais só para assinar a consulta.
+2. Abra **Vincular token para carregar números de telefone**. Na janela que abrir, digite novamente o **Meta Access Token** padrão, marque a caixa para confirmar que a chave de assinatura exibida pertence ao app que emitiu o token e escolha **Salvar e vincular**. Salvar os campos normalmente ou revalidar as credenciais não cria esse vínculo.
+
+Se o token ou o segredo for substituído ou salvo de novo, mesmo com o mesmo valor, confirme a associação novamente. O Embedded Signup não transfere a associação para o token que salva. Em caso de conflito `409`, a janela atualiza a prévia da chave sem reenviar o token. O token pode já ter sido salvo; confira as credenciais atuais antes de decidir se deve tentar de novo.
+
+Se a janela avisar que o espaço de trabalho mudou (`412`), o token não será salvo. Feche a janela e reabra as configurações do WhatsApp no espaço de trabalho correto.
+
+Use a consulta assinada pelo terminal se não puder confirmar o app emissor ou se a opção de associação ou o armazenamento seguro estiver indisponível. Use o terminal também para um token dedicado à WABA ou fornecido por variável de ambiente em uma instalação auto-hospedada: nenhum dos dois usa o segredo de assinatura do workspace.
+
+### Verificação pelo terminal
+
+Em uma cópia local do Switchbord com Node 22.18 ou posterior, Python 3 e curl, você pode visualizar o plano sem fazer requisições nem informar credenciais. Os IDs e o número são fictícios:
+
+```bash
+node scripts/whatsapp-check.mjs --plan --waba 123456 --phone-id 987654 --number '+1 202 555 0100'
+```
+
+Remova `--plan` para executar a consulta. O comando solicita o token do System User sem exibi-lo. O token precisa da permissão `whatsapp_business_management`, e o System User precisa ter acesso à WABA. Se a Meta exigir explicitamente a prova (`appsecret_proof_required`), use `--app-secret-proof` **sem valor**:
+
+```bash
+node scripts/whatsapp-check.mjs --app-secret-proof --waba 123456 --phone-id 987654 --number '+1 202 555 0100'
+```
+
+No primeiro prompt, informe o token; no segundo, o App Secret do app que emitiu esse token. Nenhum dos dois exibe o que você digita. O comando calcula a prova localmente e envia à Meta a prova, não o App Secret. Ele não salva as credenciais no Switchbord. Se receber `appsecret_proof_invalid`, confira se o token e o App Secret atual são do mesmo app e repita a consulta.
+
+Não coloque credenciais na linha de comando nem em variáveis de ambiente. Ao falar com o suporte, informe apenas o código de erro e o subcódigo, se houver. Não compartilhe o token, o segredo, a prova ou a URL da requisição em conversas, chamados ou logs.
+
 ## Configuração Completa — Passo a Passo
 
 Siga estes passos na ordem apresentada. Pular ou reordenar (especialmente os passos 5–7) é a fonte mais comum de erros.
@@ -51,7 +97,7 @@ Siga estes passos na ordem apresentada. Pular ou reordenar (especialmente os pas
 
   **Accounts → WhatsApp Accounts → [sua WABA] → aba Settings**
 
-  Copie o **Account ID** — é uma string numérica de 15 dígitos. Este é o seu **WABA ID**.
+  Copie o **Account ID** numérico exatamente como aparece. Este é o seu **WABA ID**.
 
   <Warning>
     Não insira o *nome* da WABA (por exemplo, "My Business"). Você precisa do Account ID numérico.
@@ -64,11 +110,11 @@ Siga estes passos na ordem apresentada. Pular ou reordenar (especialmente os pas
 
   **Accounts → WhatsApp Accounts → [sua WABA] → aba Phone Numbers**
 
-  Clique no seu número de telefone e copie o **Phone Number ID** — uma string numérica de 15 dígitos.
+  Clique no seu número de telefone e copie o **Phone Number ID** numérico exatamente como aparece.
 
   <Warning>
     Isso NÃO é o número de telefone de exibição, como `+1 555 123 4567`. É o ID interno da Meta
-    para esse número, uma longa string numérica. Usar o número de exibição causará erros `meta_graph_100`.
+    para esse número. Não tente deduzir o ID a partir do número de exibição.
   </Warning>
 </Step>
 
@@ -91,9 +137,8 @@ Siga estes passos na ordem apresentada. Pular ou reordenar (especialmente os pas
 
 <Step title="Atribua o System User à sua WABA">
   <Warning>
-    **Esta é a etapa mais comumente esquecida.** Pulá-la causa `meta_graph_190` (OAuthException),
-    mesmo quando seu token é válido, tem os escopos corretos e nunca expirou.
-    O token está correto — o System User simplesmente ainda não está autorizado para a WABA.
+    Um token válido não garante acesso à WABA. Se a Meta negar a leitura da conta, confira
+    a atribuição do System User e a permissão `whatsapp_business_management`.
   </Warning>
 
   Em [Meta Business Settings](https://business.facebook.com/settings):
@@ -126,9 +171,7 @@ Siga estes passos na ordem apresentada. Pular ou reordenar (especialmente os pas
   </Warning>
 
   <Tip>
-    Gere o token *depois* de atribuir o System User à WABA (Passo 6). Alguns usuários geram
-    o token primeiro e depois fazem a atribuição — o próprio token não recebe automaticamente o novo acesso à WABA
-    em todos os casos. Em caso de dúvida, gere um token novo após fazer a atribuição.
+    Primeiro atribua o System User à WABA (Passo 6). Se já tiver um token, confira o acesso consultando a lista de números.
   </Tip>
 </Step>
 
@@ -142,47 +185,34 @@ Siga estes passos na ordem apresentada. Pular ou reordenar (especialmente os pas
 <Step title="Configure o Switchbord — Configurações de Channel">
   No Switchbord, abra **Settings → Channel**:
 
-  - **Phone Number ID**: cole o ID numérico de 15 dígitos do Passo 4
-  - **WABA ID**: cole o ID numérico de 15 dígitos do Passo 3
+  - **Phone Number ID**: cole o ID numérico do Passo 4
+  - **WABA ID**: cole o ID numérico do Passo 3
 
   Salve as configurações do channel.
 </Step>
 
 <Step title="Configure o Switchbord — Credenciais de Provider">
-  No Switchbord, abra **Settings → Provider**:
+  No Switchbord, abra **Settings → Channels → WhatsApp → Provider credentials**. Use **Save** em cada campo que preencher manualmente:
 
   - **Meta access token**: cole o token do System User do Passo 7
-  - **Meta App Secret**: cole o App Secret do Passo 8
-  - **Verify Token**: clique em **Generate** para criar um verify token aleatório (ou insira o seu próprio)
+  - **Webhook Signing Secret**: para um novo webhook, salve o App Secret do app que envia os eventos. Se o segredo correto já estiver salvo, deixe o valor mascarado.
+  - **Verify Token**: se ainda não houver um token de verificação, **Generate** cria e salva um. Use **Reveal** (ícone de olho) logo em seguida e copie o valor do campo para um gerenciador de senhas. Se preferir inserir um valor próprio, guarde uma cópia antes de clicar em **Save**.
 
-  Salve as configurações do provider. Copie o Verify Token gerado — você vai precisar dele no próximo passo.
+  Não é possível recuperar pelo campo um token de verificação armazenado anteriormente. Use a cópia guardada; não gere outro token só para copiá-lo.
 </Step>
 
 <Step title="Configure o webhook da Meta">
   Vá para [developers.facebook.com](https://developers.facebook.com) → **My Apps** → seu app →
   **WhatsApp → Configuration → Webhook**.
 
-  - **Callback URL**: `https://api.switchbord.ai/webhooks/meta`
-  - **Verify Token**: cole o valor exato de Switchbord Settings → Provider
+  - **Callback URL**: copie a URL inteira exibida em **Webhook endpoint**, em **Settings → Channels → WhatsApp**. O domínio depende da API configurada para a instalação. Preserve o caminho e todos os parâmetros, inclusive `?w=<workspace>` se estiver presente.
+  - **Verify Token**: cole o valor exato do token de verificação do workspace, não o segredo de assinatura.
 
-  Clique em **Verify and Save**. A Meta fará uma requisição de challenge para a URL do webhook, para confirmar que ela responde corretamente.
-
-  <Warning>
-    Se a verificação do webhook falhar, as causas mais prováveis são:
-    1. A WABA ainda não está conectada (volte e complete os Passos 3–6)
-    2. O Verify Token não corresponde exatamente (verifique espaços no início/fim)
-    3. A callback URL tem um erro de digitação
-  </Warning>
+  Clique em **Verify and Save**. O endpoint confere o token enviado pela Meta e, se ele corresponder ao valor configurado, devolve o valor do desafio. Essa troca não verifica se o número pertence à WABA nem ativa a assinatura de eventos.
 </Step>
 
-<Step title="Inscreva-se nos campos de webhook">
-  Após verificar o webhook, clique em **Manage** ao lado das inscrições de webhook e habilite no mínimo:
-
-  - `messages`
-  - `message_deliveries`
-  - `messaging_optins`
-
-  Clique em **Done**.
+<Step title="Receba mensagens e atualizações de status">
+  Em **Manage**, habilite `messages` no objeto **WhatsApp Business Account** e confirme em **Done**. Confira se o app está inscrito na WABA do número: o campo `messages` notifica tanto as mensagens recebidas quanto as mudanças de status das mensagens enviadas.
 </Step>
 
 <Step title="Registre o número na WhatsApp Cloud API">
@@ -216,15 +246,10 @@ Siga estes passos na ordem apresentada. Pular ou reordenar (especialmente os pas
   </Warning>
 </Step>
 
-<Step title="Valide a configuração no Switchbord">
-  No Switchbord, abra **Settings** e execute **Validate configuration**.
+<Step title="Diferencie a validação de credenciais do teste de entrega">
+  Em **Settings → Channels → WhatsApp**, **Re-validate credentials** consulta o número principal só com o token de acesso, sem `appsecret_proof`, e salva o resultado. Não é a consulta assinada que verifica se o número pertence à WABA. Se a Meta exigir a prova, a validação pode gravar `invalid` mesmo para um token válido que funcionou na consulta assinada. Os segredos de webhook configurados recebem o status `unknown`. Não substitua o token, não desative **Require App Secret** nem registre o número só para mudar esse resultado.
 
-  Todos os indicadores devem ficar verdes. Se algum estiver vermelho, veja a seção de Troubleshooting abaixo.
-
-  <Tip>
-    Envie uma mensagem de teste para o seu número de WhatsApp a partir de um telefone pessoal para confirmar a entrega
-    de ponta a ponta antes de passar para o tráfego de produção.
-  </Tip>
+  Uma mensagem recebida no Switchbord testa apenas o recebimento. Para verificar a entrega de saída, envie pelo Switchbord uma mensagem de teste a um destinatário que consentiu em recebê-la. Aguarde no webhook o status `delivered` para o mesmo ID de mensagem que a Meta retornou no envio.
 </Step>
 
 </Steps>
@@ -235,11 +260,11 @@ Siga estes passos na ordem apresentada. Pular ou reordenar (especialmente os pas
 
 | Erro | Significado | Correção |
 | --- | --- | --- |
-| `meta_graph_190` | OAuthException — System User não atribuído à WABA, ou token expirado | **Mais provável:** atribua o System User à WABA (Passo 6 acima). Se já estiver atribuído, verifique se o token não expirou. Se estiver usando um token de User em vez de um token de System User, gere um token de System User adequado. |
-| `meta_graph_100` | Phone Number ID inválido | Seu Phone Number ID em Settings → Channel está errado ou ainda é um placeholder. Obtenha o ID numérico real de 15 dígitos em Meta Business Settings → aba Phone Numbers. Não use o número de exibição (+1 555...). |
-| Falha de callback de webhook `#N/A:WBxP...` | A Meta não consegue completar o handshake de verificação | Verifique: (1) a URL do webhook é exatamente `https://api.switchbord.ai/webhooks/meta`, sem barra final; (2) o verify token na Meta corresponde exatamente ao que está salvo no Switchbord — sem espaços extras; (3) a WABA precisa estar conectada antes de inscrever o webhook. |
-| `workspace_secret_store_unavailable` | `SUPABASE_DB_URL` está faltando no ambiente da Vercel | Contate seu administrador do Switchbord — este é um problema de configuração de infraestrutura, não um problema de credencial da Meta. |
-| Token funciona no Meta API Explorer, mas falha no Switchbord | Incompatibilidade de tipo de token | O API Explorer usa um token de User temporário. O Switchbord requer um token de System User permanente. Gere um token de System User com os passos acima. |
+| `meta_graph_190` | A Meta rejeitou o token; o código não comprova falta de atribuição à WABA. | Confira se o token foi emitido pelo app esperado e se não expirou nem foi revogado. |
+| `meta_graph_100` | O código por si só não comprova que o ID esteja incorreto nem que falte `appsecret_proof`. | Para consultar a lista, confira o ID da WABA, a atribuição do System User e a permissão `whatsapp_business_management`. Para ler um único número, confira o Phone Number ID e o acesso a esse número: conseguir consultá-lo não comprova que ele pertence à WABA. |
+| Falha de callback de webhook `#N/A:WBxP...` | A Meta não consegue concluir o desafio. | Confira se a Meta consegue acessar a URL e se ela corresponde à URL inteira exibida em **Webhook endpoint** para o workspace, incluindo os parâmetros. Na Meta, use o mesmo token de verificação, sem espaços extras. |
+| `workspace_secret_store_unavailable` ou `discovery_pair_store_unavailable` | O Switchbord não consegue salvar a credencial ou confirmar a associação. | Use a consulta assinada pelo terminal e peça ao administrador que verifique o armazenamento seguro. Não presuma que a associação foi confirmada. |
+| A consulta funciona no Meta API Explorer, mas falha no Switchbord | O resultado no Explorer não identifica o tipo de token. | Confira qual app emitiu o token salvo e a qual WABA ele tem acesso. Para o diagnóstico, use a mensagem da Meta referente à consulta que falhou. |
 | Envio falha com `133010` | O número está conectado, mas não registrado na Cloud API (o WhatsApp Manager mostra **Pending**) | Abra **Settings → Channels → WhatsApp** e clique em **Registrar número** no painel **Registro na Cloud API** do número. |
 | `pin_mismatch` (Meta `133005`) | O número já tem outro PIN de duas etapas | Ative **Usar meu PIN atual** e digite-o, ou clique em **Redefinir PIN e registrar** para colocar o número no PIN do workspace. |
 | `registration_budget_exhausted` ou Meta `133016` | Tentativas de registro demais para este número | O Switchbord para em 8 tentativas a cada 72 horas; a Meta bloqueia o registro por 72 horas depois de 10. Aguarde a janela passar. |
@@ -251,12 +276,12 @@ Siga estes passos na ordem apresentada. Pular ou reordenar (especialmente os pas
 
 Até operadores experientes cometem esses erros. Não se sinta mal — a UI do Meta Business Suite facilita cometer todos eles por acidente.
 
-- **Inserir o número de telefone de exibição** (+1 555 123 4567) em vez do Phone Number ID (numérico de 15 dígitos). Eles parecem completamente diferentes; o ID não contém formatação de código de país.
+- **Inserir o número de telefone de exibição** em vez do Phone Number ID. Copie o ID numérico da aba Phone Numbers sem acrescentar nem remover dígitos.
 - **Inserir o nome da WABA** em vez do WABA Account ID. O nome é um rótulo legível; o ID é a string numérica.
-- **Gerar o token do System User antes de atribuí-lo à WABA.** Sempre atribua primeiro, depois gere. Se você fez na ordem errada, gere um token novo após atribuir.
+- **Presumir que um token válido dá acesso à WABA.** Confira se o System User está atribuído à conta que você quer consultar.
 - **Usar um token de User ou de Page** em vez de um token de System User permanente. Tokens de User expiram ou quebram quando a conta do usuário muda. Tokens de System User são persistentes.
 - **Deixar o app da Meta em modo Development.** No modo Development, apenas números de teste podem enviar/receber mensagens. Mude o app para o modo **Live** para uso em produção.
-- **Incompatibilidade do verify token por copiar e colar.** Um espaço ou quebra de linha ao final do verify token fará a verificação do webhook falhar silenciosamente. Use o botão de copiar no Switchbord em vez de selecionar o texto manualmente.
+- **Acrescentar espaços ou quebras de linha ao token de verificação.** Cole na Meta o valor exato guardado no gerenciador de senhas, e não o texto mascarado do campo.
 
 ---
 
@@ -278,7 +303,7 @@ Você verá apenas:
 Após o go-live:
 
 - Rotacione tokens a partir de Settings, em vez de refazer o deploy do app
-- Execute a validação novamente após a rotação
+- Após uma rotação, consulte a lista de números para conferir se o novo token tem acesso à WABA esperada
 - Mantenha os valores de ambiente apenas como fallback de bootstrap ou emergência
 - Tokens de System User configurados para nunca expirar não precisam de rotação programada, mas rotacione-os se suspeitar de comprometimento
 

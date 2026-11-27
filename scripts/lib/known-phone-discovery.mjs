@@ -4,13 +4,13 @@ import {
 	matchKnownPhone,
 	validKnownPhoneInput,
 } from "../../packages/whatsapp/known-phone.mjs";
+import { classifyPhoneDiscoveryFailure } from "../../packages/whatsapp/phone-discovery-failure.mjs";
 
 const fields = "id,display_phone_number";
 // Same traversal limits as the welcome phone picker. The injected GET owns
 // the exact host/version, redirect refusal, byte cap and transport deadlines.
 const MAX_PAGES = 16;
 const MAX_ROWS = 1_000;
-const RETRY_CODES = new Set([1, 2, 4, 17, 32, 613, 80007]);
 
 const record = (value) =>
 	value !== null && typeof value === "object" && !Array.isArray(value);
@@ -22,27 +22,8 @@ const phone = (row) => ({
 const integer = (value, min, max) =>
 	Number.isInteger(value) && value >= min && value <= max;
 
-function classify(httpStatus, metaCode, transient) {
-	// Non-200 success (notably 206) isn't evidence of a complete response.
-	// A redirect, even one with an error payload, must not prompt a probe.
-	if (httpStatus > 200 && httpStatus < 300) return "incomplete";
-	if (httpStatus < 200 || (httpStatus >= 300 && httpStatus < 400))
-		return "request_failed";
-	if (
-		httpStatus >= 500 ||
-		httpStatus === 408 ||
-		httpStatus === 429 ||
-		transient ||
-		RETRY_CODES.has(metaCode)
-	)
-		return "retry";
-	if (httpStatus === 401 || metaCode === 102 || metaCode === 190)
-		return "token_rejected";
-	if (httpStatus === 403 || metaCode === 10 || integer(metaCode, 200, 299))
-		return "access_denied";
-	if (httpStatus === 404 || metaCode === 100) return "waba_unavailable";
-	return "request_failed";
-}
+const isProofFailure = (status) =>
+	status === "appsecret_proof_invalid" || status === "appsecret_proof_required";
 
 async function read(get, path, params) {
 	let response;
@@ -68,10 +49,10 @@ async function read(get, path, params) {
 		diagnostics.metaSubcode = error.error_subcode;
 	return {
 		failure: {
-			status: classify(
+			status: classifyPhoneDiscoveryFailure(
 				httpStatus,
 				diagnostics.metaCode,
-				error?.is_transient === true,
+				error,
 			),
 			diagnostics,
 		},
@@ -79,7 +60,8 @@ async function read(get, path, params) {
 }
 
 async function probePhone(target, get) {
-	const { body } = await read(get, target.phoneId, { fields });
+	const { body, failure } = await read(get, target.phoneId, { fields });
+	if (isProofFailure(failure?.status)) return failure.status;
 	if (!record(body) || body.id !== target.phoneId) return "unavailable";
 	// Reuse the identity comparison, not its membership interpretation. The
 	// caller keeps the original edge failure and its diagnostics unchanged.
@@ -113,7 +95,11 @@ export async function checkKnownPhone(input, get) {
 			after === undefined ? { fields } : { fields, after },
 		);
 		if (failure) {
-			if (page > 1) return { ...failure, status: "incomplete" };
+			if (page > 1) {
+				if (isProofFailure(failure.status))
+					return { ...failure, status: "incomplete", reason: failure.status };
+				return { ...failure, status: "incomplete" };
+			}
 			if (
 				failure.status === "access_denied" ||
 				failure.status === "waba_unavailable"

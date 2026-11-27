@@ -26,7 +26,9 @@ vi.mock("@/lib/settings-auth", () => ({
 }));
 vi.mock("@repo/database", () => ({
 	createAdminClient: vi.fn(),
-	resolveWabaManagementAccessToken: async () => "fixture-token",
+	resolvePhoneDiscoveryCredentials: async () => ({
+		accessToken: "fixture-token",
+	}),
 	updateChannelSettings: vi.fn(),
 }));
 vi.mock("@repo/observability/error", () => ({ captureException: vi.fn() }));

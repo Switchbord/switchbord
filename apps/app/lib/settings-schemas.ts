@@ -227,17 +227,32 @@ export const workspaceSecretKindSchema = z.enum([
 	"widget-identity-secret",
 ]);
 
-export const workspaceSecretUpdateSchema = z.object({
-	secrets: z
-		.array(
-			z.object({
-				kind: workspaceSecretKindSchema,
-				value: z.string().trim().min(6).max(4096),
-			}),
-		)
-		.min(1)
-		.max(3),
-});
+export const workspaceSecretUpdateSchema = z
+	.object({
+		secrets: z
+			.array(
+				z.object({
+					kind: workspaceSecretKindSchema,
+					value: z.string().trim().min(6).max(4096),
+				}),
+			)
+			.min(1)
+			.max(3),
+		expectedWorkspaceId: z.string().optional(),
+		discoverySignerRevision: z
+			.string()
+			.regex(/^[0-9a-f]{64}$/)
+			.optional(),
+	})
+	.refine(
+		({ discoverySignerRevision, expectedWorkspaceId, secrets }) =>
+			discoverySignerRevision === undefined
+				? expectedWorkspaceId === undefined
+				: secrets.length === 1 &&
+					secrets[0].kind === "meta-access-token" &&
+					!secrets[0].value.includes("•"),
+		{ message: "invalid_discovery_pair" },
+	);
 
 export const workspaceInviteRoleSchema = z.enum([
 	"admin",

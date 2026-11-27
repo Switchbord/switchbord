@@ -3,6 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // Deterministic vault: token per kind, no pg/Supabase.
 const secretByKind = new Map<string, string | undefined>();
 vi.mock("../vault-store", () => ({
+	readDiscoverySecretWithRevision: vi.fn(async (_ws: string, kind: string) => {
+		const secret = secretByKind.get(kind);
+		return secret ? { secret } : undefined;
+	}),
 	readStoredWorkspaceSecret: vi.fn(async (input: { kind: string }) =>
 		secretByKind.get(input.kind),
 	),
@@ -20,8 +24,13 @@ const envKeys: { WHATSAPP_META_ACCESS_TOKEN?: string; SELF_HOSTED?: string } =
 vi.mock("../../keys", () => ({ keys: () => envKeys }));
 
 import {
+	readDiscoverySecretWithRevision,
+	readStoredWorkspaceSecret,
+} from "../vault-store";
+import {
 	allocateWabaTokenSlotKind,
 	resolveChannelAccessToken,
+	resolvePhoneDiscoveryCredentials,
 	resolveWabaManagementAccessToken,
 	WABA_TOKEN_SLOT_KINDS,
 } from "./provider-accounts";
@@ -65,13 +74,15 @@ beforeEach(() => {
 });
 
 describe("WABA management credentials", () => {
-	const adminWithAccount = (options: { fail?: boolean } = {}) => {
+	const adminWithAccount = (
+		options: { fail?: boolean; slot?: string } = {},
+	) => {
 		const account = {
 			id: "slot-account",
 			workspace_id: WS,
 			waba_id: WABA,
 			is_active: true,
-			credential_secret_kind: "meta-access-token-2",
+			credential_secret_kind: options.slot ?? "meta-access-token-2",
 		};
 		const chain = {
 			select: () => chain,
@@ -105,6 +116,68 @@ describe("WABA management credentials", () => {
 		await expect(resolve()).resolves.toBeUndefined();
 		envKeys.SELF_HOSTED = "true";
 		await expect(resolve()).resolves.toBe("synthetic-env");
+	});
+
+	it("never infers a pair from the slot, legacy default, or equal env token", async () => {
+		const accessToken = "same synthetic token";
+		const appSecret = "synthetic signer";
+		const read = vi.mocked(readStoredWorkspaceSecret);
+		const resolve = async () => {
+			read.mockClear();
+			vi.mocked(readDiscoverySecretWithRevision).mockClear();
+			return resolvePhoneDiscoveryCredentials(adminWithAccount(), {
+				workspaceId: WS,
+				wabaId: WABA,
+			});
+		};
+		const reads = () =>
+			read.mock.calls.map(([input]) => {
+				expect(input.workspaceId).toBe(WS);
+				return input.kind;
+			});
+		envKeys.SELF_HOSTED = "true";
+		envKeys.WHATSAPP_META_ACCESS_TOKEN = accessToken;
+		secretByKind.set("meta-access-token", accessToken);
+		secretByKind.set("meta-access-token-2", accessToken);
+		secretByKind.set("webhook-signing-secret", appSecret);
+		await expect(resolve()).resolves.toEqual({ accessToken });
+		expect(reads()).toEqual(["meta-access-token-2"]);
+		expect(readDiscoverySecretWithRevision).not.toHaveBeenCalled();
+		secretByKind.delete("meta-access-token-2");
+		await expect(resolve()).resolves.toEqual({ accessToken });
+		expect(reads()).toEqual(["meta-access-token-2"]);
+		expect(vi.mocked(readDiscoverySecretWithRevision).mock.calls).toEqual([
+			[WS, "meta-access-token"],
+		]);
+		secretByKind.delete("meta-access-token");
+		await expect(resolve()).resolves.toEqual({ accessToken });
+		expect(reads()).toEqual(["meta-access-token-2"]);
+		envKeys.SELF_HOSTED = undefined;
+		await expect(resolve()).resolves.toBeUndefined();
+		expect(reads()).toEqual(["meta-access-token-2"]);
+	});
+
+	it("preserves a default with no signer but never downgrades on a vault read failure", async () => {
+		const accessToken = "synthetic default";
+		secretByKind.set("meta-access-token", accessToken);
+		const resolve = () =>
+			resolvePhoneDiscoveryCredentials(adminWithAccount(), { workspaceId: WS });
+		await expect(resolve()).resolves.toEqual({ accessToken });
+		vi.mocked(readDiscoverySecretWithRevision).mockRejectedValueOnce(
+			new Error("vault_read_error"),
+		);
+		await expect(resolve()).rejects.toThrow("vault_read_error");
+	});
+	it("rejects an unexpected account credential kind before any secret read", async () => {
+		vi.clearAllMocks();
+		await expect(
+			resolvePhoneDiscoveryCredentials(
+				adminWithAccount({ slot: "meta-verify-token" }),
+				{ workspaceId: WS, wabaId: WABA },
+			),
+		).rejects.toThrow("invalid_waba_token_slot");
+		expect(readStoredWorkspaceSecret).not.toHaveBeenCalled();
+		expect(readDiscoverySecretWithRevision).not.toHaveBeenCalled();
 	});
 
 	it("fails closed if the WABA-account lookup fails", async () => {

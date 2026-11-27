@@ -55,6 +55,7 @@ export const resolveOperatorWorkspaceAccessForRequest = async (input: {
 	readonly userId: string;
 	readonly email?: string | null;
 	readonly emailConfirmed?: boolean;
+	readonly existingMembershipOnly?: boolean;
 	readonly request?: Request;
 	readonly userMetadata?: Record<string, unknown> | null;
 }) => {

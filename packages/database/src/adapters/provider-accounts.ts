@@ -5,7 +5,12 @@ import type {
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { keys } from "../../keys";
 import type { Database, Json } from "../../types";
-import { readStoredWorkspaceSecret, readWorkspaceSecret } from "../vault-store";
+import {
+	readDiscoverySecretWithRevision,
+	readStoredWorkspaceSecret,
+	readWorkspaceSecret,
+} from "../vault-store";
+import { readAttestedDiscoverySigner } from "./discovery-pairing";
 import { expectData, extractPayloadRecord } from "./shared";
 
 export const WHATSAPP_PROVIDER = "meta_whatsapp_cloud" as const;
@@ -386,10 +391,16 @@ export const resolveChannelAccessToken = async (
 };
 
 /** Account-management credentials: never use a shared hosted environment token. */
-export const readWabaManagementCredential = async (input: {
+type ManagementCredentialInput = {
 	readonly workspaceId: string;
 	readonly credentialKind?: WabaTokenSecretKind;
-}): Promise<string | undefined> => {
+};
+
+type ManagementToken = { accessToken: string; defaultRevision?: string };
+const readManagementToken = async (
+	input: ManagementCredentialInput,
+	forDiscovery = false,
+): Promise<ManagementToken | undefined> => {
 	const defaultKind = WHATSAPP_PROVIDER_ACCOUNT_CREDENTIAL_KIND;
 	const slot = input.credentialKind;
 	const read = async (kind: WabaTokenSecretKind) =>
@@ -400,28 +411,73 @@ export const readWabaManagementCredential = async (input: {
 			})
 		)?.trim() || undefined;
 	if (slot && slot !== defaultKind) {
+		if (!WABA_TOKEN_SLOT_KINDS.some((kind) => kind === slot))
+			throw new Error("invalid_waba_token_slot");
 		const token = await read(slot);
-		if (token) return token;
+		if (token) return { accessToken: token };
 	}
-	const token = await read(defaultKind);
-	if (token) return token;
+	if (forDiscovery) {
+		const stored = await readDiscoverySecretWithRevision(
+			input.workspaceId,
+			defaultKind,
+		);
+		if (stored)
+			return { accessToken: stored.secret, defaultRevision: stored.revision };
+	} else {
+		const token = await read(defaultKind);
+		if (token) return { accessToken: token };
+	}
 	const env = keys();
-	return env.SELF_HOSTED === "true"
-		? env.WHATSAPP_META_ACCESS_TOKEN?.trim() || undefined
-		: undefined;
+	const envToken =
+		env.SELF_HOSTED === "true" && env.WHATSAPP_META_ACCESS_TOKEN?.trim();
+	return envToken ? { accessToken: envToken } : undefined;
 };
 
-export const resolveWabaManagementAccessToken = async (
+export const readWabaManagementCredential = async (
+	input: ManagementCredentialInput,
+) => (await readManagementToken(input))?.accessToken;
+
+type ManagementAccountInput = {
+	readonly workspaceId: string;
+	readonly wabaId?: string | null;
+};
+
+const resolveManagementToken = async (
 	admin: SupabaseClient<Database>,
-	input: { readonly workspaceId: string; readonly wabaId?: string | null },
-): Promise<string | undefined> => {
+	input: ManagementAccountInput,
+	forDiscovery = false,
+) => {
 	const account = input.wabaId
 		? (await listWhatsappProviderAccounts(admin, input.workspaceId)).find(
 				(item) => item.isActive && item.wabaId === input.wabaId,
 			)
 		: undefined;
-	return readWabaManagementCredential({
-		workspaceId: input.workspaceId,
-		credentialKind: account?.credentialSecretKind,
-	});
+	return readManagementToken(
+		{
+			workspaceId: input.workspaceId,
+			credentialKind: account?.credentialSecretKind,
+		},
+		forDiscovery,
+	);
+};
+
+export const resolveWabaManagementAccessToken = async (
+	admin: SupabaseClient<Database>,
+	input: ManagementAccountInput,
+) => (await resolveManagementToken(admin, input))?.accessToken;
+
+/** Only a stored default with an explicit, still-current manual pairing may sign. */
+export const resolvePhoneDiscoveryCredentials = async (
+	admin: SupabaseClient<Database>,
+	input: ManagementAccountInput,
+) => {
+	const credential = await resolveManagementToken(admin, input, true);
+	if (!credential) return undefined;
+	const appSecret = credential.defaultRevision
+		? await readAttestedDiscoverySigner(admin, input.workspaceId, {
+				secret: credential.accessToken,
+				revision: credential.defaultRevision,
+			})
+		: undefined;
+	return { accessToken: credential.accessToken, appSecret };
 };

@@ -19,8 +19,11 @@ const allowedAccessManagementRoles = new Set<WorkspaceMemberRole>([
 ]);
 const allowedBillingRoles = new Set<WorkspaceMemberRole>(["owner", "billing"]);
 
+type MembershipOptions = { readonly existingMembershipOnly: true };
+
 const requireAuthorizedRole = async (
 	allowedRoles: ReadonlySet<WorkspaceMemberRole>,
+	options?: MembershipOptions,
 ) => {
 	const authState = await auth();
 
@@ -30,6 +33,7 @@ const requireAuthorizedRole = async (
 
 	const access = await resolveOperatorWorkspaceAccessForRequest({
 		userId: authState.userId,
+		existingMembershipOnly: options?.existingMembershipOnly,
 		email: authState.user?.email,
 		emailConfirmed: Boolean(authState.user?.email_confirmed_at),
 		userMetadata: authState.user?.user_metadata as Record<string, unknown>,
@@ -58,8 +62,9 @@ export const requireSettingsAccess = async () => {
 
 export const requireWorkspaceFeatureAccess = async (
 	feature: WorkspaceFeature,
+	options?: MembershipOptions,
 ) => {
-	const session = await requireSettingsAccess();
+	const session = await requireAuthorizedRole(allowedSettingsRoles, options);
 	if (!hasWorkspaceFeatureAccess(session.role, feature)) {
 		throw new Error("forbidden");
 	}
@@ -69,8 +74,8 @@ export const requireWorkspaceFeatureAccess = async (
 export const requireWorkspaceSettingsAccess = async () =>
 	requireWorkspaceFeatureAccess("workspaceSettings");
 
-export const requireChannelConfigAccess = async () =>
-	requireWorkspaceFeatureAccess("channelConfig");
+export const requireChannelConfigAccess = async (options?: MembershipOptions) =>
+	requireWorkspaceFeatureAccess("channelConfig", options);
 
 export const requireTemplateManagementAccess = async () =>
 	requireWorkspaceFeatureAccess("templateManagement");

@@ -296,7 +296,9 @@ const asBoolean = (value: unknown): boolean | null => {
 	return null;
 };
 
-const normalizePhoneNumberStatus = (record: unknown): MetaPhoneNumberStatus => {
+export const normalizePhoneNumberStatus = (
+	record: unknown,
+): MetaPhoneNumberStatus => {
 	const raw = asRecord(record) ?? {};
 	const health = asRecord(raw.health_status);
 	return {

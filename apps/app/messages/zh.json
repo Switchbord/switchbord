@@ -431,6 +431,25 @@
 				"title": "Click-to-Chat Link",
 				"description": "Generate a direct WhatsApp link with an optional pre-filled message for customers."
 			},
+			"pairing": {
+				"action": "配对令牌以加载电话号码",
+				"scope": "如果只用访问令牌就能加载号码，可以跳过配对。网页版仅支持为手动配置的工作区默认令牌签名。如果使用的是 WABA 专用令牌或环境变量中的令牌，或者 Webhook 密钥属于其他应用，请改用命令行进行签名检查，不要更改入站 Webhook 密钥。",
+				"signerHelp": "请确认「{signerLabel}」中保存的是签发该令牌的 Meta 应用的 App Secret。如果正确，可以保持隐藏。如果尚未保存，请先确认该 App Secret 也是入站 Webhook 的正确密钥，再保存。每次重新保存令牌或密钥后，都需要重新配对。仅验证凭据不会建立配对。",
+				"token": "重新输入工作区当前使用的默认访问令牌（Meta Access Token）",
+				"confirm": "我确认 {hint} 是签发此令牌的 Meta 应用的 App Secret。",
+				"save": "保存并配对",
+				"cancel": "取消",
+				"loading": "正在加载签名密钥信息…",
+				"missing": "无法确认签名密钥。如果尚未保存密钥，请先确认签发令牌的应用的 App Secret 也是入站 Webhook 的正确密钥，再保存。如果已保存密钥，但无法获取版本信息，请重新加载密钥信息。也可以改用命令行进行签名检查。",
+				"unavailable": "无法加载签名密钥预览。请重新加载。",
+				"refresh": "重新加载签名密钥信息",
+				"saving": "正在保存配对…",
+				"maskedInput": "请输入凭据的实际值，而不是脱敏显示的值。",
+				"conflict": "凭据已更改，配对未获确认。请核对当前凭据并重新确认。令牌可能已保存。",
+				"workspaceChanged": "工作区已更改。请在目标工作区重新打开设置后再配对。",
+				"failed": "配对未获确认，但令牌可能已保存。请先核对当前凭据，再重试。",
+				"success": "配对已保存，未经 Meta 验证。"
+			},
 			"providerCredentials": {
 				"title": "Provider credentials",
 				"warningTitle": "Your System User must be assigned to this WABA",
@@ -1205,6 +1224,7 @@
 			"enterWabaId": "Bitte gib deine WABA ID ein.",
 			"couldNotLoadPhones": "无法加载电话号码。请重试；如果问题仍然存在，请联系支持团队。",
 			"phoneTokenRejected": "Meta 拒绝了此令牌。点击“返回”，在第 1 步保存有效的工作区令牌。如果该账户使用专用令牌，请单独更新专用令牌。",
+			"phoneAppProof": "Meta 要求提供应用密钥证明。请在「{settingsPath}」中检查「{signerLabel}」是否为签发该令牌的应用的 App Secret。如果正确，可以保持隐藏。切勿替换其他应用的 Webhook 密钥。如果无法确认密钥属于签发令牌的应用，请改用下方的命令行检查。如果可以确认，请打开「{action}」，重新输入工作区当前使用的默认令牌，勾选确认框并保存配对，然后重新加载号码。每次轮换或重新保存令牌或密钥后，都要重新配对。仅验证凭据不会建立配对。\n\n网页版不支持为 WABA 专用令牌或环境变量中的令牌签名。在终端的 scripts/whatsapp-check.mjs 命令中添加 --app-secret-proof（不带值）。仅在终端提示时依次输入令牌和签发该令牌的应用密钥，输入内容不会显示，切勿在聊天中发送。此操作仅检查号码是否属于该 WABA，不会启用网页签名。",
 			"phoneAccessDenied": "Meta 拒绝了访问。请确认系统用户已分配到此账户，且其令牌具有 whatsapp_business_management 权限。",
 			"phoneWabaUnavailable": "Meta 无法列出号码。请使用 WhatsApp Business 账户 ID，而不是电话号码 ID 或业务资产组合 ID。检查账户访问权限和 whatsapp_business_management 权限。如果均无误，请联系支持团队并提供显示的代码。",
 			"phoneListRetry": "向 Meta 发出的请求未能完成。请稍候再试。",

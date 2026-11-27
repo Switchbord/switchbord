@@ -431,6 +431,25 @@
 				"title": "Click-to-Chat Link",
 				"description": "Generate a direct WhatsApp link with an optional pre-filled message for customers."
 			},
+			"pairing": {
+				"action": "Associer le jeton pour charger les numéros de téléphone",
+				"scope": "Si le jeton d’accès suffit pour charger les numéros, passez cette étape. La signature web est réservée au jeton configuré manuellement comme jeton par défaut de l’espace de travail. Si le jeton est propre à un WABA ou provient de l’environnement, ou si la clé du webhook appartient à une autre application, lancez le contrôle avec signature dans le terminal. Ne modifiez pas la clé du webhook entrant.",
+				"signerHelp": "Vérifiez que le champ « {signerLabel} » contient l’App Secret de l’application Meta qui a émis le jeton. Si le secret est correct, laissez-le masqué. S’il manque, enregistrez-le d’abord, mais uniquement s’il s’agit aussi de la bonne clé pour le webhook entrant. Refaites l’association chaque fois que vous enregistrez à nouveau le jeton ou la clé. La validation seule ne les associe pas.",
+				"token": "Saisissez à nouveau le jeton actif par défaut de cet espace de travail (Meta Access Token)",
+				"confirm": "Je confirme que {hint} est l’App Secret de l’application Meta qui a émis ce jeton.",
+				"save": "Enregistrer et associer",
+				"cancel": "Annuler",
+				"loading": "Chargement des détails de la clé de signature…",
+				"missing": "Impossible de confirmer la clé de signature. Si aucune clé n’est enregistrée, n’enregistrez l’App Secret de l’application émettrice que s’il s’agit de la bonne clé pour le webhook entrant. Si une clé est enregistrée mais que sa version est indisponible, rechargez ses détails. Vous pouvez aussi lancer le contrôle avec signature dans le terminal.",
+				"unavailable": "Impossible de charger l’aperçu de la clé de signature. Essayez de le recharger.",
+				"refresh": "Recharger les détails de la clé",
+				"saving": "Enregistrement de l’association…",
+				"maskedInput": "Saisissez la valeur réelle, pas sa version masquée.",
+				"conflict": "Les identifiants ont changé. L’association n’a pas été confirmée. Vérifiez les identifiants actuels et confirmez à nouveau. Le jeton a peut-être déjà été enregistré.",
+				"workspaceChanged": "L’espace de travail a changé. Rouvrez les paramètres dans l’espace de travail souhaité avant d’associer les identifiants.",
+				"failed": "L’association n’a pas été confirmée. Le jeton a peut-être été enregistré. Vérifiez les identifiants actuels avant de réessayer.",
+				"success": "Association enregistrée. Meta ne l’a pas vérifiée."
+			},
 			"providerCredentials": {
 				"title": "Provider credentials",
 				"warningTitle": "Your System User must be assigned to this WABA",
@@ -1205,6 +1224,7 @@
 			"enterWabaId": "Bitte gib deine WABA ID ein.",
 			"couldNotLoadPhones": "Impossible de charger les numéros de téléphone. Réessayez ou contactez l’assistance si le problème persiste.",
 			"phoneTokenRejected": "Meta a refusé le jeton. Utilisez « Retour » pour enregistrer un jeton valide pour l’espace de travail à l’étape 1. Si le compte utilise un jeton dédié, mettez celui-ci à jour séparément.",
+			"phoneAppProof": "Meta exige une preuve du secret de l’application. Dans {settingsPath}, vérifiez que le champ « {signerLabel} » contient l’App Secret de l’application émettrice. S’il est correct, laissez-le masqué. Ne remplacez jamais la clé du webhook d’une autre application. Si vous ne pouvez pas confirmer que la clé appartient à l’application émettrice, utilisez le contrôle en ligne de commande décrit ci-dessous. Sinon, ouvrez « {action} » et saisissez à nouveau le jeton actif par défaut de l’espace de travail. Cochez la case de confirmation, enregistrez l’association et réessayez de charger les numéros. Refaites l’association si vous renouvelez ou réenregistrez le jeton ou la clé. La validation seule ne les associe pas.\n\nLa signature web n’est pas disponible pour les jetons propres à un WABA ou issus de l’environnement. Dans le terminal, ajoutez --app-secret-proof (sans valeur) à la commande scripts/whatsapp-check.mjs. Saisissez le jeton puis le secret de l’application émettrice uniquement aux invites de saisie masquée, jamais dans le chat. Ce contrôle vérifie seulement si le numéro appartient au WABA ; il n’active pas la signature web.",
 			"phoneAccessDenied": "Meta a refusé l’accès. Vérifiez que l’utilisateur système est affecté à ce compte et que son jeton dispose de l’autorisation whatsapp_business_management.",
 			"phoneWabaUnavailable": "Meta n’a pas pu lister les numéros. Utilisez l’identifiant du compte WhatsApp Business, pas celui du numéro de téléphone ni du portefeuille business. Vérifiez l’accès au compte et l’autorisation whatsapp_business_management. Si tout est correct, communiquez les codes affichés à l’assistance.",
 			"phoneListRetry": "La requête à Meta n’a pas abouti. Patientez un instant et réessayez.",

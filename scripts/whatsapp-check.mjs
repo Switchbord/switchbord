@@ -3,13 +3,13 @@ import { META_API_VERSION_DEFAULT } from "../packages/whatsapp/templates.ts";
 import {
 	makeGraphGet,
 	parseTargetArgs,
-	readHiddenToken,
+	readHiddenCredential,
 } from "./lib/known-phone-cli.mjs";
 
 const usage =
-	"node scripts/whatsapp-check.mjs [--plan] --waba WABA_ID --phone-id PHONE_ID --number +COUNTRYCODE_NUMBER";
+	"node scripts/whatsapp-check.mjs [--plan] [--app-secret-proof] --waba WABA_ID --phone-id PHONE_ID --number +COUNTRYCODE_NUMBER";
 function plan(t, v) {
-	return `PLAN ONLY — no requests; no credentials needed.\n1. GET graph.facebook.com/${v}/${t.wabaId}/phone_numbers?fields=id,display_phone_number (all pages). Match ${t.phoneId} and ${t.expectedNumber}; both must agree.\n2. If the WABA cannot be read, a GET of the specified phone can isolate phone-only access; it cannot establish membership. Stop on failure.\n3. After an exact match, check the phone registration state. Do not register an already connected number; route coexistence separately. Require owner approval for any registration or PIN operation.\n4. Confirm the intended app subscription, callback challenge and signed event. Only after consent send a controlled test from this phone and match its message ID to delivered status. This command performs none of those writes.`;
+	return `PLAN ONLY — no requests; no credentials needed.\n1. GET graph.facebook.com/${v}/${t.wabaId}/phone_numbers?fields=id,display_phone_number (all pages). Match ${t.phoneId} and ${t.expectedNumber}; both must agree.\n2. Only an ambiguous account-access error on the first page permits a GET of the specified phone. This can isolate phone-only access; it cannot establish membership. Stop on a proof error.\n3. After an exact match, check the phone registration state. Do not register an already connected number; route coexistence separately. Require owner approval for any registration or PIN operation.\n4. Confirm the intended app subscription, callback challenge and signed event. Only after consent send a controlled test from this phone and match its message ID to delivered status. This command performs none of those writes.`;
 }
 async function main(args) {
 	if (args.length === 1 && args[0] === "--help") {
@@ -43,9 +43,13 @@ async function main(args) {
 		return 2;
 	}
 	const { checkKnownPhone } = await import("./lib/known-phone-discovery.mjs");
+	const token = readHiddenCredential("Fresh system-user token (hidden): ");
+	const appSecret = parsed.withProof
+		? readHiddenCredential("Issuing app's secret (hidden): ")
+		: undefined;
 	const result = await checkKnownPhone(
 		target,
-		makeGraphGet(target, readHiddenToken(), version),
+		makeGraphGet(target, token, version, { appSecret }),
 	);
 	// The diagnostic engine returns only bounded enums and numeric diagnostic fields, never provider rows or messages.
 	console.log(JSON.stringify(result));

@@ -5,6 +5,12 @@ import { createServer } from "node:http";
 import { resolveProviderApiVersion } from "@repo/whatsapp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { discoverWelcomePhones } from "./phone-discovery";
+import { signedGraphRead } from "./signed-graph-read";
+
+vi.mock("./signed-graph-read", async (importOriginal) => ({
+	...(await importOriginal<typeof import("./signed-graph-read")>()),
+	signedGraphRead: vi.fn(),
+}));
 
 const apiVersion = resolveProviderApiVersion({});
 const wabaId = "2000000000000001";
@@ -64,6 +70,105 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 	vi.unstubAllEnvs();
 	vi.useRealTimers();
+});
+
+describe.each([
+	"signed",
+	"bearer-only",
+] as const)("%s optional status", (transport) => {
+	// Replace only the two upstream transports. Record paths, never signed URLs.
+	const discover = (statusResponse: Response) => {
+		const paths: string[] = [];
+		const upstream = (via: typeof transport, url: URL) => {
+			paths.push(`${via} ${url.pathname}`);
+			if (url.pathname === listPath(wabaId)) {
+				return Response.json({
+					data: [{ id: doneId, verified_name: "Listed" }],
+				});
+			}
+			if (url.pathname === phonePath(doneId)) return statusResponse;
+			throw new Error("unexpected discovery path");
+		};
+		vi.stubGlobal("fetch", async (url: string) =>
+			upstream("bearer-only", new URL(url)),
+		);
+		vi.mocked(signedGraphRead).mockImplementation(async (url) =>
+			upstream("signed", url),
+		);
+		const result = discoverWelcomePhones({
+			...input,
+			appSecret: transport === "signed" ? "synthetic-signer" : undefined,
+		});
+		const expectSingleReads = () =>
+			expect(paths).toEqual([
+				`${transport} ${listPath(wabaId)}`,
+				`${transport} ${phonePath(doneId)}`,
+			]);
+		return { result, expectSingleReads };
+	};
+
+	it.each([
+		["complete", 200, {}, true],
+		["partial HTTP response", 206, {}, false],
+		["other successful status", 201, {}, false],
+		["upstream failure", 500, {}, false],
+		["partial JSON", 200, { partial: true }, false],
+		["incomplete JSON", 200, { complete: false }, false],
+		["error marker", 200, { error: null }, false],
+		["wrong ID", 200, { id: pendingId }, false],
+	] as const)("preserves membership for %s", async (_, status, extra, known) => {
+		const body = {
+			...connected(doneId),
+			code_verification_status: "VERIFIED",
+			name_status: "APPROVED",
+			...extra,
+		};
+		const { result, expectSingleReads } = discover(
+			Response.json(body, { status }),
+		);
+		await expect(result).resolves.toEqual({
+			wabaId,
+			phones: [
+				{
+					id: doneId,
+					verifiedName: "Listed",
+					displayPhoneNumber: "",
+					qualityRating: "UNKNOWN",
+					status: known ? "CONNECTED" : null,
+					platformType: known ? "CLOUD_API" : null,
+					isOnBizApp: known ? false : null,
+					codeVerificationStatus: known ? "VERIFIED" : null,
+					nameStatus: known ? "APPROVED" : null,
+				},
+			],
+		});
+		expectSingleReads();
+	});
+
+	it("cancels an unread 206 body even when disposal stalls past the optional deadline", async () => {
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		const disposal = deferred();
+		const cancel = vi.fn(async () => {
+			await disposal.promise;
+			throw new Error("late synthetic cancellation failure");
+		});
+		const response = new Response(new ReadableStream({ cancel }), {
+			status: 206,
+		});
+		const { result, expectSingleReads } = discover(response);
+		const { observeResult } = observe(result);
+		try {
+			await vi.advanceTimersByTimeAsync(2_000);
+			expect(cancel).toHaveBeenCalledOnce();
+			expect(observeResult.value).toMatchObject({
+				phones: [{ id: doneId, status: null }],
+			});
+			expect(vi.getTimerCount()).toBe(0);
+		} finally {
+			disposal.resolve();
+		}
+		expectSingleReads();
+	});
 });
 
 describe("discovery with a noncooperative body reader", () => {

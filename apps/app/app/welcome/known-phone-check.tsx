@@ -11,6 +11,7 @@ import {
 import { ChevronRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { usePhoneProofRecovery } from "./use-phone-proof-recovery";
 
 type Outcome =
 	| KnownPhoneMatch
@@ -18,7 +19,8 @@ type Outcome =
 	| "waba_unavailable"
 	| "missing_token"
 	| "token_rejected"
-	| "access_denied";
+	| "access_denied"
+	| "app_proof";
 
 const readFailure = (status: number, code: unknown): Outcome => {
 	if (status === 401 || status === 403) return "access";
@@ -29,6 +31,8 @@ const readFailure = (status: number, code: unknown): Outcome => {
 			return "missing_token";
 		case "meta_phone_token_rejected":
 			return "token_rejected";
+		case "meta_phone_app_proof":
+			return "app_proof";
 		case "meta_phone_access_denied":
 			return "access_denied";
 		case "waba_not_found":
@@ -42,6 +46,7 @@ const readFailure = (status: number, code: unknown): Outcome => {
 const KnownPhoneForm = () => {
 	const t = useTranslations("welcome.knownPhone");
 	const errors = useTranslations("welcome.errors");
+	const proofRecovery = usePhoneProofRecovery();
 	const id = useId();
 	const [target, setTarget] = useState<KnownPhoneTarget>({
 		wabaId: "",
@@ -132,10 +137,12 @@ const KnownPhoneForm = () => {
 			>
 				{t("verify")}
 			</Button>
-			<output className="text-sm empty:hidden">
+			<output className="whitespace-pre-line text-sm empty:hidden">
 				{result === "access_denied"
 					? errors("phoneAccessDenied")
-					: result && t(result)}
+					: result === "app_proof"
+						? proofRecovery
+						: result && t(result)}
 			</output>
 		</form>
 	);

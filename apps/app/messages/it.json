@@ -431,6 +431,25 @@
 				"title": "Link click-to-chat",
 				"description": "Genera un link diretto WhatsApp con un messaggio precompilato opzionale per i clienti."
 			},
+			"pairing": {
+				"action": "Associa il token per caricare i numeri di telefono",
+				"scope": "Salta questo passaggio se riesci a caricare i numeri con il solo token di accesso. La firma web è disponibile solo per il token configurato manualmente come predefinito nell’area di lavoro. Se il token è specifico di un WABA o proviene dall’ambiente, oppure se la chiave del webhook appartiene a un’altra app, usa il controllo con firma da terminale. Non modificare la chiave del webhook in ingresso.",
+				"signerHelp": "Verifica che il campo «{signerLabel}» contenga l’App Secret dell’app Meta che ha emesso il token. Se è corretto, lascialo nascosto. Se manca, salvalo prima di procedere, ma solo se è anche la chiave corretta per il webhook in ingresso. Ripeti l’associazione ogni volta che salvi di nuovo il token o la chiave. La sola convalida non li associa.",
+				"token": "Reinserisci il token predefinito attivo dell’area di lavoro (Meta Access Token)",
+				"confirm": "Confermo che {hint} è l’App Secret dell’app Meta che ha emesso questo token.",
+				"save": "Salva e associa",
+				"cancel": "Annulla",
+				"loading": "Caricamento dei dettagli della chiave di firma…",
+				"missing": "Impossibile confermare la chiave di firma. Se non è stata salvata alcuna chiave, salva l’App Secret dell’app emittente solo se è la chiave corretta per il webhook in ingresso. Se la chiave è salvata ma la sua versione non è disponibile, ricarica i dettagli. In alternativa, usa il controllo con firma da terminale.",
+				"unavailable": "Impossibile caricare l’anteprima della chiave di firma. Prova a ricaricarla.",
+				"refresh": "Ricarica i dettagli della chiave",
+				"saving": "Salvataggio dell’associazione…",
+				"maskedInput": "Inserisci il valore effettivo, non quello mascherato.",
+				"conflict": "Le credenziali sono cambiate. L’associazione non è stata confermata. Controlla le credenziali attuali e conferma di nuovo. Il token potrebbe essere già stato salvato.",
+				"workspaceChanged": "Lo spazio di lavoro è cambiato. Prima di abbinare le credenziali, riapri le impostazioni nello spazio di lavoro desiderato.",
+				"failed": "L’associazione non è stata confermata. Il token potrebbe essere stato salvato. Verifica le credenziali attuali prima di riprovare.",
+				"success": "Associazione salvata. Meta non l’ha verificata."
+			},
 			"providerCredentials": {
 				"title": "Credenziali del provider",
 				"warningTitle": "Il tuo System User deve essere assegnato a questo WABA",
@@ -1206,6 +1225,7 @@
 			"enterWabaId": "Inserisci il tuo WABA ID.",
 			"couldNotLoadPhones": "Impossibile caricare i numeri di telefono. Riprova o contatta l’assistenza se il problema persiste.",
 			"phoneTokenRejected": "Meta ha rifiutato il token. Usa «Indietro» per salvare un token valido del workspace al passaggio 1. Se l’account usa un token dedicato, aggiornalo separatamente.",
+			"phoneAppProof": "Meta richiede una prova del segreto dell’app. In {settingsPath}, verifica che «{signerLabel}» contenga l’App Secret dell’app che ha emesso il token. Se è corretto, lascialo nascosto. Non sostituire mai la chiave del webhook di un’altra app. Se non puoi confermare che la chiave appartiene all’app emittente, usa il controllo da terminale descritto sotto. Altrimenti apri «{action}» e reinserisci il token predefinito attivo dell’area di lavoro. Seleziona la casella di conferma, salva l’associazione e riprova a caricare i numeri. Ripeti l’associazione ogni volta che sostituisci o salvi di nuovo il token o la chiave. La sola convalida non li associa.\n\nLa firma web non è disponibile per i token specifici di un WABA o provenienti dall’ambiente. Nel terminale, aggiungi --app-secret-proof (senza valore) al comando scripts/whatsapp-check.mjs. Inserisci il token e poi il segreto dell’app che lo ha emesso solo ai prompt con input nascosto, mai in chat. Il controllo verifica solo se il numero appartiene al WABA; non abilita la firma web.",
 			"phoneAccessDenied": "Meta ha negato l’accesso. Verifica che l’utente di sistema sia assegnato a questo account e che il suo token disponga dell’autorizzazione whatsapp_business_management.",
 			"phoneWabaUnavailable": "Meta non ha potuto elencare i numeri. Usa l’ID dell’account WhatsApp Business, non quello del numero di telefono o del portfolio business. Verifica l’accesso all’account e l’autorizzazione whatsapp_business_management. Se sono corretti, comunica all’assistenza i codici visualizzati.",
 			"phoneListRetry": "La richiesta a Meta non è stata completata. Attendi un momento e riprova.",
