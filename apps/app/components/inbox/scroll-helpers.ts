@@ -1,10 +1,15 @@
 // ---------------------------------------------------------------------------
 // Scroll helpers (BORD-344)
 // ---------------------------------------------------------------------------
-// Pure helpers for the smart-auto-scroll decision used by the inbox message
-// pane. Split out so we can unit-test the "within 120px of the bottom" rule
-// without rendering the whole workspace.
+// Pure helpers for the inbox message pane's scroll behavior. Split out so the
+// rules can be unit-tested without rendering the whole workspace.
 // ---------------------------------------------------------------------------
+
+import type {
+	InboxThreadLastSeenMessage,
+	InboxThreadScrollPosition,
+} from "@/stores/inbox-thread-scroll-store";
+import type { MessageRenderItem } from "./media-grouping";
 
 export const NEAR_BOTTOM_THRESHOLD_PX = 120;
 
@@ -14,26 +19,11 @@ export interface ScrollViewportMetrics {
 	readonly clientHeight: number;
 }
 
-export type MessagePaneScrollIntent = "bottom" | "preserve" | "restore";
-
-export type VirtualizedScrollCommand =
-	| { readonly align: "end"; readonly index: "LAST" }
-	| { readonly align: "start"; readonly index: number };
-
-export interface MessagePaneScrollIntentInput {
-	readonly previousConversationId: string | null;
-	readonly currentConversationId: string | null;
-	readonly previousMessageCount: number;
-	readonly currentMessageCount: number;
-	readonly latestMessageDirection?: "inbound" | "outbound" | null;
-	readonly hasRememberedScrollPosition: boolean;
-	readonly viewportMetrics?: ScrollViewportMetrics | null;
-}
-
 /**
  * Returns true when the viewport is within NEAR_BOTTOM_THRESHOLD_PX of the
- * bottom edge. Used to decide whether to auto-stick a new inbound message to
- * the bottom, or preserve the operator's scroll position.
+ * bottom edge. Used to decide whether the operator is "pinned" to the latest
+ * message (new messages follow) or reading history (new messages wait behind
+ * the scroll-to-bottom button).
  */
 export const isWithinBottomThreshold = (
 	metrics: ScrollViewportMetrics,
@@ -42,39 +32,6 @@ export const isWithinBottomThreshold = (
 	const distanceFromBottom =
 		metrics.scrollHeight - metrics.scrollTop - metrics.clientHeight;
 	return distanceFromBottom <= threshold;
-};
-
-export const resolveMessagePaneScrollIntent = ({
-	previousConversationId,
-	currentConversationId,
-	previousMessageCount,
-	currentMessageCount,
-	latestMessageDirection,
-	hasRememberedScrollPosition,
-	viewportMetrics,
-}: MessagePaneScrollIntentInput): MessagePaneScrollIntent => {
-	if (!currentConversationId) return "preserve";
-	if (previousConversationId !== currentConversationId) {
-		return hasRememberedScrollPosition ? "restore" : "bottom";
-	}
-
-	if (currentMessageCount <= previousMessageCount) {
-		return "preserve";
-	}
-
-	const initialMaterialization =
-		previousMessageCount <= 1 && currentMessageCount > previousMessageCount;
-	if (initialMaterialization && !hasRememberedScrollPosition) {
-		return "bottom";
-	}
-
-	if (latestMessageDirection === "outbound") {
-		return "bottom";
-	}
-	if (!viewportMetrics || isWithinBottomThreshold(viewportMetrics)) {
-		return "bottom";
-	}
-	return "preserve";
 };
 
 /**
@@ -98,34 +55,256 @@ export const shouldRenderVirtualizedThread = ({
 	readonly renderItemCount: number;
 }): boolean => mounted && renderItemCount > 0;
 
-export const resolveVirtualizedScrollCommand = ({
-	intent,
-	rememberedIndex,
-}: {
-	readonly intent: MessagePaneScrollIntent;
-	readonly rememberedIndex?: number;
-}): VirtualizedScrollCommand | null => {
-	if (intent === "bottom") return { index: "LAST", align: "end" };
-	if (intent === "restore" && typeof rememberedIndex === "number") {
-		return { index: Math.max(0, Math.floor(rememberedIndex)), align: "start" };
+/**
+ * react-virtuoso `followOutput` gate (BORD-344 scroll-anchor).
+ *
+ * `followOutput` is invoked by Virtuoso whenever the item count changes. The
+ * thread pane passes "is the operator pinned to the bottom" here: when they
+ * are, the new message is followed smoothly; when they scrolled up to read
+ * history, returning `false` leaves the viewport alone so an incoming message
+ * (or a late image load) can never yank them back down.
+ */
+export const resolveFollowOutput = (isAtBottom: boolean): "smooth" | false =>
+	isAtBottom ? "smooth" : false;
+
+// ---------------------------------------------------------------------------
+// Thread scroll memory (per conversation, session-only)
+// ---------------------------------------------------------------------------
+
+/** DOM attribute carrying each rendered thread row's stable key. */
+export const THREAD_ITEM_KEY_ATTRIBUTE = "data-thread-item-key";
+
+/**
+ * Starting `firstItemIndex` for the virtualized thread. Virtuoso needs a
+ * positive number it can decrease when rows are prepended; this leaves room
+ * for far more history than a session can load.
+ */
+export const THREAD_FIRST_ITEM_INDEX_BASE = 1_000_000;
+
+/** Stable React / Virtuoso key for a thread render item. */
+export const getThreadItemKey = (item: MessageRenderItem): string => {
+	switch (item.kind) {
+		case "ctwa-attribution-card":
+			return "ctwa-attribution-card";
+		case "ctwa-inline-attribution":
+			return `ctwa-inline-${item.messageId}`;
+		case "date-separator":
+			return `date-${item.key}`;
+		case "group":
+			return `group-${item.group.messages[0]?.id ?? "empty"}`;
+		default:
+			return item.message.id;
+	}
+};
+
+export interface ThreadViewportAnchor {
+	readonly key: string;
+	/** Row top minus viewport top, in px (≤ 0 when partly scrolled out). */
+	readonly offset: number;
+}
+
+/**
+ * First thread row intersecting the visible viewport, read from DOM geometry.
+ * Virtuoso's `rangeChanged` cannot be used for this: it reports the first
+ * *rendered* row, which includes the `increaseViewportBy` overscan above the
+ * viewport (800px in the inbox) — for a short thread that is always row 0.
+ */
+export const getThreadViewportAnchor = (
+	scroller: HTMLElement,
+): ThreadViewportAnchor | null => {
+	const viewport = scroller.getBoundingClientRect();
+	if (viewport.bottom <= viewport.top) return null;
+	const rows = scroller.querySelectorAll<HTMLElement>(
+		`[${THREAD_ITEM_KEY_ATTRIBUTE}]`,
+	);
+	for (const row of rows) {
+		const bounds = row.getBoundingClientRect();
+		if (bounds.bottom > viewport.top && bounds.top < viewport.bottom) {
+			const key = row.getAttribute(THREAD_ITEM_KEY_ATTRIBUTE);
+			if (!key) return null;
+			return { key, offset: Math.min(0, bounds.top - viewport.top) };
+		}
 	}
 	return null;
 };
 
+/** Where a freshly mounted thread should start. */
+export type ThreadInitialLocation =
+	| { readonly index: "LAST"; readonly align: "end" }
+	| {
+			readonly index: number;
+			readonly align: "start" | "center";
+			readonly offset?: number;
+	  };
+
+export interface ResolvedThreadInitialLocation {
+	readonly location: ThreadInitialLocation;
+	/** True when the operator lands away from the latest message. */
+	readonly startsAwayFromBottom: boolean;
+	/** The remembered position that was restored, if any. */
+	readonly restored: InboxThreadScrollPosition | null;
+}
+
 /**
- * react-virtuoso `followOutput` gate (BORD-344 scroll-anchor).
- *
- * `followOutput` is invoked by Virtuoso whenever the item set OR an existing
- * item's measured size changes — which includes a late media load (e.g. an
- * outbound template header image swapping from opacity-0/absolute skeleton to
- * an in-flow <img>, growing the bubble). Passing a static `"smooth"` makes
- * Virtuoso re-anchor to the bottom on EVERY such growth, yanking the pane back
- * down/up to the changed message even when the operator has deliberately
- * scrolled away.
- *
- * By returning `false` when the operator is not pinned near the bottom, a late
- * image load can no longer steal their scroll position; only when they are
- * already at the bottom do we keep sticking.
+ * Opening a conversation lands on its latest message unless the operator
+ * scrolled up in it earlier this session (restore that exact row) or a search
+ * hit asks for a specific row. A remembered row that is no longer in the
+ * thread falls back to the latest message — never to the first one.
  */
-export const resolveFollowOutput = (isAtBottom: boolean): "smooth" | false =>
-	isAtBottom ? "smooth" : false;
+export const resolveThreadInitialLocation = ({
+	items,
+	remembered,
+	searchAnchorIndex,
+}: {
+	readonly items: readonly MessageRenderItem[];
+	readonly remembered: InboxThreadScrollPosition | null | undefined;
+	readonly searchAnchorIndex?: number | null;
+}): ResolvedThreadInitialLocation => {
+	if (
+		typeof searchAnchorIndex === "number" &&
+		searchAnchorIndex >= 0 &&
+		searchAnchorIndex < items.length
+	) {
+		return {
+			location: { index: searchAnchorIndex, align: "center" },
+			startsAwayFromBottom: true,
+			restored: null,
+		};
+	}
+	if (remembered) {
+		const index = items.findIndex(
+			(item) => getThreadItemKey(item) === remembered.anchorKey,
+		);
+		if (index >= 0) {
+			return {
+				location: {
+					index,
+					align: "start",
+					offset: Math.max(0, -remembered.anchorOffset),
+				},
+				startsAwayFromBottom: true,
+				restored: remembered,
+			};
+		}
+	}
+	return {
+		location: { index: "LAST", align: "end" },
+		startsAwayFromBottom: false,
+		restored: null,
+	};
+};
+
+const isMessageRow = (item: MessageRenderItem): boolean =>
+	item.kind === "message" || item.kind === "group";
+
+/**
+ * How many rows were inserted (positive) or removed (negative) above the
+ * first message row that both lists share. Drives Virtuoso's
+ * `firstItemIndex`, which keeps the visible rows in place when older history
+ * is prepended — e.g. the cached tail of a thread growing into the full
+ * `/messages` window. Date separators and the attribution card are skipped as
+ * reference rows because they keep their key while rows are inserted after
+ * them.
+ */
+export const resolvePrependedItemCount = (
+	previous: readonly MessageRenderItem[],
+	next: readonly MessageRenderItem[],
+): number => {
+	if (previous.length === 0 || next.length === 0) return 0;
+	const nextIndexByKey = new Map<string, number>();
+	for (let index = 0; index < next.length; index += 1) {
+		nextIndexByKey.set(getThreadItemKey(next[index]), index);
+	}
+	for (let index = 0; index < previous.length; index += 1) {
+		const item = previous[index];
+		if (!isMessageRow(item)) continue;
+		const nextIndex = nextIndexByKey.get(getThreadItemKey(item));
+		if (nextIndex === undefined) continue;
+		return nextIndex - index;
+	}
+	return 0;
+};
+
+const LOCAL_MESSAGE_ID_PREFIX = "local-";
+
+const latestMessageOf = (
+	items: readonly MessageRenderItem[],
+): MessageRenderItem | undefined => {
+	for (let index = items.length - 1; index >= 0; index -= 1) {
+		const item = items[index];
+		if (isMessageRow(item)) return item;
+	}
+	return undefined;
+};
+
+/** Newest message in the thread, used as the "seen" watermark. */
+export const getLatestThreadMessage = (
+	items: readonly MessageRenderItem[],
+): InboxThreadLastSeenMessage | null => {
+	const item = latestMessageOf(items);
+	if (!item) return null;
+	const message =
+		item.kind === "group"
+			? item.group.messages[item.group.messages.length - 1]
+			: item.kind === "message"
+				? item.message
+				: undefined;
+	return message ? { id: message.id, createdAt: message.createdAt } : null;
+};
+
+/**
+ * True when the operator just sent a message from this browser (an optimistic
+ * `local-…` outbound row became the newest row). Sending always brings the
+ * thread back to the bottom, like WhatsApp.
+ */
+export const hasNewLocalOutboundMessage = (
+	previous: readonly MessageRenderItem[],
+	next: readonly MessageRenderItem[],
+): boolean => {
+	const latest = latestMessageOf(next);
+	if (!latest || latest.kind !== "message") return false;
+	const { message } = latest;
+	if (message.direction !== "outbound") return false;
+	if (!message.id.startsWith(LOCAL_MESSAGE_ID_PREFIX)) return false;
+	const previousLatest = latestMessageOf(previous);
+	return (
+		!previousLatest ||
+		getThreadItemKey(previousLatest) !== getThreadItemKey(latest)
+	);
+};
+
+const toTimestamp = (value: string): number => {
+	const parsed = Date.parse(value);
+	return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
+};
+
+/**
+ * Messages newer than the watermark: the count on the scroll-to-bottom badge.
+ * Walks back from the newest row and stops at the watermark message. If that
+ * message is gone (an optimistic row replaced by its server copy), falls back
+ * to comparing timestamps.
+ */
+export const countMessagesAfter = (
+	items: readonly MessageRenderItem[],
+	lastSeen: InboxThreadLastSeenMessage | null,
+): number => {
+	if (!lastSeen) return 0;
+	const lastSeenAt = toTimestamp(lastSeen.createdAt);
+	let count = 0;
+	for (let index = items.length - 1; index >= 0; index -= 1) {
+		const item = items[index];
+		const messages =
+			item.kind === "group"
+				? item.group.messages
+				: item.kind === "message"
+					? [item.message]
+					: [];
+		for (let m = messages.length - 1; m >= 0; m -= 1) {
+			const message = messages[m];
+			if (message.id === lastSeen.id) return count;
+			if (toTimestamp(message.createdAt) <= lastSeenAt) return count;
+			count += 1;
+		}
+	}
+	return count;
+};

@@ -1812,6 +1812,10 @@
 				"fallbackName": "Conversazione",
 				"previous": "Tab precedenti",
 				"next": "Tab successive"
+			},
+			"scrollToBottom": {
+				"label": "Vai all'ultimo messaggio",
+				"labelWithCount": "Vai all'ultimo messaggio, {count, plural, one {# nuovo messaggio} other {# nuovi messaggi}}"
 			}
 		},
 		"assign": {

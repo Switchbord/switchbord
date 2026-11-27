@@ -1812,6 +1812,10 @@
 				"fallbackName": "Conversación",
 				"previous": "Pestañas anteriores",
 				"next": "Pestañas siguientes"
+			},
+			"scrollToBottom": {
+				"label": "Ir al último mensaje",
+				"labelWithCount": "Ir al último mensaje, {count, plural, one {# mensaje nuevo} other {# mensajes nuevos}}"
 			}
 		},
 		"assign": {

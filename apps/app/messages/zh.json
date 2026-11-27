@@ -1812,6 +1812,10 @@
 				"fallbackName": "对话",
 				"previous": "上一组标签",
 				"next": "下一组标签"
+			},
+			"scrollToBottom": {
+				"label": "滚动到最新消息",
+				"labelWithCount": "滚动到最新消息，{count} 条新消息"
 			}
 		},
 		"assign": {

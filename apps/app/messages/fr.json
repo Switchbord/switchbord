@@ -1812,6 +1812,10 @@
 				"fallbackName": "Conversation",
 				"previous": "Onglets précédents",
 				"next": "Onglets suivants"
+			},
+			"scrollToBottom": {
+				"label": "Aller au dernier message",
+				"labelWithCount": "Aller au dernier message, {count, plural, one {# nouveau message} other {# nouveaux messages}}"
 			}
 		},
 		"assign": {

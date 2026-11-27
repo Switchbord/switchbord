@@ -1812,6 +1812,10 @@
 				"fallbackName": "Konversation",
 				"previous": "Vorherige Tabs",
 				"next": "Nächste Tabs"
+			},
+			"scrollToBottom": {
+				"label": "Zur neuesten Nachricht scrollen",
+				"labelWithCount": "Zur neuesten Nachricht scrollen, {count, plural, one {# neue Nachricht} other {# neue Nachrichten}}"
 			}
 		},
 		"assign": {

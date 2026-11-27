@@ -83,7 +83,6 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { useConversationCacheEffect } from "@/components/inbox/use-conversation-cache-effect";
 import { useInboxIdleRefresh } from "@/components/inbox/use-inbox-idle-refresh";
 import { cancelGbAgentDraftRun } from "@/hooks/use-gb-agent-draft-stream";
@@ -349,10 +348,7 @@ import {
 import { MediaGrid } from "./inbox/message-media";
 import { PresenceIndicator } from "./inbox/presence-indicator";
 import {
-	NEAR_BOTTOM_THRESHOLD_PX,
-	resolveFollowOutput,
-	resolveMessagePaneScrollIntent,
-	resolveVirtualizedScrollCommand,
+	getThreadItemKey,
 	shouldRenderVirtualizedThread,
 } from "./inbox/scroll-helpers";
 import {
@@ -366,6 +362,7 @@ import {
 	type PendingSendRequest,
 	sendPendingMessage,
 } from "./inbox/send-queue";
+import { InboxThreadMessageList } from "./inbox/thread-message-list";
 import { useComposerAmber } from "./inbox/use-composer-amber";
 import { useComposerAutoPause } from "./inbox/use-composer-auto-pause";
 import {
@@ -978,7 +975,6 @@ export const InboxWorkspace = ({
 	const composeRef = useRef<HTMLTextAreaElement | null>(null);
 	const searchInputRef = useRef<HTMLInputElement | null>(null);
 	const fileInputRef = useRef<HTMLInputElement | null>(null);
-	const messageVirtuosoRef = useRef<VirtuosoHandle | null>(null);
 	const draftWithMeShortcutButtonRef = useRef<HTMLButtonElement | null>(null);
 
 	// Mark the conversation the operator just left as read.
@@ -1496,8 +1492,9 @@ export const InboxWorkspace = ({
 	});
 	// BORD-812 Step 3/5 still hold: first paint comes from `threadMessages`
 	// (live cache when warm; otherwise the 0–1 row list preview), and the
-	// scroll-intent effect materializes 0/1 → N as a single bottom/restore
-	// snap so we never stick the 1-row DESC preview as a permanent thread.
+	// thread list (InboxThreadMessageList) keeps the 0/1 → N materialization
+	// on the latest message (or the remembered row) in a single snap, so we
+	// never stick the 1-row DESC preview as a permanent thread.
 	// The intermediate pulse skeleton was removed: on modern paths the ordered
 	// window resolves in tens of ms, so 12–24 animate-pulse bars looked like a
 	// UI glitch rather than a wait state. Warm re-open paints full history from
@@ -1551,7 +1548,9 @@ export const InboxWorkspace = ({
 		renderItemCount: selectedMessageRenderModel?.items.length ?? 0,
 	});
 
-	const selectedThreadItemCount = selectedMessageRenderModel?.items.length ?? 0;
+	const clearPendingSearchAnchor = useCallback(() => {
+		setPendingSearchAnchor(null);
+	}, []);
 	const pendingSearchAnchorItemIndex = useMemo(() => {
 		const anchor = pendingSearchAnchor;
 		if (
@@ -4437,85 +4436,6 @@ export const InboxWorkspace = ({
 		};
 	}, [fetchPendingDrafts, selectedConversation?.id, draftsEndpointMissing]);
 
-	// Auto-scroll to newest message when conversation opens or messages arrive.
-	// Default to the bottom for a newly selected thread unless the operator has
-	// scrolled in that conversation before. Keep the pane bottom-stuck while the
-	// one-message list preview hydrates into the full historical thread.
-	const prevMessageCountRef = useRef(0);
-	const prevConversationIdRef = useRef<string | null>(null);
-	const conversationScrollPositionsRef = useRef<Map<string, number>>(new Map());
-	const restoredConversationIdRef = useRef<string | null>(null);
-
-	useLayoutEffect(() => {
-		const prevConvId = prevConversationIdRef.current;
-		const currConvId = selectedConversation?.id ?? null;
-		// BORD-812 Step 5: the scroll-intent effect MUST read the SAME array
-		// the renderer paints (`threadMessages`), not `selectedConversation
-		// .messages`. Previously it keyed off the React-state copy, which is
-		// the 1-row DESC preview (or, under liveQuery, empty) while the real
-		// ordered window flows through `threadMessages`/`liveConversation`.
-		// Wiring them to different arrays meant the effect never re-anchored
-		// to the bottom when the full history landed. Now the count/last
-		// message are derived from `threadMessages`, so the preview/empty→full
-		// materialization fires `resolveMessagePaneScrollIntent` exactly once
-		// and resolves to "bottom" (or "restore") on the first full frame.
-		const messageCount = threadMessages.length;
-		const renderItemCount = selectedThreadItemCount;
-		const lastMessage =
-			messageCount > 0 ? threadMessages[messageCount - 1] : undefined;
-		const rememberedIndex = currConvId
-			? conversationScrollPositionsRef.current.get(currConvId)
-			: undefined;
-		const hasRememberedScrollPosition =
-			typeof rememberedIndex === "number" &&
-			restoredConversationIdRef.current !== currConvId;
-		const latestMessageDirection =
-			lastMessage?.direction === "inbound" ||
-			lastMessage?.direction === "outbound"
-				? lastMessage.direction
-				: null;
-		const intent = resolveMessagePaneScrollIntent({
-			previousConversationId: prevConvId,
-			currentConversationId: currConvId,
-			previousMessageCount: prevMessageCountRef.current,
-			currentMessageCount: messageCount,
-			latestMessageDirection,
-			hasRememberedScrollPosition,
-			viewportMetrics: null,
-		});
-		const command = resolveVirtualizedScrollCommand({
-			intent,
-			rememberedIndex,
-		});
-		const searchAnchorIndex = pendingSearchAnchorItemIndex;
-		if (typeof searchAnchorIndex === "number" && renderItemCount > 0) {
-			messageVirtuosoRef.current?.scrollToIndex({
-				index: searchAnchorIndex,
-				align: "center",
-				behavior: "auto",
-			});
-			setPendingSearchAnchor(null);
-		} else if (command && renderItemCount > 0) {
-			messageVirtuosoRef.current?.scrollToIndex({
-				index: command.index === "LAST" ? renderItemCount - 1 : command.index,
-				align: command.align,
-				behavior: "auto",
-			});
-			if (currConvId && intent === "bottom") {
-				conversationScrollPositionsRef.current.delete(currConvId);
-			}
-			if (currConvId) restoredConversationIdRef.current = currConvId;
-		}
-
-		prevMessageCountRef.current = messageCount;
-		prevConversationIdRef.current = currConvId;
-	}, [
-		selectedConversation?.id,
-		threadMessages,
-		selectedThreadItemCount,
-		pendingSearchAnchorItemIndex,
-	]);
-
 	const acceptPendingDraft = useCallback(
 		async (draft: PendingDraft) => {
 			const cid = selectedConversationIdRef.current;
@@ -5373,8 +5293,10 @@ export const InboxWorkspace = ({
 											if (!renderModel) return null;
 											// Always paint from the real message model — warm cache
 											// (full history), cold preview (0–1 rows), or empty pane —
-											// never the intermediate pulse skeleton. Scroll anchored
-											// on preview/empty→full via resolveMessagePaneScrollIntent.
+											// never the intermediate pulse skeleton. Scrolling (open at
+											// the latest or remembered row, follow new messages, the
+											// scroll-to-bottom button) lives in InboxThreadMessageList,
+											// mounted once per conversation.
 											const renderItems = renderModel.items;
 											const lightboxItems = renderModel.lightboxItems;
 											const lightboxIndex = lightboxMessageId
@@ -5483,28 +5405,13 @@ export const InboxWorkspace = ({
 											return (
 												<>
 													{shouldVirtualizeSelectedThread ? (
-														<Virtuoso
-															ref={messageVirtuosoRef}
-															className="h-full"
-															data={renderItems}
-															followOutput={resolveFollowOutput}
-															atBottomThreshold={NEAR_BOTTOM_THRESHOLD_PX}
-															increaseViewportBy={{ top: 800, bottom: 800 }}
-															initialTopMostItemIndex={Math.max(
-																0,
-																renderItems.length - 1,
-															)}
-															itemContent={(_index, item) =>
-																renderThreadItem(item)
-															}
-															rangeChanged={({ startIndex }) => {
-																if (selectedConversation?.id) {
-																	conversationScrollPositionsRef.current.set(
-																		selectedConversation.id,
-																		startIndex,
-																	);
-																}
-															}}
+														<InboxThreadMessageList
+															key={selectedConversation.id}
+															conversationId={selectedConversation.id}
+															items={renderItems}
+															renderItem={renderThreadItem}
+															searchAnchorIndex={pendingSearchAnchorItemIndex}
+															onSearchAnchorHandled={clearPendingSearchAnchor}
 														/>
 													) : (
 														<ScrollArea className="h-full">
@@ -5516,23 +5423,11 @@ export const InboxWorkspace = ({
 															  Virtuoso path above already provides equivalent slack
 															  via its increaseViewportBy. */}
 															<div className="space-y-1 pt-5 pb-64">
-																{renderItems.map((item) => {
-																	const key =
-																		item.kind === "ctwa-attribution-card"
-																			? "ctwa-attribution-card"
-																			: item.kind === "ctwa-inline-attribution"
-																				? `ctwa-inline-${item.messageId}`
-																				: item.kind === "date-separator"
-																					? `date-${item.key}`
-																					: item.kind === "group"
-																						? `group-${item.group.messages[0]?.id ?? "empty"}`
-																						: item.message.id;
-																	return (
-																		<div key={key}>
-																			{renderThreadItem(item)}
-																		</div>
-																	);
-																})}
+																{renderItems.map((item) => (
+																	<div key={getThreadItemKey(item)}>
+																		{renderThreadItem(item)}
+																	</div>
+																))}
 															</div>
 														</ScrollArea>
 													)}

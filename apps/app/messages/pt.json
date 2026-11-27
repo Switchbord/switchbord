@@ -1812,6 +1812,10 @@
 				"fallbackName": "Conversa",
 				"previous": "Abas anteriores",
 				"next": "Próximas abas"
+			},
+			"scrollToBottom": {
+				"label": "Ir para a mensagem mais recente",
+				"labelWithCount": "Ir para a mensagem mais recente, {count, plural, one {# nova mensagem} other {# novas mensagens}}"
 			}
 		},
 		"assign": {

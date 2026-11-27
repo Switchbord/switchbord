@@ -2,6 +2,32 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.204 — 2026-11-27
+
+### Fixed
+
+- Switching between chats in the inbox no longer jumps to the first message. A chat now opens on its latest message. If you scrolled up in that chat earlier in the session, it reopens on the row you were reading. The old pane saved Virtuoso's first rendered row, including 800px of overscan above the screen, every time the visible rows changed, even at the bottom. For a short chat that row is always the first message. One list was also shared by all chats, so a save during a switch could be filed under the wrong chat. Each chat now gets its own list, and the pane saves the first visible row with its pixel offset, in memory per chat, only while you are scrolled up.
+- Incoming messages no longer pull you down while you read older messages. At the bottom, new messages, and media that finishes loading, keep the view on the latest message. Sending a message still brings you back to the bottom.
+- Older messages that load above the current view keep the visible rows in place.
+
+### Added
+
+- A round scroll-to-bottom button appears in the chat while you are scrolled up, like on WhatsApp. It shows how many new messages arrived since you left the bottom, scrolls smoothly to the latest message and clears the count. It can be used with the keyboard and has a label in all 7 languages.
+
+## v0.18.202 — 2026-11-27
+
+### Fixed
+
+- Account-level WhatsApp webhooks are now stored and processed. These are `account_update`, `account_alerts`, `account_review_update`, `business_capability_update`, `phone_number_name_update` and `phone_number_quality_update`. They carry no phone number ID, so they were rejected with a 503, and Meta kept retrying them. When a delivery has no phone number, each is now routed by its WhatsApp Business Account to the workspace that owns it. For `account_update`, that account is read from `waba_info` when present, because on Marketing Messages API events `entry.id` is a business portfolio ID; otherwise `entry.id` is used. The existing rules still apply: the `?w=` hint never overrides the owning workspace, a lookup error is retried, and storage is pinned to the verifying workspace.
+- A signed webhook delivery is now refused if an `account_update` in it names a WhatsApp Business Account that another workspace actively uses. The worker applies Marketing Messages API activation and ad-account links by account alone, so before this fix a batch routed by one workspace's phone number could turn on the Marketing Messages API for another tenant. Deactivated channels don't count, so an account that moved workspaces keeps receiving its webhooks.
+- Marketing Messages API activation is limited to the workspace that verified the event, and a failed write is now reported. Previously it updated every channel with the payload's WhatsApp Business Account ID and ignored write errors.
+- Removed the Marketing Messages API "Get onboarding link" button. It called a Graph endpoint that does not exist (`/{waba}/mm_lite_intent`). Meta's Intent API is only available to Solution Partners. When a business uses its own Meta app, an admin accepts the terms in WhatsApp Manager or in the App Dashboard Quickstart.
+
+### Added
+
+- WhatsApp Settings → Marketing Messages API shows the live onboarding status of the WhatsApp Business Account and its business portfolio. It links to WhatsApp Manager and the App Dashboard for the account. "Refresh from Meta" turns the Marketing Messages API on in Switchbord once Meta reports the account as onboarded, so activation no longer depends on the confirmation webhook arriving.
+- WhatsApp Settings → Connection shows whether Meta can deliver webhooks: whether the WhatsApp Business Account is subscribed to the app that issued the access token, and whether the callback URL Meta uses for the number points to Switchbord. "Subscribe WABA to app" fixes the subscription, and setup steps cover the callback. Switchbord subscribes only after confirming the account is not already subscribed, so an existing callback override is never replaced. Requests, including "Refresh from Meta", are signed with the App Secret only when the Meta app requires it.
+
 ## v0.18.203 — 2026-11-28
 
 ### Security
