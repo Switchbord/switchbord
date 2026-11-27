@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.200 — 2026-11-27
+
+- WhatsApp Getting Started can sign read-only phone discovery with the Meta App Secret configured for the workspace default token. The terminal checker supports the same read with `--app-secret-proof` and hidden prompts. An explicit proof error is reported separately from an unavailable account; a failed or partial read is not a phone match.
+
 ## v0.18.199 — 2026-11-26
 
 ### Added
