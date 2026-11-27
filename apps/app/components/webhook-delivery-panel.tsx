@@ -23,6 +23,7 @@ const KNOWN_ERRORS = new Set([
 	"channel_missing_waba",
 	"missing_access_token",
 	"meta_subscribe_failed",
+	"subscription_state_unknown",
 ]);
 
 export const WebhookDeliveryPanel = ({
@@ -111,9 +112,14 @@ export const WebhookDeliveryPanel = ({
 
 	const copyExpected = useCallback(async () => {
 		if (!state?.expectedCallbackUrl) return;
-		await navigator.clipboard.writeText(state.expectedCallbackUrl);
-		setCopied(true);
-		setTimeout(() => setCopied(false), 1500);
+		try {
+			await navigator.clipboard.writeText(state.expectedCallbackUrl);
+			setCopied(true);
+			setTimeout(() => setCopied(false), 1500);
+		} catch {
+			// Clipboard unavailable (permissions, insecure context): the URL stays
+			// visible for manual copy.
+		}
 	}, [state?.expectedCallbackUrl]);
 
 	const okBadge = (label: string) => (
@@ -173,7 +179,11 @@ export const WebhookDeliveryPanel = ({
 				</Button>
 			</div>
 
-			{error ? <p className="text-xs text-destructive">{error}</p> : null}
+			{error ? (
+				<p className="text-xs text-destructive" role="alert">
+					{error}
+				</p>
+			) : null}
 
 			{/* 1. WABA subscribed to the token's app */}
 			<div className="space-y-1.5">

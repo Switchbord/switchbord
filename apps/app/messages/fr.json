@@ -830,7 +830,8 @@
 					"channel_missing_waba": "Enregistrez d’abord l’ID du compte WhatsApp Business de ce canal.",
 					"missing_access_token": "Enregistrez d’abord un jeton d’accès Meta pour ce compte.",
 					"meta_subscribe_failed": "Meta a refusé l’abonnement ({detail}).",
-					"generic": "Impossible de vérifier la livraison des webhooks ({errorCode})."
+					"generic": "Impossible de vérifier la livraison des webhooks ({errorCode}).",
+					"subscription_state_unknown": "Impossible de confirmer l’abonnement actuel : rien n’a été modifié. Vérifiez à nouveau, puis réessayez."
 				}
 			}
 		},

@@ -98,3 +98,41 @@ export const lookupWorkspaceByWabaIdInSupabase = async (
 		return LOOKUP_ERROR;
 	}
 };
+
+/**
+ * Every workspace that has a Meta channel on this WABA, active or not. Meta
+ * webhook ingest refuses a verified delivery that references a WABA owned by
+ * any workspace other than the one that verified it (the worker's
+ * account_update handling writes by WABA). Unlike the routing lookups, a
+ * shared WABA lists all of its workspaces instead of reading as not_found.
+ */
+export type WabaOwnersLookup =
+	| { readonly kind: "ok"; readonly workspaceIds: readonly string[] }
+	| { readonly kind: "error" };
+
+export const listWorkspacesOwningWabaInSupabase = async (
+	admin: SupabaseClient<Database>,
+	wabaId: string,
+): Promise<WabaOwnersLookup> => {
+	try {
+		// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
+		const channels = await (admin as any)
+			.from("channels")
+			.select("workspace_id")
+			.eq("waba_id", wabaId)
+			.eq("provider", "meta_whatsapp_cloud");
+		if (channels.error) {
+			return { kind: "error" };
+		}
+		const workspaceIds = [
+			...new Set(
+				((channels.data ?? []) as WorkspaceRow[])
+					.map((row) => row.workspace_id)
+					.filter((id): id is string => Boolean(id)),
+			),
+		];
+		return { kind: "ok", workspaceIds };
+	} catch {
+		return { kind: "error" };
+	}
+};

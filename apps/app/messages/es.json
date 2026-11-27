@@ -830,7 +830,8 @@
 					"channel_missing_waba": "Guarda primero el ID de la cuenta de WhatsApp Business de este canal.",
 					"missing_access_token": "Guarda primero un token de acceso de Meta para esta cuenta.",
 					"meta_subscribe_failed": "Meta rechazó la suscripción ({detail}).",
-					"generic": "No se pudo comprobar la entrega de webhooks ({errorCode})."
+					"generic": "No se pudo comprobar la entrega de webhooks ({errorCode}).",
+					"subscription_state_unknown": "No se pudo confirmar la suscripción actual, así que no se cambió nada. Comprueba de nuevo y vuelve a intentarlo."
 				}
 			}
 		},

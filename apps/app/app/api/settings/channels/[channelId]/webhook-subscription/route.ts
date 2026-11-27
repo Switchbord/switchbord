@@ -10,8 +10,8 @@ import { settingsAuthErrorResponse } from "@/lib/settings-auth-errors";
 // Webhook delivery prerequisites on Meta's side for one channel.
 // GET  = is the WABA subscribed to the token's app, and which callback URL
 //        does Meta use for the number (zero writes).
-// POST = subscribe the WABA to the token's app (POST /{waba}/subscribed_apps),
-//        then re-read. Idempotent on Meta's side.
+// POST = subscribe the WABA to the token's app (POST /{waba}/subscribed_apps)
+//        only when a fresh read says it is not subscribed, then re-read.
 // The access token and App Secret never appear in a response or log.
 
 type RouteContext = {
@@ -58,6 +58,19 @@ export const POST = async (_request: Request, context: RouteContext) => {
 			return NextResponse.json(
 				{ error: resolved.error },
 				{ status: resolved.status, headers: noStore },
+			);
+		}
+		// Read first and write only when Meta says the token's app is not
+		// subscribed: a POST without override_callback_uri must never replace an
+		// existing subscription (e.g. an Embedded Signup callback override).
+		const before = await readWebhookSubscription(resolved.context);
+		if (before.subscribed === true) {
+			return NextResponse.json(before, { headers: noStore });
+		}
+		if (before.subscribed === null) {
+			return NextResponse.json(
+				{ error: "subscription_state_unknown", state: before },
+				{ status: 409, headers: noStore },
 			);
 		}
 		const result = await subscribeWebhook(resolved.context);

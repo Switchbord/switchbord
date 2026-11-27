@@ -46,8 +46,10 @@ import {
 } from "./adapters/meta-phone-numbers";
 import type { TemplateVersionPerformanceRollupOptions } from "./adapters/template-version-performance";
 import {
+	listWorkspacesOwningWabaInSupabase,
 	lookupWorkspaceByPhoneNumberIdInSupabase,
 	lookupWorkspaceByWabaIdInSupabase,
+	type WabaOwnersLookup,
 	type WebhookWorkspaceLookup,
 } from "./adapters/webhook-routing";
 
@@ -1743,7 +1745,10 @@ export const resolveWorkspaceSecret = async (
 	});
 };
 
-export type { WebhookWorkspaceLookup } from "./adapters/webhook-routing";
+export type {
+	WabaOwnersLookup,
+	WebhookWorkspaceLookup,
+} from "./adapters/webhook-routing";
 export {
 	readWorkspaceSecret,
 	resolveWorkspaceByVerifyToken,
@@ -1765,6 +1770,20 @@ export const lookupWorkspaceByPhoneNumberId = async (
 		return await lookupWorkspaceByPhoneNumberIdInSupabase(
 			createAdminClient(),
 			phoneNumberId,
+		);
+	} catch {
+		return { kind: "error" };
+	}
+};
+
+/** Every workspace with a Meta channel on this WABA; see webhook-routing. */
+export const listWorkspacesOwningWaba = async (
+	wabaId: string,
+): Promise<WabaOwnersLookup> => {
+	try {
+		return await listWorkspacesOwningWabaInSupabase(
+			createAdminClient(),
+			wabaId,
 		);
 	} catch {
 		return { kind: "error" };

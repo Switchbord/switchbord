@@ -18,18 +18,12 @@ import {
 	createAdminClient,
 	getSettingsOverview,
 	markWabaMmApiOnboarded,
+	readWorkspaceSecret,
 	resolveWabaManagementAccessToken,
 } from "@repo/database";
-import { resolveProviderApiVersion } from "@repo/whatsapp";
 import { NextResponse } from "next/server";
+import { metaGraphRequest } from "@/lib/meta-webhook-subscription";
 import { requireChannelConfigAccess } from "@/lib/settings-auth";
-
-type GraphError = {
-	readonly code?: number;
-	readonly type?: string;
-	readonly message?: string;
-	readonly fbtrace_id?: string;
-};
 
 type WabaStatusResponse = {
 	readonly marketing_messages_onboarding_status?: string;
@@ -40,39 +34,6 @@ type WabaStatusResponse = {
 			readonly status?: string;
 		};
 	};
-	readonly error?: GraphError;
-};
-
-const graphGet = async <T>(
-	url: string,
-	accessToken: string,
-): Promise<{ ok: true; data: T } | { ok: false; error: GraphError }> => {
-	try {
-		const res = await fetch(url, {
-			headers: { Authorization: `Bearer ${accessToken}` },
-			cache: "no-store",
-			signal: AbortSignal.timeout(10_000),
-		});
-		const body = (await res.json().catch(() => ({}))) as T & {
-			error?: GraphError;
-		};
-		if (!res.ok || body.error) {
-			const e = body.error ?? {};
-			return {
-				ok: false,
-				error: {
-					code: e.code,
-					type: e.type,
-					message:
-						typeof e.message === "string" ? e.message.slice(0, 300) : undefined,
-					fbtrace_id: e.fbtrace_id,
-				},
-			};
-		}
-		return { ok: true, data: body };
-	} catch {
-		return { ok: false, error: { message: "graph_request_failed" } };
-	}
 };
 
 const upper = (value: unknown) =>
@@ -99,15 +60,27 @@ export const POST = async () => {
 			);
 		}
 
-		const base = `https://graph.facebook.com/${resolveProviderApiVersion()}`;
+		// Signed with appsecret_proof only if the tenant's app requires it.
+		const appSecret = (
+			await readWorkspaceSecret({
+				workspaceId,
+				kind: "webhook-signing-secret",
+				allowMissing: true,
+			}).catch(() => undefined)
+		)?.trim();
+		const credentials = { accessToken, appSecret: appSecret || undefined };
 		const [status, app] = await Promise.all([
-			graphGet<WabaStatusResponse>(
-				`${base}/${encodeURIComponent(wabaId)}?fields=marketing_messages_onboarding_status,owner_business_info`,
-				accessToken,
+			metaGraphRequest<WabaStatusResponse>(
+				credentials,
+				"GET",
+				encodeURIComponent(wabaId),
+				{ fields: "marketing_messages_onboarding_status,owner_business_info" },
 			),
-			graphGet<{ id?: string; name?: string }>(
-				`${base}/app?fields=id,name`,
-				accessToken,
+			metaGraphRequest<{ id?: string; name?: string }>(
+				credentials,
+				"GET",
+				"app",
+				{ fields: "id,name" },
 			),
 		]);
 		if (!status.ok) {
@@ -123,7 +96,14 @@ export const POST = async () => {
 		const business = status.data.owner_business_info;
 		let activatedNow = false;
 		let refreshedOverview = overview;
-		if (onboardingStatus === "ONBOARDED" && !overview.channel.mmApiTosSigned) {
+		// Reconcile every channel of this workspace on the WABA, not only the
+		// primary one; idempotent, so it writes only while one is still inactive.
+		const inactiveOnWaba =
+			!overview.channel.mmApiTosSigned ||
+			(overview.channels ?? []).some(
+				(item) => item.wabaId === wabaId && !item.mmApiTosSigned,
+			);
+		if (onboardingStatus === "ONBOARDED" && inactiveOnWaba) {
 			const updated = await markWabaMmApiOnboarded(admin, {
 				workspaceId,
 				wabaId,

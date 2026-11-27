@@ -119,8 +119,20 @@ export const resolveWebhookSubscriptionContext = async (
 const needsProof = (error: GraphError) =>
 	typeof error.message === "string" && /appsecret_proof/i.test(error.message);
 
-const graphCall = async <T>(
-	context: WebhookSubscriptionContext,
+/** Credentials for one Graph call: the token and, optionally, its app's secret. */
+export type MetaGraphCredentials = {
+	readonly accessToken: string;
+	readonly appSecret?: string;
+};
+
+/**
+ * One Graph request with the workspace's token. Unsigned first; retried once,
+ * signed with `appsecret_proof`, only when Meta says the proof is required and
+ * an App Secret is saved. Errors carry Meta's code/message (300 chars), never
+ * the token, secret or request URL.
+ */
+export const metaGraphRequest = async <T>(
+	context: MetaGraphCredentials,
 	method: "GET" | "POST",
 	path: string,
 	query: Record<string, string> = {},
@@ -188,7 +200,7 @@ export const readWebhookSubscription = async (
 	fetchFn: typeof fetch = fetch,
 ): Promise<WebhookSubscriptionState> => {
 	const [apps, app, config] = await Promise.all([
-		graphCall<{
+		metaGraphRequest<{
 			data?: Array<{ whatsapp_business_api_data?: Record<string, unknown> }>;
 		}>(
 			context,
@@ -197,7 +209,7 @@ export const readWebhookSubscription = async (
 			{},
 			fetchFn,
 		),
-		graphCall<{ id?: string; name?: string }>(
+		metaGraphRequest<{ id?: string; name?: string }>(
 			context,
 			"GET",
 			"app",
@@ -205,7 +217,7 @@ export const readWebhookSubscription = async (
 			fetchFn,
 		),
 		context.phoneNumberId
-			? graphCall<{ webhook_configuration?: Record<string, unknown> }>(
+			? metaGraphRequest<{ webhook_configuration?: Record<string, unknown> }>(
 					context,
 					"GET",
 					encodeURIComponent(context.phoneNumberId),
@@ -253,12 +265,12 @@ export const readWebhookSubscription = async (
 		wabaId: context.wabaId,
 		tokenApp,
 		subscribedApps,
+		// Unknown (null) unless both the list and the token's app were read: any
+		// other app on the list (e.g. a previous provider's) is not our delivery.
 		subscribed:
 			apps.ok && tokenApp
 				? subscribedApps.some((item) => item.id === tokenApp.id)
-				: apps.ok && !tokenApp
-					? subscribedApps.length > 0
-					: null,
+				: null,
 		expectedCallbackUrl: expected,
 		callback,
 		callbackMatches: callback ? effective === expected : null,
@@ -271,7 +283,7 @@ export const subscribeWebhook = async (
 	context: WebhookSubscriptionContext,
 	fetchFn: typeof fetch = fetch,
 ): Promise<GraphResult<{ success?: boolean }>> =>
-	graphCall<{ success?: boolean }>(
+	metaGraphRequest<{ success?: boolean }>(
 		context,
 		"POST",
 		`${encodeURIComponent(context.wabaId)}/subscribed_apps`,

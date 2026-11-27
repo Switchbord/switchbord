@@ -2152,11 +2152,16 @@ const MmApiSection = () => {
 				</div>
 
 				{statusError ? (
-					<p className="text-xs text-destructive">{statusError}</p>
+					<p className="text-xs text-destructive" role="alert">
+						{statusError}
+					</p>
 				) : null}
 
 				{mmStatus?.activatedNow ? (
-					<p className="text-xs text-emerald-700 dark:text-emerald-400">
+					<p
+						className="text-xs text-emerald-700 dark:text-emerald-400"
+						role="status"
+					>
 						{t("activatedNow")}
 					</p>
 				) : null}

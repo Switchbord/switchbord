@@ -830,7 +830,8 @@
 					"channel_missing_waba": "Save this channel’s WhatsApp Business Account ID first.",
 					"missing_access_token": "Save a Meta access token for this account first.",
 					"meta_subscribe_failed": "Meta refused the subscription ({detail}).",
-					"generic": "Could not check webhook delivery ({errorCode})."
+					"generic": "Could not check webhook delivery ({errorCode}).",
+					"subscription_state_unknown": "Couldn’t confirm the current subscription, so nothing was changed. Check again, then retry."
 				}
 			}
 		},

@@ -830,7 +830,8 @@
 					"channel_missing_waba": "Speichere zuerst die WhatsApp-Business-Konto-ID dieses Kanals.",
 					"missing_access_token": "Speichere zuerst ein Meta-Zugriffstoken für dieses Konto.",
 					"meta_subscribe_failed": "Meta hat das Abonnement abgelehnt ({detail}).",
-					"generic": "Die Webhook-Zustellung konnte nicht geprüft werden ({errorCode})."
+					"generic": "Die Webhook-Zustellung konnte nicht geprüft werden ({errorCode}).",
+					"subscription_state_unknown": "Das aktuelle Abonnement konnte nicht bestätigt werden, daher wurde nichts geändert. Prüfe erneut und versuche es dann noch einmal."
 				}
 			}
 		},

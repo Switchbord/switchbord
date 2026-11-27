@@ -8,6 +8,7 @@
 // error is a retriable 503, and storage is pinned to the verifying workspace.
 import { createHmac } from "node:crypto";
 import {
+	listWorkspacesOwningWaba,
 	lookupWorkspaceByPhoneNumberId,
 	lookupWorkspaceByWabaId,
 	queueOutboxJob,
@@ -18,7 +19,10 @@ import {
 } from "@repo/database";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "../app/webhooks/meta/route";
-import { extractAccountLevelWabaId } from "../lib/meta-webhook";
+import {
+	extractAccountLevelWabaId,
+	extractReferencedWabaIds,
+} from "../lib/meta-webhook";
 
 const OWNER = "ws-owner";
 const ATTACKER = "ws-attacker";
@@ -128,17 +132,6 @@ describe("extractAccountLevelWabaId", () => {
 	});
 
 	it("returns nothing when ambiguous, missing or non-numeric", () => {
-		// account_update without waba_info: entry.id may be a business id.
-		expect(
-			extractAccountLevelWabaId({
-				entry: [
-					{
-						id: BUSINESS,
-						changes: [{ field: "account_update", value: { event: "X" } }],
-					},
-				],
-			}),
-		).toBeUndefined();
 		// Two WABAs in one delivery.
 		expect(
 			extractAccountLevelWabaId({
@@ -166,6 +159,56 @@ describe("extractAccountLevelWabaId", () => {
 	});
 });
 
+describe("account_update without waba_info", () => {
+	it("falls back to entry.id (the WABA, per Meta's account_update reference)", () => {
+		expect(
+			extractAccountLevelWabaId({
+				entry: [
+					{
+						id: WABA,
+						changes: [
+							{
+								field: "account_update",
+								value: { event: "ACCOUNT_VIOLATION" },
+							},
+						],
+					},
+				],
+			}),
+		).toBe(WABA);
+	});
+});
+
+describe("extractReferencedWabaIds", () => {
+	it("lists every numeric WABA across account-level and template changes", () => {
+		const other = "1000000000000999";
+		expect(
+			extractReferencedWabaIds({
+				entry: [
+					{
+						id: BUSINESS,
+						changes: [
+							{
+								field: "account_update",
+								value: {
+									event: "MM_LITE_TERMS_SIGNED",
+									waba_info: { waba_id: other },
+								},
+							},
+						],
+					},
+					{ id: "x", changes: [{ field: "account_alerts", value: {} }] },
+					{ id: WABA, changes: [{ field: "message_template_status_update" }] },
+					{
+						id: "1000000000000777",
+						changes: [{ field: "messages", value: {} }],
+					},
+				],
+			}).sort(),
+		).toEqual([other, WABA].sort());
+	});
+});
+
 describe("account-level webhooks route by WABA (MM API terms signed)", () => {
 	beforeEach(() => {
 		delete process.env.WEBHOOK_SIGNATURE_SECRET;
@@ -182,6 +225,13 @@ describe("account-level webhooks route by WABA (MM API terms signed)", () => {
 				kind === "webhook-signing-secret" ? SECRETS[workspaceId] : undefined,
 		);
 		mockWabaLookup("not_found");
+		vi.mocked(listWorkspacesOwningWaba).mockReset();
+		vi.mocked(listWorkspacesOwningWaba).mockImplementation(
+			async (id: string) => ({
+				kind: "ok",
+				workspaceIds: id === WABA ? [OWNER] : [],
+			}),
+		);
 	});
 
 	afterEach(() => {
@@ -255,6 +305,111 @@ describe("account-level webhooks route by WABA (MM API terms signed)", () => {
 		expect(lastRecordedInput()).toMatchObject({
 			workspaceId: OWNER,
 			wabaId: WABA,
+		});
+	});
+
+	it("refuses a batch pinned by the attacker's phone that names another tenant's WABA", async () => {
+		const VICTIM = "ws-victim";
+		const VICTIM_WABA = "1000000000000555";
+		vi.mocked(lookupWorkspaceByPhoneNumberId).mockResolvedValue({
+			kind: "found",
+			workspaceId: ATTACKER,
+		});
+		vi.mocked(listWorkspacesOwningWaba).mockImplementation(
+			async (id: string) => ({
+				kind: "ok",
+				workspaceIds: id === VICTIM_WABA ? [VICTIM] : [],
+			}),
+		);
+		const body = JSON.stringify({
+			object: "whatsapp_business_account",
+			entry: [
+				{
+					id: "1000000000000444",
+					changes: [
+						{
+							field: "messages",
+							value: {
+								messaging_product: "whatsapp",
+								metadata: { phone_number_id: "1000000000000333" },
+								messages: [],
+							},
+						},
+					],
+				},
+				{
+					id: BUSINESS,
+					changes: [
+						{
+							field: "account_update",
+							value: {
+								event: "MM_LITE_TERMS_SIGNED",
+								waba_info: { waba_id: VICTIM_WABA },
+							},
+						},
+					],
+				},
+				{ id: "x", changes: [{ field: "account_alerts", value: {} }] },
+			],
+		});
+
+		const response = await post(body, {
+			hint: ATTACKER,
+			secret: SECRETS[ATTACKER],
+		});
+
+		expect(response.status).toBe(503);
+		expect(recordWebhookEvent).not.toHaveBeenCalled();
+		expect(queueOutboxJob).not.toHaveBeenCalled();
+		expect(listWorkspacesOwningWaba).toHaveBeenCalledWith(VICTIM_WABA);
+	});
+
+	it("an owner-lookup error is a retriable 503, never stored", async () => {
+		mockWabaLookup({ found: OWNER });
+		vi.mocked(listWorkspacesOwningWaba).mockResolvedValue({ kind: "error" });
+
+		const response = await post(termsSigned(), {
+			hint: OWNER,
+			secret: SECRETS[OWNER],
+		});
+
+		expect(response.status).toBe(503);
+		expect(recordWebhookEvent).not.toHaveBeenCalled();
+	});
+
+	it("a messages batch keeps routing by its phone; an account-level change on the same WABA does not pin by WABA", async () => {
+		vi.mocked(lookupWorkspaceByPhoneNumberId).mockResolvedValue({
+			kind: "found",
+			workspaceId: OWNER,
+		});
+		const body = JSON.stringify({
+			object: "whatsapp_business_account",
+			entry: [
+				{
+					id: WABA,
+					changes: [
+						{
+							field: "messages",
+							value: {
+								messaging_product: "whatsapp",
+								metadata: { phone_number_id: "1000000000000333" },
+								messages: [],
+							},
+						},
+						{ field: "phone_number_quality_update", value: {} },
+					],
+				},
+			],
+		});
+
+		const response = await post(body, { hint: OWNER, secret: SECRETS[OWNER] });
+
+		expect(response.status).toBe(200);
+		expect(lookupWorkspaceByWabaId).not.toHaveBeenCalled();
+		expect(lastRecordedInput()).toMatchObject({
+			workspaceId: OWNER,
+			phoneNumberId: "1000000000000333",
+			wabaId: undefined,
 		});
 	});
 });

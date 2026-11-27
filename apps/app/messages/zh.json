@@ -830,7 +830,8 @@
 					"channel_missing_waba": "请先保存此渠道的 WhatsApp Business 账户 ID。",
 					"missing_access_token": "请先为此账户保存 Meta 访问令牌。",
 					"meta_subscribe_failed": "Meta 拒绝了订阅（{detail}）。",
-					"generic": "无法检查 webhook 投递（{errorCode}）。"
+					"generic": "无法检查 webhook 投递（{errorCode}）。",
+					"subscription_state_unknown": "无法确认当前订阅状态，因此未做任何更改。请重新检查后再试。"
 				}
 			}
 		},

@@ -5,6 +5,7 @@ import {
 	timingSafeEqual,
 } from "node:crypto";
 import {
+	listWorkspacesOwningWaba,
 	lookupWorkspaceByPhoneNumberId,
 	lookupWorkspaceByWabaId,
 	OUTBOX_PRIORITY,
@@ -211,9 +212,10 @@ const extractTemplateLifecycleWabaId = (
 // Account-level fields carry neither metadata.phone_number_id nor a template
 // lifecycle change, so they used to reach storage with no routing id and fail
 // closed (503, retried by Meta forever). Meta's webhook reference puts the WABA
-// id in entry.id for these fields. account_update is the exception: on
-// MM_LITE_TERMS_SIGNED, entry.id is a business portfolio id, so its WABA comes
-// from value.waba_info.waba_id. Only one WABA across the whole delivery routes.
+// id in entry.id for these fields, and in value.waba_info.waba_id where present.
+// On account_update MM_LITE_TERMS_SIGNED, entry.id is a business portfolio id,
+// so waba_info wins; a business id never matches channels.waba_id, so a wrong
+// pick fails closed. Only one WABA across the whole delivery routes.
 const ACCOUNT_LEVEL_FIELDS = new Set([
 	"account_update",
 	"account_alerts",
@@ -223,27 +225,35 @@ const ACCOUNT_LEVEL_FIELDS = new Set([
 	"phone_number_quality_update",
 ]);
 
+const accountLevelChangeWabaIds = (
+	payload: unknown,
+): (string | undefined)[] => {
+	const ids: (string | undefined)[] = [];
+	for (const entry of extractWebhookEntries(payload)) {
+		const changes = Array.isArray(entry.changes) ? entry.changes : [];
+		for (const change of changes) {
+			if (!change || typeof change !== "object" || Array.isArray(change)) {
+				continue;
+			}
+			if (!ACCOUNT_LEVEL_FIELDS.has(String(change.field ?? ""))) continue;
+			const fromInfo = change.value?.waba_info?.waba_id;
+			const id =
+				typeof fromInfo === "string" && fromInfo
+					? fromInfo
+					: typeof entry.id === "string"
+						? entry.id
+						: undefined;
+			ids.push(id);
+		}
+	}
+	return ids;
+};
+
 export const extractAccountLevelWabaId = (
 	payload: unknown,
 ): string | undefined => {
 	try {
-		const ids: (string | undefined)[] = [];
-		for (const entry of extractWebhookEntries(payload)) {
-			const changes = Array.isArray(entry.changes) ? entry.changes : [];
-			for (const change of changes) {
-				if (!change || typeof change !== "object" || Array.isArray(change)) {
-					continue;
-				}
-				const field = String(change.field ?? "");
-				if (!ACCOUNT_LEVEL_FIELDS.has(field)) continue;
-				if (field === "account_update") {
-					const wabaId = change.value?.waba_info?.waba_id;
-					ids.push(typeof wabaId === "string" ? wabaId : undefined);
-					continue;
-				}
-				ids.push(typeof entry.id === "string" ? entry.id : undefined);
-			}
-		}
+		const ids = accountLevelChangeWabaIds(payload);
 		if (ids.length === 0 || ids.some((id) => !id || !/^\d+$/.test(id))) {
 			return undefined;
 		}
@@ -251,6 +261,34 @@ export const extractAccountLevelWabaId = (
 		return unique.length === 1 ? unique[0] : undefined;
 	} catch {
 		return undefined;
+	}
+};
+
+/**
+ * Every numeric WABA id a delivery references in a change the worker acts on
+ * by WABA (account-level fields and template lifecycle fields). Ingress refuses
+ * a verified delivery when any of them belongs to another workspace: the
+ * worker's account_update handling writes by WABA, so a batch pinned to one
+ * workspace (e.g. by its phone) must not name another tenant's WABA.
+ * Non-numeric ids cannot match a channel and are ignored here.
+ */
+export const extractReferencedWabaIds = (payload: unknown): string[] => {
+	try {
+		const ids = accountLevelChangeWabaIds(payload);
+		for (const entry of extractWebhookEntries(payload)) {
+			const changes = Array.isArray(entry.changes) ? entry.changes : [];
+			const lifecycle = changes.some(
+				(change) =>
+					!!change &&
+					typeof change === "object" &&
+					!Array.isArray(change) &&
+					TEMPLATE_LIFECYCLE_FIELDS.has(String(change.field ?? "")),
+			);
+			if (lifecycle && typeof entry.id === "string") ids.push(entry.id);
+		}
+		return uniqueStrings(ids).filter((id) => /^\d+$/.test(id));
+	} catch {
+		return [];
 	}
 };
 
@@ -569,9 +607,11 @@ const ingestMetaWebhookInner = async (args: IngestInnerArgs) => {
 		// Non-JSON body — signature will fail below; that's correct behaviour.
 	}
 	const earlyPhoneNumberId = extractUnambiguousPhoneNumberId(quickParse);
+	// Account-level WABAs route only deliveries without a phone id: a messages
+	// batch keeps routing by its phone (channels.waba_id may be unset).
 	const resolvedWabaId =
 		extractTemplateLifecycleWabaId(quickParse) ??
-		extractAccountLevelWabaId(quickParse);
+		(earlyPhoneNumberId ? undefined : extractAccountLevelWabaId(quickParse));
 	const routingLookup = earlyPhoneNumberId
 		? await lookupWorkspaceByPhoneNumberId(earlyPhoneNumberId)
 		: resolvedWabaId
@@ -721,7 +761,7 @@ const ingestMetaWebhookInner = async (args: IngestInnerArgs) => {
 	const wabaId =
 		resolvedWabaId ??
 		extractTemplateLifecycleWabaId(payload.data) ??
-		extractAccountLevelWabaId(payload.data);
+		(phoneNumberId ? undefined : extractAccountLevelWabaId(payload.data));
 	// BORD-1131: storage routes by the payload's phone/WABA. Pin it to the
 	// workspace whose secret verified this delivery so it can never store it
 	// under another one (it throws → 503 instead). Not pinned when unverified,
@@ -731,6 +771,40 @@ const ingestMetaWebhookInner = async (args: IngestInnerArgs) => {
 		signatureValid && (phoneNumberId || wabaId)
 			? resolvedWorkspaceId
 			: undefined;
+	// A verified delivery must not name another workspace's WABA in a change the
+	// worker applies by WABA (account_update MM activation / ad account link,
+	// template lifecycle). Routing validates only one id; a batch pinned by its
+	// phone, or carrying several WABAs, is checked here for every one of them.
+	if (signatureValid && resolvedWorkspaceId) {
+		for (const referencedWabaId of extractReferencedWabaIds(parsedBody)) {
+			const owners = await listWorkspacesOwningWaba(referencedWabaId);
+			if (
+				owners.kind === "error" ||
+				owners.workspaceIds.some((id) => id !== resolvedWorkspaceId)
+			) {
+				logWebhookIngestionFailure({
+					source,
+					traceId,
+					requestId,
+					bodyHash,
+					bodyLength: rawBody.length,
+					deliveryId,
+					resolvedWorkspaceId,
+					stage: "verify_waba_owner",
+					error: new Error(
+						owners.kind === "error"
+							? "waba owner lookup failed"
+							: "payload references a WABA owned by another workspace",
+					),
+				});
+				return buildRetryResponse({
+					requestId,
+					traceId,
+					stage: "verify_waba_owner",
+				});
+			}
+		}
+	}
 	markStage("record_webhook_event", resolvedWorkspaceId);
 	const webhookEvent = await recordWebhookEvent({
 		source,

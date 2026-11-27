@@ -255,13 +255,17 @@ describe("POST webhook-subscription", () => {
 	});
 
 	it("reports Meta's refusal without leaking credentials", async () => {
-		replies = (method, _url) =>
+		replies = (method, url) =>
 			method === "POST"
 				? {
 						status: 403,
 						body: { error: { message: "(#200) Permissions error", code: 200 } },
 					}
-				: { body: {} };
+				: url.pathname.endsWith("/subscribed_apps")
+					? { body: subscribedApps([]) }
+					: url.pathname.endsWith("/app")
+						? { body: { id: APP } }
+						: { body: {} };
 
 		const res = await read(await POST(new Request("http://x"), ctx()));
 
@@ -274,5 +278,52 @@ describe("POST webhook-subscription", () => {
 		});
 		expect(res.raw).not.toContain(TOKEN);
 		expect(res.raw).not.toContain(APP_SECRET);
+	});
+
+	it("never POSTs when the WABA is already subscribed (keeps any callback override)", async () => {
+		replies = (_method, url) =>
+			url.pathname.endsWith("/subscribed_apps")
+				? { body: subscribedApps([APP]) }
+				: url.pathname.endsWith("/app")
+					? { body: { id: APP } }
+					: { body: {} };
+
+		const res = await read(await POST(new Request("http://x"), ctx()));
+
+		expect(res.status).toBe(200);
+		expect(res.body.subscribed).toBe(true);
+		expect(graph.filter((call) => call.method === "POST")).toHaveLength(0);
+	});
+
+	it("refuses to write when the subscription state is unknown", async () => {
+		replies = (_method, url) =>
+			url.pathname.endsWith("/app")
+				? { status: 500, body: { error: { message: "boom", code: 1 } } }
+				: url.pathname.endsWith("/subscribed_apps")
+					? { body: subscribedApps(["9999999999"]) }
+					: { body: {} };
+
+		const res = await read(await POST(new Request("http://x"), ctx()));
+
+		expect(res).toMatchObject({
+			status: 409,
+			body: { error: "subscription_state_unknown" },
+		});
+		expect(graph.filter((call) => call.method === "POST")).toHaveLength(0);
+	});
+});
+
+describe("unknown token app", () => {
+	it("reports subscription as unknown, not subscribed, when /app fails", async () => {
+		replies = (_method, url) =>
+			url.pathname.endsWith("/app")
+				? { status: 500, body: { error: { message: "boom", code: 1 } } }
+				: url.pathname.endsWith("/subscribed_apps")
+					? { body: subscribedApps(["9999999999"]) }
+					: { body: {} };
+
+		const res = await read(await GET(new Request("http://x"), ctx()));
+
+		expect(res.body.subscribed).toBeNull();
 	});
 });
