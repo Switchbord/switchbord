@@ -63,6 +63,10 @@ import {
 	upsertInboundMessage,
 } from "./messages";
 import {
+	linkWabaMmAdAccount,
+	markWabaMmApiOnboarded,
+} from "./mm-api-activation";
+import {
 	isOutboxDoorbellEnabled,
 	OUTBOX_DOORBELL_JOB_COLUMNS,
 	ringOutboxDoorbellsForRows,
@@ -2623,20 +2627,24 @@ const processStoredWebhookEventInner = async (
 					if (outcome.severity === "critical") {
 						criticalDomainEvents += 1;
 					}
-					// BORD-352 / BORD-369: MM API activation — flip mm_api_enabled and
-					// set mm_api_tos_signed + mm_api_tos_signed_at when WABA accepts ToS.
-					// channels.waba_id is set at channel creation so we can match directly.
+					// BORD-352 / BORD-369: MM API activation. Scoped to the workspace that
+					// verified (and stored) this delivery: the WABA id comes from the payload
+					// and must never flip another workspace's channels.
 					if (outcome.mmTermsSigned && outcome.wabaId) {
 						try {
-							// biome-ignore lint/suspicious/noExplicitAny: mm_api_* not yet in generated types
-							await (admin as any)
-								.from("channels")
-								.update({
-									mm_api_enabled: true,
-									mm_api_tos_signed: true,
-									mm_api_tos_signed_at: new Date().toISOString(),
-								})
-								.eq("waba_id", outcome.wabaId);
+							const updated = await markWabaMmApiOnboarded(admin, {
+								workspaceId: context.workspaceId,
+								wabaId: outcome.wabaId,
+							});
+							console.log(
+								JSON.stringify({
+									event: "mm_api.activated",
+									source: "webhook",
+									workspaceId: context.workspaceId,
+									wabaId: outcome.wabaId,
+									channels: updated,
+								}),
+							);
 						} catch (mmErr) {
 							console.warn(
 								"[mm-api] Failed to enable mm_api_enabled for waba",
@@ -2651,11 +2659,11 @@ const processStoredWebhookEventInner = async (
 						outcome.wabaId
 					) {
 						try {
-							// biome-ignore lint/suspicious/noExplicitAny: mm_ad_account_id not yet in generated types
-							await (admin as any)
-								.from("channels")
-								.update({ mm_ad_account_id: outcome.adAccountId })
-								.eq("waba_id", outcome.wabaId);
+							await linkWabaMmAdAccount(admin, {
+								workspaceId: context.workspaceId,
+								wabaId: outcome.wabaId,
+								adAccountId: outcome.adAccountId,
+							});
 						} catch (mmErr) {
 							console.warn(
 								"[mm-api] Failed to set mm_ad_account_id for waba",

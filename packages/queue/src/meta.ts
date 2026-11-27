@@ -57,6 +57,7 @@ type MetaWebhookChange = {
 	readonly field?: unknown;
 	readonly value?: {
 		readonly metadata?: { readonly phone_number_id?: string };
+		readonly waba_info?: { readonly waba_id?: unknown };
 	};
 };
 

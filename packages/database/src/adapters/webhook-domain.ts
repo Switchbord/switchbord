@@ -227,10 +227,14 @@ const normaliseField = (
 			if (event === "AD_ACCOUNT_LINKED") {
 				const wabaId =
 					typeof wabaInfo?.waba_id === "string" ? wabaInfo.waba_id : undefined;
+				// Meta's MM onboarding guide names it ad_account_id; the account_update
+				// webhook reference names it ad_account_linked. Accept either.
 				const adAccountId =
 					typeof wabaInfo?.ad_account_id === "string"
 						? wabaInfo.ad_account_id
-						: undefined;
+						: typeof wabaInfo?.ad_account_linked === "string"
+							? wabaInfo.ad_account_linked
+							: undefined;
 				return {
 					entityId:
 						wabaId ?? pickString(value, "waba_id", "business_id") ?? null,

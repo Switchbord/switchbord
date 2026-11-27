@@ -559,15 +559,11 @@
 			"mmApi": {
 				"title": "Marketing Messages API (MM API)",
 				"description": "Send marketing templates via Meta’s dedicated MM API for WhatsApp to unlock Creative Optimizations, click tracking, conversion measurement, and message TTL. Requires signing the Meta Terms of Service in WhatsApp Manager.",
-				"onboardingStatus": "Onboarding status:",
 				"tosSigned": "Terms of Service signed:",
 				"checking": "Checking…",
-				"gettingLink": "Getting link…",
-				"getOnboardingLink": "Get onboarding link",
-				"enableInWhatsAppManager": "Enable in WhatsApp Manager",
 				"marketingSendMode": "Marketing send mode",
 				"notOnboardedTitle": "MM API not yet onboarded",
-				"notOnboardedDescription": "The Meta Terms of Service for MM API have not been signed for this WABA. Enable MM API in WhatsApp Manager before selecting this mode, or messages may fail to send.",
+				"notOnboardedDescription": "Meta has not onboarded this WhatsApp Business Account yet. With “MM API (with fallback)”, marketing templates keep sending through Cloud API until it is.",
 				"activitySharing": {
 					"title": "Share message read events with Meta",
 					"description": "When enabled, Meta receives read receipts for MM API messages. Disable to opt out."
@@ -582,12 +578,12 @@
 				"saving": "Saving…",
 				"saved": "MM API settings saved.",
 				"unableToSave": "Unable to save ({errorCode}).",
-				"failedToGetOnboardingLink": "Failed to get onboarding link",
 				"save": "Save MM API settings",
 				"statuses": {
 					"onboarded": "Onboarded",
 					"eligible": "Eligible — action required",
-					"notStarted": "Not started"
+					"notStarted": "Not started",
+					"pendingInternalSetup": "Meta is finishing setup"
 				},
 				"modes": {
 					"cloud_api": {
@@ -602,6 +598,32 @@
 						"label": "MM API strict",
 						"subtitle": "Use MM API only — sends fail if the WABA is not onboarded."
 					}
+				},
+				"wabaStatusLabel": "Meta account status:",
+				"businessStatusLabel": "Business portfolio terms:",
+				"switchbordStatusLabel": "In Switchbord:",
+				"activeInSwitchbord": "MM API active",
+				"inactiveInSwitchbord": "Not active yet",
+				"refresh": "Refresh from Meta",
+				"refreshing": "Checking with Meta…",
+				"activatedNow": "Meta reports this account as onboarded. MM API is now active for this channel.",
+				"pendingHint": "Meta is finishing setup after the terms were accepted. This can take a while. Switchbord turns MM API on when Meta confirms, or when you refresh and Meta reports “Onboarded”.",
+				"howToTitle": "How to onboard",
+				"howToDirect": "A business portfolio admin must accept Meta’s Marketing Messages API Terms of Service. Meta does not offer an API for this step when you use your own Meta app.",
+				"stepWhatsAppManager": "In WhatsApp Manager, open Overview → Alerts and click “Accept terms”.",
+				"openWhatsAppManager": "Open WhatsApp Manager",
+				"stepAppDashboard": "Or, in your Meta app: WhatsApp → Quickstart → “Improve ROI with Marketing Messages API” → Get started.",
+				"openAppDashboard": "Open App Dashboard",
+				"stepRefresh": "Come back and click “Refresh from Meta”.",
+				"businessStatuses": {
+					"termsSigned": "Terms signed",
+					"requestSent": "Request sent to admins"
+				},
+				"errors": {
+					"missing_waba_id": "Save this channel’s WhatsApp Business Account ID first.",
+					"missing_access_token": "Save a Meta access token for this account first.",
+					"meta_status_failed": "Meta did not return the onboarding status ({detail}).",
+					"generic": "Could not check the onboarding status ({errorCode})."
 				}
 			},
 			"inventory": {
@@ -770,6 +792,46 @@
 					"metaTokenInvalid": "Meta rejected the access token. Reconnect or replace the token, then try again.",
 					"metaInvalidRequest": "Meta rejected the request. Check that the phone number ID belongs to this WhatsApp Business Account.",
 					"registrationFailed": "Registration failed. Share the Meta error code and fbtrace_id below with Switchbord support."
+				}
+			},
+			"webhookDelivery": {
+				"title": "Meta webhook delivery",
+				"description": "Meta only sends messages here if your WhatsApp Business Account is subscribed to your app and your app’s callback URL points to Switchbord.",
+				"refresh": "Check again",
+				"checking": "Checking…",
+				"unknown": "Unknown",
+				"subscriptionLabel": "WABA subscribed to your app:",
+				"subscribed": "Subscribed",
+				"subscribedTo": "Subscribed to {app}",
+				"notSubscribed": "Not subscribed",
+				"notSubscribedHint": "Meta delivers no messages or status updates for this account until the WABA is subscribed to the app that issued your access token.",
+				"subscribe": "Subscribe WABA to app",
+				"subscribing": "Subscribing…",
+				"callbackLabel": "Callback URL Meta uses:",
+				"callbackMatches": "Points to Switchbord",
+				"callbackMismatch": "Points elsewhere",
+				"callbackMissing": "Not set",
+				"callbackCurrent": "Meta currently uses:",
+				"setupTitle": "Set the webhook in your Meta app",
+				"setupStepOpen": "Open developers.facebook.com → your app → WhatsApp → Configuration → Webhook → Edit.",
+				"setupStepUrl": "Callback URL:",
+				"copy": "Copy",
+				"copied": "Copied",
+				"setupStepVerifyToken": "Verify token: the “Meta verify token” saved under Provider credentials on this page. Then click “Verify and save”.",
+				"setupStepFields": "Under Webhook fields, subscribe at least messages, account_update, message_template_status_update and phone_number_quality_update.",
+				"setupStepLive": "Make sure the app is in Live mode: apps in Development mode only receive test webhooks.",
+				"steps": {
+					"subscribed_apps": "Subscription check",
+					"app": "App lookup",
+					"webhook_configuration": "Callback check"
+				},
+				"errors": {
+					"channel_not_found": "This channel no longer exists.",
+					"channel_missing_waba": "Save this channel’s WhatsApp Business Account ID first.",
+					"missing_access_token": "Save a Meta access token for this account first.",
+					"meta_subscribe_failed": "Meta refused the subscription ({detail}).",
+					"generic": "Could not check webhook delivery ({errorCode}).",
+					"subscription_state_unknown": "Couldn’t confirm the current subscription, so nothing was changed. Check again, then retry."
 				}
 			}
 		},
