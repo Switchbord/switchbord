@@ -8,7 +8,7 @@
 // error is a retriable 503, and storage is pinned to the verifying workspace.
 import { createHmac } from "node:crypto";
 import {
-	listWorkspacesOwningWaba,
+	listActiveWorkspacesOwningWabas,
 	lookupWorkspaceByPhoneNumberId,
 	lookupWorkspaceByWabaId,
 	queueOutboxJob,
@@ -21,7 +21,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "../app/webhooks/meta/route";
 import {
 	extractAccountLevelWabaId,
-	extractReferencedWabaIds,
+	extractAccountUpdateWabaIds,
+	MAX_ACCOUNT_UPDATE_WABAS,
 } from "../lib/meta-webhook";
 
 const OWNER = "ws-owner";
@@ -179,11 +180,11 @@ describe("account_update without waba_info", () => {
 	});
 });
 
-describe("extractReferencedWabaIds", () => {
-	it("lists every numeric WABA across account-level and template changes", () => {
+describe("extractAccountUpdateWabaIds", () => {
+	it("lists only numeric account_update waba_info ids (the worker's unscoped writes)", () => {
 		const other = "1000000000000999";
 		expect(
-			extractReferencedWabaIds({
+			extractAccountUpdateWabaIds({
 				entry: [
 					{
 						id: BUSINESS,
@@ -195,17 +196,17 @@ describe("extractReferencedWabaIds", () => {
 									waba_info: { waba_id: other },
 								},
 							},
+							{
+								field: "account_update",
+								value: { event: "X", waba_info: { waba_id: "x" } },
+							},
 						],
 					},
 					{ id: "x", changes: [{ field: "account_alerts", value: {} }] },
 					{ id: WABA, changes: [{ field: "message_template_status_update" }] },
-					{
-						id: "1000000000000777",
-						changes: [{ field: "messages", value: {} }],
-					},
 				],
-			}).sort(),
-		).toEqual([other, WABA].sort());
+			}),
+		).toEqual([other]);
 	});
 });
 
@@ -225,11 +226,11 @@ describe("account-level webhooks route by WABA (MM API terms signed)", () => {
 				kind === "webhook-signing-secret" ? SECRETS[workspaceId] : undefined,
 		);
 		mockWabaLookup("not_found");
-		vi.mocked(listWorkspacesOwningWaba).mockReset();
-		vi.mocked(listWorkspacesOwningWaba).mockImplementation(
-			async (id: string) => ({
+		vi.mocked(listActiveWorkspacesOwningWabas).mockReset();
+		vi.mocked(listActiveWorkspacesOwningWabas).mockImplementation(
+			async (ids: readonly string[]) => ({
 				kind: "ok",
-				workspaceIds: id === WABA ? [OWNER] : [],
+				workspaceIds: ids.includes(WABA) ? [OWNER] : [],
 			}),
 		);
 	});
@@ -315,10 +316,10 @@ describe("account-level webhooks route by WABA (MM API terms signed)", () => {
 			kind: "found",
 			workspaceId: ATTACKER,
 		});
-		vi.mocked(listWorkspacesOwningWaba).mockImplementation(
-			async (id: string) => ({
+		vi.mocked(listActiveWorkspacesOwningWabas).mockImplementation(
+			async (ids: readonly string[]) => ({
 				kind: "ok",
-				workspaceIds: id === VICTIM_WABA ? [VICTIM] : [],
+				workspaceIds: ids.includes(VICTIM_WABA) ? [VICTIM] : [],
 			}),
 		);
 		const body = JSON.stringify({
@@ -361,12 +362,14 @@ describe("account-level webhooks route by WABA (MM API terms signed)", () => {
 		expect(response.status).toBe(503);
 		expect(recordWebhookEvent).not.toHaveBeenCalled();
 		expect(queueOutboxJob).not.toHaveBeenCalled();
-		expect(listWorkspacesOwningWaba).toHaveBeenCalledWith(VICTIM_WABA);
+		expect(listActiveWorkspacesOwningWabas).toHaveBeenCalledWith([VICTIM_WABA]);
 	});
 
 	it("an owner-lookup error is a retriable 503, never stored", async () => {
 		mockWabaLookup({ found: OWNER });
-		vi.mocked(listWorkspacesOwningWaba).mockResolvedValue({ kind: "error" });
+		vi.mocked(listActiveWorkspacesOwningWabas).mockResolvedValue({
+			kind: "error",
+		});
 
 		const response = await post(termsSigned(), {
 			hint: OWNER,
@@ -411,5 +414,44 @@ describe("account-level webhooks route by WABA (MM API terms signed)", () => {
 			phoneNumberId: "1000000000000333",
 			wabaId: undefined,
 		});
+	});
+
+	it("does not query owners for deliveries without account_update", async () => {
+		mockWabaLookup({ found: OWNER });
+		const response = await post(nameUpdate, {
+			hint: OWNER,
+			secret: SECRETS[OWNER],
+		});
+		expect(response.status).toBe(200);
+		expect(listActiveWorkspacesOwningWabas).not.toHaveBeenCalled();
+	});
+
+	it("caps the owner check: too many account_update WABAs is a 503, with no query", async () => {
+		mockWabaLookup({ found: OWNER });
+		const entries = Array.from(
+			{ length: MAX_ACCOUNT_UPDATE_WABAS + 1 },
+			(_, i) => ({
+				id: BUSINESS,
+				changes: [
+					{
+						field: "account_update",
+						value: {
+							event: "MM_LITE_TERMS_SIGNED",
+							waba_info: { waba_id: String(1000000000001000 + i) },
+						},
+					},
+				],
+			}),
+		);
+		const body = JSON.stringify({
+			object: "whatsapp_business_account",
+			entry: entries,
+		});
+
+		const response = await post(body, { hint: OWNER, secret: SECRETS[OWNER] });
+
+		expect(response.status).toBe(503);
+		expect(listActiveWorkspacesOwningWabas).not.toHaveBeenCalled();
+		expect(recordWebhookEvent).not.toHaveBeenCalled();
 	});
 });

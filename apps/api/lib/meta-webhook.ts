@@ -5,7 +5,7 @@ import {
 	timingSafeEqual,
 } from "node:crypto";
 import {
-	listWorkspacesOwningWaba,
+	listActiveWorkspacesOwningWabas,
 	lookupWorkspaceByPhoneNumberId,
 	lookupWorkspaceByWabaId,
 	OUTBOX_PRIORITY,
@@ -265,28 +265,31 @@ export const extractAccountLevelWabaId = (
 };
 
 /**
- * Every numeric WABA id a delivery references in a change the worker acts on
- * by WABA (account-level fields and template lifecycle fields). Ingress refuses
- * a verified delivery when any of them belongs to another workspace: the
- * worker's account_update handling writes by WABA, so a batch pinned to one
- * workspace (e.g. by its phone) must not name another tenant's WABA.
- * Non-numeric ids cannot match a channel and are ignored here.
+ * WABA ids named by account_update `waba_info` in a delivery. The deployed
+ * worker applies MM_LITE_TERMS_SIGNED (mm_api_enabled) and AD_ACCOUNT_LINKED
+ * (mm_ad_account_id) by this waba_id alone, so ingress refuses a verified
+ * delivery that names a WABA another workspace owns (template lifecycle
+ * writes are already workspace-scoped). Non-numeric ids cannot match a
+ * channel and are ignored. Remove with the ingress check once the worker
+ * image with the workspace-scoped flip is deployed.
  */
-export const extractReferencedWabaIds = (payload: unknown): string[] => {
+export const MAX_ACCOUNT_UPDATE_WABAS = 25;
+
+export const extractAccountUpdateWabaIds = (payload: unknown): string[] => {
 	try {
-		const ids = accountLevelChangeWabaIds(payload);
+		const ids: string[] = [];
 		for (const entry of extractWebhookEntries(payload)) {
 			const changes = Array.isArray(entry.changes) ? entry.changes : [];
-			const lifecycle = changes.some(
-				(change) =>
-					!!change &&
-					typeof change === "object" &&
-					!Array.isArray(change) &&
-					TEMPLATE_LIFECYCLE_FIELDS.has(String(change.field ?? "")),
-			);
-			if (lifecycle && typeof entry.id === "string") ids.push(entry.id);
+			for (const change of changes) {
+				if (!change || typeof change !== "object" || Array.isArray(change)) {
+					continue;
+				}
+				if (String(change.field ?? "") !== "account_update") continue;
+				const id = change.value?.waba_info?.waba_id;
+				if (typeof id === "string" && /^\d+$/.test(id)) ids.push(id);
+			}
 		}
-		return uniqueStrings(ids).filter((id) => /^\d+$/.test(id));
+		return uniqueStrings(ids);
 	} catch {
 		return [];
 	}
@@ -771,38 +774,43 @@ const ingestMetaWebhookInner = async (args: IngestInnerArgs) => {
 		signatureValid && (phoneNumberId || wabaId)
 			? resolvedWorkspaceId
 			: undefined;
-	// A verified delivery must not name another workspace's WABA in a change the
-	// worker applies by WABA (account_update MM activation / ad account link,
-	// template lifecycle). Routing validates only one id; a batch pinned by its
-	// phone, or carrying several WABAs, is checked here for every one of them.
+	// A verified delivery must not name another workspace's WABA in an
+	// account_update the worker applies by WABA alone (see
+	// extractAccountUpdateWabaIds). Routing validates at most one id, and a
+	// batch pinned by its phone is not checked by WABA at all. One query, capped.
 	if (signatureValid && resolvedWorkspaceId) {
-		for (const referencedWabaId of extractReferencedWabaIds(parsedBody)) {
-			const owners = await listWorkspacesOwningWaba(referencedWabaId);
-			if (
-				owners.kind === "error" ||
-				owners.workspaceIds.some((id) => id !== resolvedWorkspaceId)
-			) {
-				logWebhookIngestionFailure({
-					source,
-					traceId,
-					requestId,
-					bodyHash,
-					bodyLength: rawBody.length,
-					deliveryId,
-					resolvedWorkspaceId,
-					stage: "verify_waba_owner",
-					error: new Error(
-						owners.kind === "error"
-							? "waba owner lookup failed"
-							: "payload references a WABA owned by another workspace",
-					),
-				});
-				return buildRetryResponse({
-					requestId,
-					traceId,
-					stage: "verify_waba_owner",
-				});
-			}
+		const accountUpdateWabaIds = extractAccountUpdateWabaIds(parsedBody);
+		const owners =
+			accountUpdateWabaIds.length === 0
+				? undefined
+				: accountUpdateWabaIds.length > MAX_ACCOUNT_UPDATE_WABAS
+					? ({ kind: "error" } as const)
+					: await listActiveWorkspacesOwningWabas(accountUpdateWabaIds);
+		if (
+			owners &&
+			(owners.kind === "error" ||
+				owners.workspaceIds.some((id) => id !== resolvedWorkspaceId))
+		) {
+			logWebhookIngestionFailure({
+				source,
+				traceId,
+				requestId,
+				bodyHash,
+				bodyLength: rawBody.length,
+				deliveryId,
+				resolvedWorkspaceId,
+				stage: "verify_waba_owner",
+				error: new Error(
+					owners.kind === "error"
+						? "waba owner lookup failed or too many WABAs"
+						: "account_update names a WABA owned by another workspace",
+				),
+			});
+			return buildRetryResponse({
+				requestId,
+				traceId,
+				stage: "verify_waba_owner",
+			});
 		}
 	}
 	markStage("record_webhook_event", resolvedWorkspaceId);

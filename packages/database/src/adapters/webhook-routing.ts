@@ -100,27 +100,33 @@ export const lookupWorkspaceByWabaIdInSupabase = async (
 };
 
 /**
- * Every workspace that has a Meta channel on this WABA, active or not. Meta
- * webhook ingest refuses a verified delivery that references a WABA owned by
- * any workspace other than the one that verified it (the worker's
- * account_update handling writes by WABA). Unlike the routing lookups, a
- * shared WABA lists all of its workspaces instead of reading as not_found.
+ * Workspaces with an ACTIVE Meta channel on any of these WABAs (one query).
+ * Meta webhook ingest uses it to refuse a verified delivery whose
+ * account_update names a WABA another workspace owns: the deployed worker
+ * still applies MM_LITE_TERMS_SIGNED / AD_ACCOUNT_LINKED by waba_id alone.
+ * Inactive (soft-deleted) rows do not count, so a WABA that moved workspaces,
+ * or a deactivated copy, cannot block its current owner. Unlike the routing
+ * lookups, a shared WABA lists all of its workspaces.
+ * TODO: remove with the ingress check once the worker image with the
+ * workspace-scoped flip (markWabaMmApiOnboarded) is deployed.
  */
 export type WabaOwnersLookup =
 	| { readonly kind: "ok"; readonly workspaceIds: readonly string[] }
 	| { readonly kind: "error" };
 
-export const listWorkspacesOwningWabaInSupabase = async (
+export const listActiveWorkspacesOwningWabasInSupabase = async (
 	admin: SupabaseClient<Database>,
-	wabaId: string,
+	wabaIds: readonly string[],
 ): Promise<WabaOwnersLookup> => {
+	if (wabaIds.length === 0) return { kind: "ok", workspaceIds: [] };
 	try {
 		// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 		const channels = await (admin as any)
 			.from("channels")
 			.select("workspace_id")
-			.eq("waba_id", wabaId)
-			.eq("provider", "meta_whatsapp_cloud");
+			.in("waba_id", [...wabaIds])
+			.eq("provider", "meta_whatsapp_cloud")
+			.eq("is_active", true);
 		if (channels.error) {
 			return { kind: "error" };
 		}

@@ -180,7 +180,7 @@ vi.mock("@repo/database", () => {
 			.mockResolvedValue({ kind: "found", workspaceId: "ws-test" }),
 		// Every workspace owning a WABA (ingress refuses a delivery naming one
 		// owned by another workspace). No owners by default.
-		listWorkspacesOwningWaba: vi
+		listActiveWorkspacesOwningWabas: vi
 			.fn()
 			.mockResolvedValue({ kind: "ok", workspaceIds: [] }),
 		listWebhookDeliveries: vi.fn().mockResolvedValue([
