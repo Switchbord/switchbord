@@ -60,6 +60,8 @@ pnpm test
 pnpm build
 ```
 
+In GitHub Actions, the normal and production-shaped test suites run in parallel on separate runners. The normal job also runs lint, docs checks, typecheck, and the repository build. The production-shaped job runs with synthetic settings and disables Turbo's test cache. Each job has a 45-minute timeout. The `verify` check passes only when both jobs succeed; a failure, cancellation, or skipped job is not a pass.
+
 If your change only affects one surface, include the scoped command you used as well.
 
 ## Pull requests

@@ -15,9 +15,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verify:
+  standard:
+    name: Standard tests and build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     env:
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
@@ -45,6 +46,11 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      # Run alongside the production-shaped suite on a separate runner. Build
+      # stays on this runner so it can reuse the normal suite's Turbo results.
+      - name: Test
+        run: pnpm test
 
       # TODO(i18n): When LANGUINE_API_KEY is added as a repo secret, add a step here:
       #   - name: Sync translations (Languine)
@@ -80,15 +86,42 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
-      - name: Test
-        run: pnpm test
+      - name: Build
+        run: pnpm build
+
+  hermetic:
+    name: Production-shaped tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Repository integrity check
+        run: node scripts/repo-integrity-check.mjs
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.31.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
 
       # BORD-1109: `build` depends on `test` (turbo.json, envMode loose), so in
       # a Vercel production build every unit test runs with the deployment env.
       # Each `test` script runs through scripts/test-hermetic-env.mjs, which
       # strips that env. This step proves it: the same tests with a
       # production-shaped env (fake values) must give the same result as the
-      # clean run above. The turbo cache is off (no read, no write) because
+      # normal job. The turbo cache is off (no read, no write) because
       # these variables are not in the task hash, so a cache hit would replay
       # the clean result and the check would pass vacuously.
       - name: Test with production-shaped env (hermetic check)
@@ -110,5 +143,15 @@ jobs:
           node --test scripts/test-hermetic-env.test.mjs scripts/known-phone-cli.test.mjs scripts/lib/known-phone-discovery.test.mjs
           pnpm exec turbo run test --cache=local:,remote: --continue
 
-      - name: Build
-        run: pnpm build
+  # Keep the stable release check; a skipped dependency cannot count as green.
+  verify:
+    needs: [standard, hermetic]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Require both jobs to succeed
+        env:
+          STANDARD: ${{ needs.standard.result }}
+          HERMETIC: ${{ needs.hermetic.result }}
+        run: test "$STANDARD" = success && test "$HERMETIC" = success
