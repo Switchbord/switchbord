@@ -333,6 +333,11 @@ export {
 	queueTravelContextCapiEventsForConversation,
 	type TravelContextCapiQueueResult,
 } from "./adapters/meta-capi-travel-context-events";
+// MM API activation, scoped to one workspace's channels on one WABA.
+export {
+	linkWabaMmAdAccount,
+	markWabaMmApiOnboarded,
+} from "./adapters/mm-api-activation";
 export type {
 	CampaignMmMetrics,
 	InsightsQueryOptions,

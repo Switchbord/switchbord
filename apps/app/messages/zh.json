@@ -559,15 +559,11 @@
 			"mmApi": {
 				"title": "Marketing Messages API (MM API)",
 				"description": "Send marketing templates via Meta’s dedicated MM API for WhatsApp to unlock Creative Optimizations, click tracking, conversion measurement, and message TTL. Requires signing the Meta Terms of Service in WhatsApp Manager.",
-				"onboardingStatus": "Onboarding status:",
 				"tosSigned": "Terms of Service signed:",
 				"checking": "Checking…",
-				"gettingLink": "Getting link…",
-				"getOnboardingLink": "Get onboarding link",
-				"enableInWhatsAppManager": "Enable in WhatsApp Manager",
 				"marketingSendMode": "Marketing send mode",
 				"notOnboardedTitle": "MM API not yet onboarded",
-				"notOnboardedDescription": "The Meta Terms of Service for MM API have not been signed for this WABA. Enable MM API in WhatsApp Manager before selecting this mode, or messages may fail to send.",
+				"notOnboardedDescription": "Meta 尚未为此 WhatsApp Business 账户完成接入。在“MM API (with fallback)”模式下，营销模板会继续通过 Cloud API 发送，直到接入完成。",
 				"activitySharing": {
 					"title": "Share message read events with Meta",
 					"description": "When enabled, Meta receives read receipts for MM API messages. Disable to opt out."
@@ -582,12 +578,12 @@
 				"saving": "Saving…",
 				"saved": "MM API settings saved.",
 				"unableToSave": "Unable to save ({errorCode}).",
-				"failedToGetOnboardingLink": "Failed to get onboarding link",
 				"save": "Save MM API settings",
 				"statuses": {
 					"onboarded": "Onboarded",
 					"eligible": "Eligible — action required",
-					"notStarted": "Not started"
+					"notStarted": "Not started",
+					"pendingInternalSetup": "Meta 正在完成设置"
 				},
 				"modes": {
 					"cloud_api": {
@@ -602,6 +598,32 @@
 						"label": "MM API strict",
 						"subtitle": "Use MM API only — sends fail if the WABA is not onboarded."
 					}
+				},
+				"wabaStatusLabel": "Meta 账户状态：",
+				"businessStatusLabel": "企业资产组合条款：",
+				"switchbordStatusLabel": "在 Switchbord 中：",
+				"activeInSwitchbord": "MM API 已启用",
+				"inactiveInSwitchbord": "尚未启用",
+				"refresh": "从 Meta 刷新",
+				"refreshing": "正在向 Meta 查询…",
+				"activatedNow": "Meta 显示该账户已完成接入。此渠道的 MM API 现已启用。",
+				"pendingHint": "接受条款后，Meta 正在完成设置，这可能需要一些时间。Meta 确认后，或你刷新时 Meta 显示“已接入”，Switchbord 会启用 MM API。",
+				"howToTitle": "如何接入",
+				"howToDirect": "企业资产组合管理员必须接受 Meta Marketing Messages API 服务条款。使用你自己的 Meta 应用时，此步骤没有可用的 API。",
+				"stepWhatsAppManager": "在 WhatsApp Manager 中，打开“概览”→“提醒”，然后点击“接受条款”。",
+				"openWhatsAppManager": "打开 WhatsApp Manager",
+				"stepAppDashboard": "或者在你的 Meta 应用中：WhatsApp → Quickstart → “Improve ROI with Marketing Messages API” → 开始使用。",
+				"openAppDashboard": "打开应用面板",
+				"stepRefresh": "返回此处并点击“从 Meta 刷新”。",
+				"businessStatuses": {
+					"termsSigned": "条款已接受",
+					"requestSent": "请求已发送给管理员"
+				},
+				"errors": {
+					"missing_waba_id": "请先保存此渠道的 WhatsApp Business 账户 ID。",
+					"missing_access_token": "请先为此账户保存 Meta 访问令牌。",
+					"meta_status_failed": "Meta 未返回接入状态（{detail}）。",
+					"generic": "无法检查接入状态（{errorCode}）。"
 				}
 			},
 			"inventory": {
@@ -770,6 +792,45 @@
 					"metaTokenInvalid": "Meta 拒绝了访问令牌。请重新连接或更换令牌后重试。",
 					"metaInvalidRequest": "Meta 拒绝了此请求。请确认该电话号码 ID 属于此 WhatsApp Business Account。",
 					"registrationFailed": "注册失败。请将下方的 Meta 错误代码和 fbtrace_id 提供给 Switchbord 支持。"
+				}
+			},
+			"webhookDelivery": {
+				"title": "Meta webhook 投递",
+				"description": "只有当你的 WhatsApp Business 账户已订阅你的应用，且应用的回调 URL 指向 Switchbord 时，Meta 才会把消息发送到这里。",
+				"refresh": "重新检查",
+				"checking": "正在检查…",
+				"unknown": "未知",
+				"subscriptionLabel": "WABA 已订阅你的应用：",
+				"subscribed": "已订阅",
+				"subscribedTo": "已订阅 {app}",
+				"notSubscribed": "未订阅",
+				"notSubscribedHint": "在 WABA 订阅签发你的访问令牌的应用之前，Meta 不会为此账户投递任何消息或状态更新。",
+				"subscribe": "将 WABA 订阅到应用",
+				"subscribing": "正在订阅…",
+				"callbackLabel": "Meta 使用的回调 URL：",
+				"callbackMatches": "指向 Switchbord",
+				"callbackMismatch": "指向其他地址",
+				"callbackMissing": "未设置",
+				"callbackCurrent": "Meta 当前使用：",
+				"setupTitle": "在你的 Meta 应用中设置 webhook",
+				"setupStepOpen": "打开 developers.facebook.com → 你的应用 → WhatsApp → 配置 → Webhook → 编辑。",
+				"setupStepUrl": "回调 URL：",
+				"copy": "复制",
+				"copied": "已复制",
+				"setupStepVerifyToken": "验证令牌：本页“Provider credentials”中保存的“Meta verify token”。然后点击“验证并保存”。",
+				"setupStepFields": "在 Webhook 字段中，至少订阅 messages、account_update、message_template_status_update 和 phone_number_quality_update。",
+				"setupStepLive": "确保应用处于上线（Live）模式：开发模式下的应用只会收到测试 webhook。",
+				"steps": {
+					"subscribed_apps": "订阅检查",
+					"app": "应用查询",
+					"webhook_configuration": "回调检查"
+				},
+				"errors": {
+					"channel_not_found": "此渠道已不存在。",
+					"channel_missing_waba": "请先保存此渠道的 WhatsApp Business 账户 ID。",
+					"missing_access_token": "请先为此账户保存 Meta 访问令牌。",
+					"meta_subscribe_failed": "Meta 拒绝了订阅（{detail}）。",
+					"generic": "无法检查 webhook 投递（{errorCode}）。"
 				}
 			}
 		},

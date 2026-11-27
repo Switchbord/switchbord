@@ -134,6 +134,7 @@ type MetaWebhookChange = {
 	readonly field?: unknown;
 	readonly value?: {
 		readonly metadata?: { readonly phone_number_id?: string };
+		readonly waba_info?: { readonly waba_id?: unknown };
 	};
 };
 
@@ -205,6 +206,52 @@ const extractTemplateLifecycleWabaId = (
 		return undefined;
 	}
 	return undefined;
+};
+
+// Account-level fields carry neither metadata.phone_number_id nor a template
+// lifecycle change, so they used to reach storage with no routing id and fail
+// closed (503, retried by Meta forever). Meta's webhook reference puts the WABA
+// id in entry.id for these fields. account_update is the exception: on
+// MM_LITE_TERMS_SIGNED, entry.id is a business portfolio id, so its WABA comes
+// from value.waba_info.waba_id. Only one WABA across the whole delivery routes.
+const ACCOUNT_LEVEL_FIELDS = new Set([
+	"account_update",
+	"account_alerts",
+	"account_review_update",
+	"business_capability_update",
+	"phone_number_name_update",
+	"phone_number_quality_update",
+]);
+
+export const extractAccountLevelWabaId = (
+	payload: unknown,
+): string | undefined => {
+	try {
+		const ids: (string | undefined)[] = [];
+		for (const entry of extractWebhookEntries(payload)) {
+			const changes = Array.isArray(entry.changes) ? entry.changes : [];
+			for (const change of changes) {
+				if (!change || typeof change !== "object" || Array.isArray(change)) {
+					continue;
+				}
+				const field = String(change.field ?? "");
+				if (!ACCOUNT_LEVEL_FIELDS.has(field)) continue;
+				if (field === "account_update") {
+					const wabaId = change.value?.waba_info?.waba_id;
+					ids.push(typeof wabaId === "string" ? wabaId : undefined);
+					continue;
+				}
+				ids.push(typeof entry.id === "string" ? entry.id : undefined);
+			}
+		}
+		if (ids.length === 0 || ids.some((id) => !id || !/^\d+$/.test(id))) {
+			return undefined;
+		}
+		const unique = uniqueStrings(ids);
+		return unique.length === 1 ? unique[0] : undefined;
+	} catch {
+		return undefined;
+	}
 };
 
 const normalizeHeaders = (headers: Headers): Record<string, string> =>
@@ -522,7 +569,9 @@ const ingestMetaWebhookInner = async (args: IngestInnerArgs) => {
 		// Non-JSON body — signature will fail below; that's correct behaviour.
 	}
 	const earlyPhoneNumberId = extractUnambiguousPhoneNumberId(quickParse);
-	const resolvedWabaId = extractTemplateLifecycleWabaId(quickParse);
+	const resolvedWabaId =
+		extractTemplateLifecycleWabaId(quickParse) ??
+		extractAccountLevelWabaId(quickParse);
 	const routingLookup = earlyPhoneNumberId
 		? await lookupWorkspaceByPhoneNumberId(earlyPhoneNumberId)
 		: resolvedWabaId
@@ -669,7 +718,10 @@ const ingestMetaWebhookInner = async (args: IngestInnerArgs) => {
 	const summary = summarizeWebhookEnvelope(payload.data);
 	// BORD-157: Extract phone_number_id for workspace routing
 	const phoneNumberId = extractUnambiguousPhoneNumberId(payload.data);
-	const wabaId = resolvedWabaId ?? extractTemplateLifecycleWabaId(payload.data);
+	const wabaId =
+		resolvedWabaId ??
+		extractTemplateLifecycleWabaId(payload.data) ??
+		extractAccountLevelWabaId(payload.data);
 	// BORD-1131: storage routes by the payload's phone/WABA. Pin it to the
 	// workspace whose secret verified this delivery so it can never store it
 	// under another one (it throws → 503 instead). Not pinned when unverified,

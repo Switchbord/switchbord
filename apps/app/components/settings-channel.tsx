@@ -63,6 +63,7 @@ import { MetaIdField } from "./meta-id-field";
 import { PhoneDiscoveryPairing } from "./phone-discovery-pairing";
 import { QrCodeCard } from "./qr-code-card";
 import { useSettingsOverview } from "./settings-context";
+import { WebhookDeliveryPanel } from "./webhook-delivery-panel";
 
 // ── Auto-reply types ────────────────────────────────────────────────────────
 
@@ -887,6 +888,11 @@ export const SettingsChannelSection = () => {
 							</code>
 						</div>
 					)}
+
+					{/* Meta-side delivery: WABA subscription + callback URL in effect */}
+					{channel.id && /^\d+$/.test(channel.wabaId ?? "") ? (
+						<WebhookDeliveryPanel channelId={channel.id} />
+					) : null}
 
 					{/* Quality rating */}
 					{channel.qualityRating && (
@@ -1852,7 +1858,23 @@ const AutoReplySection = ({
 
 // ── MM API section component ───────────────────────────────────────────────
 
-type MmOnboardingStatus = "NOT_STARTED" | "ELIGIBLE" | "ONBOARDED" | null;
+type MmStatusResult = {
+	readonly onboardingStatus: string | null;
+	readonly business: {
+		readonly id: string;
+		readonly name: string | null;
+		readonly tosStatus: string | null;
+	} | null;
+	readonly appId: string | null;
+	readonly mmApiEnabled: boolean;
+	readonly activatedNow: boolean;
+};
+
+const MM_STATUS_ERROR_KEYS = new Set([
+	"missing_waba_id",
+	"missing_access_token",
+	"meta_status_failed",
+]);
 type MarketingSendMode = "cloud_api" | "mm_api" | "mm_api_strict";
 
 const MM_SEND_MODES: ReadonlyArray<{
@@ -1907,50 +1929,66 @@ const MmApiSection = () => {
 	const [activitySharing, setActivitySharing] = useState<boolean>(
 		channelLoose.mmApiMessageActivitySharing !== false,
 	);
-	const [onboardingStatus, setOnboardingStatus] =
-		useState<MmOnboardingStatus>(null);
+	const [mmStatus, setMmStatus] = useState<MmStatusResult | null>(null);
 	const [statusLoading, setStatusLoading] = useState(false);
-	const [intentLoading, setIntentLoading] = useState(false);
-	const [intentError, setIntentError] = useState<string | null>(null);
+	const [statusError, setStatusError] = useState<string | null>(null);
 	const [saveState, setSaveState] = useState<{
 		kind: "idle" | "saving" | "saved" | "error";
 		message?: string;
 	}>({ kind: "idle" });
 
-	// Fetch onboarding status from Meta Graph API via a proxy endpoint
-	useEffect(() => {
-		if (!wabaId || wabaId.length < 3) return;
-		let cancelled = false;
+	// Live status from Meta. The route also enables MM API for this workspace's
+	// channels when Meta reports ONBOARDED (reconcile; the ToS webhook can be
+	// missed). Errors are shown, never swallowed.
+	const refreshMmStatus = useCallback(async () => {
 		setStatusLoading(true);
-		void fetch(
-			`/api/settings/meta/validate-ids?wabaId=${encodeURIComponent(wabaId)}&fields=marketing_messages_onboarding_status`,
-			{ cache: "no-store" },
-		)
-			.then(async (res) => {
-				if (!res.ok) return;
-				const data = (await res.json()) as {
-					marketing_messages_onboarding_status?: string;
-				};
-				if (!cancelled) {
-					const raw =
-						data.marketing_messages_onboarding_status?.toUpperCase() ?? null;
-					setOnboardingStatus(
-						raw === "NOT_STARTED" || raw === "ELIGIBLE" || raw === "ONBOARDED"
-							? (raw as MmOnboardingStatus)
-							: null,
-					);
-				}
-			})
-			.catch(() => {
-				/* silent — status display is best-effort */
-			})
-			.finally(() => {
-				if (!cancelled) setStatusLoading(false);
+		setStatusError(null);
+		try {
+			const res = await fetch("/api/settings/mm-api/status", {
+				method: "POST",
+				cache: "no-store",
 			});
-		return () => {
-			cancelled = true;
-		};
-	}, [wabaId]);
+			const body = (await res.json().catch(() => ({}))) as Partial<
+				MmStatusResult & {
+					error: string;
+					meta: { code?: number; message?: string };
+					overview: SettingsOverview;
+				}
+			>;
+			if (!res.ok) {
+				const code = body.error ?? `http_${res.status}`;
+				setStatusError(
+					MM_STATUS_ERROR_KEYS.has(code)
+						? t(`errors.${code}` as "errors.missing_waba_id", {
+								detail: body.meta?.message ?? String(body.meta?.code ?? ""),
+							})
+						: t("errors.generic", { errorCode: code }),
+				);
+				return;
+			}
+			setMmStatus({
+				onboardingStatus: body.onboardingStatus ?? null,
+				business: body.business ?? null,
+				appId: body.appId ?? null,
+				mmApiEnabled: Boolean(body.mmApiEnabled),
+				activatedNow: Boolean(body.activatedNow),
+			});
+			if (body.overview) setOverview(body.overview);
+		} catch (error) {
+			setStatusError(
+				t("errors.generic", {
+					errorCode: error instanceof Error ? error.message : "unknown",
+				}),
+			);
+		} finally {
+			setStatusLoading(false);
+		}
+	}, [setOverview, t]);
+
+	useEffect(() => {
+		if (!wabaId || !/^\d+$/.test(wabaId)) return;
+		void refreshMmStatus();
+	}, [wabaId, refreshMmStatus]);
 
 	const handleSave = useCallback(async () => {
 		setSaveState({ kind: "saving", message: t("saving") });
@@ -1982,55 +2020,31 @@ const MmApiSection = () => {
 		}
 	}, [sendMode, activitySharing, setOverview, t]);
 
+	const mmApiActive = mmStatus?.mmApiEnabled ?? tosSigned;
 	const mmApiRequiresOnboarding =
-		(sendMode === "mm_api" || sendMode === "mm_api_strict") && !tosSigned;
+		(sendMode === "mm_api" || sendMode === "mm_api_strict") && !mmApiActive;
+	const onboardingStatus = mmStatus?.onboardingStatus ?? null;
+	const whatsappManagerUrl = mmStatus?.business?.id
+		? `https://business.facebook.com/latest/whatsapp_manager/overview?business_id=${encodeURIComponent(mmStatus.business.id)}`
+		: "https://business.facebook.com/latest/whatsapp_manager/overview";
+	const appDashboardUrl = mmStatus?.appId
+		? `https://developers.facebook.com/apps/${encodeURIComponent(mmStatus.appId)}/`
+		: "https://developers.facebook.com/apps/";
 
-	const handleGetOnboardingLink = useCallback(async () => {
-		setIntentLoading(true);
-		setIntentError(null);
-		try {
-			const res = await fetch("/api/settings/mm-api/intent", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ type: "EMBEDDED_SIGNUP" }),
-			});
-			const body = (await res.json()) as {
-				onboardingUrl?: string | null;
-				error?: string;
-			};
-			if (!res.ok || !body.onboardingUrl) {
-				throw new Error(body.error ?? "intent_api_failed");
-			}
-			window.open(body.onboardingUrl, "_blank", "noopener,noreferrer");
-		} catch (error) {
-			setIntentError(
-				error instanceof Error ? error.message : t("failedToGetOnboardingLink"),
-			);
-		} finally {
-			setIntentLoading(false);
-		}
-	}, [t]);
-
-	const statusBadge = () => {
-		if (statusLoading) {
-			return (
-				<Badge variant="outline" className="text-muted-foreground gap-1">
-					<Loader2Icon className="size-3 animate-spin" />
-					{t("checking")}
-				</Badge>
-			);
-		}
-		if (onboardingStatus === "ONBOARDED") {
+	const statusBadge = (status: string | null) => {
+		if (status === "ONBOARDED" || status === "TERM_OF_SERVICE_SIGNED") {
 			return (
 				<Badge
 					variant="outline"
 					className="bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
 				>
-					{t("statuses.onboarded")}
+					{status === "ONBOARDED"
+						? t("statuses.onboarded")
+						: t("businessStatuses.termsSigned")}
 				</Badge>
 			);
 		}
-		if (onboardingStatus === "ELIGIBLE") {
+		if (status === "ELIGIBLE") {
 			return (
 				<Badge
 					variant="outline"
@@ -2040,10 +2054,26 @@ const MmApiSection = () => {
 				</Badge>
 			);
 		}
-		if (onboardingStatus === "NOT_STARTED") {
+		if (status === "PENDING_INTERNAL_SETUP" || status === "REQUEST_SENT") {
+			return (
+				<Badge variant="outline" className="text-muted-foreground">
+					{status === "PENDING_INTERNAL_SETUP"
+						? t("statuses.pendingInternalSetup")
+						: t("businessStatuses.requestSent")}
+				</Badge>
+			);
+		}
+		if (status === "NOT_STARTED") {
 			return (
 				<Badge variant="outline" className="text-muted-foreground">
 					{t("statuses.notStarted")}
+				</Badge>
+			);
+		}
+		if (status) {
+			return (
+				<Badge variant="outline" className="text-muted-foreground font-mono">
+					{status}
 				</Badge>
 			);
 		}
@@ -2058,61 +2088,125 @@ const MmApiSection = () => {
 				<p className="text-sm text-muted-foreground">{t("description")}</p>
 			</div>
 
-			{/* Onboarding status */}
+			{/* Onboarding status (live from Meta) */}
 			<div className="space-y-3">
-				<div className="flex flex-wrap items-center gap-2 text-sm">
-					<span className="text-muted-foreground">{t("onboardingStatus")}</span>
-					{statusBadge()}
+				<div className="flex flex-wrap items-center justify-between gap-2">
+					<div className="space-y-1.5 text-sm">
+						<div className="flex flex-wrap items-center gap-2">
+							<span className="text-muted-foreground">
+								{t("wabaStatusLabel")}
+							</span>
+							{statusLoading && !mmStatus ? (
+								<Badge
+									variant="outline"
+									className="text-muted-foreground gap-1"
+								>
+									<Loader2Icon className="size-3 animate-spin" />
+									{t("checking")}
+								</Badge>
+							) : (
+								statusBadge(onboardingStatus)
+							)}
+						</div>
+						{mmStatus?.business ? (
+							<div className="flex flex-wrap items-center gap-2">
+								<span className="text-muted-foreground">
+									{t("businessStatusLabel")}
+								</span>
+								{statusBadge(mmStatus.business.tosStatus)}
+							</div>
+						) : null}
+						<div className="flex flex-wrap items-center gap-2">
+							<span className="text-muted-foreground">
+								{t("switchbordStatusLabel")}
+							</span>
+							{mmApiActive ? (
+								<Badge
+									variant="outline"
+									className="bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
+								>
+									{t("activeInSwitchbord")}
+								</Badge>
+							) : (
+								<Badge variant="outline" className="text-muted-foreground">
+									{t("inactiveInSwitchbord")}
+								</Badge>
+							)}
+						</div>
+					</div>
+					<Button
+						type="button"
+						size="sm"
+						variant="outline"
+						disabled={statusLoading}
+						onClick={() => void refreshMmStatus()}
+						className="gap-1.5"
+					>
+						{statusLoading ? (
+							<Loader2Icon className="size-3.5 animate-spin" />
+						) : (
+							<RefreshCwIcon className="size-3.5" />
+						)}
+						{statusLoading ? t("refreshing") : t("refresh")}
+					</Button>
 				</div>
 
-				{onboardingStatus === "ONBOARDED" && tosSignedAt && (
+				{statusError ? (
+					<p className="text-xs text-destructive">{statusError}</p>
+				) : null}
+
+				{mmStatus?.activatedNow ? (
+					<p className="text-xs text-emerald-700 dark:text-emerald-400">
+						{t("activatedNow")}
+					</p>
+				) : null}
+
+				{mmApiActive && tosSignedAt ? (
 					<p className="text-xs text-muted-foreground">
 						{t("tosSigned")}{" "}
 						<span className="font-medium text-foreground">
 							{formatDate(tosSignedAt)}
 						</span>
 					</p>
-				)}
+				) : null}
 
-				{(onboardingStatus === "NOT_STARTED" ||
-					onboardingStatus === "ELIGIBLE") && (
-					<div className="flex flex-col gap-2">
-						<div className="flex flex-wrap items-center gap-3">
-							<Button
-								type="button"
-								size="sm"
-								variant="default"
-								disabled={intentLoading}
-								onClick={() => void handleGetOnboardingLink()}
-								className="gap-1.5"
-							>
-								{intentLoading ? (
-									<>
-										<Loader2Icon className="size-3.5 animate-spin" />
-										{t("gettingLink")}
-									</>
-								) : (
-									<>
-										<ExternalLinkIcon className="size-3.5" />
-										{t("getOnboardingLink")}
-									</>
-								)}
-							</Button>
-							<a
-								href="https://business.facebook.com/wa/manage/phone-numbers/"
-								target="_blank"
-								rel="noopener noreferrer"
-								className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground hover:underline"
-							>
-								{t("enableInWhatsAppManager")}
-								<ExternalLinkIcon className="size-3.5" />
-							</a>
-						</div>
-						{intentError && (
-							<p className="text-xs text-destructive">{intentError}</p>
-						)}
+				{onboardingStatus === "PENDING_INTERNAL_SETUP" ? (
+					<p className="text-xs text-muted-foreground">{t("pendingHint")}</p>
+				) : null}
+
+				{onboardingStatus && onboardingStatus !== "ONBOARDED" ? (
+					<div className="rounded-lg border border-border/70 bg-muted/30 p-3 space-y-2 text-sm">
+						<p className="font-medium">{t("howToTitle")}</p>
+						<p className="text-xs text-muted-foreground">{t("howToDirect")}</p>
+						<ol className="list-decimal pl-5 space-y-1.5 text-xs">
+							<li>
+								{t("stepWhatsAppManager")}{" "}
+								<a
+									href={whatsappManagerUrl}
+									target="_blank"
+									rel="noopener noreferrer"
+									className="inline-flex items-center gap-1 text-primary hover:underline"
+								>
+									{t("openWhatsAppManager")}
+									<ExternalLinkIcon className="size-3" />
+								</a>
+							</li>
+							<li>
+								{t("stepAppDashboard")}{" "}
+								<a
+									href={appDashboardUrl}
+									target="_blank"
+									rel="noopener noreferrer"
+									className="inline-flex items-center gap-1 text-primary hover:underline"
+								>
+									{t("openAppDashboard")}
+									<ExternalLinkIcon className="size-3" />
+								</a>
+							</li>
+							<li>{t("stepRefresh")}</li>
+						</ol>
 					</div>
-				)}
+				) : null}
 			</div>
 
 			{/* Marketing send mode */}

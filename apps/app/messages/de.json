@@ -559,15 +559,11 @@
 			"mmApi": {
 				"title": "Marketing Messages API (MM API)",
 				"description": "Send marketing templates via Meta’s dedicated MM API for WhatsApp to unlock Creative Optimizations, click tracking, conversion measurement, and message TTL. Requires signing the Meta Terms of Service in WhatsApp Manager.",
-				"onboardingStatus": "Onboarding status:",
 				"tosSigned": "Terms of Service signed:",
 				"checking": "Checking…",
-				"gettingLink": "Getting link…",
-				"getOnboardingLink": "Get onboarding link",
-				"enableInWhatsAppManager": "Enable in WhatsApp Manager",
 				"marketingSendMode": "Marketing send mode",
 				"notOnboardedTitle": "MM API not yet onboarded",
-				"notOnboardedDescription": "The Meta Terms of Service for MM API have not been signed for this WABA. Enable MM API in WhatsApp Manager before selecting this mode, or messages may fail to send.",
+				"notOnboardedDescription": "Meta hat dieses WhatsApp-Business-Konto noch nicht eingerichtet. Mit „MM API (with fallback)“ werden Marketing-Vorlagen bis dahin weiter über die Cloud API gesendet.",
 				"activitySharing": {
 					"title": "Share message read events with Meta",
 					"description": "When enabled, Meta receives read receipts for MM API messages. Disable to opt out."
@@ -582,12 +578,12 @@
 				"saving": "Saving…",
 				"saved": "MM API settings saved.",
 				"unableToSave": "Unable to save ({errorCode}).",
-				"failedToGetOnboardingLink": "Failed to get onboarding link",
 				"save": "Save MM API settings",
 				"statuses": {
 					"onboarded": "Onboarded",
 					"eligible": "Eligible — action required",
-					"notStarted": "Not started"
+					"notStarted": "Not started",
+					"pendingInternalSetup": "Meta schließt die Einrichtung ab"
 				},
 				"modes": {
 					"cloud_api": {
@@ -602,6 +598,32 @@
 						"label": "MM API strict",
 						"subtitle": "Use MM API only — sends fail if the WABA is not onboarded."
 					}
+				},
+				"wabaStatusLabel": "Status des Meta-Kontos:",
+				"businessStatusLabel": "Bedingungen des Business-Portfolios:",
+				"switchbordStatusLabel": "In Switchbord:",
+				"activeInSwitchbord": "MM API aktiv",
+				"inactiveInSwitchbord": "Noch nicht aktiv",
+				"refresh": "Von Meta aktualisieren",
+				"refreshing": "Wird bei Meta geprüft…",
+				"activatedNow": "Meta meldet das Konto als eingerichtet. Die MM API ist jetzt für diesen Kanal aktiv.",
+				"pendingHint": "Meta schließt die Einrichtung nach dem Akzeptieren der Bedingungen ab. Das kann dauern. Switchbord aktiviert die MM API, sobald Meta dies bestätigt oder du aktualisierst und Meta „Eingerichtet“ meldet.",
+				"howToTitle": "So richtest du es ein",
+				"howToDirect": "Ein Administrator des Business-Portfolios muss die Nutzungsbedingungen der Marketing Messages API von Meta akzeptieren. Mit deiner eigenen Meta-App gibt es dafür keine API.",
+				"stepWhatsAppManager": "Öffne im WhatsApp Manager Übersicht → Benachrichtigungen und klicke auf „Bedingungen akzeptieren“.",
+				"openWhatsAppManager": "WhatsApp Manager öffnen",
+				"stepAppDashboard": "Oder in deiner Meta-App: WhatsApp → Quickstart → „Improve ROI with Marketing Messages API“ → Loslegen.",
+				"openAppDashboard": "App-Dashboard öffnen",
+				"stepRefresh": "Komm zurück und klicke auf „Von Meta aktualisieren“.",
+				"businessStatuses": {
+					"termsSigned": "Bedingungen akzeptiert",
+					"requestSent": "Anfrage an Administratoren gesendet"
+				},
+				"errors": {
+					"missing_waba_id": "Speichere zuerst die WhatsApp-Business-Konto-ID dieses Kanals.",
+					"missing_access_token": "Speichere zuerst ein Meta-Zugriffstoken für dieses Konto.",
+					"meta_status_failed": "Meta hat den Einrichtungsstatus nicht zurückgegeben ({detail}).",
+					"generic": "Der Einrichtungsstatus konnte nicht geprüft werden ({errorCode})."
 				}
 			},
 			"inventory": {
@@ -770,6 +792,45 @@
 					"metaTokenInvalid": "Meta hat das Zugriffstoken abgelehnt. Verbinde das Token neu oder ersetze es und versuche es dann erneut.",
 					"metaInvalidRequest": "Meta hat die Anfrage abgelehnt. Prüfe, ob die Telefonnummern-ID zu diesem WhatsApp Business Account gehört.",
 					"registrationFailed": "Registrierung fehlgeschlagen. Teile den Meta-Fehlercode und die fbtrace_id unten mit dem Switchbord-Support."
+				}
+			},
+			"webhookDelivery": {
+				"title": "Zustellung von Meta-Webhooks",
+				"description": "Meta sendet Nachrichten nur hierher, wenn dein WhatsApp-Business-Konto deine App abonniert hat und die Callback-URL der App auf Switchbord zeigt.",
+				"refresh": "Erneut prüfen",
+				"checking": "Wird geprüft…",
+				"unknown": "Unbekannt",
+				"subscriptionLabel": "WABA hat deine App abonniert:",
+				"subscribed": "Abonniert",
+				"subscribedTo": "Abonniert: {app}",
+				"notSubscribed": "Nicht abonniert",
+				"notSubscribedHint": "Meta stellt für dieses Konto keine Nachrichten oder Statusupdates zu, bis das WABA die App abonniert hat, die dein Zugriffstoken ausgestellt hat.",
+				"subscribe": "WABA bei der App abonnieren",
+				"subscribing": "Wird abonniert…",
+				"callbackLabel": "Von Meta verwendete Callback-URL:",
+				"callbackMatches": "Zeigt auf Switchbord",
+				"callbackMismatch": "Zeigt woandershin",
+				"callbackMissing": "Nicht gesetzt",
+				"callbackCurrent": "Meta verwendet derzeit:",
+				"setupTitle": "Webhook in deiner Meta-App einrichten",
+				"setupStepOpen": "Öffne developers.facebook.com → deine App → WhatsApp → Konfiguration → Webhook → Bearbeiten.",
+				"setupStepUrl": "Callback-URL:",
+				"copy": "Kopieren",
+				"copied": "Kopiert",
+				"setupStepVerifyToken": "Verifizierungstoken: der unter Provider credentials auf dieser Seite gespeicherte Wert „Meta verify token“. Klicke dann auf „Verifizieren und speichern“.",
+				"setupStepFields": "Abonniere unter Webhook-Felder mindestens messages, account_update, message_template_status_update und phone_number_quality_update.",
+				"setupStepLive": "Stelle sicher, dass die App im Live-Modus ist: Apps im Entwicklungsmodus erhalten nur Test-Webhooks.",
+				"steps": {
+					"subscribed_apps": "Abo-Prüfung",
+					"app": "App-Abfrage",
+					"webhook_configuration": "Callback-Prüfung"
+				},
+				"errors": {
+					"channel_not_found": "Dieser Kanal existiert nicht mehr.",
+					"channel_missing_waba": "Speichere zuerst die WhatsApp-Business-Konto-ID dieses Kanals.",
+					"missing_access_token": "Speichere zuerst ein Meta-Zugriffstoken für dieses Konto.",
+					"meta_subscribe_failed": "Meta hat das Abonnement abgelehnt ({detail}).",
+					"generic": "Die Webhook-Zustellung konnte nicht geprüft werden ({errorCode})."
 				}
 			}
 		},
