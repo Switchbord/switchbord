@@ -14,7 +14,9 @@ import {
 	MediaLinkResolutionError,
 	MetaMarketingMessageError,
 	type MetaSendErrorClassification,
+	type MM_API_STRICT_NOT_ENABLED,
 	providerConstraints,
+	resolveMarketingSendRoute,
 	resolveMetaSendTimeoutMs,
 	sendMarketingMessage,
 	validateSendEligibility,
@@ -2951,6 +2953,47 @@ const failUnclaimedMessageDispatch = async (
 };
 
 /**
+ * marketing_send_mode = mm_api_strict on a channel without the MM API
+ * (mm_api_enabled false): no POST to either endpoint. Meta's STRICT policy
+ * never falls back to Cloud API, so neither do we. The message (and its
+ * campaign recipient) fails with `mm_api_strict_not_enabled` and the job
+ * completes without a retry, like a permanent Meta rejection: a retry cannot
+ * succeed until the WABA is onboarded or the mode changes. Compare-and-set
+ * (failUnclaimedMessageDispatch) so a duplicate attempt that already sent
+ * keeps its accepted result.
+ */
+const refuseStrictMarketingSend = async (
+	admin: SupabaseClient<Database>,
+	job: Row<"outbox_jobs">,
+	message: Row<"messages">,
+	reason: typeof MM_API_STRICT_NOT_ENABLED,
+) => {
+	const outcome = await failUnclaimedMessageDispatch(
+		admin,
+		job,
+		message,
+		reason,
+	);
+	if (outcome.kind === "already_accepted") {
+		return returnAlreadyDispatchedMessage(admin, job, outcome.message);
+	}
+	console.warn(
+		JSON.stringify({
+			level: "warn",
+			event: "message.dispatch.mm_api_strict_refused",
+			reason,
+			outcome: outcome.kind,
+			jobType: job.job_type,
+			jobId: job.id,
+			workspaceId: job.workspace_id,
+			messageId: message.id,
+			channelId: message.channel_id,
+		}),
+	);
+	return undefined;
+};
+
+/**
  * BORD-1109: mint the provider media links of one dispatch (send time).
  * `value` keeps the stored links and is what gets persisted
  * (dispatchRequest, provider.dispatch_requested); only the returned copy goes
@@ -3295,24 +3338,22 @@ export const dispatchMessageViaMetaInSupabase = async (
 				: null,
 	};
 
-	// BORD-373: Route MARKETING templates through MM API when channel has mm_api_enabled.
+	// BORD-373: MARKETING templates go to the MM API per the channel's
+	// marketing_send_mode and mm_api_enabled (resolveMarketingSendRoute holds
+	// the routing table; strict mode never falls back to Cloud API).
 	// biome-ignore lint/suspicious/noExplicitAny: mm_api_enabled/marketing_send_mode not yet in generated types
 	const channelAny = channel as any;
-	const mmApiEnabled = Boolean(channelAny?.mm_api_enabled);
-	const marketingSendMode =
-		(channelAny?.marketing_send_mode as string) ?? "cloud_api";
-	const templateCategory =
-		(template?.category as string | undefined)?.toLowerCase() ?? "";
-	const isMarketingTemplate = templateCategory === "marketing";
+	const sendRoute = resolveMarketingSendRoute({
+		marketingSendMode: channelAny?.marketing_send_mode,
+		templateCategory: template?.category,
+		mmApiEnabled: channelAny?.mm_api_enabled,
+	});
 
-	// Use MM API when:
-	// - mm_api_enabled is true on the channel (ToS signed), AND
-	// - template is MARKETING category, AND
-	// - marketing_send_mode is NOT 'cloud_api' (cloud_api = force Cloud API regardless)
-	const useMMApi =
-		mmApiEnabled && isMarketingTemplate && marketingSendMode !== "cloud_api";
+	if (sendRoute.api === "refused") {
+		return refuseStrictMarketingSend(admin, job, message, sendRoute.reason);
+	}
 
-	if (useMMApi) {
+	if (sendRoute.api === "mm_api") {
 		// Re-use the components from the message payload if available
 		const componentsFromPayload = Array.isArray(messagePayload.components)
 			? (messagePayload.components as Array<Record<string, unknown>>)
@@ -3378,6 +3419,7 @@ export const dispatchMessageViaMetaInSupabase = async (
 					typeof messagePayload.mmSendTtl === "number"
 						? messagePayload.mmSendTtl
 						: undefined,
+				productPolicy: sendRoute.productPolicy,
 				timeoutMs: sendDeadlineMs,
 			});
 			mmOutcome =
@@ -3385,7 +3427,7 @@ export const dispatchMessageViaMetaInSupabase = async (
 					? {
 							kind: "accepted",
 							providerMessageId: mmResult.providerMessageId,
-							providerStatus: "accepted",
+							providerStatus: mmResult.providerStatus,
 							raw: mmResult.raw,
 						}
 					: // 2xx without a provider id: Meta may have accepted.
@@ -3418,7 +3460,7 @@ export const dispatchMessageViaMetaInSupabase = async (
 			});
 		}
 
-		const mmAcceptedStatus = mapProviderMessageStatus("accepted");
+		const mmAcceptedStatus = mapProviderMessageStatus(mmOutcome.providerStatus);
 
 		// BORD-356: Extract ad_id from the MM API response if present.
 		// The raw response shape is { messages: [{ id: string }], ... } but Meta
@@ -3444,7 +3486,13 @@ export const dispatchMessageViaMetaInSupabase = async (
 				payload: mergeMessagePayload(mmBasePayload, {
 					dispatchRequest: toJson(payload),
 					dispatchResponse: toJson(mmOutcome.raw),
-					lastProviderStatus: "accepted",
+					lastProviderStatus: mmOutcome.providerStatus,
+					// Which endpoint took the message (no column for it yet). With
+					// CLOUD_API_FALLBACK Meta may still deliver via Cloud API: the
+					// status webhook's pricing.category (marketing_lite vs
+					// marketing) says which product delivered it.
+					dispatchApi: "mm_api",
+					mmProductPolicy: sendRoute.productPolicy,
 					...(sendGuardEnabled
 						? {
 								dispatch: toJson({
@@ -3590,6 +3638,7 @@ export const dispatchMessageViaMetaInSupabase = async (
 				dispatchRequest: toJson(payload),
 				dispatchResponse: toJson(outcome.raw),
 				lastProviderStatus: outcome.providerStatus,
+				dispatchApi: "cloud_api",
 				...(sendGuardEnabled
 					? {
 							dispatch: toJson({

@@ -23,6 +23,7 @@ import {
 	deliver,
 	fakeDatabase,
 	messagesBody,
+	mmTermsSignedBody,
 	productionError,
 	SYNTHETIC_DISPLAY_NUMBER,
 	SYNTHETIC_TEXT,
@@ -30,6 +31,7 @@ import {
 	secretReadTypeError,
 	signBytes,
 	sqsMessage,
+	syntheticBusinessId,
 	templateStatusBody,
 } from "./test-support";
 
@@ -1152,10 +1154,36 @@ describe("worker ingest processor (BORD-1110)", () => {
 		expect(state.events).toHaveLength(cases.length);
 		expect(state.jobs).toHaveLength(cases.length);
 
-		// Neither a phone nor a template WABA (its entry id is A's, ?w=A): not
-		// pinned, as in the api; the adapter cannot place it → kept (api: 503).
-		const account = delivery({
+		// An account_update on A's WABA (entry.id, no waba_info): since #1667 the
+		// account-level WABA routes it, pinned to A like the api.
+		const accountOnWaba = delivery({
 			body: accountUpdateBody(a.wabaId),
+			signWith: a.secret,
+			hint: a.workspaceId,
+		});
+		expect(await run(accountOnWaba.message)).toEqual({
+			outcome: "recorded",
+			delete: true,
+		});
+		expect(db.recordWebhookEvent.mock.lastCall?.[0]).toMatchObject({
+			workspaceId: a.workspaceId,
+			phoneNumberId: undefined,
+			wabaId: a.wabaId,
+		});
+
+		// Neither a phone nor a routing WABA: a field that is neither account-
+		// level nor template lifecycle, on A's entry id (?w=A). Not pinned, as
+		// in the api; the adapter cannot place it → kept (api: 503).
+		const account = delivery({
+			body: JSON.stringify({
+				object: "whatsapp_business_account",
+				entry: [
+					{
+						id: a.wabaId,
+						changes: [{ field: "flows", value: { event: "FLOW_STATUS" } }],
+					},
+				],
+			}),
 			signWith: a.secret,
 			hint: a.workspaceId,
 		});
@@ -1199,7 +1227,8 @@ describe("worker ingest processor (BORD-1110)", () => {
 				db.recordWebhookEvent.mock.lastCall?.[0].workspaceId,
 			).toBeUndefined();
 		}
-		expect(state.events).toHaveLength(cases.length);
+		// The pinned cases plus the account_update on A's WABA.
+		expect(state.events).toHaveLength(cases.length + 1);
 	});
 
 	it("(D-7 pin b) routing flips between the processor's check and the write → the pinned adapter refuses: no event in V, no job, kept; the redelivery is a mismatch", async () => {
@@ -1513,6 +1542,177 @@ describe("worker ingest processor (BORD-1110)", () => {
 		});
 		expect(db.lookupWorkspaceByPhoneNumberId).toHaveBeenCalledTimes(2);
 		expect(db.lookupWorkspaceByWabaId).toHaveBeenCalledTimes(3);
+	});
+
+	describe("(#1667) account-level webhooks route by WABA: account_update by value.waba_info.waba_id", () => {
+		const businessId = () => {
+			const id = syntheticBusinessId();
+			forbidden.add(id);
+			return id;
+		};
+
+		it("MM_LITE_TERMS_SIGNED (business id in entry.id) → A's workspace by waba_info; the business id is never looked up; pinned row + job", async () => {
+			const a = tenant();
+			const business = businessId();
+			const body = mmTermsSignedBody({
+				businessId: business,
+				wabaId: a.wabaId,
+			});
+			// No ?w= hint: only the waba_info WABA can choose A's secret.
+			const d = delivery({ body, signWith: a.secret });
+
+			expect(await run(d.message)).toEqual({
+				outcome: "recorded",
+				delete: true,
+			});
+			expect(db.lookupWorkspaceByWabaId.mock.calls).toEqual([[a.wabaId]]);
+			expect(db.lookupWorkspaceByPhoneNumberId).not.toHaveBeenCalled();
+			expect(db.resolveWorkspaceSecret).toHaveBeenCalledWith(
+				"webhook-signing-secret",
+				a.workspaceId,
+			);
+			expect(state.events).toHaveLength(1);
+			expect(state.events[0]).toMatchObject({
+				workspaceId: a.workspaceId,
+				channelId: a.channelId,
+			});
+			expect(state.events[0].input).toMatchObject({
+				topic: "account_update",
+				workspaceId: a.workspaceId,
+				phoneNumberId: undefined,
+				wabaId: a.wabaId,
+			});
+			expect(state.jobs).toHaveLength(1);
+			expect(state.jobs[0].input).toMatchObject({
+				jobType: "process_webhook_event",
+				workspaceId: a.workspaceId,
+			});
+		});
+
+		it("with ?w=A the business entry.id no longer keeps it in the queue (D-7 checks waba_info, not entry.id)", async () => {
+			const a = tenant();
+			const d = delivery({
+				body: mmTermsSignedBody({ businessId: businessId(), wabaId: a.wabaId }),
+				signWith: a.secret,
+				hint: a.workspaceId,
+			});
+			expect(await run(d.message)).toEqual({
+				outcome: "recorded",
+				delete: true,
+			});
+			expect(db.lookupWorkspaceByWabaId.mock.calls).toEqual([[a.wabaId]]);
+		});
+
+		it("waba_info names V's WABA but A signed it → V's secret fails: kept, nothing stored in either workspace", async () => {
+			const a = tenant();
+			const v = tenant();
+			const d = delivery({
+				body: mmTermsSignedBody({ businessId: businessId(), wabaId: v.wabaId }),
+				signWith: a.secret,
+				hint: a.workspaceId,
+			});
+			expect(await run(d.message)).toEqual({
+				outcome: "signature_mismatch",
+				delete: false,
+			});
+			expect(db.resolveWorkspaceSecret).toHaveBeenCalledWith(
+				"webhook-signing-secret",
+				v.workspaceId,
+			);
+			expect(state.events).toHaveLength(0);
+			expect(state.jobs).toHaveLength(0);
+		});
+
+		it("A's phone batch + an account_update naming V's WABA, signed by A → routing_conflict (the api's verify_waba_owner)", async () => {
+			const a = tenant();
+			const v = tenant();
+			const body = JSON.stringify({
+				object: "whatsapp_business_account",
+				entry: [
+					...JSON.parse(messagesBody(a)).entry,
+					...JSON.parse(
+						mmTermsSignedBody({ businessId: businessId(), wabaId: v.wabaId }),
+					).entry,
+				],
+			});
+			const d = delivery({ body, signWith: a.secret });
+			expect(await run(d.message)).toEqual({
+				outcome: "routing_conflict",
+				delete: false,
+			});
+			expect(eventsFor(d.sha256)[0]).toMatchObject({
+				stage: "verify_routing",
+				reason: "foreign_routing_id",
+			});
+			expect(state.events).toHaveLength(0);
+		});
+
+		it("a waba_info lookup error is transient (kept) and the redelivery records it", async () => {
+			const a = tenant();
+			const d = delivery({
+				body: mmTermsSignedBody({ businessId: businessId(), wabaId: a.wabaId }),
+				signWith: a.secret,
+			});
+			db.lookupWorkspaceByWabaId.mockResolvedValueOnce({ kind: "error" });
+			expect(await run(d.message)).toEqual({
+				outcome: "transient_error",
+				delete: false,
+			});
+			expect(state.events).toHaveLength(0);
+			expect(await run(d.message, 2)).toEqual({
+				outcome: "recorded",
+				delete: true,
+			});
+		});
+
+		it("account-level routing applies only without a phone id: a messages batch with an account_alerts change keeps routing by its phone", async () => {
+			const a = tenant();
+			const body = JSON.stringify({
+				object: "whatsapp_business_account",
+				entry: [
+					...JSON.parse(messagesBody(a)).entry,
+					{
+						id: a.wabaId,
+						changes: [
+							{ field: "account_alerts", value: { entity_type: "WABA" } },
+						],
+					},
+				],
+			});
+			const d = delivery({ body, signWith: a.secret });
+			expect(await run(d.message)).toEqual({
+				outcome: "recorded",
+				delete: true,
+			});
+			expect(state.events[0].input).toMatchObject({
+				workspaceId: a.workspaceId,
+				phoneNumberId: a.phoneNumberId,
+				wabaId: undefined,
+			});
+		});
+
+		it("two different account-level WABAs (ambiguous) route nothing: no secret without ?w=, deleted", async () => {
+			const a = tenant();
+			const b = tenant();
+			const body = JSON.stringify({
+				object: "whatsapp_business_account",
+				entry: [
+					...JSON.parse(
+						mmTermsSignedBody({ businessId: businessId(), wabaId: a.wabaId }),
+					).entry,
+					...JSON.parse(
+						mmTermsSignedBody({ businessId: businessId(), wabaId: b.wabaId }),
+					).entry,
+				],
+			});
+			const d = delivery({ body, signWith: a.secret });
+			expect(await run(d.message)).toEqual({
+				outcome: "signature_mismatch",
+				delete: true,
+			});
+			expect(db.lookupWorkspaceByWabaId).not.toHaveBeenCalled();
+			expect(state.events).toHaveLength(0);
+		});
 	});
 
 	it("(i) log hygiene: no body, secret, signature, phone/WABA id or query string in any line of this file", () => {

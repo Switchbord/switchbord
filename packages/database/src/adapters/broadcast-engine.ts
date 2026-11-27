@@ -1,12 +1,32 @@
 import { randomUUID } from "node:crypto";
-import { META_API_VERSION_DEFAULT, sendMarketingMessage } from "@repo/whatsapp";
+import {
+	META_API_VERSION_DEFAULT,
+	resolveMarketingSendRoute,
+	sendMarketingMessage,
+} from "@repo/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { keys } from "../../keys";
 import type { Database, TablesInsert } from "../../types";
-import { readWorkspaceSecret } from "../vault-store";
-
+import { resolveChannelAccessToken } from "./provider-accounts";
 import { nowIso } from "./shared";
 import { resolveWorkspaceContext } from "./workspaces";
+
+/** The channel columns a broadcast send needs (MM columns lag generated types). */
+const BROADCAST_CHANNEL_SELECT =
+	"id, workspace_id, phone_number_id, waba_id, provider_account_id, display_name, is_active, mm_api_enabled, marketing_send_mode, mm_api_message_activity_sharing";
+
+type BroadcastChannelRow = {
+	readonly id: string;
+	readonly workspace_id: string;
+	readonly phone_number_id: string | null;
+	readonly waba_id: string | null;
+	readonly provider_account_id: string | null;
+	readonly display_name: string | null;
+	readonly is_active: boolean;
+	readonly mm_api_enabled: boolean | null;
+	readonly marketing_send_mode: string | null;
+	readonly mm_api_message_activity_sharing: boolean | null;
+};
 
 const E164_PHONE_PATTERN = /^\+[1-9]\d{1,14}$/;
 
@@ -254,11 +274,14 @@ export const processOutboxBatch = async (
 	const { workspaceId: resolvedWorkspaceId, channelId } =
 		await resolveWorkspaceContext(admin, { workspaceId });
 
-	// Read channel phone_number_id and MM API status
-	const channelResult = await admin
+	// Read the channel: phone_number_id, its WABA (for the per-WABA token) and
+	// the MM API settings (BORD-352/369). The MM columns lag generated types.
+	// biome-ignore lint/suspicious/noExplicitAny: MM API channel columns not yet in generated types
+	const channelResult = await (admin as any)
 		.from("channels")
-		.select("phone_number_id, is_active")
+		.select(BROADCAST_CHANNEL_SELECT)
 		.eq("id", channelId)
+		.eq("workspace_id", resolvedWorkspaceId)
 		.maybeSingle();
 
 	if (channelResult.error) {
@@ -267,21 +290,19 @@ export const processOutboxBatch = async (
 		);
 	}
 
-	const phoneNumberId = channelResult.data?.phone_number_id;
+	const channel = (channelResult.data ?? null) as BroadcastChannelRow | null;
+	const phoneNumberId = channel?.phone_number_id;
 	if (!phoneNumberId) {
 		throw new Error(
 			"processOutboxBatch: no phone_number_id configured on channel",
 		);
 	}
-	// BORD-352: MM API routing — enabled once MM_LITE_TERMS_SIGNED webhook received
-	// biome-ignore lint/suspicious/noExplicitAny: mm_api_enabled not yet in generated types
-	const mmApiEnabled = Boolean((channelResult.data as any)?.mm_api_enabled);
 
-	// Read Meta access token
-	const accessToken = await readWorkspaceSecret({
+	// The token of this channel's WABA (per-provider-account slot), then the
+	// workspace default, then env — the same resolver as message.dispatch.
+	const accessToken = await resolveChannelAccessToken(admin, {
 		workspaceId: resolvedWorkspaceId,
-		kind: "meta-access-token",
-		fallbackValue: env.WHATSAPP_META_ACCESS_TOKEN,
+		channel,
 	});
 
 	if (!accessToken) {
@@ -321,6 +342,8 @@ export const processOutboxBatch = async (
 	const campaignTemplateMap = new Map<string, string>();
 	// BORD-352: also track template category to route MARKETING to MM API
 	const campaignTemplateCategoryMap = new Map<string, string>();
+	// The template's own language (templates.locale), sent as language.code.
+	const campaignTemplateLocaleMap = new Map<string, string>();
 	// BORD-362: track per-campaign MM send TTL (seconds); undefined = no TTL
 	const campaignMmSendTtlMap = new Map<string, number | undefined>();
 	if (campaignIds.length > 0) {
@@ -346,10 +369,11 @@ export const processOutboxBatch = async (
 		const templateMap = new Map<string, string>();
 		// BORD-352: track template categories for MM API routing
 		const templateCategoryMap = new Map<string, string>();
+		const templateLocaleMap = new Map<string, string>();
 		if (templateIds.length > 0) {
 			const templatesResult = await admin
 				.from("templates")
-				.select("id, name, category")
+				.select("id, name, category, locale")
 				.in("id", templateIds);
 
 			if (templatesResult.error) {
@@ -362,6 +386,9 @@ export const processOutboxBatch = async (
 				templateMap.set(tmpl.id, tmpl.name);
 				if (tmpl.category) {
 					templateCategoryMap.set(tmpl.id, tmpl.category);
+				}
+				if (tmpl.locale) {
+					templateLocaleMap.set(tmpl.id, tmpl.locale);
 				}
 			}
 		}
@@ -379,6 +406,12 @@ export const processOutboxBatch = async (
 					? (templateCategoryMap.get(campaign.template_id) ?? "")
 					: "",
 			);
+			const templateLocale = campaign.template_id
+				? templateLocaleMap.get(campaign.template_id)
+				: undefined;
+			if (templateLocale) {
+				campaignTemplateLocaleMap.set(campaign.id, templateLocale);
+			}
 			// BORD-362: mm_send_ttl is not yet in generated types — cast through any
 			// biome-ignore lint/suspicious/noExplicitAny: mm_send_ttl pending generated-types refresh (BORD-362)
 			const mmSendTtlRaw = (campaign as any).mm_send_ttl;
@@ -412,23 +445,53 @@ export const processOutboxBatch = async (
 			continue;
 		}
 
-		// BORD-352: route MARKETING templates through MM API when mm_api_enabled
-		const templateCategory =
-			campaignTemplateCategoryMap.get(entry.campaign_id) ?? "";
-		const useMMApi =
-			mmApiEnabled && templateCategory.toLowerCase() === "marketing";
+		const languageCode = campaignTemplateLocaleMap.get(entry.campaign_id);
+		if (!languageCode) {
+			// templates.locale is NOT NULL: never guess a language for a template.
+			await admin
+				.from("broadcast_outbox")
+				.update({
+					status: "failed",
+					error_message: "no template language found for campaign",
+				})
+				.eq("id", entry.id);
+			failed++;
+			continue;
+		}
+
+		// BORD-352: MARKETING templates go to the MM API per marketing_send_mode
+		// and mm_api_enabled (the same routing table as message.dispatch).
+		const sendRoute = resolveMarketingSendRoute({
+			marketingSendMode: channel?.marketing_send_mode,
+			templateCategory: campaignTemplateCategoryMap.get(entry.campaign_id),
+			mmApiEnabled: channel?.mm_api_enabled,
+		});
+
+		if (sendRoute.api === "refused") {
+			// mm_api_strict without MM API on the channel: never fall back to
+			// Cloud API, and never retried (the entry leaves 'pending').
+			await admin
+				.from("broadcast_outbox")
+				.update({ status: "failed", error_message: sendRoute.reason })
+				.eq("id", entry.id);
+			failed++;
+			continue;
+		}
 
 		try {
-			if (useMMApi) {
+			if (sendRoute.api === "mm_api") {
 				// Send via Meta Marketing Messages API endpoint
 				await sendMarketingMessage({
 					phoneNumberId,
 					to: entry.phone_number,
 					templateName,
-					languageCode: "en",
+					languageCode,
 					token: accessToken,
+					messageActivitySharing:
+						channel?.mm_api_message_activity_sharing ?? true,
 					// BORD-362: TTL from campaign settings or message payload; undefined = no TTL (message does not expire)
 					ttl: campaignMmSendTtlMap.get(entry.campaign_id),
+					productPolicy: sendRoute.productPolicy,
 				});
 				await admin
 					.from("broadcast_outbox")
@@ -445,7 +508,7 @@ export const processOutboxBatch = async (
 					type: "template",
 					template: {
 						name: templateName,
-						language: { code: "en" },
+						language: { code: languageCode },
 					},
 				};
 				const response = await fetch(endpoint, {

@@ -2,6 +2,22 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.207 — 2026-11-27
+
+Worker code only. It takes effect at the next worker deploy (worker deploys are on hold, BORD-1137). Merging this does not change the running worker.
+
+### Fixed
+
+- Campaign sends now follow the channel's marketing send mode. MARKETING templates use the Marketing Messages API (`POST /{phone-number-id}/marketing_messages`) only when the mode is "MM API with fallback" or "MM API strict" and the Marketing Messages API is enabled for the channel. Every other send uses Cloud API (`/messages`) as before. The Marketing Messages API request now carries `product_policy`: `CLOUD_API_FALLBACK` with fallback, `STRICT` in strict mode.
+- "MM API strict" is now enforced. A MARKETING template on a channel where the Marketing Messages API is not enabled is no longer sent through Cloud API. The message and its campaign recipient fail with `mm_api_strict_not_enabled`, and the send is not retried.
+- Marketing Messages API errors are classified. `134100` (only marketing templates), `134102` (template unavailable or account not onboarded), `131063` (marketing templates disabled on Cloud API) and `131062` (recipient type not supported) fail without a retry. `134101` (template still syncing) is retried with backoff. Before, all of these were retried as unknown errors.
+- The worker's SQS webhook ingest now routes account-level webhooks like the API does since v0.18.202. `account_update` is routed by `value.waba_info.waba_id`, not `entry.id`, which is a business portfolio ID on `MM_LITE_TERMS_SIGNED`. Account-level routing applies only when a delivery has no phone number ID, and the WABA named in `waba_info` must belong to the verified workspace. Before, the "terms signed" event was dropped when no `?w=` hint was present, or kept in the queue until it reached the dead-letter queue.
+- The broadcast outbox engine uses the same routing, the channel's own WhatsApp Business Account token instead of the workspace token, and the template's language instead of `en`.
+
+### Changed
+
+- Sent messages record which API accepted them (`payload.dispatchApi`: `mm_api` or `cloud_api`, plus `payload.mmProductPolicy`) and the status Meta returned on the Marketing Messages API (for example `held_for_quality_assessment`).
+
 ## v0.18.202 — 2026-11-27
 
 ### Fixed

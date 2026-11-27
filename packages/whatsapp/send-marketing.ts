@@ -17,6 +17,7 @@
 // ---------------------------------------------------------------------------
 
 import { resolveProviderApiVersion } from "./index";
+import type { MarketingProductPolicy } from "./marketing-send-route";
 
 export interface SendMarketingMessageInput {
 	readonly phoneNumberId: string;
@@ -36,6 +37,13 @@ export interface SendMarketingMessageInput {
 	 * Omit (or pass undefined) for no expiry.
 	 */
 	readonly ttl?: number;
+	/**
+	 * `product_policy`: CLOUD_API_FALLBACK (Meta's default when omitted) lets
+	 * Meta deliver via Cloud API while MM API onboarding is incomplete; STRICT
+	 * never falls back. Omit to keep Meta's default.
+	 * developers.facebook.com/documentation/business-messaging/whatsapp/marketing-messages/send-marketing-messages
+	 */
+	readonly productPolicy?: MarketingProductPolicy;
 	/**
 	 * BORD-366: degrees_of_freedom_spec — let Meta A/B test creative variations.
 	 * Enables Meta to test image/body-text variations and use opt-in/out signals.
@@ -94,6 +102,9 @@ export const buildSendMarketingPayload = (
 	if (input.ttl !== undefined) {
 		base.ttl = input.ttl;
 	}
+	if (input.productPolicy !== undefined) {
+		base.product_policy = input.productPolicy;
+	}
 	// BORD-366: Include degrees_of_freedom_spec when provided for creative A/B testing.
 	if (input.degreesOfFreedomSpec !== undefined) {
 		base.degrees_of_freedom_spec = input.degreesOfFreedomSpec;
@@ -120,11 +131,17 @@ const GRAPH_BASE = "https://graph.facebook.com";
  *
  * Uses `/{phoneNumberId}/marketing_messages` (not `/messages`).
  * Throws `MetaMarketingMessageError` on non-2xx.
- * Returns the provider message id when available.
+ * Returns the provider message id when available, and Meta's
+ * `messages[0].message_status` (accepted, held_for_quality_assessment,
+ * paused) as `providerStatus`, defaulting to "accepted".
  */
 export const sendMarketingMessage = async (
 	input: SendMarketingMessageInput,
-): Promise<{ providerMessageId: string; raw: unknown }> => {
+): Promise<{
+	providerMessageId: string;
+	providerStatus: string;
+	raw: unknown;
+}> => {
 	const fetchImpl = input.fetchImpl ?? fetch;
 	const version = resolveProviderApiVersion();
 	const url = `${GRAPH_BASE}/${version}/${encodeURIComponent(input.phoneNumberId)}/marketing_messages`;
@@ -152,8 +169,13 @@ export const sendMarketingMessage = async (
 	}
 
 	const data = (await response.json()) as {
-		messages?: Array<{ id: string }>;
+		messages?: Array<{ id: string; message_status?: unknown }>;
 	};
 	const providerMessageId = data?.messages?.[0]?.id ?? "";
-	return { providerMessageId, raw: data };
+	const messageStatus = data?.messages?.[0]?.message_status;
+	const providerStatus =
+		typeof messageStatus === "string" && messageStatus.length > 0
+			? messageStatus
+			: "accepted";
+	return { providerMessageId, providerStatus, raw: data };
 };

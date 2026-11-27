@@ -117,6 +117,22 @@ export const META_SEND_ERROR_TABLE: Readonly<Record<number, ClassEntry>> = {
 	133000: entry("permanent", "incomplete_deregistration"),
 	133010: entry("permanent", "phone_number_not_registered"),
 	135000: entry("permanent", "generic_user_error"),
+	// Marketing Messages API (checked 2026-11-27):
+	// developers.facebook.com/documentation/business-messaging/whatsapp/support/error-codes
+	// developers.facebook.com/documentation/business-messaging/whatsapp/marketing-messages/send-marketing-messages
+	// 131062: BSUID recipient not supported for this template (bid_spec/auth).
+	131062: entry("permanent", "bsuid_recipient_not_supported"),
+	// 131063: the WABA disabled marketing templates on Cloud API
+	// (disable_marketing_messages_on_cloud_api), also on a /marketing_messages
+	// CLOUD_API_FALLBACK when the MM terms are not signed.
+	131063: entry("permanent", "marketing_disabled_on_cloud_api"),
+	// 134100: /marketing_messages accepts MARKETING templates only.
+	134100: entry("permanent", "mm_only_marketing_supported"),
+	// 134101: template still syncing to the ad account (up to 10 min): retry later.
+	134101: entry("backoff", "mm_template_syncing", 10 * MINUTE_MS),
+	// 134102 (HTTP 500, with a code): ad sync failed or the WABA is not eligible
+	// for / onboarded to MM API. Meta: check onboarding status, then support.
+	134102: entry("permanent", "mm_template_unavailable_not_onboarded"),
 };
 
 const toCode = (value: unknown): number | null => {
