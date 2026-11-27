@@ -1161,6 +1161,7 @@ export const resolveOperatorWorkspaceAccess = async (input: {
 	readonly userId: string;
 	readonly email?: string | null;
 	readonly emailConfirmed?: boolean;
+	readonly existingMembershipOnly?: boolean;
 	readonly preferredWorkspaceId?: string | null;
 	readonly userMetadata?: Record<string, unknown> | null;
 }): Promise<OperatorAccessState> => {

@@ -431,6 +431,25 @@
 				"title": "Click-to-Chat Link",
 				"description": "Generate a direct WhatsApp link with an optional pre-filled message for customers."
 			},
+			"pairing": {
+				"action": "Vincular token para carregar números de telefone",
+				"scope": "Pule esta etapa se conseguir carregar os números apenas com o token de acesso. A assinatura na web só está disponível para o token configurado manualmente como padrão do espaço de trabalho. Se o token for específico de uma WABA ou vier do ambiente, ou se a chave do webhook pertencer a outro aplicativo, use a verificação com assinatura no terminal. Não altere a chave do webhook de entrada.",
+				"signerHelp": "Confira se o campo “{signerLabel}” contém o App Secret do aplicativo da Meta que emitiu o token. Se estiver correto, deixe o valor oculto. Se estiver faltando, salve o App Secret primeiro, mas apenas se ele também for a chave correta do webhook de entrada. Refaça o vínculo sempre que salvar o token ou a chave novamente. A validação sozinha não cria o vínculo.",
+				"token": "Digite novamente o Meta Access Token usado como padrão neste espaço de trabalho",
+				"confirm": "Confirmo que {hint} é o App Secret do aplicativo da Meta que emitiu este token.",
+				"save": "Salvar e vincular",
+				"cancel": "Cancelar",
+				"loading": "Carregando os detalhes da chave de assinatura…",
+				"missing": "Não foi possível confirmar a chave de assinatura. Se não houver chave salva, salve o App Secret do aplicativo emissor apenas se for a chave correta do webhook de entrada. Se já houver uma chave salva, mas a versão não estiver disponível, recarregue os detalhes. Você também pode usar a verificação com assinatura no terminal.",
+				"unavailable": "Não foi possível carregar a prévia da chave de assinatura. Tente recarregá-la.",
+				"refresh": "Recarregar os detalhes da chave",
+				"saving": "Salvando o vínculo…",
+				"maskedInput": "Digite a credencial, não o valor ocultado que aparece no campo.",
+				"conflict": "As credenciais mudaram. O vínculo não foi confirmado. Confira as credenciais atuais e confirme novamente. O token pode já ter sido salvo.",
+				"workspaceChanged": "O espaço de trabalho mudou. Antes de emparelhar as credenciais, reabra as configurações no espaço de trabalho desejado.",
+				"failed": "O vínculo não foi confirmado. O token pode ter sido salvo. Confira as credenciais atuais antes de tentar de novo.",
+				"success": "Vínculo salvo. A Meta não o verificou."
+			},
 			"providerCredentials": {
 				"title": "Provider credentials",
 				"warningTitle": "Your System User must be assigned to this WABA",
@@ -1184,7 +1203,7 @@
 		"actions": {
 			"validating": "Validieren",
 			"saveAndContinue": "Salvar e continuar",
-			"loadPhones": "Telefonnummern laden",
+			"loadPhones": "Carregar números de telefone",
 			"back": "Zurück",
 			"saving": "Speichern",
 			"useThisNumber": "Diese Nummer verwenden",
@@ -1205,6 +1224,7 @@
 			"enterWabaId": "Bitte gib deine WABA ID ein.",
 			"couldNotLoadPhones": "Não foi possível carregar os números de telefone. Tente novamente ou fale com o suporte se o problema continuar.",
 			"phoneTokenRejected": "A Meta rejeitou o token. Use “Voltar” para salvar um token válido do espaço de trabalho na etapa 1. Se a conta usar um token dedicado, atualize-o separadamente.",
+			"phoneAppProof": "A Meta exige uma prova do segredo do aplicativo. Em {settingsPath}, confira se “{signerLabel}” contém o App Secret do aplicativo que emitiu o token. Se estiver correto, deixe o valor oculto. Nunca substitua a chave do webhook de outro aplicativo. Se não puder confirmar que a chave pertence ao aplicativo emissor, use a verificação no terminal descrita abaixo. Caso contrário, abra “{action}” e digite novamente o token padrão ativo do espaço de trabalho. Marque a caixa de confirmação, salve o vínculo e tente carregar os números novamente. Refaça o vínculo sempre que trocar ou salvar de novo o token ou a chave. A validação sozinha não cria o vínculo.\n\nA assinatura na web não está disponível para tokens específicos de uma WABA ou do ambiente. No terminal, adicione --app-secret-proof (sem valor) ao comando scripts/whatsapp-check.mjs. Digite o token e depois o segredo do aplicativo emissor apenas quando o terminal os solicitar com a entrada oculta, nunca no chat. Isso só verifica se o número pertence à WABA; não habilita a assinatura na web.",
 			"phoneAccessDenied": "A Meta negou o acesso. Verifique se o usuário do sistema está atribuído a esta conta e se o token dele tem a permissão whatsapp_business_management.",
 			"phoneWabaUnavailable": "A Meta não conseguiu listar os números. Use o ID da conta do WhatsApp Business, não o ID do número de telefone nem o do portfólio empresarial. Verifique o acesso à conta e a permissão whatsapp_business_management. Se estiverem corretos, entre em contato com o suporte e informe os códigos exibidos.",
 			"phoneListRetry": "A solicitação à Meta não foi concluída. Aguarde um momento e tente novamente.",

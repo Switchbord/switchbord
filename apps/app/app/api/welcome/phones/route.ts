@@ -1,6 +1,6 @@
 import {
 	createAdminClient,
-	resolveWabaManagementAccessToken,
+	resolvePhoneDiscoveryCredentials,
 	updateChannelSettings,
 } from "@repo/database";
 import { captureException } from "@repo/observability/error";
@@ -35,7 +35,9 @@ const autoRegisterSafely = async (
 
 export const GET = async (request: Request) => {
 	try {
-		const { workspaceId } = await requireChannelConfigAccess();
+		const { workspaceId } = await requireChannelConfigAccess({
+			existingMembershipOnly: true,
+		});
 
 		const { searchParams } = new URL(request.url);
 		const wabaIdParam = searchParams.get("wabaId")?.trim();
@@ -66,14 +68,14 @@ export const GET = async (request: Request) => {
 		if (wabaIdParam !== undefined && !isGraphId(wabaIdParam)) {
 			return NextResponse.json({ error: "invalid_waba_id" }, { status: 400 });
 		}
-		const accessToken = await resolveWabaManagementAccessToken(
+		const credential = await resolvePhoneDiscoveryCredentials(
 			createAdminClient(),
 			{
 				workspaceId,
 				wabaId: wabaIdParam,
 			},
 		);
-		if (!accessToken) {
+		if (!credential) {
 			return NextResponse.json(
 				{ error: "meta_access_token_missing" },
 				{ status: 400 },
@@ -81,7 +83,7 @@ export const GET = async (request: Request) => {
 		}
 
 		const result = await discoverWelcomePhones({
-			accessToken,
+			...credential,
 			apiVersion: resolveProviderApiVersion(),
 			wabaId: wabaIdParam,
 			identityOnly,

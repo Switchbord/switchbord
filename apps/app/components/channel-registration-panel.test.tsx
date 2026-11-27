@@ -13,6 +13,7 @@ import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WelcomeWizard } from "../app/welcome/welcome-wizard";
+import { type Locale, locales } from "../i18n/routing";
 import en from "../messages/en.json";
 import { ChannelRegistrationPanel } from "./channel-registration-panel";
 import { SettingsChannelSection } from "./settings-channel";
@@ -624,6 +625,55 @@ describe("registration i18n key contract", () => {
 // ── Welcome wizard wiring (BORD-1133) ──────────────────────────────────────
 
 const w = en.welcome;
+const localeMessages = (locale: Locale): typeof en =>
+	JSON.parse(
+		readFileSync(join(process.cwd(), "messages", `${locale}.json`), "utf8"),
+	);
+// Safety-critical parts of the rendered terminal instructions, independent of the catalog.
+const terminalHints: Record<Locale, string[]> = {
+	en: [
+		"--app-secret-proof (no value)",
+		"hidden prompts",
+		"belongs to the WABA",
+		"does not enable web signing",
+	],
+	it: [
+		"--app-secret-proof (senza valore)",
+		"input nascosto",
+		"appartiene al WABA",
+		"non abilita la firma web",
+	],
+	es: [
+		"--app-secret-proof (sin valor)",
+		"entrada oculta",
+		"pertenece a la WABA",
+		"no habilita la firma web",
+	],
+	de: [
+		"--app-secret-proof (ohne Wert)",
+		"verdeckten Eingabeaufforderungen",
+		"zum WABA gehört",
+		"aktiviert keine Signatur im Web",
+	],
+	fr: [
+		"--app-secret-proof (sans valeur)",
+		"saisie masquée",
+		"appartient au WABA",
+		"n’active pas la signature web",
+	],
+	pt: [
+		"--app-secret-proof (sem valor)",
+		"entrada oculta",
+		"pertence à WABA",
+		"não habilita a assinatura na web",
+	],
+	zh: [
+		"--app-secret-proof（不带值）",
+		"输入内容不会显示",
+		"号码是否属于该 WABA",
+		"不会启用网页签名",
+	],
+};
 const WIZARD_STATE_KEY = "sb-welcome-state-v1";
 
 const seedWizard = (state: JsonObject) => {
@@ -717,6 +767,63 @@ describe("WelcomeWizard onboarding", () => {
 		expect(screen.queryByLabelText(w.phone.wabaIdLabel)).toBeNull();
 		expect(screen.queryByText(raw)).toBeNull();
 		expect(fetchMock).toHaveBeenCalledOnce();
+	});
+
+	it.each(
+		locales,
+	)("shows proof recovery in both phone checks (%s)", async (locale) => {
+		const messages = localeMessages(locale);
+		const { settings, welcome } = messages;
+		const fail = () =>
+			jsonResponse(
+				{ error: "meta_phone_app_proof", detail: "private Graph detail" },
+				502,
+			);
+		seedWizard({ step: 2, wabaIdInput: WABA_ID });
+		const requests = installRouter({ "GET /api/welcome/phones": [fail, fail] });
+		renderWizard(locale, messages);
+		fireEvent.click(
+			await screen.findByRole("button", {
+				name: messages.welcome.actions.loadPhones,
+			}),
+		);
+		const alert = await screen.findByRole("alert");
+		const known = welcome.knownPhone;
+		fireEvent.click(button(known.title));
+		for (const [label, value] of [
+			[known.wabaId, WABA_ID],
+			[known.phoneId, PHONE_NUMBER_ID],
+			[known.expectedNumber, "+12025550100"],
+		]) {
+			fireEvent.change(screen.getByLabelText(label), { target: { value } });
+		}
+		fireEvent.click(button(known.verify));
+		await waitFor(() =>
+			expect(screen.getByRole("status").textContent).toBe(alert.textContent),
+		);
+		expect(requests.mock.calls.map(([url]) => url)).toEqual([
+			`/api/welcome/phones?wabaId=${WABA_ID}`,
+			`/api/welcome/phones?wabaId=${WABA_ID}&view=identity`,
+		]);
+		const path = [
+			settings.layout.title,
+			settings.nav.groups.channels,
+			settings.nav.items.whatsapp,
+			settings.channel.providerCredentials.title,
+		].join(" → ");
+		expect(alert.textContent).toBe(
+			fill(welcome.errors.phoneAppProof, {
+				settingsPath: path,
+				signerLabel: settings.channel.secrets.webhookSigningSecret.label,
+				action: settings.channel.pairing.action,
+			}),
+		);
+		expect(alert.textContent).toContain(path);
+		expect(alert.textContent).toContain(settings.channel.pairing.action);
+		expect(alert.textContent).toContain("scripts/whatsapp-check.mjs");
+		for (const hint of terminalHints[locale])
+			expect(alert.textContent).toContain(hint);
+		expect(alert.textContent).not.toContain("private Graph detail");
 	});
 
 	it("translates discovery errors and never displays provider or unknown error text", async () => {
@@ -1009,7 +1116,11 @@ const inventoryChannel = (overrides: JsonObject = {}) => ({
 	...overrides,
 });
 
-const renderSettingsChannels = (channels: JsonObject[]) => {
+const renderSettingsChannels = (
+	channels: JsonObject[],
+	locale = "en",
+	messages = en,
+) => {
 	const overview = {
 		workspace: { id: "workspace-0001", name: "Example", slug: "example" },
 		channel: channels[0],
@@ -1031,6 +1142,8 @@ const renderSettingsChannels = (channels: JsonObject[]) => {
 		>
 			<SettingsChannelSection />
 		</SettingsOverviewProvider>,
+		locale,
+		messages,
 	);
 };
 
@@ -1045,6 +1158,51 @@ describe("Settings channel inventory registration wiring", () => {
 		);
 		intlErrors.length = 0;
 		expect(registrationErrors).toEqual([]);
+	});
+
+	it.each(
+		locales,
+	)("binds recovery instructions to the signing field and pairing control (%s)", async (locale) => {
+		const messages = localeMessages(locale);
+		installRouter({
+			"GET /api/agents": [() => jsonResponse({ agents: [] })],
+			"GET /api/settings/secrets": [
+				() =>
+					jsonResponse({
+						workspaceId: "workspace-0001",
+						discoverySigner: {
+							maskedHint: "••••last",
+							revision: "a".repeat(64),
+						},
+					}),
+			],
+		});
+		renderSettingsChannels(
+			[inventoryChannel({ phoneNumberId: "" })],
+			locale,
+			messages,
+		);
+		const input = screen.getByLabelText<HTMLInputElement>(
+			messages.settings.channel.secrets.webhookSigningSecret.label,
+		);
+		expect(input.id).toBe("secret-webhook-signing-secret");
+		expect(input.type).toBe("password");
+		const copy = messages.settings.channel.pairing;
+		fireEvent.click(screen.getByRole("button", { name: copy.action }));
+		const form = within(
+			await screen.findByRole("dialog", { name: copy.action }),
+		);
+		expect(
+			(await form.findByLabelText<HTMLInputElement>(copy.token)).type,
+		).toBe("password");
+		expect(
+			form.getByRole<HTMLInputElement>("checkbox", {
+				name: fill(copy.confirm, { hint: "••••last" }),
+			}).checked,
+		).toBe(false);
+		expect(
+			form.getByRole<HTMLButtonElement>("button", { name: copy.save }).disabled,
+		).toBe(true);
 	});
 
 	it("mounts the panel only for Cloud API rows with a numeric phone id and uses Meta's status for the connection indicator", async () => {

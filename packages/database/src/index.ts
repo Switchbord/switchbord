@@ -207,6 +207,10 @@ export {
 	findCtwaAttributionForConversation,
 	queueCtwaAttributionEnrichmentJob,
 } from "./adapters/ctwa-attribution-enrichment";
+export {
+	readDiscoverySignerPreview,
+	savePairedDiscoveryToken,
+} from "./adapters/discovery-pairing";
 export type {
 	GbAgentInsightsMetrics,
 	GbAgentOutcome,
@@ -380,6 +384,7 @@ export * from "./adapters/outbox-lease";
 export {
 	allocateWabaTokenSlotKind,
 	resolveChannelAccessToken,
+	resolvePhoneDiscoveryCredentials,
 	resolveWabaManagementAccessToken,
 	setProviderAccountCredentialKind,
 	WABA_TOKEN_SLOT_KINDS,

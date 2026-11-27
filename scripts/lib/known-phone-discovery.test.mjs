@@ -290,8 +290,42 @@ test("only an ambiguous first page permits one exact phone read; it cannot prove
 	}
 });
 
+test("explicit proof errors stop the first read; code 100 alone is ambiguous", async () => {
+	for (const [message, status] of [
+		[
+			"(#100) API calls from the server require an appsecret_proof argument",
+			"appsecret_proof_required",
+		],
+		[
+			"Invalid appsecret_proof provided in the API argument",
+			"appsecret_proof_invalid",
+		],
+	]) {
+		const reply = failure(400, 100, { message });
+		await verify([reply], [edge()], diagnostic(status, 400, 100, 33));
+		await verify([page([row], continuation("A")), reply], [edge(), edge("A")], {
+			...diagnostic("incomplete", 400, 100, 33),
+			reason: status,
+		});
+	}
+	await verify(
+		[failure(400, 100, { message: "Unknown field: appsecret_proof" }), ok(row)],
+		[edge(), node],
+		{
+			...diagnostic("waba_unavailable", 400, 100, 33),
+			phoneProbe: "readable_phone_only",
+		},
+	);
+});
+
 test("a probe mismatch, unreadable node, or wrong node is not membership evidence", async () => {
 	for (const [reply, phoneProbe] of [
+		[
+			failure(400, 100, {
+				message: "Invalid appsecret_proof provided in the API argument",
+			}),
+			"appsecret_proof_invalid",
+		],
 		[
 			ok({ ...row, display_phone_number: other.display_phone_number }),
 			"number_mismatch",
@@ -309,6 +343,16 @@ test("a probe mismatch, unreadable node, or wrong node is not membership evidenc
 			phoneProbe,
 		});
 	}
+});
+
+test("a message merely discussing proof is not an explicit proof failure", async () => {
+	const reply = failure(400, 100, {
+		message: "This endpoint does not require an appsecret_proof argument.",
+	});
+	await verify([reply, ok(row)], [edge(), node], {
+		...diagnostic("waba_unavailable", 400, 100, 33),
+		phoneProbe: "readable_phone_only",
+	});
 });
 
 test("later errors always discard partial evidence, with no phone probe", async () => {

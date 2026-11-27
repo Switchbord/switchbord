@@ -3,8 +3,16 @@ import {
 	hasPartialKnownPhoneEvidence,
 	knownPhoneContinuation,
 } from "@repo/whatsapp/known-phone";
-import { getPhoneNumberStatus } from "@repo/whatsapp/phone-numbers";
+import { appSecretProof } from "@repo/whatsapp/onboarding";
+import { classifyPhoneDiscoveryFailure } from "@repo/whatsapp/phone-discovery-failure";
+import {
+	type MetaPhoneNumberStatus,
+	normalizePhoneNumberStatus,
+	PHONE_NUMBER_STATUS_FIELDS,
+} from "@repo/whatsapp/phone-numbers";
+import { suppressTracing } from "@sentry/nextjs";
 import { phoneDiscoveryDiagnostics } from "@/lib/phone-discovery-diagnostics";
+import { GRAPH_ORIGIN, signedGraphRead } from "./signed-graph-read";
 
 // Use the basic WABA edge fields. Registration status belongs to the phone node
 // and is advisory during discovery; saving still uses the existing preflight.
@@ -14,7 +22,6 @@ const MAX_EDGE_ROWS = 1_000;
 const MAX_STATUS_LOOKUPS = 8;
 const DISCOVERY_TIMEOUT_MS = 10_000;
 const STATUS_TIMEOUT_MS = 2_000;
-const RETRY_GRAPH_CODES = new Set([1, 2, 4, 17, 32, 613, 80007]);
 
 const record = (value: unknown): Record<string, unknown> | undefined =>
 	value !== null && typeof value === "object" && !Array.isArray(value)
@@ -27,13 +34,19 @@ const text = (value: unknown) =>
 export const isGraphId = (value: unknown): value is string =>
 	typeof value === "string" && /^\d+$/.test(value);
 
+const discoveryErrorCodes = {
+	request_failed: "meta_phone_list_failed",
+	incomplete: "meta_phone_list_incomplete",
+	token_rejected: "meta_phone_token_rejected",
+	access_denied: "meta_phone_access_denied",
+	appsecret_proof_required: "meta_phone_app_proof",
+	appsecret_proof_invalid: "meta_phone_app_proof",
+	waba_unavailable: "meta_phone_waba_unavailable",
+	retry: "meta_phone_retry",
+} as const;
+
 type DiscoveryErrorCode =
-	| "meta_phone_list_failed"
-	| "meta_phone_list_incomplete"
-	| "meta_phone_token_rejected"
-	| "meta_phone_access_denied"
-	| "meta_phone_waba_unavailable"
-	| "meta_phone_retry";
+	(typeof discoveryErrorCodes)[keyof typeof discoveryErrorCodes];
 
 export class PhoneDiscoveryError extends Error {
 	constructor(
@@ -48,57 +61,29 @@ export class PhoneDiscoveryError extends Error {
 	}
 }
 
-const classifyFailure = (
-	status: number,
-	error: unknown,
-	identityOnly = false,
-) => {
+const classifyFailure = (status: number, error: unknown) => {
 	const provider = record(error);
 	const diagnostics = phoneDiscoveryDiagnostics({
 		httpStatus: status,
 		metaCode: provider?.code,
 		metaSubcode: provider?.error_subcode,
 	});
-	const { metaCode } = diagnostics;
-	let code: DiscoveryErrorCode = "meta_phone_list_failed";
-	if (
-		(identityOnly && status === 408) ||
-		status >= 500 ||
-		status === 429 ||
-		provider?.is_transient === true ||
-		(metaCode !== undefined && RETRY_GRAPH_CODES.has(metaCode))
-	) {
-		code = "meta_phone_retry";
-	} else if (metaCode === 190 || metaCode === 102 || status === 401) {
-		code = "meta_phone_token_rejected";
-	} else if (
-		metaCode === 10 ||
-		(metaCode !== undefined && metaCode >= 200 && metaCode <= 299) ||
-		status === 403
-	) {
-		code = "meta_phone_access_denied";
-	} else if (metaCode === 100 || status === 404) {
-		// Graph 100 may be a missing/inaccessible object or a bad request; it
-		// does not by itself mean the token is invalid or the WABA is absent.
-		code = "meta_phone_waba_unavailable";
-	}
-	return new PhoneDiscoveryError(code, diagnostics);
+	const failure = classifyPhoneDiscoveryFailure(
+		status,
+		diagnostics.metaCode,
+		provider,
+	);
+	return new PhoneDiscoveryError(discoveryErrorCodes[failure], diagnostics);
 };
 
-// The picker ignores unused cursors on a terminal page. Identity reads instead
-// require structurally valid paging before allowing a membership decision.
-const pickerContinuation = (value: unknown) => {
-	const paging = record(value);
-	if (value != null && !paging) return undefined;
-	if (paging?.next == null) return null;
-	const after = record(paging.cursors)?.after;
-	return typeof paging.next === "string" &&
-		paging.next &&
-		typeof after === "string" &&
-		after.length <= 2_048 &&
-		/^[!-~]+$/.test(after)
-		? after
-		: undefined;
+// Preserve the empty picker's tolerance for unused terminal metadata. Once any
+// row could be offered (or absence is being verified), validate paging strictly.
+const listContinuation = (value: unknown, emptyPicker: boolean) => {
+	if (emptyPicker) {
+		const paging = record(value);
+		if (value === null || (paging && paging.next == null)) return null;
+	}
+	return knownPhoneContinuation(value);
 };
 
 const DEADLINE = Symbol("phone_discovery_deadline");
@@ -125,33 +110,92 @@ const withDeadline = async <T>(
 };
 
 const graphFetch =
-	(signal: AbortSignal): typeof fetch =>
+	(signal: AbortSignal, proof?: string): typeof fetch =>
 	async (input, init) => {
 		signal.throwIfAborted();
-		const response = await fetch(input, {
-			...init,
-			signal,
-			cache: "no-store",
-			redirect: "error",
-		});
+		const url = new URL(String(input));
+		if (
+			url.origin !== GRAPH_ORIGIN ||
+			url.username ||
+			url.password ||
+			(init?.method ?? "GET") !== "GET"
+		) {
+			throw new Error("invalid_discovery_read");
+		}
+		if (proof) {
+			url.searchParams.set("appsecret_proof", proof);
+			return suppressTracing(() =>
+				signedGraphRead(
+					url,
+					new Headers(init?.headers).get("authorization"),
+					signal,
+				),
+			);
+		}
+		// Bearer-only reads retain their existing Next/Undici transport.
+		const next: NonNullable<RequestInit["next"]> & { internal: true } = {
+			internal: true,
+		};
+		const response = await suppressTracing(() =>
+			fetch(url.href, {
+				...init,
+				next,
+				signal,
+				cache: "no-store",
+				redirect: "error",
+			}),
+		);
 		signal.throwIfAborted();
 		return response;
 	};
 
+// Unlike registration preflight, discovery must check completeness on the
+// original node response, before normalization drops provider evidence markers.
+const readDiscoveryStatus = async (
+	fetchStatus: typeof fetch,
+	id: string,
+	apiVersion: string,
+	accessToken: string,
+) => {
+	const url = new URL(`${GRAPH_ORIGIN}/${apiVersion}/${id}`);
+	url.searchParams.set("fields", PHONE_NUMBER_STATUS_FIELDS.join(","));
+	const response = await fetchStatus(url.href, {
+		method: "GET",
+		headers: { Authorization: `Bearer ${accessToken.trim()}` },
+	});
+	if (response.status !== 200) {
+		await response.body?.cancel();
+		return null;
+	}
+	const body = record(await response.json());
+	if (
+		!body ||
+		body.id !== id ||
+		Object.hasOwn(body, "error") ||
+		hasPartialKnownPhoneEvidence(body)
+	)
+		return null;
+	return normalizePhoneNumberStatus(body);
+};
+
 export const discoverWelcomePhones = async (input: {
 	accessToken: string;
+	appSecret?: string;
 	apiVersion: string;
 	wabaId: string | undefined;
 	identityOnly?: boolean;
 }) => {
 	const { accessToken, apiVersion } = input;
+	const proof = input.appSecret
+		? appSecretProof(accessToken, input.appSecret)
+		: undefined;
 	let requiredHttpStatus: number | undefined;
 	let readingContinuation = false;
 	const list = await withDeadline(DISCOVERY_TIMEOUT_MS, async (signal) => {
-		const fetchRequired = graphFetch(signal);
+		const fetchRequired = graphFetch(signal, proof);
 		const identityPhones: { id: string; displayPhoneNumber: string }[] = [];
 		const readEdge = async (path: string, firstOnly = false) => {
-			const url = new URL(`https://graph.facebook.com/${apiVersion}/${path}`);
+			const url = new URL(`${GRAPH_ORIGIN}/${apiVersion}/${path}`);
 			const cursors = new Set<string>();
 			const members = new Map<
 				string,
@@ -179,7 +223,6 @@ export const discoverWelcomePhones = async (input: {
 				const body = record(await response.json().catch(() => undefined));
 				signal.throwIfAborted();
 				if (
-					input.identityOnly &&
 					response.ok &&
 					(response.status !== 200 ||
 						hasPartialKnownPhoneEvidence(body) ||
@@ -187,12 +230,8 @@ export const discoverWelcomePhones = async (input: {
 				)
 					throw incomplete();
 				if (!response.ok || body?.error != null || !Array.isArray(body?.data)) {
-					const failure = classifyFailure(
-						response.status,
-						body?.error,
-						input.identityOnly,
-					);
-					throw cursors.size
+					const failure = classifyFailure(response.status, body?.error);
+					throw cursors.size && failure.code !== "meta_phone_app_proof"
 						? new PhoneDiscoveryError(
 								"meta_phone_list_incomplete",
 								failure.diagnostics,
@@ -203,11 +242,11 @@ export const discoverWelcomePhones = async (input: {
 				if (rowCount > MAX_EDGE_ROWS) throw incomplete();
 				for (const value of body.data) {
 					const row = record(value);
-					if (!row || !isGraphId(row.id)) throw incomplete();
+					if (!row || !isGraphId(row.id) || (!firstOnly && row.id.length > 32))
+						throw incomplete();
 					// The caller alone knows the target. Keep only bounded identity
 					// fields, including duplicates, for its exact matcher.
 					if (input.identityOnly && !firstOnly) {
-						if (row.id.length > 32) throw incomplete();
 						identityPhones.push({
 							id: row.id,
 							displayPhoneNumber: boundedKnownPhoneDisplay(
@@ -221,9 +260,10 @@ export const discoverWelcomePhones = async (input: {
 				}
 				// Meta can return cursors on the last page. Only next signals more
 				// data; it is never parsed or used as a request destination.
-				const after = input.identityOnly
-					? knownPhoneContinuation(body.paging)
-					: pickerContinuation(body.paging);
+				const after = listContinuation(
+					body.paging,
+					!input.identityOnly && rowCount === 0,
+				);
 				if (after === null) return [...members.values()];
 				if (
 					after === undefined ||
@@ -269,22 +309,19 @@ export const discoverWelcomePhones = async (input: {
 
 	const { wabaId, members } = list;
 	if (input.identityOnly) return { wabaId, phones: list.identityPhones };
-	const completed = new Map<
-		number,
-		Awaited<ReturnType<typeof getPhoneNumberStatus>>
-	>();
+	const completed = new Map<number, MetaPhoneNumberStatus>();
 	await withDeadline(STATUS_TIMEOUT_MS, async (signal) => {
-		const fetchStatus = graphFetch(signal);
+		const fetchStatus = graphFetch(signal, proof);
 		await Promise.all(
 			members.slice(0, MAX_STATUS_LOOKUPS).map(async ({ id }, index) => {
-				const meta = await getPhoneNumberStatus({
-					phoneNumberId: id,
-					accessToken,
+				const meta = await readDiscoveryStatus(
+					fetchStatus,
+					id,
 					apiVersion,
-					fetchFn: fetchStatus,
-				}).catch(() => null);
+					accessToken,
+				).catch(() => null);
 				// Late results must not enrich the completed list.
-				if (!signal.aborted && meta?.id === id) completed.set(index, meta);
+				if (!signal.aborted && meta) completed.set(index, meta);
 			}),
 		);
 	});

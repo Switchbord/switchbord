@@ -10,17 +10,39 @@ It covers what to configure in Meta Business Suite, what to enter in Switchbord 
 diagnose the most common errors.
 
 <Note>
-  This process involves both Meta (developers.facebook.com / business.facebook.com) and the Switchbord
-  settings UI. Have both open in separate tabs. The full setup takes 15–30 minutes the first time.
+  Have Meta Business Settings, the Meta App Dashboard and your Switchbord workspace open in separate tabs.
 </Note>
 
 ---
 
 ## Already have the WABA and Phone Number ID?
 
-In **Settings → Getting Started**, choose **I already know my Phone Number ID**. Enter the WABA ID,
-Phone Number ID and full international number. This uses the token already saved for your workspace.
-It does not select the phone, register it or advance setup.
+During onboarding, a workspace owner or admin can check a number in **Settings → Getting started**.
+If onboarding is complete or the workspace already has an established channel, Getting started redirects
+to the inbox. Use the [terminal check](#check-from-your-terminal) instead.
+
+- **From step 1:** Open **I already know my Phone Number ID**. Enter the WABA ID, Phone Number ID and expected full international number (including `+` and country code), then choose **Check phone number**. It uses the configured token to read `GET /{WABA-ID}/phone_numbers`. A match requires the exact ID and number together in the complete list. The check does not select, save or register a phone or advance setup.
+- **If already on step 2:** Enter the WABA ID and choose **Load phones**. A single result can be selected automatically on screen. Loading does not save or register it. For discovery only, stop before **Use this number**: that action saves the number and can register it. Do not use **Save and continue** in step 1 just to reach the picker; it writes the workspace default token.
+
+If Meta requires `appsecret_proof`, keep **Require App Secret** enabled. For a read-only check,
+use the [terminal checker](#check-from-your-terminal). Enter credentials at its hidden prompts;
+you do not need to open Settings or re-save anything.
+
+### Pair the default token for signed web discovery
+
+Only follow these steps to enable signed discovery in the web app. If you have permission to configure
+the workspace channel, open **Settings → Channels → WhatsApp → Provider credentials**:
+
+1. Check that the saved **Webhook Signing Secret** is the App Secret of the Meta app that issued the workspace default token. If correct, leave it masked. If none is saved, first save the issuer's App Secret only if it is also the correct inbound webhook key. Never replace another app's key or rotate credentials just to sign a check.
+2. Open **Pair token for phone discovery**. In that dialog, re-enter the actual default **Meta Access Token**, check the box confirming that the displayed signing key belongs to the app that issued the token, then choose **Save and pair**. Saving the ordinary token field or choosing **Re-validate credentials** does not pair them.
+
+Confirm again if either credential is replaced or saved again, even with the same value. Embedded Signup does not carry the pairing over to a token it saves. On a `409` conflict, the dialog reloads the signer preview without resending the token. The token may already have been saved; check the current credentials before deciding whether to pair again.
+
+If the dialog says the workspace changed (`412`), it stops without saving the token. Close it and reopen WhatsApp Settings in the intended workspace.
+
+Use the signed terminal check if you cannot confirm the issuer or if the pairing option or secure store is unavailable. Use it for WABA-specific and self-hosted environment tokens too: neither uses the workspace signing secret.
+
+### Check from your terminal
 
 To check the same pair from a Switchbord checkout with Node 22.18 or later,
 Python 3 and curl, run this in your own terminal (example IDs only):
@@ -29,18 +51,34 @@ Python 3 and curl, run this in your own terminal (example IDs only):
 node scripts/whatsapp-check.mjs --plan --waba 123456 --phone-id 987654 --number '+1 202 555 0100'
 ```
 
-`--plan` makes no requests. Remove it for the read-only check. Enter a fresh system-user access token
-at the hidden prompt, never in the command, a ticket or a chat. No PIN, ad account ID, client token
-or app secret is needed. The token must have `whatsapp_business_management` and its system user
-must have access to that Messaging Account. The command does not save the token to Switchbord.
+`--plan` makes no requests and asks for no credentials. Without `--plan`, the checker runs a
+read-only check. By default it asks only for a current system-user access token, at a hidden prompt.
+The token needs `whatsapp_business_management`, and its system user needs access to the Messaging Account.
+
+For a signed read, run the check with `--app-secret-proof`. This is the mode to use when Meta says
+“API calls from the server require an `appsecret_proof` argument”. The flag takes **no value**;
+if your checkout does not list it in `node scripts/whatsapp-check.mjs --help`, stop and use a checker that does.
+
+```bash
+node scripts/whatsapp-check.mjs --app-secret-proof --waba 123456 --phone-id 987654 --number '+1 202 555 0100'
+```
+
+Enter the token at the first hidden prompt. At the second, enter the **App Secret of the Meta app that
+issued that token** (Meta App Dashboard → Settings → Basic). This is not a client token, webhook verify
+token or phone PIN. The checker computes the proof locally and sends it with each Graph read; the App
+Secret itself is not sent. Neither credential is saved to Switchbord. Enter them only at the prompts,
+never in a command, environment variable, ticket or chat. For support, share the result status and
+numeric error codes, not credentials, proofs, request URLs or raw logs.
 
 | Result | What to do |
 | --- | --- |
 | `match` | The complete account list contains the exact Phone Number ID and full international number. This proves discovery, not registration or delivery. |
-| `token_rejected` | Check that the replacement system-user token is valid and issued for the intended app. |
+| `token_rejected` | Check that the system-user token is valid and issued for the intended app. |
+| `appsecret_proof_required` | Retry with `--app-secret-proof`. This is an app authentication requirement, not evidence about the WABA or phone. |
+| `appsecret_proof_invalid` | Check that the token and current App Secret come from the same issuing app, then re-enter both at the hidden prompts. |
 | `access_denied` or `waba_unavailable` | Check asset assignment and management permission for this system user. An ambiguous provider error does not establish that the ID is wrong. A readable phone alone is not proof of account membership. |
 | `not_listed` or `number_mismatch` | Stop. Check the account-to-phone assignment and the full displayed number; do not connect a substitute. |
-| `incomplete`, `retry` or `request_failed` | No membership conclusion. Retry the read later; do not register or rotate a PIN to fix a list error. |
+| `incomplete`, `retry` or `request_failed` | No membership conclusion. If a later page reports a proof error in `reason`, resolve it as above. Otherwise retry the read later; do not register or rotate a PIN to fix a list error. |
 
 After a match, verify the phone's current registration and coexistence state. Skip registration
 for an already connected number; handle coexistence separately. For a standard verified number
@@ -52,12 +90,12 @@ accepted send establishes delivery. The terminal check performs none of these wr
 
 ## Complete Setup — Step by Step
 
-Follow these steps in order. Skipping or reordering them (especially steps 5–7) is the most common source of errors.
+For a new connection, follow the steps below. If you already have a System User token, check its access before generating another.
 
 <Steps>
 
 <Step title="Create a Meta App">
-  Go to [developers.facebook.com](https://developers.facebook.com) → **My Apps** → **Create App**.
+  Go to [Meta App Dashboard](https://developers.facebook.com) → **My Apps** → **Create App**.
 
   - App type: **Business**
   - Add your Business Portfolio when prompted
@@ -117,9 +155,8 @@ Follow these steps in order. Skipping or reordering them (especially steps 5–7
   Click **Create System User**.
 
   <Note>
-    System User tokens are permanent (non-expiring) and are not tied to any individual person's account.
-    This is why they are strongly preferred over personal user tokens or page tokens for production integrations.
-    If the person who created a user token leaves the organization, the token stops working. System User tokens do not have this problem.
+    A System User token belongs to the business rather than to an individual's login. Setting its
+    expiry to **Never** avoids a scheduled expiry; the token can still be revoked.
   </Note>
 </Step>
 
@@ -160,63 +197,49 @@ Follow these steps in order. Skipping or reordering them (especially steps 5–7
   </Warning>
 
   <Tip>
-    Generate the token *after* assigning the System User to the WABA (Step 6). Some users generate
-    the token first and then assign — the token itself does not pick up the new WABA access automatically
-    in all cases. When in doubt, generate a fresh token after assigning.
+    If the token predates the WABA assignment, check the WABA phone list with that token first.
+    A later assignment is not, by itself, a reason to replace the token.
   </Tip>
 </Step>
 
 <Step title="Get your App Secret">
-  Go to [developers.facebook.com](https://developers.facebook.com) → **My Apps** → your app →
-  **Settings → Basic → App Secret → Show**.
+  Go to [Meta App Dashboard](https://developers.facebook.com) → **My Apps** → the app selected
+  when generating the token → **App settings → Basic → App Secret → Show**.
 
-  Copy the App Secret. You will need it for webhook signature validation in Switchbord.
+  Switchbord uses the app's secret to verify signatures on inbound webhook events.
 </Step>
 
 <Step title="Configure Switchbord — Channel settings">
-  In Switchbord, open **Settings → Channel**:
+  In Switchbord, open **Settings → Channels → WhatsApp → Channel identity**:
 
-  - **Phone Number ID**: paste the numeric ID from Step 4
-  - **WABA ID**: paste the numeric ID from Step 3
+  - **WhatsApp phone ID**: paste the numeric Phone Number ID from Step 4
+  - **WhatsApp Business Account ID**: paste the numeric WABA ID from Step 3
 
   Save the channel settings.
 </Step>
 
 <Step title="Configure Switchbord — Provider credentials">
-  In Switchbord, open **Settings → Provider**:
+  On the same WhatsApp settings page, find **Provider credentials**:
 
-  - **Meta access token**: paste the System User token from Step 7
-  - **Meta App Secret**: paste the App Secret from Step 8
-  - **Verify Token**: click **Generate** to create a random verify token (or enter your own)
-
-  Save the provider settings. Copy the generated Verify Token — you will need it in the next step.
+  - **Meta Access Token**: save the workspace default System User token from Step 7.
+  - **Webhook Signing Secret**: for a new webhook, save the App Secret of the app that sends its events, not a proof value. For signed web discovery, [pair the default token](#pair-the-default-token-for-signed-web-discovery) with the correct stored secret.
+  - **Meta verify token**: for initial setup, **Generate** creates and saves a token. Use **Reveal** to copy the new value locally into your credential manager, or enter your own value and choose **Save**. For an existing setup, use your credential manager's copy; Settings cannot retrieve the stored value. Do not generate another just to copy it.
 </Step>
 
 <Step title="Configure the Meta webhook">
-  Go to [developers.facebook.com](https://developers.facebook.com) → **My Apps** → your app →
+  Go to [Meta App Dashboard](https://developers.facebook.com) → **My Apps** → your app →
   **WhatsApp → Configuration → Webhook**.
 
-  - **Callback URL**: `https://api.switchbord.ai/webhooks/meta`
-  - **Verify Token**: paste the exact value from Switchbord Settings → Provider
+  - **Callback URL**: use the entire **Webhook endpoint** under **Connection status** in WhatsApp settings. Keep the displayed API origin and any `?w=…` workspace query.
+  - **Verify Token**: enter the same value saved as **Meta verify token** in Switchbord.
 
-  Click **Verify and Save**. Meta will make a challenge request to the webhook URL to confirm it responds correctly.
-
-  <Warning>
-    If webhook verification fails, the most likely causes are:
-    1. The WABA is not yet connected (go back and complete Steps 3–6)
-    2. The Verify Token does not match exactly (check for leading/trailing spaces)
-    3. The callback URL has a typo
-  </Warning>
+  Click **Verify and Save**. Meta sends a challenge to the callback URL. Switchbord returns the challenge
+  when the mode is `subscribe` and the verify token matches. Success does not verify WABA membership or subscribe the app.
 </Step>
 
 <Step title="Subscribe to webhook fields">
-  After verifying the webhook, click **Manage** next to webhook subscriptions and enable at minimum:
-
-  - `messages`
-  - `message_deliveries`
-  - `messaging_optins`
-
-  Click **Done**.
+  Confirm the intended app is subscribed to this WABA. Under webhook subscriptions, click **Manage**,
+  enable `messages` for inbound WhatsApp messages and outbound status updates, then click **Done**.
 </Step>
 
 <Step title="Register the number on the WhatsApp Cloud API">
@@ -249,14 +272,15 @@ Follow these steps in order. Skipping or reordering them (especially steps 5–7
   </Warning>
 </Step>
 
-<Step title="Validate configuration in Switchbord">
-  In Switchbord, open **Settings** and run **Validate configuration**.
-
-  All indicators should turn green. If any are red, see the Troubleshooting section below.
+<Step title="Confirm outbound delivery">
+  **Re-validate credentials** under **Connection status** is not the signed WABA membership check.
+  It reads the configured primary Phone Number ID without app secret proof. If Meta requires proof,
+  it can record a valid token as `invalid` even after a signed match. It records configured webhook
+  secrets as `unknown`. Do not replace the token, disable **Require App Secret** or register the number to clear that result.
 
   <Tip>
-    Send a test message to your WhatsApp number from a personal phone to confirm end-to-end delivery
-    before moving to production traffic.
+    An inbound message tests the inbound path only. Send from the intended number to a consenting test
+    recipient and confirm a signed `delivered` status for the same provider message ID as the test send.
   </Tip>
 </Step>
 
@@ -269,10 +293,10 @@ Follow these steps in order. Skipping or reordering them (especially steps 5–7
 | Error | Meaning | Fix |
 | --- | --- | --- |
 | `meta_graph_190` | Meta rejected the access token. | Check that the system-user token is valid and was issued for the intended app. If it expired or was revoked, replace it in the settings for this account, then retry the read. This code alone does not establish a missing WABA assignment. |
-| `meta_graph_100` | Meta could not complete the request. This code alone does not prove an ID is wrong. | Identify the failed read. For the phone list, check the exact numeric WABA ID and the system user's access to that account. For a single phone, check the exact numeric Phone Number ID and access to that phone. A readable phone alone does not prove it belongs to the WABA. |
-| Webhook callback failure `#N/A:WBxP...` | Meta cannot complete the verify handshake | Check: (1) webhook URL is exactly `https://api.switchbord.ai/webhooks/meta` with no trailing slash; (2) the verify token in Meta matches exactly what is saved in Switchbord — no extra spaces; (3) the WABA must be connected before subscribing the webhook. |
-| `workspace_secret_store_unavailable` | `SUPABASE_DB_URL` is missing from Vercel environment | Contact your Switchbord administrator — this is an infrastructure configuration issue, not a Meta credential issue. |
-| Token works in Meta API Explorer but fails in Switchbord | Token type mismatch | The API Explorer uses a temporary User token. Switchbord requires a permanent System User token. Generate a System User token with the steps above. |
+| `meta_graph_100` | Meta could not complete the request. Code 100 alone proves neither a wrong ID nor a proof requirement. | If Meta explicitly requires or rejects `appsecret_proof`, follow the terminal proof instructions above. Otherwise check the exact numeric ID and the system user's access to the asset being read: the WABA for the phone list, or the Phone Number ID for a single phone. A readable phone alone does not prove membership. |
+| Webhook callback failure | Meta cannot complete the challenge. | Compare the callback URL with **Webhook endpoint** in WhatsApp settings. The webhook verify token in Meta must exactly match **Meta verify token**, not the App Secret. |
+| `workspace_secret_store_unavailable` or `discovery_pair_store_unavailable` | Switchbord cannot save the credential or confirm the pairing. | Use the signed terminal check for discovery and ask your administrator to check the secure store. Do not assume the token was paired. |
+| A read works in Graph API Explorer but not in Switchbord | Even with the same token, Explorer success does not show that the server request supplied valid proof. | Check the issuing app, permission and WABA assignment for the token used by Switchbord. If Meta explicitly requires or rejects proof, check the matching App Secret and keep **Require App Secret** enabled. |
 | Send fails with `133010` | The number is connected but not registered on the Cloud API (WhatsApp Manager shows **Pending**) | Open **Settings → Channels → WhatsApp** and click **Register number** in the number's **Cloud API registration** panel. |
 | `pin_mismatch` (Meta `133005`) | The number already has a different two-step PIN | Turn on **Use my existing PIN** and enter it, or click **Reset PIN and register** to move the number onto the workspace PIN. |
 | `registration_budget_exhausted` or Meta `133016` | Too many register attempts for this number | Switchbord stops at 8 attempts per 72 hours; Meta blocks registration for 72 hours after 10. Wait until the window has passed. |
@@ -286,10 +310,9 @@ Even experienced operators hit these. Do not feel bad — the Meta Business Suit
 
 - **Entering the display phone number instead of the Phone Number ID.** Copy the exact numeric ID shown in Meta Business Settings → Phone Numbers. Do not use the phone number or add or remove digits to reach a particular length.
 - **Entering the WABA name** instead of the WABA Account ID. The name is a human label; the ID is the numeric string.
-- **Generating the System User token before assigning it to the WABA.** Always assign first, then generate. If you did it in the wrong order, generate a fresh token after assigning.
 - **Using a User token or Page token** instead of a permanent System User token. User tokens expire or break when the user's account changes. System User tokens are persistent.
 - **Leaving the Meta app in Development mode.** In Development mode, only test numbers can send/receive messages. Switch the app to **Live** mode for production use.
-- **Verify token mismatch from copy-paste.** A trailing space or newline in the verify token will cause webhook verification to fail silently. Use the copy button in Switchbord rather than selecting text manually.
+- **Using the App Secret as the verify token.** The callback challenge needs the exact **Meta verify token** from your credential manager, without extra spaces or line breaks.
 
 ---
 
@@ -311,7 +334,7 @@ You will only see:
 After go-live:
 
 - Rotate tokens from Settings instead of redeploying the app
-- Re-run validation after rotation
+- After rotation, repeat the WABA membership check with the new token; use the signed terminal check if proof is required
 - Keep environment values only as bootstrap or emergency fallback
 - System User tokens set to Never expire do not need rotation on a schedule, but rotate them if you suspect compromise
 

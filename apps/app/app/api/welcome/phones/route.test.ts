@@ -1,12 +1,19 @@
 import { resolveProviderApiVersion } from "@repo/whatsapp";
+import { appSecretProof } from "@repo/whatsapp/onboarding";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const requireSettingsAccessMock = vi.hoisted(() => vi.fn());
-const resolveWabaManagementAccessTokenMock = vi.hoisted(() => vi.fn());
+const resolvePhoneDiscoveryCredentialsMock = vi.hoisted(() => vi.fn());
 const updateChannelSettingsMock = vi.hoisted(() => vi.fn());
 const createAdminClientMock = vi.hoisted(() => vi.fn());
 const autoRegisterChannelMock = vi.hoisted(() => vi.fn());
 const captureExceptionMock = vi.hoisted(() => vi.fn());
+const signedReadMock = vi.hoisted(() => vi.fn());
+
+vi.mock("./signed-graph-read", async (importOriginal) => ({
+	...(await importOriginal<typeof import("./signed-graph-read")>()),
+	signedGraphRead: signedReadMock,
+}));
 
 vi.mock("@/lib/meta-phone-registration", () => ({
 	autoRegisterChannel: autoRegisterChannelMock,
@@ -22,7 +29,7 @@ vi.mock("@/lib/settings-auth", () => ({
 }));
 
 vi.mock("@repo/database", () => ({
-	resolveWabaManagementAccessToken: resolveWabaManagementAccessTokenMock,
+	resolvePhoneDiscoveryCredentials: resolvePhoneDiscoveryCredentialsMock,
 	updateChannelSettings: updateChannelSettingsMock,
 	createAdminClient: createAdminClientMock,
 }));
@@ -44,7 +51,7 @@ const saveRequest = () =>
 describe("GET /api/welcome/phones", () => {
 	beforeEach(() => {
 		requireSettingsAccessMock.mockReset();
-		resolveWabaManagementAccessTokenMock.mockReset();
+		resolvePhoneDiscoveryCredentialsMock.mockReset();
 		updateChannelSettingsMock.mockReset();
 		createAdminClientMock.mockReset();
 		delete process.env.SWITCHBORD_DEMO_MODE;
@@ -58,12 +65,14 @@ describe("GET /api/welcome/phones", () => {
 		);
 		expect(res.status).toBe(400);
 		expect(await res.json()).toEqual({ error: "invalid_waba_id" });
-		expect(resolveWabaManagementAccessTokenMock).not.toHaveBeenCalled();
+		expect(resolvePhoneDiscoveryCredentialsMock).not.toHaveBeenCalled();
 	});
 
 	it("identity view reads only the minimal account edge and never writes", async () => {
 		requireSettingsAccessMock.mockResolvedValue({ workspaceId: "ws-1" });
-		resolveWabaManagementAccessTokenMock.mockResolvedValue("synthetic");
+		resolvePhoneDiscoveryCredentialsMock.mockResolvedValue({
+			accessToken: "synthetic",
+		});
 		const fetchMock = vi
 			.spyOn(globalThis, "fetch")
 			.mockImplementation(async () =>
@@ -126,7 +135,9 @@ describe("GET /api/welcome/phones", () => {
 		extra,
 	}) => {
 		requireSettingsAccessMock.mockResolvedValue({ workspaceId: "ws-1" });
-		resolveWabaManagementAccessTokenMock.mockResolvedValue("synthetic");
+		resolvePhoneDiscoveryCredentialsMock.mockResolvedValue({
+			accessToken: "synthetic",
+		});
 		const fetchMock = vi
 			.spyOn(globalThis, "fetch")
 			.mockImplementation(async () =>
@@ -157,7 +168,9 @@ describe("GET /api/welcome/phones", () => {
 		"+1 202 555 0112",
 	])("identity view forwards both bounded rows to the caller, including duplicate display %s", async (display) => {
 		requireSettingsAccessMock.mockResolvedValue({ workspaceId: "ws-1" });
-		resolveWabaManagementAccessTokenMock.mockResolvedValue("synthetic");
+		resolvePhoneDiscoveryCredentialsMock.mockResolvedValue({
+			accessToken: "synthetic",
+		});
 		const fetchMock = vi
 			.spyOn(globalThis, "fetch")
 			.mockResolvedValueOnce(
@@ -223,7 +236,7 @@ describe("GET /api/welcome/phones", () => {
 			workspaceId: "ws-1",
 			userId: "u-1",
 		});
-		resolveWabaManagementAccessTokenMock.mockResolvedValue(undefined);
+		resolvePhoneDiscoveryCredentialsMock.mockResolvedValue(undefined);
 		const response = await GET(
 			new Request("http://localhost/api/welcome/phones"),
 		);
@@ -398,12 +411,13 @@ describe("GET /api/welcome/phones discovery", () => {
 
 	beforeEach(() => {
 		requireSettingsAccessMock.mockReset();
-		resolveWabaManagementAccessTokenMock.mockReset();
+		resolvePhoneDiscoveryCredentialsMock.mockReset();
 		captureExceptionMock.mockClear();
 		autoRegisterChannelMock.mockClear();
 		updateChannelSettingsMock.mockClear();
 		createAdminClientMock.mockReturnValue({});
 		fetchMock.mockReset();
+		signedReadMock.mockReset();
 		vi.stubGlobal("fetch", fetchMock);
 		vi.stubEnv("SWITCHBORD_DEMO_MODE", undefined);
 		vi.stubEnv("DEFAULT_CHANNEL_WABA_ID", undefined);
@@ -411,7 +425,9 @@ describe("GET /api/welcome/phones discovery", () => {
 			workspaceId: "ws-1",
 			userId: "u-1",
 		});
-		resolveWabaManagementAccessTokenMock.mockResolvedValue(secret);
+		resolvePhoneDiscoveryCredentialsMock.mockResolvedValue({
+			accessToken: secret,
+		});
 	});
 
 	afterEach(() => {
@@ -427,8 +443,109 @@ describe("GET /api/welcome/phones discovery", () => {
 		);
 		expect(invalid.status).toBe(400);
 		expect(await invalid.json()).toEqual({ error: "invalid_waba_id" });
-		expect(resolveWabaManagementAccessTokenMock).not.toHaveBeenCalled();
+		expect(resolvePhoneDiscoveryCredentialsMock).not.toHaveBeenCalled();
 		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		"picker",
+		"identity",
+	])("signs every %s page for the resolved default credential", async (mode) => {
+		const appSecret = "synthetic workspace signer";
+		resolvePhoneDiscoveryCredentialsMock.mockResolvedValue({
+			accessToken: secret,
+			appSecret,
+		});
+		const proof = appSecretProof(secret, appSecret);
+		// The synthetic provider enforces proof on discovery, paging and optional status.
+		const seen: string[] = [];
+		signedReadMock.mockImplementation(
+			async (url: URL, authorization: string) => {
+				seen.push(url.pathname);
+				if (url.searchParams.get("appsecret_proof") !== proof)
+					return Response.json(
+						{
+							error: {
+								code: 100,
+								message:
+									"API calls from the server require an appsecret_proof argument",
+							},
+						},
+						{ status: 400 },
+					);
+				expect(url.origin).toBe("https://graph.facebook.com");
+				expect(url.href.includes(secret)).toBe(false);
+				expect(authorization === `Bearer ${secret}`).toBe(true);
+				if (url.pathname.endsWith("/me/businesses"))
+					return Response.json({ data: [{ id: "300" }] });
+				if (url.pathname.endsWith("/owned_whatsapp_business_accounts"))
+					return Response.json({ data: [{ id: wabaId }] });
+				if (!url.pathname.endsWith("/phone_numbers"))
+					return Response.json({ id: firstId, status: "CONNECTED" });
+				if (!url.searchParams.has("after"))
+					return page([firstId], "A&appsecret_proof=wrong");
+				expect(url.searchParams.get("after")).toBe("A&appsecret_proof=wrong");
+				return Response.json({ data: [] });
+			},
+		);
+		const res = await GET(
+			new Request(
+				`http://localhost/api/welcome/phones${mode === "identity" ? `?wabaId=${wabaId}&view=identity` : ""}`,
+			),
+		);
+		expect(res.status).toBe(200);
+		expect(await res.json()).toMatchObject({
+			wabaId,
+			phones: [
+				{ id: firstId, ...(mode === "picker" ? { status: "CONNECTED" } : {}) },
+			],
+		});
+		const version = resolveProviderApiVersion();
+		const phonesPath = `/${version}/${wabaId}/phone_numbers`;
+		expect(seen).toEqual(
+			mode === "identity"
+				? [phonesPath, phonesPath]
+				: [
+						`/${version}/me/businesses`,
+						`/${version}/300/owned_whatsapp_business_accounts`,
+						phonesPath,
+						phonesPath,
+						`/${version}/${firstId}`,
+					],
+		);
+	});
+
+	it.each([
+		["API calls from the server require an appsecret_proof argument", false],
+		["Invalid appsecret_proof provided in the API argument", true],
+	] as const)("maps explicit proof rejection without leaking detail or downgrading: %s", async (message, signed) => {
+		const appSecret = "synthetic workspace signer";
+		resolvePhoneDiscoveryCredentialsMock.mockResolvedValue({
+			accessToken: secret,
+			appSecret: signed ? appSecret : undefined,
+		});
+		// A later rejection must not become a partial list or a generic WABA error.
+		const transport = signed ? signedReadMock : fetchMock;
+		transport.mockResolvedValueOnce(page([firstId], "next"));
+		transport.mockResolvedValue(
+			Response.json(
+				{ error: { code: 100, message: `${message}. Private fixture text.` } },
+				{ status: 400 },
+			),
+		);
+		const res = await GET(listRequest());
+		expect(res.status).toBe(502);
+		expect(await res.json()).toEqual({
+			error: "meta_phone_app_proof",
+			diagnostics: { httpStatus: 400, metaCode: 100 },
+		});
+		expect(transport.mock.calls.length).toBe(2);
+		expect((signed ? fetchMock : signedReadMock).mock.calls.length).toBe(0);
+		for (const [url] of transport.mock.calls)
+			expect(new URL(url).searchParams.has("appsecret_proof")).toBe(signed);
+		expect(JSON.stringify(captureExceptionMock.mock.calls)).not.toMatch(
+			/synthetic|Private fixture|graph\.facebook|appsecret_proof|WIZARD_TOKEN/,
+		);
 	});
 
 	it("preserves WABA discovery without switching credentials", async () => {
@@ -446,7 +563,7 @@ describe("GET /api/welcome/phones discovery", () => {
 			`/${resolveProviderApiVersion()}/${wabaId}/phone_numbers`,
 		]);
 		expect(
-			resolveWabaManagementAccessTokenMock,
+			resolvePhoneDiscoveryCredentialsMock,
 		).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
 			workspaceId: "ws-1",
 			wabaId: undefined,
@@ -781,7 +898,7 @@ describe("GET /api/welcome/phones discovery", () => {
 			expect(init.method ?? "GET").toBe("GET");
 		}
 		expect(
-			resolveWabaManagementAccessTokenMock,
+			resolvePhoneDiscoveryCredentialsMock,
 		).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
 			workspaceId: "ws-1",
 			wabaId,
@@ -798,7 +915,7 @@ describe("GET /api/welcome/phones discovery", () => {
 		[400, 4, 2446079, "meta_phone_retry"],
 		[503, 100, 33, "meta_phone_retry"],
 	] as const)("maps HTTP %i / Graph %i without forwarding provider text or retrying", async (httpStatus, metaCode, metaSubcode, error) => {
-		const privateText = `${secret} +1 555-010-0000 PIN 123456 https://example.test/trace`;
+		const privateText = `Unrelated WABA error, not a request for appsecret_proof. ${secret} +1 555-010-0000 PIN 123456 https://example.test/trace`;
 		fetchMock.mockResolvedValue(
 			Response.json(
 				{

@@ -60,6 +60,7 @@ import { ConfigField } from "./config-field";
 import { ConfigToggle } from "./config-toggle";
 import { MetaAdsCredentialsPanel } from "./meta-ads-credentials-panel";
 import { MetaIdField } from "./meta-id-field";
+import { PhoneDiscoveryPairing } from "./phone-discovery-pairing";
 import { QrCodeCard } from "./qr-code-card";
 import { useSettingsOverview } from "./settings-context";
 
@@ -430,7 +431,11 @@ export const SettingsChannelSection = () => {
 
 	const applyOverview = useCallback(
 		(nextOverview: SettingsOverview) => {
-			setOverview(nextOverview);
+			setOverview((current) =>
+				current.workspace.id === nextOverview.workspace.id
+					? nextOverview
+					: current,
+			);
 		},
 		[setOverview],
 	);
@@ -465,9 +470,12 @@ export const SettingsChannelSection = () => {
 
 	// ── Secret save handler ──────────────────────────────────────────────
 
+	const [pendingSecretWrites, setPendingSecretWrites] = useState(0);
+	const [tokenEditorVersion, resetTokenEditor] = useState(0);
 	const saveSecret = useCallback(
 		(kind: WorkspaceSecretKind, value: string) =>
 			new Promise<SettingsOverview>((resolve, reject) => {
+				setPendingSecretWrites((n) => n + 1);
 				startTransition(() => {
 					void fetch("/api/settings/secrets", {
 						method: "POST",
@@ -485,7 +493,8 @@ export const SettingsChannelSection = () => {
 							applyOverview(body.overview);
 							resolve(body.overview);
 						})
-						.catch(reject);
+						.catch(reject)
+						.finally(() => setPendingSecretWrites((n) => n - 1));
 				});
 			}),
 		[applyOverview, startTransition],
@@ -780,8 +789,13 @@ export const SettingsChannelSection = () => {
 						}
 
 						return (
-							<div key={secret.id}>
+							<div key={`${overview.workspace.id}:${secret.id}`}>
 								<ConfigField
+									key={
+										secret.id === "meta-access-token"
+											? tokenEditorVersion
+											: secret.id
+									}
 									id={`secret-${secret.id}`}
 									label={t(secret.labelKey)}
 									description={t(secret.descriptionKey)}
@@ -792,7 +806,11 @@ export const SettingsChannelSection = () => {
 									placeholder={t(
 										`secrets.placeholders.${secret.placeholderKey}`,
 									)}
-									onSave={(v) => saveSecret(secret.id, v)}
+									onSave={async (v) => {
+										if (v.includes("••••") || v === maskedValue)
+											throw new Error(t("pairing.maskedInput"));
+										return saveSecret(secret.id, v);
+									}}
 									onGenerate={
 										secret.canGenerate ? generateVerifyToken : undefined
 									}
@@ -812,6 +830,14 @@ export const SettingsChannelSection = () => {
 							</div>
 						);
 					})}
+					<PhoneDiscoveryPairing
+						key={overview.workspace.id}
+						signerHint={getCredential("webhook-signing-secret")?.maskedValue}
+						onTokenWrite={() => resetTokenEditor((n) => n + 1)}
+						disabled={
+							pendingSecretWrites > 0 || validationState.kind === "saving"
+						}
+					/>
 				</div>
 			</section>
 

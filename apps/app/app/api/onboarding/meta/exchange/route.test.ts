@@ -1,4 +1,15 @@
+import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	readDiscoverySignerPreview,
+	savePairedDiscoveryToken,
+} from "../../../../../../../packages/database/src/adapters/discovery-pairing";
+import { resolvePhoneDiscoveryCredentials } from "../../../../../../../packages/database/src/adapters/provider-accounts";
+import {
+	readDiscoverySecretWithRevision,
+	readWorkspaceSecret,
+	storeWorkspaceSecret,
+} from "../../../../../../../packages/database/src/vault-store";
 
 const requireChannelConfigAccessMock = vi.hoisted(() => vi.fn());
 const keysMock = vi.hoisted(() => vi.fn());
@@ -59,6 +70,19 @@ vi.mock("@/lib/settings-auth", () => ({
 vi.mock("@repo/database/keys", () => ({
 	keys: keysMock,
 }));
+
+vi.mock("../../../../../../../packages/database/src/admin-client", () => ({
+	createAdminClient: createAdminClientMock,
+}));
+vi.mock(
+	"../../../../../../../packages/database/src/tenant-secrets/aws-kms",
+	async () => {
+		const { createFakeTenantSecretsKms } = await import(
+			"../../../../../../../packages/database/src/tenant-secrets/fake-kms"
+		);
+		return { createAwsTenantSecretsKms: () => createFakeTenantSecretsKms() };
+	},
+);
 
 vi.mock("@repo/database", () => ({
 	createAdminClient: createAdminClientMock,
@@ -162,6 +186,72 @@ const fakeAdminClient = () => ({
 		update: () => ledgerFilter(() => ({ error: null })),
 	}),
 });
+
+// A single workspace row shared by the manual save and both discovery reads.
+const workspaceTable = (id: string) => {
+	let metadata: Record<string, unknown> = {};
+	let version = 0;
+	const query = (patch?: { metadata: typeof metadata }) => {
+		const filters = new Map<string, string>();
+		let fields: string;
+		const builder = {
+			eq(column: string, value: string) {
+				filters.set(column, value);
+				return builder;
+			},
+			select(columns: string) {
+				fields = columns;
+				return builder;
+			},
+			single() {
+				const updated_at = new Date(version).toISOString();
+				if (
+					filters.get("id") !== id ||
+					(patch && filters.get("updated_at") !== updated_at)
+				) {
+					return { data: null, error: { message: "no matching workspace" } };
+				}
+				if (patch && fields === "id") {
+					metadata = patch.metadata;
+					version++;
+					return { data: { id }, error: null };
+				}
+				if (fields === "metadata, updated_at")
+					return { data: { metadata, updated_at }, error: null };
+				if (fields === "pair:metadata->phoneDiscoveryPair")
+					return {
+						data: { pair: metadata.phoneDiscoveryPair ?? null },
+						error: null,
+					};
+				throw new Error("unexpected workspace projection");
+			},
+		};
+		return builder;
+	};
+	return { select: (fields: string) => query().select(fields), update: query };
+};
+
+// Simulate only RPC storage; sealing, revision derivation and authenticated
+// reads are performed by the production KMS tenant-secret store.
+const envelopeRpc = () => {
+	const rows = new Map<string, Record<string, unknown>>();
+	return async (fn: string, args: Record<string, unknown>) => {
+		const key = `${args.p_workspace_id}/${args.p_secret_kind}`;
+		if (fn === "sb_tenant_secret_read") {
+			return { data: rows.get(key) ?? null, error: null };
+		}
+		if (fn !== "sb_tenant_secret_upsert") throw new Error("unexpected RPC");
+		rows.set(key, {
+			kms_key_arn: args.p_kms_key_arn,
+			encrypted_data_key: args.p_encrypted_data_key,
+			iv: args.p_iv,
+			ciphertext: args.p_ciphertext,
+			auth_tag: args.p_auth_tag,
+			context_version: args.p_context_version,
+		});
+		return { data: null, error: null };
+	};
+};
 
 const makeRequest = (body: unknown) =>
 	new Request("http://localhost/api/onboarding/meta/exchange", {
@@ -282,6 +372,73 @@ describe("POST /api/onboarding/meta/exchange", () => {
 		expect(body.phoneRegistered).toBe(true);
 		expect(body.marketingMessagesEnabled).toBe(true);
 		expect(body.channelId).toBe("channel-1");
+	});
+
+	it("does not carry a manual discovery pairing over to the Embedded Signup token", async ({
+		onTestFinished,
+	}) => {
+		wireHappyPath();
+		vi.stubEnv("VAULT_BACKEND", "kms");
+		onTestFinished(() => {
+			vi.unstubAllEnvs();
+		});
+		keysMock.mockReturnValue({
+			...keysMock(),
+			NEXT_PUBLIC_SUPABASE_URL: "https://unused.invalid",
+			SUPABASE_SECRET_KEY: "fixture",
+		});
+		const workspaceId = randomUUID();
+		const actorUserId = randomUUID();
+		const tokenA = randomUUID();
+		const signer = randomUUID();
+		requireChannelConfigAccessMock.mockResolvedValue({
+			workspaceId,
+			userId: actorUserId,
+		});
+		const workspace = workspaceTable(workspaceId);
+		const ledger = fakeAdminClient();
+		createAdminClientMock.mockReturnValue({
+			from: (table: string) =>
+				table === "workspaces" ? workspace : ledger.from(),
+			rpc: envelopeRpc(),
+		});
+		storeWorkspaceSecretMock.mockImplementation(storeWorkspaceSecret);
+		const discover = () =>
+			resolvePhoneDiscoveryCredentials(createAdminClientMock(), {
+				workspaceId,
+			});
+
+		const inbound = { workspaceId, kind: "webhook-signing-secret" } as const;
+		await storeWorkspaceSecret({ ...inbound, actorUserId, secret: signer });
+		const preview = await readDiscoverySignerPreview(workspaceId);
+		if (!preview) throw new Error("expected stored signer");
+		await savePairedDiscoveryToken({
+			workspaceId,
+			actorUserId,
+			secret: tokenA,
+			discoverySignerRevision: preview.revision,
+		});
+		const paired = await discover();
+		expect(paired?.accessToken === tokenA).toBe(true);
+		expect(paired?.appSecret === signer).toBe(true);
+		const readToken = () =>
+			readDiscoverySecretWithRevision(workspaceId, "meta-access-token");
+		const revisionA = (await readToken())?.revision;
+		expect(revisionA).toEqual(expect.any(String));
+
+		// The POST (not the fixture) must replace A under the default kind.
+		const response = await POST(makeRequest(validBody()));
+		expect(response.status).toBe(200);
+		const replaced = await discover();
+		expect(replaced?.accessToken === BUSINESS_TOKEN).toBe(true);
+		expect(replaced?.appSecret === undefined).toBe(true);
+		const revisionB = (await readToken())?.revision;
+		expect(revisionB).toEqual(expect.any(String));
+		expect(revisionB).not.toBe(revisionA);
+		expect((await readWorkspaceSecret(inbound)) === signer).toBe(true);
+		expect((await readDiscoverySignerPreview(workspaceId))?.revision).toBe(
+			preview.revision,
+		);
 	});
 
 	it("(b2) stores an additional WABA under a slot kind and sets credential_secret_kind", async () => {

@@ -26,6 +26,10 @@
 			"types": "./phone-numbers.ts",
 			"default": "./phone-numbers.ts"
 		},
+		"./phone-discovery-failure": {
+			"types": "./phone-discovery-failure.d.mts",
+			"default": "./phone-discovery-failure.mjs"
+		},
 		"./phone-registration-errors": {
 			"types": "./phone-registration-errors.ts",
 			"default": "./phone-registration-errors.ts"

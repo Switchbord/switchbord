@@ -202,6 +202,15 @@ describe("Getting Started known-phone check", () => {
 			"access",
 		],
 		[
+			"app proof missing or invalid",
+			() =>
+				json(
+					{ error: "meta_phone_app_proof", detail: other.verifiedName },
+					502,
+				),
+			"app_proof",
+		],
+		[
 			"access denied",
 			() =>
 				json(
@@ -230,7 +239,9 @@ describe("Getting Started known-phone check", () => {
 			await screen.findByText(
 				result === "access_denied"
 					? en.welcome.errors.phoneAccessDenied
-					: messages[result],
+					: result === "app_proof"
+						? /--app-secret-proof/
+						: messages[result],
 			),
 		).toBeTruthy();
 		expect(screen.queryByText(messages.match)).toBeNull();

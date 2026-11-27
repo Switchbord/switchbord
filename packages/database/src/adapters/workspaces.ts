@@ -737,6 +737,7 @@ export const resolveOperatorAccessInSupabase = async (
 		readonly userId: string;
 		readonly email?: string | null;
 		readonly emailConfirmed?: boolean;
+		readonly existingMembershipOnly?: boolean;
 		readonly preferredWorkspaceId?: string | null;
 		readonly userMetadata?: Record<string, unknown> | null;
 	},
@@ -763,6 +764,14 @@ export const resolveOperatorAccessInSupabase = async (
 			workspace: selected.workspace,
 			role: selected.role,
 			nextStep: "Continue to workspace setup and operational validation.",
+		};
+	}
+
+	// Invite resolution below can accept or expire an invite and update a member profile.
+	if (input.existingMembershipOnly) {
+		return {
+			status: "no_workspace",
+			nextStep: "An existing workspace membership is required.",
 		};
 	}
 

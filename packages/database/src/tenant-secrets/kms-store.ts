@@ -11,6 +11,7 @@
  * app_private.tenant_secret_reads row per call in the same round trip; the
  * caller's in-process cache (vault-store.ts) keeps that to one per cache miss.
  */
+import { createHash } from "node:crypto";
 import type {
 	CredentialValidationStatus,
 	WorkspaceSecretKind,
@@ -59,18 +60,24 @@ export type TenantSecretBindingRow = {
 	readonly rotated_at: string | null;
 };
 
+type ReadInput = {
+	readonly workspaceId: string;
+	readonly kind: WorkspaceSecretKind;
+};
+
+type StoreInput = ReadInput & {
+	readonly secret: string;
+	readonly maskedHint: string;
+	readonly actorUserId?: string;
+};
+
+type RevisionedSecret = { readonly secret: string; readonly revision: string };
+
 export type KmsTenantSecretStore = {
-	read(input: {
-		readonly workspaceId: string;
-		readonly kind: WorkspaceSecretKind;
-	}): Promise<string | undefined>;
-	store(input: {
-		readonly workspaceId: string;
-		readonly kind: WorkspaceSecretKind;
-		readonly secret: string;
-		readonly maskedHint: string;
-		readonly actorUserId?: string;
-	}): Promise<void>;
+	read(input: ReadInput): Promise<string | undefined>;
+	readWithRevision(input: ReadInput): Promise<RevisionedSecret | undefined>;
+	store(input: StoreInput): Promise<void>;
+	storeWithRevision(input: StoreInput): Promise<string>;
 	listBindings(workspaceId: string): Promise<readonly TenantSecretBindingRow[]>;
 	updateValidation(input: {
 		readonly workspaceId: string;
@@ -106,6 +113,16 @@ const defaultKms = (config: TenantSecretsConfig): TenantSecretsKms => {
 };
 
 const base64 = (value: Uint8Array) => Buffer.from(value).toString("base64");
+
+// Only this digest is disclosable. It identifies a seal, not its plaintext;
+// the IV and tag have fixed widths, so the binary encoding is unambiguous.
+const envelopeRevision = (envelope: SealedEnvelope): string =>
+	createHash("sha256")
+		.update("sb12-tenant-secret-revision:v1\0")
+		.update(envelope.encryptedDataKey)
+		.update(envelope.iv)
+		.update(envelope.authTag)
+		.digest("hex");
 
 const parseEnvelope = (data: unknown): SealedEnvelope => {
 	const row = data as Record<string, unknown> | null;
@@ -149,54 +166,77 @@ export const createKmsTenantSecretStore = (
 		return result;
 	};
 
-	return {
-		async read({ workspaceId, kind }) {
-			buildEncryptionContext(workspaceId, kind);
-			const config = resolveTenantSecretsConfig(getEnv());
-			const kms = getKms(config);
-			const { data } = await rpc("sb_tenant_secret_read", {
-				p_workspace_id: workspaceId,
-				p_secret_kind: kind,
-				p_reader: config.reader,
-			});
-			if (data === null || data === undefined) {
-				return undefined;
-			}
-			const plaintext = await openTenantSecret({
-				kms,
-				keyId: config.keyId,
-				workspaceId,
-				kind,
-				envelope: parseEnvelope(data),
-			});
-			return plaintext.trim() || undefined;
-		},
+	const readWithRevision = async ({
+		workspaceId,
+		kind,
+	}: ReadInput): Promise<RevisionedSecret | undefined> => {
+		buildEncryptionContext(workspaceId, kind);
+		const config = resolveTenantSecretsConfig(getEnv());
+		const kms = getKms(config);
+		const { data } = await rpc("sb_tenant_secret_read", {
+			p_workspace_id: workspaceId,
+			p_secret_kind: kind,
+			p_reader: config.reader,
+		});
+		if (data === null || data === undefined) {
+			return undefined;
+		}
+		const envelope = parseEnvelope(data);
+		const plaintext = await openTenantSecret({
+			kms,
+			keyId: config.keyId,
+			workspaceId,
+			kind,
+			envelope,
+		});
+		const secret = plaintext.trim();
+		return secret
+			? { secret, revision: envelopeRevision(envelope) }
+			: undefined;
+	};
 
-		async store({ workspaceId, kind, secret, maskedHint, actorUserId }) {
-			const config = resolveTenantSecretsConfig(getEnv());
-			const sealed = await sealTenantSecret({
-				kms: getKms(config),
-				keyId: config.keyId,
-				workspaceId,
-				kind,
-				plaintext: secret,
-			});
-			await rpc("sb_tenant_secret_upsert", {
-				p_workspace_id: workspaceId,
-				p_secret_kind: kind,
-				p_kms_key_arn: sealed.kmsKeyArn,
-				p_encrypted_data_key: base64(sealed.encryptedDataKey),
-				p_iv: base64(sealed.iv),
-				p_ciphertext: base64(sealed.ciphertext),
-				p_auth_tag: base64(sealed.authTag),
-				p_context_version: sealed.contextVersion,
-				p_lookup_sha256:
-					kind === "meta-verify-token"
-						? base64(verifyTokenLookupHash(secret))
-						: null,
-				p_masked_hint: maskedHint,
-				p_actor_user_id: actorUserId ?? null,
-			});
+	const storeWithRevision = async ({
+		workspaceId,
+		kind,
+		secret,
+		maskedHint,
+		actorUserId,
+	}: StoreInput): Promise<string> => {
+		const config = resolveTenantSecretsConfig(getEnv());
+		const sealed = await sealTenantSecret({
+			kms: getKms(config),
+			keyId: config.keyId,
+			workspaceId,
+			kind,
+			plaintext: secret,
+		});
+		await rpc("sb_tenant_secret_upsert", {
+			p_workspace_id: workspaceId,
+			p_secret_kind: kind,
+			p_kms_key_arn: sealed.kmsKeyArn,
+			p_encrypted_data_key: base64(sealed.encryptedDataKey),
+			p_iv: base64(sealed.iv),
+			p_ciphertext: base64(sealed.ciphertext),
+			p_auth_tag: base64(sealed.authTag),
+			p_context_version: sealed.contextVersion,
+			p_lookup_sha256:
+				kind === "meta-verify-token"
+					? base64(verifyTokenLookupHash(secret))
+					: null,
+			p_masked_hint: maskedHint,
+			p_actor_user_id: actorUserId ?? null,
+		});
+		return envelopeRevision(sealed);
+	};
+
+	return {
+		readWithRevision,
+		async read(input) {
+			return (await readWithRevision(input))?.secret;
+		},
+		storeWithRevision,
+		async store(input) {
+			await storeWithRevision(input);
 		},
 
 		async listBindings(workspaceId) {

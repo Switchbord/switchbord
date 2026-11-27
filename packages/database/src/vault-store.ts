@@ -439,10 +439,7 @@ const hasSupabaseConfig = () =>
 			(keys().SUPABASE_SECRET_KEY ?? keys().SUPABASE_SERVICE_ROLE_KEY),
 	);
 
-// ── Direct DB pool (writes only) ──────────────────────────────────────────
-// Writes (storeWorkspaceSecret, updateWorkspaceSecretValidation,
-// listWorkspaceSecretBindings) still use pg.Pool + SUPABASE_DB_URL because
-// vault.create_secret / vault.update_secret are not callable via PostgREST.
+// Direct SQL for writes, binding metadata and authoritative versioned reads.
 const assertDatabaseUrl = () => {
 	const databaseUrl = keys().SUPABASE_DB_URL?.trim();
 
@@ -470,7 +467,7 @@ if (process.env.NODE_ENV === "production") {
 	if (hasSupabaseConfig()) {
 		console.info(
 			"[vault-store] Supabase RPC read path available (SUPABASE_URL + service role key). " +
-				"SUPABASE_DB_URL is only required for vault writes.",
+				"Versioned Vault discovery reads require SUPABASE_DB_URL.",
 		);
 	} else if (isSelfHosted()) {
 		console.info(
@@ -510,7 +507,7 @@ const secretVaultName = (workspaceId: string, kind: WorkspaceSecretKind) =>
 const describeSecret = (workspaceId: string, kind: WorkspaceSecretKind) =>
 	`Workspace ${workspaceId} ${workspaceSecretNames[kind]}`;
 
-const maskSecret = (secret: string) => {
+export const maskSecret = (secret: string) => {
 	const trimmed = secret.trim();
 
 	if (trimmed.length <= 4) {
@@ -575,23 +572,67 @@ export const listWorkspaceSecretBindings = async (
 	}
 };
 
-export const storeWorkspaceSecret = async (input: {
+type SecretWrite = {
 	readonly workspaceId: string;
 	readonly actorUserId?: string;
 	readonly kind: WorkspaceSecretKind;
 	readonly secret: string;
-}) => {
-	if (resolveVaultBackend() === "kms") {
-		return storeWorkspaceSecretInKms(input);
+};
+
+// Use the Vault row, not binding validation/rotation timestamps. Framing the
+// fields and extracting the epoch in Postgres preserves microseconds across
+// session time zones. Neither ciphertext nor description leaves the database.
+const vaultRevisionSql = `encode(sha256(convert_to(jsonb_build_array(
+	s.id, s.secret, s.description, extract(epoch from s.updated_at)
+)::text, 'UTF8')), 'hex')`;
+
+export const storeWorkspaceSecret = async (
+	input: SecretWrite,
+): Promise<void> => {
+	await writeWorkspaceSecret(input, false);
+};
+
+export const storeDiscoveryTokenWithRevision = async (
+	input: Omit<SecretWrite, "kind">,
+): Promise<string> => {
+	try {
+		const revision = await writeWorkspaceSecret(
+			{ ...input, kind: "meta-access-token" },
+			true,
+		);
+		if (!revision) throw new Error("vault_write_error");
+		return revision;
+	} catch {
+		// Driver errors (including failed constraints) may contain row data.
+		throw new Error("vault_write_error");
 	}
-	const client = await getPool().connect();
+};
+
+const writeWorkspaceSecret = async (input: SecretWrite, paired: boolean) => {
 	const secret = input.secret.trim();
-
-	if (!secret) {
-		throw new Error("secret_value_required");
+	if (!secret) throw new Error("secret_value_required");
+	const maskedHint = maskWorkspaceSecret(input.kind, secret);
+	let revision: string | undefined;
+	if (resolveVaultBackend() === "kms") {
+		const store = getKmsTenantSecretStore();
+		const args = { ...input, secret, maskedHint };
+		if (paired) revision = await store.storeWithRevision(args);
+		else await store.store(args);
+	} else {
+		revision = await writeVaultSecret({ ...input, secret }, maskedHint, paired);
 	}
+	// Both backends have committed. Never invalidate on rollback.
+	invalidateWorkspaceSecret(input.workspaceId, input.kind);
+	return revision;
+};
 
-	let committed = false;
+const writeVaultSecret = async (
+	input: SecretWrite,
+	maskedHint: string,
+	paired: boolean,
+) => {
+	const { secret } = input;
+	const client = await getPool().connect();
 	try {
 		await client.query("begin");
 
@@ -609,9 +650,16 @@ export const storeWorkspaceSecret = async (input: {
 			[input.workspaceId, input.kind],
 		);
 
-		const maskedHint = maskWorkspaceSecret(input.kind, secret);
 		const vaultName = secretVaultName(input.workspaceId, input.kind);
-		const description = describeSecret(input.workspaceId, input.kind);
+		const label = describeSecret(input.workspaceId, input.kind);
+		// Every discovery-secret write gets a new marker, including ordinary
+		// token rotations. Older writers replace the marker with the plain label.
+		const description =
+			input.kind === "meta-access-token" ||
+			input.kind === "webhook-signing-secret"
+				? `${label} ${randomUUID()}`
+				: label;
+		let vaultSecretId: string;
 
 		if (existing.rowCount === 0) {
 			const created = await client.query<{ readonly create_secret: string }>(
@@ -620,11 +668,10 @@ export const storeWorkspaceSecret = async (input: {
 				`,
 				[secret, vaultName, description],
 			);
-			const vaultSecretId = created.rows[0]?.create_secret;
-
-			if (!vaultSecretId) {
+			if (!created.rows[0]?.create_secret) {
 				throw new Error("vault_secret_create_failed");
 			}
+			vaultSecretId = created.rows[0].create_secret;
 
 			await client.query(
 				`
@@ -652,12 +699,12 @@ export const storeWorkspaceSecret = async (input: {
 				],
 			);
 		} else {
-			const binding = existing.rows[0];
+			vaultSecretId = existing.rows[0].vault_secret_id;
 			await client.query(
 				`
 					select vault.update_secret($1::uuid, $2::text, $3::text, $4::text)
 				`,
-				[binding.vault_secret_id, secret, vaultName, description],
+				[vaultSecretId, secret, vaultName, description],
 			);
 			await client.query(
 				`
@@ -676,21 +723,25 @@ export const storeWorkspaceSecret = async (input: {
 			);
 		}
 
+		let revision: string | undefined;
+		if (paired) {
+			// This connection still holds the write locks. Check our marker too:
+			// vault.update_secret returns void, even for a missing target.
+			const result = await client.query<{ revision: string }>(
+				`select ${vaultRevisionSql} as revision from vault.decrypted_secrets s
+				 where s.id = $1::uuid and s.description = $2`,
+				[vaultSecretId, description],
+			);
+			revision = result.rows[0]?.revision;
+			if (!revision) throw new Error("vault_write_error");
+		}
 		await client.query("commit");
-		committed = true;
+		return revision;
 	} catch (error) {
 		await client.query("rollback");
 		throw error;
 	} finally {
 		client.release();
-	}
-	// BORD-693: drop any cached value for this (workspaceId, kind) so the next
-	// reader hits the vault and observes the rotated secret. Runs AFTER the
-	// pg client has been released and only when the transaction committed, so
-	// a synchronous invalidate throw (impossible today, but defensive) can
-	// never roll back an already-committed write.
-	if (committed) {
-		invalidateWorkspaceSecret(input.workspaceId, input.kind);
 	}
 };
 
@@ -930,6 +981,45 @@ export const readStoredWorkspaceSecret = async (input: {
 	});
 	if (error) throw new Error("vault_read_error");
 	return (data as string | null)?.trim() || undefined;
+};
+
+export const readDiscoverySecretWithRevision = async (
+	workspaceId: string,
+	kind: "meta-access-token" | "webhook-signing-secret",
+): Promise<{ secret: string; revision?: string } | undefined> => {
+	if (resolveVaultBackend() === "kms") {
+		if (!hasSupabaseConfig()) {
+			if (isSelfHosted()) return undefined;
+			throw new Error("vault_unavailable");
+		}
+		return getKmsTenantSecretStore().readWithRevision({ workspaceId, kind });
+	}
+	if (!hasDatabaseUrl()) {
+		if (kind !== "meta-access-token") return undefined;
+		const secret = await readStoredWorkspaceSecret({ workspaceId, kind });
+		return secret ? { secret } : undefined;
+	}
+	try {
+		// One statement snapshot. LEFT JOIN keeps a dangling binding distinct
+		// from an unconfigured secret; a broken SQL path must not fall back to RPC.
+		const { rows } = await getPool().query<{
+			secret: string | null;
+			revision: string;
+		}>(
+			`select s.decrypted_secret as secret, ${vaultRevisionSql} as revision
+			 from app_private.workspace_secret_bindings b
+			 left join vault.decrypted_secrets s on s.id = b.vault_secret_id
+			 where b.workspace_id = $1 and b.secret_kind = $2`,
+			[workspaceId, kind],
+		);
+		const row = rows[0];
+		if (!row) return undefined;
+		const secret = row.secret?.trim();
+		if (!secret || !row.revision) throw new Error("vault_read_error");
+		return { secret, revision: row.revision };
+	} catch {
+		throw new Error("vault_read_error");
+	}
 };
 
 const phonePinClaimId = (workspaceId: string) => {
@@ -1174,27 +1264,6 @@ const doReadWorkspaceSecretFromKms = async (
 		`vault_secret_missing: No vault entry for "${input.kind}" in workspace ${input.workspaceId}. ` +
 			`Set SELF_HOSTED=true to enable env-var fallback, or store the secret via the workspace settings UI.`,
 	);
-};
-
-const storeWorkspaceSecretInKms = async (input: {
-	readonly workspaceId: string;
-	readonly actorUserId?: string;
-	readonly kind: WorkspaceSecretKind;
-	readonly secret: string;
-}) => {
-	const secret = input.secret.trim();
-	if (!secret) {
-		throw new Error("secret_value_required");
-	}
-	await getKmsTenantSecretStore().store({
-		workspaceId: input.workspaceId,
-		kind: input.kind,
-		secret,
-		maskedHint: maskWorkspaceSecret(input.kind, secret),
-		actorUserId: input.actorUserId,
-	});
-	// The upsert RPC is one transaction: it returned, so the write committed.
-	invalidateWorkspaceSecret(input.workspaceId, input.kind);
 };
 
 const listWorkspaceSecretBindingsFromKms = async (

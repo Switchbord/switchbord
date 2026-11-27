@@ -431,6 +431,25 @@
 				"title": "Click-to-Chat Link",
 				"description": "Generate a direct WhatsApp link with an optional pre-filled message for customers."
 			},
+			"pairing": {
+				"action": "Pair token for phone discovery",
+				"scope": "Skip pairing if you can load phone numbers with the bearer token alone. The web app can sign requests only for the manually configured default workspace token. For a WABA-specific or environment token, or if the webhook key belongs to another app, use the signed CLI check. Leave the inbound webhook key unchanged.",
+				"signerHelp": "Check that the current {signerLabel} is the App Secret of the Meta app that issued the token. If it’s correct, leave it masked. If it’s missing, save the App Secret first, but only if it’s also the correct inbound webhook key. Pair again whenever you save either credential again. Validation alone does not pair them.",
+				"token": "Re-enter the active default Meta Access Token for this workspace",
+				"confirm": "I confirm that {hint} is the App Secret of the Meta app that issued this token.",
+				"save": "Save and pair",
+				"cancel": "Cancel",
+				"loading": "Loading signing key details…",
+				"missing": "No saved signing key can be confirmed. If none is stored, save the issuing app’s secret only if it’s the correct inbound webhook key. If a key is stored but its revision is unavailable, reload its details. You can also use the signed CLI check.",
+				"unavailable": "Could not load the signing key preview. Try reloading it.",
+				"refresh": "Reload signing key details",
+				"saving": "Saving pairing…",
+				"maskedInput": "Enter the credential itself, not its masked hint.",
+				"conflict": "The credentials changed. Pairing was not confirmed. Review the current credentials and confirm again. The token may already have been saved.",
+				"workspaceChanged": "The workspace changed. Reopen Settings in the intended workspace before pairing.",
+				"failed": "Pairing was not confirmed. The token may have been saved. Check the current credentials before trying again.",
+				"success": "Pairing saved. Meta has not verified it."
+			},
 			"providerCredentials": {
 				"title": "Provider credentials",
 				"warningTitle": "Your System User must be assigned to this WABA",
@@ -1205,6 +1224,7 @@
 			"enterWabaId": "Please enter your WABA ID.",
 			"couldNotLoadPhones": "Could not load phone numbers. Try again or contact support if the problem continues.",
 			"phoneTokenRejected": "Meta rejected the token. Use Back to return to Step 1 and save a current workspace token. If this account uses a dedicated token, update that token separately.",
+			"phoneAppProof": "Meta requires app secret proof. In {settingsPath}, check that {signerLabel} is the issuing app’s App Secret. If correct, leave it masked. Never replace another app’s webhook key. If you can’t confirm that the key belongs to the issuing app, use the CLI check below. Otherwise, open “{action}” and re-enter the active default workspace token. Check the confirmation box, save the pair, then retry loading the numbers. Pair again after rotating or re-saving either credential. Validation alone does not pair them.\n\nWeb signing is unavailable for WABA-specific or environment tokens. In the terminal, add --app-secret-proof (no value) to the scripts/whatsapp-check.mjs command. Enter the token, then its issuing app’s secret, only at the hidden prompts, never in chat. This only checks whether the number belongs to the WABA; it does not enable web signing.",
 			"phoneAccessDenied": "Meta denied access. Check that the system user is assigned to this account and its token has the whatsapp_business_management permission.",
 			"phoneWabaUnavailable": "Meta could not list the numbers. Check the WABA ID: use the WhatsApp Business Account ID, not a phone number ID or business portfolio ID. Check account access and the whatsapp_business_management permission. If both are correct, contact support with the codes shown.",
 			"phoneListRetry": "The request to Meta did not complete. Wait a moment and try again.",
