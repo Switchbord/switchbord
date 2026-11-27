@@ -1,6 +1,7 @@
 import { getSettingsOverview, updateChannelSettings } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { phoneRoutingConflictResponse } from "@/lib/channel-identity-http";
 import { requireChannelConfigAccess } from "@/lib/settings-auth";
 
 // BORD-369: PATCH handler for MM API channel settings
@@ -43,6 +44,8 @@ export const PATCH = async (request: Request) => {
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
+		const conflict = phoneRoutingConflictResponse(error);
+		if (conflict) return conflict;
 		return NextResponse.json(
 			{
 				error:

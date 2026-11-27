@@ -552,7 +552,12 @@ export const SettingsChannelSection = () => {
 						error instanceof Error ? error.message : "secret_validation_failed";
 					setValidationState({
 						kind: "error",
-						message: t("validation.failed", { errorCode }),
+						// Tenant credentials are validated with the workspace's own
+						// token only; say so when there is none.
+						message:
+							errorCode === "missing_access_token"
+								? t("validation.missingAccessToken")
+								: t("validation.failed", { errorCode }),
 					});
 				});
 		});

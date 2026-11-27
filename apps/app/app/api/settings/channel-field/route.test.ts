@@ -4,9 +4,14 @@ const requireChannelConfigAccessMock = vi.hoisted(() => vi.fn());
 const getSettingsOverviewMock = vi.hoisted(() => vi.fn());
 const updateChannelSettingsMock = vi.hoisted(() => vi.fn());
 const adminFromMock = vi.hoisted(() => vi.fn());
+const verifyChannelIdentityChangeMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/settings-auth", () => ({
 	requireChannelConfigAccess: requireChannelConfigAccessMock,
+}));
+
+vi.mock("@/lib/meta-phone-ownership", () => ({
+	verifyChannelIdentityChange: verifyChannelIdentityChangeMock,
 }));
 
 vi.mock("@repo/database", () => ({
@@ -251,6 +256,132 @@ describe("POST /api/settings/channel-field", () => {
 		expect(adminFromMock).not.toHaveBeenCalled();
 		expect(updateChannelSettingsMock).toHaveBeenCalledWith(
 			expect.objectContaining({ autoReplyAgentId: null }),
+		);
+	});
+});
+
+// P1: Settings → Identity used to save any typed phone_number_id, and the
+// routing upsert then took over another tenant's inbound webhooks.
+describe("POST /api/settings/channel-field identity ids", () => {
+	const WORKSPACE = "workspace-1";
+	const WABA = "2000000000000101";
+	const CURRENT_PHONE = "1000000000000202";
+	const NEW_PHONE = "1000000000000101";
+
+	const save = (field: string, value: string) =>
+		POST(
+			new Request("http://localhost/api/settings/channel-field", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ field, value }),
+			}),
+		);
+
+	beforeEach(() => {
+		requireChannelConfigAccessMock.mockReset();
+		getSettingsOverviewMock.mockReset();
+		updateChannelSettingsMock.mockReset();
+		verifyChannelIdentityChangeMock.mockReset();
+		requireChannelConfigAccessMock.mockResolvedValue({
+			workspaceId: WORKSPACE,
+		});
+		getSettingsOverviewMock.mockResolvedValue({
+			channel: {
+				displayName: "Main",
+				isActive: true,
+				phoneNumberId: CURRENT_PHONE,
+				wabaId: WABA,
+				phoneNumberE164: "+15550100001",
+			},
+		});
+	});
+
+	it("verifies a new phone number ID with Meta before saving it, and passes the proof on", async () => {
+		const proof = { phoneNumberId: NEW_PHONE, wabaId: WABA };
+		verifyChannelIdentityChangeMock.mockResolvedValue({
+			ok: true,
+			verifiedPhoneOwnership: proof,
+		});
+		updateChannelSettingsMock.mockResolvedValue({ channel: {} });
+
+		const response = await save("phoneNumberId", NEW_PHONE);
+
+		expect(response.status).toBe(200);
+		expect(verifyChannelIdentityChangeMock).toHaveBeenCalledWith({
+			workspaceId: WORKSPACE,
+			current: { phoneNumberId: CURRENT_PHONE, wabaId: WABA },
+			next: { phoneNumberId: NEW_PHONE, wabaId: WABA },
+		});
+		expect(updateChannelSettingsMock).toHaveBeenCalledWith(
+			expect.objectContaining({
+				phoneNumberId: NEW_PHONE,
+				verifiedPhoneOwnership: proof,
+			}),
+		);
+		expect(
+			verifyChannelIdentityChangeMock.mock.invocationCallOrder[0],
+		).toBeLessThan(updateChannelSettingsMock.mock.invocationCallOrder[0]);
+	});
+
+	it.each([
+		[422, "phone_number_not_in_waba"],
+		[400, "missing_access_token"],
+		[502, "meta_verification_failed"],
+	] as const)("returns %i %s and saves nothing when the Graph check fails", async (status, error) => {
+		verifyChannelIdentityChangeMock.mockResolvedValue({
+			ok: false,
+			status,
+			error,
+		});
+
+		const response = await save("phoneNumberId", NEW_PHONE);
+
+		expect(response.status).toBe(status);
+		expect(await response.json()).toEqual({ error });
+		expect(updateChannelSettingsMock).not.toHaveBeenCalled();
+	});
+
+	it("returns 409 phone_number_claimed when another workspace owns the number", async () => {
+		verifyChannelIdentityChangeMock.mockResolvedValue({ ok: true });
+		updateChannelSettingsMock.mockRejectedValue(
+			new Error("phone_number_claimed"),
+		);
+
+		const response = await save("phoneNumberId", NEW_PHONE);
+
+		expect(response.status).toBe(409);
+		expect(await response.json()).toEqual({ error: "phone_number_claimed" });
+	});
+
+	it("checks a new WABA ID too", async () => {
+		verifyChannelIdentityChangeMock.mockResolvedValue({
+			ok: false,
+			status: 422,
+			error: "waba_not_accessible",
+		});
+
+		const response = await save("wabaId", "2000000000000909");
+
+		expect(response.status).toBe(422);
+		expect(verifyChannelIdentityChangeMock).toHaveBeenCalledWith(
+			expect.objectContaining({
+				next: { phoneNumberId: CURRENT_PHONE, wabaId: "2000000000000909" },
+			}),
+		);
+		expect(updateChannelSettingsMock).not.toHaveBeenCalled();
+	});
+
+	it("does not call Meta for fields that cannot change the number", async () => {
+		updateChannelSettingsMock.mockResolvedValue({ channel: {} });
+
+		const response = await save("displayName", "Renamed");
+
+		expect(response.status).toBe(200);
+		expect(verifyChannelIdentityChangeMock).not.toHaveBeenCalled();
+		expect(updateChannelSettingsMock).toHaveBeenCalledWith(
+			expect.not.objectContaining({
+				verifiedPhoneOwnership: expect.anything(),
+			}),
 		);
 	});
 });

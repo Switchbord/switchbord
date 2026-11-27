@@ -1211,6 +1211,9 @@ export const ensureChannelForSignal = async (
 				!existingRouting.data.is_active ||
 				existingRouting.data.channel_id !== channelId
 			) {
+				// Guarded by workspace_id: the ownership read above is not atomic
+				// with this write, and a row another workspace claimed meanwhile
+				// must not be taken over (it matches nothing → conflict below).
 				// biome-ignore lint/suspicious/noExplicitAny: phone_number_routing may lag generated types
 				const routingUpdate = await (admin as any)
 					.from("phone_number_routing")
@@ -1222,8 +1225,12 @@ export const ensureChannelForSignal = async (
 						is_active: true,
 					})
 					.eq("phone_number_id", input.phoneNumberId)
+					.eq("workspace_id", workspaceId)
 					.select("phone_number_id")
 					.maybeSingle();
+				if (!routingUpdate.error && !routingUpdate.data) {
+					throw new Error(WORKSPACE_CHANNEL_ROUTING_CONFLICT_ERROR);
+				}
 				if (routingUpdate.error) {
 					if (!isSignalDiscoveryRaceError(routingUpdate.error)) {
 						throw new Error(

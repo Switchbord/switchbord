@@ -15,6 +15,8 @@ const buildFakeAdmin = (
 	options: {
 		readonly insertErrors?: Partial<Record<TableName, InsertError>>;
 		readonly routingUpdateError?: InsertError;
+		/** Runs when the routing UPDATE executes (after the ownership read). */
+		readonly beforeRoutingUpdate?: (store: Record<TableName, Row[]>) => void;
 	} = {},
 ) => {
 	const store: Record<TableName, Row[]> = {
@@ -109,26 +111,27 @@ const buildFakeAdmin = (
 			}),
 			update: vi.fn((value: unknown) => {
 				if (table === "phone_number_routing") calls.routingUpdate(value);
-				return {
+				const updateBuilder = {
 					eq: vi.fn((column: string, filterValue: unknown) => {
 						state.filters.push([column, filterValue]);
-						return {
-							select: vi.fn(() => ({
-								maybeSingle: vi.fn(async () => {
-									const configuredError = options.routingUpdateError;
-									if (configuredError) {
-										configuredError.beforeReturn?.(store);
-										return { data: null, error: configuredError };
-									}
-									return {
-										data: applyUpdate(value as Row),
-										error: null,
-									};
-								}),
-							})),
-						};
+						return updateBuilder;
 					}),
+					select: vi.fn(() => ({
+						maybeSingle: vi.fn(async () => {
+							options.beforeRoutingUpdate?.(store);
+							const configuredError = options.routingUpdateError;
+							if (configuredError) {
+								configuredError.beforeReturn?.(store);
+								return { data: null, error: configuredError };
+							}
+							return {
+								data: applyUpdate(value as Row),
+								error: null,
+							};
+						}),
+					})),
 				};
+				return updateBuilder;
 			}),
 			upsert: vi.fn((value: unknown) => {
 				if (table === "channels") calls.channelsUpsert(value);
@@ -523,6 +526,48 @@ describe("ensureChannelForSignal", () => {
 				phoneNumberId: "1035860172949802",
 			}),
 		).rejects.toThrow("new row violates check constraint");
+	});
+
+	it("does not take over a route another workspace claimed after the ownership read", async () => {
+		const { admin, store } = buildFakeAdmin(
+			{
+				channels: [
+					{
+						id: "ch-1",
+						workspace_id: "ws-1",
+						phone_number_id: "1000000000000101",
+					},
+				],
+				phone_number_routing: [
+					{
+						phone_number_id: "1000000000000101",
+						workspace_id: "ws-1",
+						channel_id: "ch-old",
+						is_active: false,
+					},
+				],
+			},
+			{
+				beforeRoutingUpdate: (rows) => {
+					Object.assign(rows.phone_number_routing[0], {
+						workspace_id: "ws-other",
+						channel_id: "ch-other",
+						is_active: true,
+					});
+				},
+			},
+		);
+
+		await expect(
+			ensureChannelForSignal(admin, "ws-1", {
+				phoneNumberId: "1000000000000101",
+			}),
+		).rejects.toThrow("workspace_channel_routing_conflict");
+		expect(store.phone_number_routing[0]).toMatchObject({
+			workspace_id: "ws-other",
+			channel_id: "ch-other",
+			is_active: true,
+		});
 	});
 
 	it("rejects an existing route owned by another workspace", async () => {

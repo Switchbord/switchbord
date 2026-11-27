@@ -4,18 +4,26 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Database } from "../../types";
 import { validateWorkspaceSecretsInSupabase } from "./channels";
 
-const { readWorkspaceSecret, updateWorkspaceSecretValidation, getOverview } =
-	vi.hoisted(() => ({
-		readWorkspaceSecret: vi.fn(({ kind }) =>
-			Promise.resolve(
-				kind === "meta-access-token" ? "synthetic-token" : undefined,
-			),
+const {
+	readWorkspaceSecret,
+	readStoredWorkspaceSecret,
+	updateWorkspaceSecretValidation,
+	getOverview,
+} = vi.hoisted(() => ({
+	readWorkspaceSecret: vi.fn(() => Promise.resolve(undefined)),
+	// The workspace's own vault: only the tenant token lives here.
+	readStoredWorkspaceSecret: vi.fn(({ kind }: { kind: string }) =>
+		Promise.resolve(
+			kind === "meta-access-token" ? "synthetic-token" : undefined,
 		),
-		updateWorkspaceSecretValidation: vi.fn(),
-		getOverview: vi.fn(() => ({ channel: null })),
-	}));
+	),
+	updateWorkspaceSecretValidation: vi.fn(),
+	getOverview: vi.fn(() => ({ channel: null })),
+}));
 vi.mock("../vault-store", () => ({
 	readWorkspaceSecret,
+	readStoredWorkspaceSecret,
+	readDiscoverySecretWithRevision: vi.fn(),
 	updateWorkspaceSecretValidation,
 }));
 vi.mock("./workspaces", () => ({
@@ -54,6 +62,7 @@ const fakeAdmin = (phoneNumberId: string | null) => {
 
 afterEach(() => {
 	vi.unstubAllGlobals();
+	vi.unstubAllEnvs();
 	vi.clearAllMocks();
 });
 
@@ -103,6 +112,45 @@ describe("Settings Meta token validation", () => {
 				kind: "meta-access-token",
 				workspaceId,
 				validationStatus,
+			}),
+		);
+	});
+
+	it("never validates with the platform token: a tenant without a token gets missing_access_token", async () => {
+		vi.stubEnv("WHATSAPP_META_ACCESS_TOKEN", "synthetic-platform-token");
+		readStoredWorkspaceSecret.mockResolvedValueOnce(undefined);
+		const { admin, auditInsert } = fakeAdmin(phoneId);
+		const fetchMock = vi.fn(async () =>
+			Response.json({ verified_name: "Another tenant" }),
+		);
+		vi.stubGlobal("fetch", fetchMock);
+
+		await expect(
+			validateWorkspaceSecretsInSupabase(admin, workspaceId),
+		).rejects.toThrow("missing_access_token");
+		expect(fetchMock).not.toHaveBeenCalled();
+		expect(
+			updateWorkspaceSecretValidation.mock.calls.some(
+				([input]) => input.kind === "meta-access-token",
+			),
+		).toBe(false);
+		// The other workspace secrets are still checked and audited.
+		expect(auditInsert).toHaveBeenCalledOnce();
+	});
+
+	it("uses the env token only on a self-hosted deployment", async () => {
+		vi.stubEnv("SELF_HOSTED", "true");
+		vi.stubEnv("WHATSAPP_META_ACCESS_TOKEN", "synthetic-self-hosted-token");
+		readStoredWorkspaceSecret.mockResolvedValueOnce(undefined);
+		const { admin } = fakeAdmin(phoneId);
+		const fetchMock = vi.fn(async () => Response.json({}));
+		vi.stubGlobal("fetch", fetchMock);
+
+		await validateWorkspaceSecretsInSupabase(admin, workspaceId);
+		expect(fetchMock).toHaveBeenCalledWith(
+			expect.any(String),
+			expect.objectContaining({
+				headers: { Authorization: "Bearer synthetic-self-hosted-token" },
 			}),
 		);
 	});

@@ -100,6 +100,7 @@ export type { InsightsChannelOption } from "./adapters/channels";
 export {
 	getWorkspaceDefaultInsightsChannelId,
 	listWorkspaceChannelsForInsights,
+	META_ACCESS_TOKEN_MISSING_ERROR,
 	normalizeChannelE164,
 	setWorkspaceDefaultInsightsChannel,
 } from "./adapters/channels";
@@ -383,6 +384,15 @@ export {
 } from "./adapters/outbox-doorbell";
 // BORD-1089: fenced outbox leases (claim/heartbeat/complete/fail/sweep).
 export * from "./adapters/outbox-lease";
+// Phone number routing ownership: typed conflicts (HTTP 409 in the app).
+export {
+	isPhoneRoutingConflictReason,
+	PHONE_NUMBER_CLAIMED_ERROR,
+	PHONE_ROUTING_CHANNEL_CONFLICT_ERROR,
+	PhoneRoutingConflictError,
+	type PhoneRoutingConflictReason,
+	type VerifiedPhoneOwnership,
+} from "./adapters/phone-number-routing-claim";
 // Wave 3: per-WABA token resolution helpers + slot allocation. Used by the
 // onboarding exchange route to store/point each WABA's token, and by the send
 // paths (via the adapter) to resolve the correct token per channel.

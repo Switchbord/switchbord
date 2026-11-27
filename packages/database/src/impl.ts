@@ -44,6 +44,7 @@ import {
 	importWorkspaceMetaPhoneNumber,
 	listWorkspaceMetaPhoneNumbers,
 } from "./adapters/meta-phone-numbers";
+import type { VerifiedPhoneOwnership } from "./adapters/phone-number-routing-claim";
 import type { TemplateVersionPerformanceRollupOptions } from "./adapters/template-version-performance";
 import {
 	listActiveWorkspacesOwningWabasInSupabase,
@@ -1431,6 +1432,8 @@ export const updateChannelSettings = async (input: {
 	// BORD-369: MM API settings
 	readonly marketingSendMode?: "cloud_api" | "mm_api" | "mm_api_strict";
 	readonly mmApiMessageActivitySharing?: boolean;
+	/** Set only after the workspace's own token listed the number in the WABA. */
+	readonly verifiedPhoneOwnership?: VerifiedPhoneOwnership;
 }): Promise<SettingsOverview> => {
 	return updateChannelSettingsInSupabase(createAdminClient(), input);
 };
@@ -1467,6 +1470,7 @@ export const createChannel = async (input: {
 	readonly phoneNumberE164: string;
 	readonly channelType?: "test" | "production";
 	readonly isActive?: boolean;
+	readonly verifiedPhoneOwnership?: VerifiedPhoneOwnership;
 }): Promise<ChannelSettingsSummary> =>
 	createWorkspaceChannel(createAdminClient(), input);
 
@@ -1601,6 +1605,7 @@ export const updateChannel = async (input: {
 	readonly phoneNumberE164?: string;
 	readonly channelType?: "test" | "production";
 	readonly isActive?: boolean;
+	readonly verifiedPhoneOwnership?: VerifiedPhoneOwnership;
 }): Promise<ChannelSettingsSummary> =>
 	updateWorkspaceChannel(createAdminClient(), input);
 

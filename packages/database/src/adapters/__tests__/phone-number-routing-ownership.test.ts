@@ -1,0 +1,588 @@
+// P1: a workspace admin could save another tenant's phone_number_id in
+// Settings → Channels → WhatsApp → Identity, and the unconditional
+// `upsert(..., { onConflict: "phone_number_id" })` handed that number's
+// inbound webhook routing to the attacker's workspace. Every writer now refuses
+// a route another workspace owns (typed `phone_number_claimed`), except on the
+// explicit release path. Synthetic ids only.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	createWorkspaceChannel,
+	deactivateWorkspaceChannel,
+	updateChannelSettingsInSupabase,
+	updateWorkspaceChannel,
+} from "../channels";
+import {
+	PHONE_NUMBER_CLAIMED_ERROR,
+	PHONE_ROUTING_CHANNEL_CONFLICT_ERROR,
+	PhoneRoutingConflictError,
+	preparePhoneNumberRoutingClaim,
+	writePhoneNumberRouting,
+} from "../phone-number-routing-claim";
+import { createFakeSupabase } from "./support/fake-supabase";
+
+vi.mock("../../vault-store", () => ({
+	listWorkspaceSecretBindings: vi.fn(async () => []),
+	readWorkspaceSecret: vi.fn(),
+	readStoredWorkspaceSecret: vi.fn(),
+	readDiscoverySecretWithRevision: vi.fn(),
+	storeWorkspaceSecret: vi.fn(),
+	updateWorkspaceSecretValidation: vi.fn(),
+}));
+vi.mock("../workspaces", () => ({
+	resolveWorkspaceContext: vi.fn(
+		async (_admin: unknown, input: { workspaceId: string }) => ({
+			workspaceId: input.workspaceId,
+			channelId: "",
+		}),
+	),
+	getSettingsOverviewFromSupabase: vi.fn(async () => ({ ok: true })),
+}));
+vi.mock("../provider-accounts", () => ({
+	ensureWhatsappProviderAccountForChannel: vi.fn(async () => ({
+		id: "provider-account-1",
+	})),
+	resolveWabaManagementAccessToken: vi.fn(),
+}));
+
+const ATTACKER = "00000000-0000-4000-8000-00000000000a";
+const VICTIM = "00000000-0000-4000-8000-00000000000b";
+const VICTIM_PHONE = "1000000000000101";
+const ATTACKER_PHONE = "1000000000000202";
+const ATTACKER_WABA = "2000000000000202";
+const VICTIM_WABA = "2000000000000101";
+
+type Row = Record<string, unknown>;
+
+const channel = (overrides: Row): Row => ({
+	provider: "meta_whatsapp_cloud",
+	channel_type: "production",
+	display_name: "WhatsApp",
+	quality_rating: null,
+	throughput_tier: null,
+	created_at: "2026-11-01T00:00:00.000Z",
+	updated_at: "2026-11-01T00:00:00.000Z",
+	is_active: true,
+	...overrides,
+});
+
+const seed = (
+	options: {
+		readonly victimChannelActive?: boolean;
+		readonly victimRoute?: false | { readonly isActive: boolean };
+		readonly victimChannelPhone?: string;
+	} = {},
+) => {
+	const victimRoute = options.victimRoute ?? { isActive: true };
+	return createFakeSupabase(
+		{
+			workspaces: [
+				{ id: ATTACKER, metadata: { activeChannelId: "ch-attacker" } },
+				{ id: VICTIM, metadata: { activeChannelId: "ch-victim" } },
+			],
+			channels: [
+				channel({
+					id: "ch-attacker",
+					workspace_id: ATTACKER,
+					phone_number_id: ATTACKER_PHONE,
+					waba_id: ATTACKER_WABA,
+					phone_number_e164: "+15550100001",
+				}),
+				channel({
+					id: "ch-victim",
+					workspace_id: VICTIM,
+					phone_number_id: options.victimChannelPhone ?? VICTIM_PHONE,
+					waba_id: VICTIM_WABA,
+					phone_number_e164: "+15550100002",
+					is_active: options.victimChannelActive ?? true,
+				}),
+			],
+			phone_number_routing: [
+				{
+					phone_number_id: ATTACKER_PHONE,
+					workspace_id: ATTACKER,
+					channel_id: "ch-attacker",
+					is_active: true,
+				},
+				...(victimRoute
+					? [
+							{
+								phone_number_id: VICTIM_PHONE,
+								workspace_id: VICTIM,
+								channel_id: "ch-victim",
+								is_active: victimRoute.isActive,
+							},
+						]
+					: []),
+			],
+		},
+		{
+			uniqueKeys: {
+				phone_number_routing: [["phone_number_id"]],
+				channels: [["workspace_id", "phone_number_id"]],
+			},
+		},
+	);
+};
+
+const routeOf = (fake: ReturnType<typeof seed>, phoneNumberId: string) =>
+	fake
+		.rows("phone_number_routing")
+		.find((row) => row.phone_number_id === phoneNumberId);
+const channelOf = (fake: ReturnType<typeof seed>, id: string) =>
+	fake.rows("channels").find((row) => row.id === id);
+const auditActions = (fake: ReturnType<typeof seed>) =>
+	fake.rows("audit_logs").map((row) => [row.workspace_id, row.action]);
+
+const saveIdentity = (
+	fake: ReturnType<typeof seed>,
+	input: {
+		readonly workspaceId?: string;
+		readonly phoneNumberId: string;
+		readonly wabaId?: string;
+		readonly isActive?: boolean;
+		readonly verified?: boolean;
+	},
+) =>
+	updateChannelSettingsInSupabase(fake.admin, {
+		workspaceId: input.workspaceId ?? ATTACKER,
+		displayName: "Renamed",
+		isActive: input.isActive ?? true,
+		phoneNumberId: input.phoneNumberId,
+		wabaId: input.wabaId ?? ATTACKER_WABA,
+		...(input.verified
+			? {
+					verifiedPhoneOwnership: {
+						phoneNumberId: input.phoneNumberId,
+						wabaId: input.wabaId ?? ATTACKER_WABA,
+					},
+				}
+			: {}),
+	});
+
+const expectClaimed = async (promise: Promise<unknown>) => {
+	const error = await promise.then(
+		() => {
+			throw new Error("expected phone_number_claimed");
+		},
+		(rejection: unknown) => rejection,
+	);
+	expect(error).toBeInstanceOf(PhoneRoutingConflictError);
+	expect((error as PhoneRoutingConflictError).code).toBe(
+		PHONE_NUMBER_CLAIMED_ERROR,
+	);
+	expect((error as Error).message).toBe("phone_number_claimed");
+};
+
+beforeEach(() => {
+	vi.spyOn(console, "warn").mockImplementation(() => undefined);
+});
+
+describe("Settings identity save (updateChannelSettings)", () => {
+	it("refuses another workspace's phone_number_id and changes nothing", async () => {
+		const fake = seed();
+
+		await expectClaimed(saveIdentity(fake, { phoneNumberId: VICTIM_PHONE }));
+
+		expect(routeOf(fake, VICTIM_PHONE)).toMatchObject({
+			workspace_id: VICTIM,
+			channel_id: "ch-victim",
+			is_active: true,
+		});
+		// The attacker's channel never takes the number either.
+		expect(channelOf(fake, "ch-attacker")).toMatchObject({
+			phone_number_id: ATTACKER_PHONE,
+			display_name: "WhatsApp",
+		});
+		expect(fake.calls).not.toContainEqual({
+			table: "phone_number_routing",
+			op: "upsert",
+		});
+	});
+
+	it("refuses it even with a Graph ownership proof while the owner's channel is active", async () => {
+		const fake = seed();
+
+		await expectClaimed(
+			saveIdentity(fake, { phoneNumberId: VICTIM_PHONE, verified: true }),
+		);
+		expect(routeOf(fake, VICTIM_PHONE)?.workspace_id).toBe(VICTIM);
+	});
+
+	it("refuses an inactive route of another workspace without a proof", async () => {
+		const fake = seed({
+			victimChannelActive: false,
+			victimRoute: { isActive: false },
+		});
+
+		await expectClaimed(saveIdentity(fake, { phoneNumberId: VICTIM_PHONE }));
+		expect(routeOf(fake, VICTIM_PHONE)).toMatchObject({
+			workspace_id: VICTIM,
+			is_active: false,
+		});
+	});
+
+	it("re-saves the workspace's own number (same workspace, same channel)", async () => {
+		const fake = seed();
+
+		await expect(
+			saveIdentity(fake, { phoneNumberId: ATTACKER_PHONE }),
+		).resolves.toEqual({ ok: true });
+
+		expect(routeOf(fake, ATTACKER_PHONE)).toMatchObject({
+			workspace_id: ATTACKER,
+			channel_id: "ch-attacker",
+			is_active: true,
+			waba_id: ATTACKER_WABA,
+		});
+		expect(channelOf(fake, "ch-attacker")?.display_name).toBe("Renamed");
+		expect(fake.rows("phone_number_routing")).toHaveLength(2);
+	});
+
+	it("creates the route for a number nobody owns yet", async () => {
+		const fake = seed({ victimRoute: false, victimChannelPhone: "9" });
+		const unclaimed = "1000000000000303";
+
+		await saveIdentity(fake, { phoneNumberId: unclaimed, verified: true });
+
+		expect(routeOf(fake, unclaimed)).toMatchObject({
+			workspace_id: ATTACKER,
+			channel_id: "ch-attacker",
+			is_active: true,
+		});
+		// The number the channel used before is released, not left active.
+		expect(routeOf(fake, ATTACKER_PHONE)).toMatchObject({
+			workspace_id: ATTACKER,
+			is_active: false,
+		});
+	});
+
+	it("moves a released number (owner deactivated its channel) to a verified new owner", async () => {
+		const fake = seed({
+			victimChannelActive: false,
+			victimRoute: { isActive: false },
+		});
+
+		await saveIdentity(fake, { phoneNumberId: VICTIM_PHONE, verified: true });
+
+		expect(routeOf(fake, VICTIM_PHONE)).toMatchObject({
+			workspace_id: ATTACKER,
+			channel_id: "ch-attacker",
+			is_active: true,
+		});
+		expect(channelOf(fake, "ch-attacker")?.phone_number_id).toBe(VICTIM_PHONE);
+		expect(auditActions(fake)).toEqual(
+			expect.arrayContaining([
+				[ATTACKER, "settings.channel.phone_routing_claimed"],
+				[VICTIM, "settings.channel.phone_routing_released"],
+			]),
+		);
+	});
+
+	it("moves a number whose owning channel now uses another number", async () => {
+		const fake = seed({ victimChannelPhone: "1000000000000909" });
+
+		await saveIdentity(fake, { phoneNumberId: VICTIM_PHONE, verified: true });
+
+		expect(routeOf(fake, VICTIM_PHONE)?.workspace_id).toBe(ATTACKER);
+	});
+
+	it("does not move a released number on a proof for another WABA", async () => {
+		const fake = seed({
+			victimChannelActive: false,
+			victimRoute: { isActive: false },
+		});
+
+		await expectClaimed(
+			updateChannelSettingsInSupabase(fake.admin, {
+				workspaceId: ATTACKER,
+				displayName: "Renamed",
+				isActive: true,
+				phoneNumberId: VICTIM_PHONE,
+				wabaId: ATTACKER_WABA,
+				verifiedPhoneOwnership: {
+					phoneNumberId: VICTIM_PHONE,
+					wabaId: VICTIM_WABA,
+				},
+			}),
+		);
+		expect(routeOf(fake, VICTIM_PHONE)?.workspace_id).toBe(VICTIM);
+	});
+
+	it("after a move, the previous owner cannot take the number back by reactivating", async () => {
+		const fake = seed({
+			victimChannelActive: false,
+			victimRoute: { isActive: false },
+		});
+		await saveIdentity(fake, { phoneNumberId: VICTIM_PHONE, verified: true });
+
+		await expectClaimed(
+			updateWorkspaceChannel(fake.admin, {
+				workspaceId: VICTIM,
+				channelId: "ch-victim",
+				isActive: true,
+			}),
+		);
+		expect(routeOf(fake, VICTIM_PHONE)).toMatchObject({
+			workspace_id: ATTACKER,
+			is_active: true,
+		});
+		expect(channelOf(fake, "ch-victim")?.is_active).toBe(false);
+	});
+
+	it("deactivating a channel releases its own route without claiming anything", async () => {
+		const fake = seed();
+
+		await saveIdentity(fake, {
+			phoneNumberId: ATTACKER_PHONE,
+			isActive: false,
+		});
+
+		expect(routeOf(fake, ATTACKER_PHONE)).toMatchObject({
+			workspace_id: ATTACKER,
+			is_active: false,
+		});
+	});
+
+	it("maps a refusal by the DB routing trigger to phone_number_claimed", async () => {
+		const fake = seed({ victimRoute: false, victimChannelPhone: "9" });
+		// The route appears after the pre-check (a concurrent claim) and the
+		// channels → routing trigger refuses the channel update.
+		fake.failOnce(
+			"channels",
+			"update",
+			`routing workspace conflict for phone_number_id=${VICTIM_PHONE}`,
+			() => {
+				fake.rows("phone_number_routing").push({
+					phone_number_id: VICTIM_PHONE,
+					workspace_id: VICTIM,
+					channel_id: "ch-victim",
+					is_active: true,
+				});
+				return true;
+			},
+		);
+
+		await expectClaimed(saveIdentity(fake, { phoneNumberId: VICTIM_PHONE }));
+		expect(channelOf(fake, "ch-attacker")?.phone_number_id).toBe(
+			ATTACKER_PHONE,
+		);
+	});
+
+	it("undoes the channel update when another workspace wins the route after the pre-check", async () => {
+		const fake = seed({ victimRoute: false, victimChannelPhone: "9" });
+		let raced = false;
+		const admin = {
+			...fake.admin,
+			from: (table: string) => {
+				const query = fake.admin.from(table);
+				if (table === "phone_number_routing") {
+					const insert = query.insert.bind(query);
+					query.insert = (values: Row) => {
+						if (!raced) {
+							raced = true;
+							fake.rows("phone_number_routing").push({
+								phone_number_id: VICTIM_PHONE,
+								workspace_id: VICTIM,
+								channel_id: "ch-victim",
+								is_active: true,
+							});
+						}
+						return insert(values);
+					};
+				}
+				return query;
+			},
+		};
+
+		await expectClaimed(
+			updateChannelSettingsInSupabase(admin, {
+				workspaceId: ATTACKER,
+				displayName: "Renamed",
+				isActive: true,
+				phoneNumberId: VICTIM_PHONE,
+				wabaId: ATTACKER_WABA,
+			}),
+		);
+		expect(routeOf(fake, VICTIM_PHONE)?.workspace_id).toBe(VICTIM);
+		expect(channelOf(fake, "ch-attacker")?.phone_number_id).toBe(
+			ATTACKER_PHONE,
+		);
+	});
+});
+
+describe("Channel inventory writers", () => {
+	it("createWorkspaceChannel refuses another workspace's number", async () => {
+		const fake = seed();
+
+		await expectClaimed(
+			createWorkspaceChannel(fake.admin, {
+				workspaceId: ATTACKER,
+				displayName: "Second",
+				phoneNumberId: VICTIM_PHONE,
+				wabaId: ATTACKER_WABA,
+				phoneNumberE164: "+15550100003",
+			}),
+		);
+		expect(fake.rows("channels")).toHaveLength(2);
+		expect(routeOf(fake, VICTIM_PHONE)?.workspace_id).toBe(VICTIM);
+	});
+
+	it("updateWorkspaceChannel refuses another workspace's number", async () => {
+		const fake = seed();
+
+		await expectClaimed(
+			updateWorkspaceChannel(fake.admin, {
+				workspaceId: ATTACKER,
+				channelId: "ch-attacker",
+				phoneNumberId: VICTIM_PHONE,
+			}),
+		);
+		expect(channelOf(fake, "ch-attacker")?.phone_number_id).toBe(
+			ATTACKER_PHONE,
+		);
+		expect(routeOf(fake, VICTIM_PHONE)?.workspace_id).toBe(VICTIM);
+	});
+
+	it("a deleted owner channel leaves the number free to claim", async () => {
+		// ON DELETE CASCADE removed the owner's route together with its channel.
+		const fake = seed({ victimRoute: false, victimChannelPhone: "9" });
+
+		await createWorkspaceChannel(fake.admin, {
+			workspaceId: ATTACKER,
+			displayName: "Second",
+			phoneNumberId: VICTIM_PHONE,
+			wabaId: ATTACKER_WABA,
+			phoneNumberE164: "+15550100003",
+			verifiedPhoneOwnership: {
+				phoneNumberId: VICTIM_PHONE,
+				wabaId: ATTACKER_WABA,
+			},
+		});
+		expect(routeOf(fake, VICTIM_PHONE)).toMatchObject({
+			workspace_id: ATTACKER,
+			is_active: true,
+		});
+	});
+
+	it("deactivateWorkspaceChannel then a verified import elsewhere is the legit move", async () => {
+		const fake = seed();
+		await deactivateWorkspaceChannel(fake.admin, {
+			workspaceId: VICTIM,
+			channelId: "ch-victim",
+		});
+		expect(routeOf(fake, VICTIM_PHONE)).toMatchObject({
+			workspace_id: VICTIM,
+			is_active: false,
+		});
+
+		await createWorkspaceChannel(fake.admin, {
+			workspaceId: ATTACKER,
+			displayName: "Moved",
+			phoneNumberId: VICTIM_PHONE,
+			wabaId: ATTACKER_WABA,
+			phoneNumberE164: "+15550100003",
+			verifiedPhoneOwnership: {
+				phoneNumberId: VICTIM_PHONE,
+				wabaId: ATTACKER_WABA,
+			},
+		});
+		const moved = fake
+			.rows("channels")
+			.find((row) => row.display_name === "Moved");
+		expect(routeOf(fake, VICTIM_PHONE)).toMatchObject({
+			workspace_id: ATTACKER,
+			channel_id: moved?.id,
+			is_active: true,
+		});
+	});
+});
+
+describe("routing claim primitives", () => {
+	it("writePhoneNumberRouting never updates a row of another workspace", async () => {
+		const fake = seed();
+
+		await expect(
+			writePhoneNumberRouting(fake.admin, {
+				workspaceId: ATTACKER,
+				channelId: "ch-attacker",
+				phoneNumberId: VICTIM_PHONE,
+				isActive: true,
+			}),
+		).resolves.toEqual({
+			kind: "conflict",
+			reason: PHONE_NUMBER_CLAIMED_ERROR,
+		});
+		expect(routeOf(fake, VICTIM_PHONE)).toMatchObject({
+			workspace_id: VICTIM,
+			channel_id: "ch-victim",
+		});
+	});
+
+	it("reports another active channel of the same workspace as a channel conflict", async () => {
+		const fake = seed();
+
+		await expect(
+			preparePhoneNumberRoutingClaim(fake.admin, {
+				workspaceId: VICTIM,
+				channelId: "ch-other",
+				phoneNumberId: VICTIM_PHONE,
+			}),
+		).resolves.toEqual({
+			kind: "conflict",
+			reason: PHONE_ROUTING_CHANNEL_CONFLICT_ERROR,
+		});
+	});
+
+	it("re-decides when the released row changed before the guarded delete", async () => {
+		const fake = seed({
+			victimChannelActive: false,
+			victimRoute: { isActive: false },
+		});
+		// The owner reactivates between the read and the guarded delete.
+		const admin = {
+			...fake.admin,
+			from: (table: string) => {
+				const query = fake.admin.from(table);
+				if (table === "phone_number_routing") {
+					const remove = query.delete.bind(query);
+					query.delete = () => {
+						const route = routeOf(fake, VICTIM_PHONE);
+						if (route) route.is_active = true;
+						return remove();
+					};
+				}
+				return query;
+			},
+		};
+
+		await expect(
+			preparePhoneNumberRoutingClaim(admin, {
+				workspaceId: ATTACKER,
+				channelId: "ch-attacker",
+				phoneNumberId: VICTIM_PHONE,
+				wabaId: ATTACKER_WABA,
+				verifiedOwnership: {
+					phoneNumberId: VICTIM_PHONE,
+					wabaId: ATTACKER_WABA,
+				},
+			}),
+		).resolves.toEqual({
+			kind: "conflict",
+			reason: PHONE_NUMBER_CLAIMED_ERROR,
+		});
+		expect(routeOf(fake, VICTIM_PHONE)).toMatchObject({
+			workspace_id: VICTIM,
+			is_active: true,
+		});
+	});
+
+	it("skips non-routable placeholder ids", async () => {
+		const fake = seed();
+		await expect(
+			preparePhoneNumberRoutingClaim(fake.admin, {
+				workspaceId: ATTACKER,
+				phoneNumberId: "default-phone",
+			}),
+		).resolves.toEqual({ kind: "skipped" });
+	});
+});

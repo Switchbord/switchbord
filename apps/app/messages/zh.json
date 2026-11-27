@@ -421,6 +421,29 @@
 				"active": {
 					"label": "Channel active",
 					"description": "Inactive channels are visible but not used for dispatch."
+				},
+				"metaId": {
+					"checking": "正在向 Meta 核实…",
+					"verified": "已通过 Meta 验证",
+					"verifiedWith": "已通过 Meta 验证：{detail}",
+					"whereToFind": "在哪里可以找到？",
+					"hideWhereToFind": "隐藏查找说明",
+					"openBusinessSuite": "打开 Meta Business Suite",
+					"errors": {
+						"required": "ID 为必填项。",
+						"placeholder": "这看起来像占位符，请从 Meta Business Suite 粘贴真实的 ID。",
+						"template": "检测到模板占位符，请粘贴真实的数字 ID。",
+						"format": "必须是数字格式的 Meta ID（10–20 位）。",
+						"placeholder_or_invalid_id": "必须是数字格式的 Meta ID（10–20 位）。",
+						"missing_access_token": "请先保存此工作区的 WhatsApp 访问令牌。保存前会使用你自己的令牌核实该 ID。",
+						"waba_id_required": "请先保存 WhatsApp Business 账户 ID，以便核实电话号码 ID。",
+						"waba_not_accessible": "你的访问令牌无法读取此 WhatsApp Business 账户。请检查 ID，或使用有权访问该账户的令牌。",
+						"phone_number_not_in_waba": "此电话号码 ID 不属于你的 WhatsApp Business 账户。请复制你的账户所拥有号码的 ID。",
+						"meta_verification_failed": "Meta 无法确认该 ID，未保存任何内容。请重试。",
+						"phone_number_claimed": "此电话号码已连接到另一个工作区。只有在该工作区停用或删除其渠道后，才能在这里添加。",
+						"workspace_channel_routing_conflict": "此工作区中的另一个渠道已在使用此电话号码。",
+						"unknown": "ID 未保存（{code}）。"
+					}
 				}
 			},
 			"qr": {
@@ -499,7 +522,8 @@
 					"graph100": "The WhatsApp phone ID may be incorrect — verify it in Meta Business Manager",
 					"permissions": "Permission error — check your System User has the right permissions",
 					"default": "Check your Meta App Dashboard for details"
-				}
+				},
+				"missingAccessToken": "此工作区没有自己的 WhatsApp 访问令牌。请先保存工作区的访问令牌，然后重新验证。"
 			},
 			"connection": {
 				"title": "Connection status",

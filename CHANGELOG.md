@@ -2,7 +2,17 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
-## v0.18.202 — 2026-11-27
+## v0.18.203 — 2026-11-27
+
+### Security
+
+- A workspace admin can no longer take over another workspace's WhatsApp number. Saving a phone number ID in Settings → Channels → WhatsApp → Identity used to overwrite the number's webhook routing with no ownership check. The number's inbound messages were then verified against the wrong workspace's signing secret and rejected, or, for workspaces that share the platform app secret, stored in the wrong workspace. Every routing writer now refuses a number that another workspace owns, and the app answers HTTP 409 `phone_number_claimed`. This covers the identity fields, the channel inventory, the welcome wizard, the Meta phone import and Embedded Signup.
+- Before a phone number ID or WhatsApp Business Account ID is saved, Switchbord checks it with Meta using the workspace's own access token. The phone number must be listed in the channel's WhatsApp Business Account. The platform token is never used for this check. The identity fields run the check before saving and show why an ID was refused, in all seven languages.
+- "Re-validate credentials" no longer falls back to the platform WhatsApp access token. Without a workspace token, it now says the workspace must save its own token first.
+
+### Changed
+
+- A number can move to another workspace only after the workspace that had it deactivates or deletes its channel, or points the channel at another number. The new workspace must also prove that its own WhatsApp Business Account owns the number. Both workspaces get an audit log entry for the move. Before this change, a deactivated channel kept its number for good.
 
 ### Fixed
 

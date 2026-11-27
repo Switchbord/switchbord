@@ -9,6 +9,11 @@ const createAdminClientMock = vi.hoisted(() => vi.fn());
 const autoRegisterChannelMock = vi.hoisted(() => vi.fn());
 const captureExceptionMock = vi.hoisted(() => vi.fn());
 const signedReadMock = vi.hoisted(() => vi.fn());
+const verifyChannelIdentityChangeMock = vi.hoisted(() => vi.fn());
+
+vi.mock("@/lib/meta-phone-ownership", () => ({
+	verifyChannelIdentityChange: verifyChannelIdentityChangeMock,
+}));
 
 vi.mock("./signed-graph-read", async (importOriginal) => ({
 	...(await importOriginal<typeof import("./signed-graph-read")>()),
@@ -262,6 +267,73 @@ describe("POST /api/welcome/phones", () => {
 			reason: "not_registrable",
 		});
 		captureExceptionMock.mockReset();
+		verifyChannelIdentityChangeMock.mockReset();
+		verifyChannelIdentityChangeMock.mockResolvedValue({ ok: true });
+	});
+
+	it("verifies the selected number with the workspace's own token before saving", async () => {
+		requireSettingsAccessMock.mockResolvedValue({
+			workspaceId: "ws-1",
+			userId: "u-1",
+		});
+		const proof = {
+			phoneNumberId: "1000000000000001",
+			wabaId: "2000000000000001",
+		};
+		verifyChannelIdentityChangeMock.mockResolvedValue({
+			ok: true,
+			verifiedPhoneOwnership: proof,
+		});
+		updateChannelSettingsMock.mockResolvedValue({ channel: { id: "c-1" } });
+
+		const response = await POST(saveRequest());
+
+		expect(response.status).toBe(200);
+		expect(verifyChannelIdentityChangeMock).toHaveBeenCalledWith({
+			workspaceId: "ws-1",
+			current: { phoneNumberId: "", wabaId: "" },
+			next: proof,
+		});
+		expect(updateChannelSettingsMock).toHaveBeenCalledWith(
+			expect.objectContaining({ verifiedPhoneOwnership: proof }),
+		);
+	});
+
+	it("saves nothing when the number is not in the workspace's WABA", async () => {
+		requireSettingsAccessMock.mockResolvedValue({
+			workspaceId: "ws-1",
+			userId: "u-1",
+		});
+		verifyChannelIdentityChangeMock.mockResolvedValue({
+			ok: false,
+			status: 422,
+			error: "phone_number_not_in_waba",
+		});
+
+		const response = await POST(saveRequest());
+
+		expect(response.status).toBe(422);
+		expect(await response.json()).toEqual({
+			error: "phone_number_not_in_waba",
+		});
+		expect(updateChannelSettingsMock).not.toHaveBeenCalled();
+		expect(autoRegisterChannelMock).not.toHaveBeenCalled();
+	});
+
+	it("returns 409 when another workspace owns the number's routing", async () => {
+		requireSettingsAccessMock.mockResolvedValue({
+			workspaceId: "ws-1",
+			userId: "u-1",
+		});
+		updateChannelSettingsMock.mockRejectedValue(
+			new Error("phone_number_claimed"),
+		);
+
+		const response = await POST(saveRequest());
+
+		expect(response.status).toBe(409);
+		expect(await response.json()).toEqual({ error: "phone_number_claimed" });
+		expect(autoRegisterChannelMock).not.toHaveBeenCalled();
 	});
 
 	it("returns 400 when required fields are missing", async () => {

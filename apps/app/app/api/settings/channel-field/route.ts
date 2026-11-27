@@ -5,6 +5,11 @@ import {
 } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import {
+	metaIdVerificationResponse,
+	phoneRoutingConflictResponse,
+} from "@/lib/channel-identity-http";
+import { verifyChannelIdentityChange } from "@/lib/meta-phone-ownership";
 import { requireChannelConfigAccess } from "@/lib/settings-auth";
 
 const fieldSchema = z.object({
@@ -100,7 +105,32 @@ export const POST = async (request: Request) => {
 			(merged as Record<string, unknown>)[field] = value;
 		}
 
-		const overview = await updateChannelSettings(merged);
+		// A new phone number ID (or WABA ID) is checked with this workspace's
+		// own Meta token BEFORE it is saved: the number must be in the WABA.
+		const identity =
+			field === "phoneNumberId" || field === "wabaId"
+				? await verifyChannelIdentityChange({
+						workspaceId,
+						current: {
+							phoneNumberId: current.channel.phoneNumberId,
+							wabaId: current.channel.wabaId,
+						},
+						next: {
+							phoneNumberId: merged.phoneNumberId,
+							wabaId: merged.wabaId,
+						},
+					})
+				: ({ ok: true } as const);
+		if (!identity.ok) {
+			return metaIdVerificationResponse(identity);
+		}
+
+		const overview = await updateChannelSettings({
+			...merged,
+			...(identity.verifiedPhoneOwnership
+				? { verifiedPhoneOwnership: identity.verifiedPhoneOwnership }
+				: {}),
+		});
 		return NextResponse.json({ overview });
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {
@@ -109,6 +139,8 @@ export const POST = async (request: Request) => {
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
+		const conflict = phoneRoutingConflictResponse(error);
+		if (conflict) return conflict;
 		return NextResponse.json(
 			{ error: error instanceof Error ? error.message : "field_update_failed" },
 			{ status: 400 },

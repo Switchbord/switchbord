@@ -6,7 +6,12 @@ import {
 import { captureException } from "@repo/observability/error";
 import { resolveProviderApiVersion } from "@repo/whatsapp";
 import { NextResponse } from "next/server";
+import {
+	metaIdVerificationResponse,
+	phoneRoutingConflictResponse,
+} from "@/lib/channel-identity-http";
 import { formatRegistrationTarget } from "@/lib/channel-registration-view";
+import { verifyChannelIdentityChange } from "@/lib/meta-phone-ownership";
 import {
 	autoRegisterChannel,
 	type ImportRegistrationOutcome,
@@ -132,6 +137,17 @@ export const POST = async (request: Request) => {
 			return NextResponse.json({ error: "missing_fields" }, { status: 400 });
 		}
 
+		// The selected number must be in the WABA for this workspace's own
+		// token: the body is client-supplied, the list shown by GET is not proof.
+		const identity = await verifyChannelIdentityChange({
+			workspaceId,
+			current: { phoneNumberId: "", wabaId: "" },
+			next: { phoneNumberId: body.phoneNumberId, wabaId: body.wabaId },
+		});
+		if (!identity.ok) {
+			return metaIdVerificationResponse(identity);
+		}
+
 		const overview = await updateChannelSettings({
 			workspaceId,
 			displayName: body.verifiedName || "WhatsApp channel",
@@ -139,6 +155,9 @@ export const POST = async (request: Request) => {
 			phoneNumberId: body.phoneNumberId,
 			wabaId: body.wabaId,
 			phoneNumberE164: body.displayPhoneNumber,
+			...(identity.verifiedPhoneOwnership
+				? { verifiedPhoneOwnership: identity.verifiedPhoneOwnership }
+				: {}),
 		});
 
 		// Best-effort telemetry — don't let this break the happy path.
@@ -182,6 +201,8 @@ export const POST = async (request: Request) => {
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
+		const conflict = phoneRoutingConflictResponse(error);
+		if (conflict) return conflict;
 		captureRegistrationFailure("welcome_phone_save", "wizard");
 		return NextResponse.json(
 			{ error: "welcome_phone_save_failed" },
