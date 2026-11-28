@@ -2,6 +2,13 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.207 — 2026-11-28
+
+### Changed
+
+- Removed 30 unused files (7,792 lines) from the operator app: the old all-in-one settings admin screen and the setup wizard (with the provider secrets and members panels they used), plus other components, hooks and helpers that nothing imported. `/setup` still redirects to Getting Started. Nothing visible changes.
+- Removed the translation strings that only those files used (the `setup`, `settings.admin` and `inbox.workspace.archive` groups) from all seven languages.
+
 ## v0.18.206 — 2026-11-27
 
 ### Changed

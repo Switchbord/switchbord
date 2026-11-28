@@ -13,9 +13,9 @@
  * -----
  * • Use `formatDate` / `formatDateTime` / `formatTime` everywhere a date ISO string
  *   is rendered inside JSX in a "use client" component.
- * • `schedule-picker.tsx` and `inbox/presence-indicator.tsx` are intentionally
- *   locale-aware (user-visible calendar/time pickers). They should use
- *   `suppressHydrationWarning` on the wrapping element instead of these helpers.
+ * • `inbox/presence-indicator.tsx` is intentionally locale-aware (user-visible
+ *   time display). It should use `suppressHydrationWarning` on the wrapping
+ *   element instead of these helpers.
  * • `(number).toLocaleString()` on plain integers is fine — numeric formatting only
  *   differs in thousands separator and those components are pure client renders.
  */
