@@ -23,6 +23,11 @@ jobs:
     env:
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
       TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+      # Turbo's local cache, saved between runs by the "Restore Turbo cache"
+      # step below. This is Turbo's default location; it is set here so the
+      # cache step and Turbo cannot drift apart. Only this job uses it: the
+      # production-shaped job must stay uncached (BORD-1109).
+      TURBO_CACHE_DIR: ${{ github.workspace }}/.turbo/cache
 
     steps:
       - name: Check out repository
@@ -47,10 +52,26 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # Remote caching is off unless TURBO_TOKEN is set, so without this every
+      # run re-ran all test, typecheck and build tasks. The newest cache from
+      # this branch (or main) is restored; tasks whose inputs did not change
+      # replay their logged result instead of running again.
+      - name: Restore Turbo cache
+        uses: actions/cache@v5
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-
+
       # Run alongside the production-shaped suite on a separate runner. Build
       # stays on this runner so it can reuse the normal suite's Turbo results.
+      # Test and typecheck stay separate steps: in one `turbo run test
+      # typecheck` graph, tsc competes with the wall-clock tests (queue STS
+      # bounds, auth bcrypt timing parity) for the runner's CPUs and they
+      # fail.
       - name: Test
-        run: pnpm test
+        run: pnpm exec turbo run test --summarize
 
       # TODO(i18n): When LANGUINE_API_KEY is added as a repo secret, add a step here:
       #   - name: Sync translations (Languine)
@@ -63,9 +84,8 @@ jobs:
       - name: Lint
         run: pnpm lint
 
-      - name: Docs lint
-        run: pnpm docs:lint
-
+      # Runs `mintlify broken-links` once, in its strict form (anchors and
+      # snippets too), plus SEO, spelling and markdown lint.
       - name: Docs hygiene
         run: pnpm --filter docs docs:hygiene
 
@@ -80,14 +100,36 @@ jobs:
       - name: Release hygiene
         run: pnpm release:hygiene
 
-      - name: Docs build
-        run: pnpm docs:build
-
       - name: Typecheck
-        run: pnpm typecheck
+        run: pnpm exec turbo run typecheck --summarize
 
+      # `docs#build` (mintlify validate) runs as part of this graph.
       - name: Build
-        run: pnpm build
+        run: pnpm exec turbo run build --summarize
+
+      # Turbo never evicts local cache entries, so a restored cache would
+      # grow by every run's new entries. Keep only the entries for tasks
+      # this run used (from the run summaries); actions/cache saves the
+      # result after the job succeeds.
+      - name: Prune Turbo cache to this run's tasks
+        run: |
+          node --input-type=module -e '
+            import { readdirSync, readFileSync, rmSync } from "node:fs";
+            const keep = new Set();
+            for (const file of readdirSync(".turbo/runs")) {
+              const summary = JSON.parse(readFileSync(`.turbo/runs/${file}`, "utf8"));
+              for (const task of summary.tasks) keep.add(task.hash);
+            }
+            let removed = 0;
+            for (const file of readdirSync(".turbo/cache")) {
+              if (!keep.has(file.split(/[.-]/)[0])) {
+                rmSync(`.turbo/cache/${file}`, { recursive: true, force: true });
+                removed += 1;
+              }
+            }
+            console.log(`Turbo cache: kept ${keep.size} task hashes, removed ${removed} files`);
+          '
+          du -sh .turbo/cache
 
   hermetic:
     name: Production-shaped tests
