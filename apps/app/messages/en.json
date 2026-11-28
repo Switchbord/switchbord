@@ -25,6 +25,8 @@
 		"webhooksApi": "Webhooks & API",
 		"developers": "Developers",
 		"margaret": "Margaret",
+		"margaretLoadFailed": "Margaret could not load. Reload the page to try again.",
+		"margaretReload": "Reload",
 		"talkToUs": "Talk to us",
 		"docs": "Docs",
 		"search": "Search",

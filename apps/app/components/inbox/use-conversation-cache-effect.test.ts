@@ -27,6 +27,12 @@ const getInboxCacheFlagsMock = vi.hoisted(() =>
 );
 
 const captureInboxPerformanceMock = vi.hoisted(() => vi.fn());
+// Inbox cache telemetry goes through the PostHog facade in @/lib/posthog.
+const posthogCaptureMock = vi.hoisted(() => vi.fn());
+
+vi.mock("@/lib/posthog", () => ({
+	posthog: { capture: posthogCaptureMock },
+}));
 
 vi.mock("@/lib/inbox-cache/flags", () => ({
 	getInboxCacheFlags: getInboxCacheFlagsMock,
@@ -134,10 +140,9 @@ describe("useConversationCacheEffect", () => {
 	let captureMock: ReturnType<typeof vi.fn>;
 
 	beforeEach(() => {
-		captureMock = vi.fn();
+		posthogCaptureMock.mockReset();
+		captureMock = posthogCaptureMock;
 		captureInboxPerformanceMock.mockReset();
-		(globalThis as unknown as { window: { posthog: unknown } }).window.posthog =
-			{ capture: captureMock };
 		getInboxCacheFlagsMock.mockReset();
 		// Default for tests that don't override per-call.
 		getInboxCacheFlagsMock.mockReturnValue({
@@ -151,8 +156,6 @@ describe("useConversationCacheEffect", () => {
 
 	afterEach(() => {
 		vi.useRealTimers();
-		delete (globalThis as unknown as { window: { posthog?: unknown } }).window
-			.posthog;
 	});
 
 	it("calls refreshConversations with [conversationId] on selection (always, regardless of flags)", async () => {

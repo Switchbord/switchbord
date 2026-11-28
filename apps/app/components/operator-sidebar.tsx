@@ -276,6 +276,7 @@ export const OperatorSidebar = ({
 	workspaces = [],
 	showGettingStarted = false,
 	onMargaretOpen,
+	onMargaretPrefetch,
 	locale: _locale = "en",
 	userDisplayName,
 	userEmail,
@@ -286,6 +287,8 @@ export const OperatorSidebar = ({
 	workspaces?: readonly WorkspaceInfo[];
 	showGettingStarted?: boolean;
 	onMargaretOpen?: () => void;
+	/** Called on pointer-enter or focus of the Margaret button. */
+	onMargaretPrefetch?: () => void;
 	locale?: Locale;
 	userDisplayName?: string;
 	userEmail?: string | null;
@@ -635,6 +638,8 @@ export const OperatorSidebar = ({
 								type="button"
 								className="operator-sidebar-assistant"
 								onClick={onMargaretOpen}
+								onPointerEnter={onMargaretPrefetch}
+								onFocus={onMargaretPrefetch}
 								tooltip={`${t("sidebar.margaret")} — AI Assistant`}
 							>
 								<Sparkles />

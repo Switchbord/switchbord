@@ -16,7 +16,10 @@ vi.mock("@t3-oss/env-nextjs", () => {
 vi.mock("./keys", () => {
 	throw new Error("the browser analytics init must not import keys()");
 });
-vi.mock("posthog-js", () => ({ default: { init: initMock } }));
+vi.mock("posthog-js", () => {
+	const posthog = { init: initMock, register: vi.fn() };
+	return { default: posthog, posthog };
+});
 
 import { initializeAnalytics } from "./instrumentation-client";
 
@@ -27,6 +30,7 @@ beforeEach(() => {
 	initMock.mockClear();
 	vi.stubEnv("NEXT_PUBLIC_POSTHOG_KEY", undefined);
 	vi.stubEnv("NEXT_PUBLIC_POSTHOG_HOST", undefined);
+	vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", undefined);
 });
 
 afterEach(() => {
@@ -34,11 +38,11 @@ afterEach(() => {
 });
 
 describe("initializeAnalytics", () => {
-	it("initializes PostHog from the inlined NEXT_PUBLIC_* values", () => {
+	it("initializes PostHog from the inlined NEXT_PUBLIC_* values", async () => {
 		vi.stubEnv("NEXT_PUBLIC_POSTHOG_KEY", KEY);
 		vi.stubEnv("NEXT_PUBLIC_POSTHOG_HOST", HOST);
 
-		initializeAnalytics();
+		await initializeAnalytics();
 
 		expect(initMock).toHaveBeenCalledWith(
 			KEY,
@@ -50,12 +54,12 @@ describe("initializeAnalytics", () => {
 		);
 	});
 
-	it("does nothing unless both the key and the host are set", () => {
+	it("does nothing unless both the key and the host are set", async () => {
 		vi.stubEnv("NEXT_PUBLIC_POSTHOG_KEY", KEY);
-		initializeAnalytics();
+		await expect(initializeAnalytics()).resolves.toBeNull();
 		vi.stubEnv("NEXT_PUBLIC_POSTHOG_KEY", undefined);
 		vi.stubEnv("NEXT_PUBLIC_POSTHOG_HOST", HOST);
-		initializeAnalytics();
+		await expect(initializeAnalytics()).resolves.toBeNull();
 		expect(initMock).not.toHaveBeenCalled();
 	});
 
@@ -63,10 +67,10 @@ describe("initializeAnalytics", () => {
 	it.each([
 		["NEXT_PUBLIC_POSTHOG_KEY", "not-a-posthog-key", HOST],
 		["NEXT_PUBLIC_POSTHOG_HOST", KEY, "not a url"],
-	])("rejects an invalid %s with an error naming it", (name, key, host) => {
+	])("rejects an invalid %s with an error naming it", async (name, key, host) => {
 		vi.stubEnv("NEXT_PUBLIC_POSTHOG_KEY", key);
 		vi.stubEnv("NEXT_PUBLIC_POSTHOG_HOST", host);
-		expect(() => initializeAnalytics()).toThrow(name);
+		await expect(initializeAnalytics()).rejects.toThrow(name);
 		expect(initMock).not.toHaveBeenCalled();
 	});
 });

@@ -101,6 +101,8 @@
 		"webhooksApi": "Webhooks & API",
 		"developers": "Developers",
 		"margaret": "Margaret",
+		"margaretLoadFailed": "无法加载 Margaret。请重新加载页面后重试。",
+		"margaretReload": "重新加载",
 		"talkToUs": "Talk to us",
 		"docs": "Docs",
 		"search": "Search",

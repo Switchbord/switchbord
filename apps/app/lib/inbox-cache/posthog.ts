@@ -1,12 +1,12 @@
 // BORD-512: thin PostHog wrapper for the inbox local cache.
 //
-// Reads `window.posthog` lazily so this module is safe to import from
-// anywhere — including modules that may run during SSR/edge. We do NOT
-// statically import `posthog-js` here; the global is published by the
-// existing PostHogProvider when the API key is configured. When PostHog
-// is not loaded (test env, opted-out user, missing key) every call
-// degrades to a no-op.
+// Sends through the `posthog` facade in @/lib/posthog, which is safe to
+// import from anywhere (a no-op outside the browser or without a PostHog
+// key) and queues events until posthog-js has loaded. This used to read
+// `window.posthog`, which the npm posthog-js build never sets, so every
+// inbox_cache_* and bridge event was dropped.
 
+import { posthog } from "@/lib/posthog";
 import type { InboxCacheClearEventPayload } from "./dexie-store";
 
 export type InboxCacheEventName =
@@ -74,29 +74,12 @@ export interface InboxCacheBridgeLruEvictProps {
 	readonly map_size: number;
 }
 
-interface PostHogLike {
-	capture: (event: string, properties?: Record<string, unknown>) => void;
-}
-
-interface PostHogWindow {
-	posthog?: PostHogLike;
-}
-
-const getPostHog = (): PostHogLike | null => {
-	if (typeof window === "undefined") return null;
-	const ph = (window as unknown as PostHogWindow).posthog;
-	if (!ph || typeof ph.capture !== "function") return null;
-	return ph;
-};
-
 export const captureCacheEvent = (
 	name: InboxCacheEventName,
 	payload: Record<string, unknown> = {},
 ): void => {
-	const ph = getPostHog();
-	if (!ph) return;
 	try {
-		ph.capture(name, payload);
+		posthog.capture(name, payload);
 	} catch {
 		// Defensive: PostHog SDK errors must never affect inbox UI.
 	}

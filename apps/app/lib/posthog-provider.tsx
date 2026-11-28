@@ -12,9 +12,9 @@ interface PostHogProviderProps {
  * PostHog provider component.
  * Tracks workspace_id as a super property.
  *
- * PostHog is initialised once in instrumentation-client.ts (Next.js 15.3+
- * lifecycle hook) which fires before React mounts. Calling initPostHog()
- * here as well causes the "PostHog already initialized" console warning.
+ * PostHog is loaded and initialised once, from instrumentation-client.ts
+ * (`startPostHog(initializeAnalytics)` in an idle callback). Calls made before
+ * that are queued by @/lib/posthog and replayed after init.
  * No-op if NEXT_PUBLIC_POSTHOG_KEY is not set.
  */
 export const PostHogProvider = ({

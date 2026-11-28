@@ -2,6 +2,20 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.225 — 2026-11-28
+
+### Performance
+
+- The Margaret assistant panel now loads the first time you open it, instead of with every signed-in page. Its download starts when you point at or focus the Margaret button. It then stays loaded, so closing and reopening it keeps the conversation and your draft. Page context updates no longer re-render the whole sidebar.
+- PostHog analytics now loads when the browser is idle, where it was already started, instead of with every page. Analytics calls made before it has loaded are queued and sent once it is ready. Before, calls made that early (identify, workspace and fingerprint properties) were dropped.
+- First-load JavaScript on a production build, compared with v0.18.230: every page is about 181 KB smaller without PostHog. Signed-in pages are about 685 KB smaller, because zod leaves with Margaret (for example /contacts 2278 → 1594 KB and /inbox 2618 → 1949 KB). Sign-in goes from 1422 to 1241 KB.
+
+### Fixed
+
+- If Margaret fails to load (for example after a deploy, or on a flaky connection) or crashes, a message offers to reload the page. Before, the error replaced the whole page. Opening Margaret again starts a fresh panel.
+- Inbox cache and realtime bridge analytics events (`inbox_cache_*`) now reach PostHog. They were never sent: they looked for a global PostHog object that the app never set.
+- The Sentry ↔ PostHog link properties (`$sentry_dsn`, `$sentry_organization`, `$sentry_project_id`) are now registered when PostHog starts. The function that registered them was never called.
+
 ## v0.18.224 — 2026-11-28
 
 ### Performance
