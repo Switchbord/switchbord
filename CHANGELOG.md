@@ -2,6 +2,23 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.226 — 2026-11-28
+
+### Security
+
+- Upgraded Next.js from 16.2.6 to 16.4.6 in the app, API, website, storybook and the shared packages. This fixes the critical advisories: remote code execution in the Image Optimization API with AVIF and SVG files, in `use cache` functions that return typed arrays, and in `next/og`. It also fixes the Server Action denial of service, middleware/proxy bypass, SSRF and cache-poisoning advisories reported against 16.2.
+- Upgraded `@sentry/nextjs` to 10.78 (fixes a middleware bypass through the Sentry tunnel route), Storybook to 10.6.9 (fixes code injection into the preview and dev server), Mintlify to 4.3.98 and `@vercel/toolbar` to 0.2.7. Pinned `zod` 4.6.7 in `@repo/queue` (fixes memory exhaustion on oversized collections).
+- Patched vulnerable transitive packages with version-range overrides that stay inside what each parent package asks for: tar, shell-quote, @xmldom/xmldom, brace-expansion, undici, fast-uri, node-forge, js-yaml 3, protobufjs, ws, nanoid, postcss, linkify-it, browserslist, fast-xml-builder, @babel/plugin-transform-modules-systemjs, source-map-js, compression, zod and follow-redirects. The dev toolchain now uses Vite 8.4.
+- `pnpm audit` goes from 350 to 69 advisories (212 to 46 in production dependencies), and none is critical any more.
+
+### Changed
+
+- `@repo/observability` now imports `withSentryConfig` from `@sentry/nextjs/config`. Sentry 10.78 deprecated the old import from `@sentry/nextjs` and printed a warning on every Vercel build.
+
+### Fixed
+
+- Four docs links ("Draft with me" in English, Italian and Portuguese, and Italian workspace memory) now point to the anchors the docs site actually renders. Those headings contain quotes or an apostrophe, and the site's anchors keep them as curly quotes. The links never jumped to their section, and the newer Mintlify link checker now reports them.
+
 ## v0.18.225 — 2026-11-28
 
 ### Performance

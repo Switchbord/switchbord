@@ -61,7 +61,7 @@ Above the chat pane, the inbox keeps Chrome-style tabs for the conversations an 
 - Tabs are capped at **8** — opening a ninth conversation drops the oldest tab.
 - Since v0.18.14/v0.18.22, tabs **persist across refresh** (manual F5, a server-component refresh, or a realtime-driven remount) via `localStorage`, namespaced per workspace (`switchbord.inbox.tabs.<workspaceId>`) so tabs never bleed between workspaces. Reads/writes are SSR-safe and tolerant of corrupt or empty stored values.
 - A tab whose conversation has unread inbound messages gets the same emerald highlight as an unread row in the conversation list — fill, a top-edge accent, an emerald dot, and a bolded title. The active tab never shows unread (viewing a conversation clears it).
-- Each tab also carries that conversation's live GB-Agent "Draft with me" status badge (violet/pulsing while generating, green when ready, amber on handoff, red on failure, hidden when idle) — see [gb-agent Connector → Draft with me](/platform/gb-agent-connector#draft-with-me-per-conversation-streaming-assist) for the full status-badge semantics.
+- Each tab also carries that conversation's live GB-Agent "Draft with me" status badge (violet/pulsing while generating, green when ready, amber on handoff, red on failure, hidden when idle) — see [gb-agent Connector → Draft with me](/platform/gb-agent-connector#”draft-with-me”-per-conversation-streaming-assist) for the full status-badge semantics.
 
 ## CRM Integration
 

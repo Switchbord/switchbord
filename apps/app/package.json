@@ -1,6 +1,6 @@
 {
 	"name": "app",
-	"version": "0.18.225",
+	"version": "0.18.226",
 	"private": true,
 	"scripts": {
 		"dev": "next dev -p 3000",
@@ -30,7 +30,7 @@
 		"@repo/security": "workspace:*",
 		"@repo/storage": "workspace:*",
 		"@repo/whatsapp": "workspace:*",
-		"@sentry/nextjs": "^10.50.0",
+		"@sentry/nextjs": "^10.78.0",
 		"@supabase/ssr": "^0.10.2",
 		"@supabase/supabase-js": "^2.104.1",
 		"@t3-oss/env-nextjs": "^0.13.11",
@@ -41,7 +41,7 @@
 		"dexie": "^4.0.0",
 		"import-in-the-middle": "^3.0.1",
 		"lucide-react": "^1.9.0",
-		"next": "16.2.6",
+		"next": "16.4.6",
 		"next-intl": "^4.9.1",
 		"posthog-js": "^1.371.2",
 		"qrcode": "^1.5.4",
