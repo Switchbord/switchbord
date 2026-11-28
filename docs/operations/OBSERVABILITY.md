@@ -70,8 +70,9 @@ Verify:
 3. Better Stack Log Drains
 ----------------------------
 
-Better Stack ingests structured JSON log lines produced by the pino logger
-exported from packages/observability/pino-logger.ts.
+Better Stack ingests the structured JSON log lines the apps and the worker
+write to stdout/stderr through createLogger in @repo/observability
+(packages/observability/src/logger.ts).
 
 3a. Vercel Log Drain
   1. Go to Vercel Dashboard > (your project) > Settings > Log Drains.
@@ -91,23 +92,10 @@ exported from packages/observability/pino-logger.ts.
   3. In Railway, open the worker service > Variables:
        BETTERSTACK_SOURCE_TOKEN = <paste token>
        BETTERSTACK_URL          = https://in.logs.betterstack.com  (default ingest)
-  4. Railway does not have a native log drain UI yet.  Instead, configure the
-     pino transport in packages/observability/pino-logger.ts (see the TODO
-     comment in that file) once @logtail/pino is installed:
-
-       pnpm add --filter @repo/observability @logtail/pino
-
-     Then redeploy the worker — logs will be forwarded to Better Stack in real
-     time via the pino transport.
-
-3c. Enable the @logtail/pino transport (TODO — BORD-95 follow-up)
-  Currently packages/observability/pino-logger.ts contains the transport config
-  but falls back to stdout when @logtail/pino is not installed.  To activate:
-
-    1. pnpm add --filter @repo/observability @logtail/pino
-    2. Ensure BETTERSTACK_SOURCE_TOKEN and BETTERSTACK_URL are set in Railway.
-    3. Uncomment / verify the transport block in pino-logger.ts.
-    4. Redeploy.
+  4. Railway does not have a native log drain UI yet, and the repo does not
+     ship a Better Stack log transport, so worker logs are not forwarded
+     automatically. Forwarding them needs a transport added to createLogger
+     in packages/observability/src/logger.ts (BORD-95 follow-up).
 
 
 4. Recommended Alerts

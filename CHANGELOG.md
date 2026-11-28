@@ -2,6 +2,13 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.213 — 2026-11-28
+
+### Changed
+
+- Removed five unused package files (1,415 lines): the old broadcast engine (`processOutboxBatch` / `createBroadcastJob`), the A/B testing and agent evaluation database adapters, the `email-sender` placeholder and the unused pino logger. Nothing imported them, so nothing changes for operators or the worker.
+- The observability guide no longer points at the removed pino logger for Better Stack log forwarding.
+
 ## v0.18.212 — 2026-11-28
 
 ### Performance
