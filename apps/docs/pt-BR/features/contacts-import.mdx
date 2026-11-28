@@ -44,9 +44,9 @@ começa com `+`, o código do país e apenas dígitos (sem espaços, hífens ou 
 
 | Entrada bruta        | Normalizado |
 | ---------------- | ---------- |
-| `+393289214993`  | `+393289214993` |
+| `+393331234567`  | `+393331234567` |
 | `+1 (555) 123-4567` | `+15551234567` |
-| `393289214993`   | `+393289214993` |
+| `393331234567`   | `+393331234567` |
 | `555-123-4567`   | ❌ código do país ausente — rejeitado |
 
 Dica: se a sua planilha remover o `+` inicial ou adicionar notação científica,
@@ -56,7 +56,7 @@ formate a coluna de telefone como **Texto** antes de exportar.
 
 ```csv
 name,phone,tags,email
-Alice Rossi,+393289214993,vip;newsletter,alice@example.com
+Alice Rossi,+393331234567,vip;newsletter,alice@example.com
 Bob Meyer,+4915112345678,partners,bob@example.com
 Carla Díaz,+34911234567,vip,
 Derek Okafor,+2348011234567,,

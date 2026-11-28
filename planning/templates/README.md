@@ -17,6 +17,10 @@ template set shipped against WABA `1265675975158561` via the Meta Graph API
 ## Files
 
 Each `*.json` file is the exact body POSTed to Meta (no secrets).
+Exception: `welcome_destination.en_US.json` and `welcome_destination.it.json`
+contain the placeholder `+39 06 XXXX XXXX` instead of the real business line,
+which was removed from this open-source repo. Replace it with the real number
+before resubmitting either template.
 `submission-log.json` contains the per-template Meta responses
 (`id`, `status`, `category`) captured at submission time.
 

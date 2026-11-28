@@ -5,14 +5,18 @@ description: What a workspace owner does in the product to get the platform read
 
 # Operator Onboarding
 
-The operator app now has a dedicated `Setup` route at `/setup` for first-run configuration.
+First-run configuration happens in **Settings → Getting started** at `/settings/getting-started`.
+Until the workspace has a connected WhatsApp channel, opening the app (`/`) or the inbox sends you there.
+The old `/setup` URL is only a redirect to it.
 
-Use it for first-run connection work.
+When the Embedded Signup feature flag is enabled, `/welcome` offers the same wizard as one of three onboarding paths (see [below](#onboarding-an-additional-whatsapp-business-account)).
+
+Use **Getting started** for first-run connection work.
 Use `Settings` at `/settings` for ongoing maintenance after the workspace is live.
 
-## What Setup Covers
+## What Getting Started Covers
 
-The setup flow is designed to answer four questions:
+The Getting started flow is designed to answer four questions:
 
 1. Is the workspace profile usable?
 2. Is a WhatsApp channel attached to the workspace?
@@ -21,12 +25,13 @@ The setup flow is designed to answer four questions:
 
 ## Expected Product Flow
 
-1. Sign in as the first workspace owner.
-2. Open `Setup`.
-3. Review workspace and channel identity.
-4. Enter the workspace-managed provider secrets.
-5. Validate the provider configuration.
-6. Open the inbox and run a controlled send test.
+1. Sign in as the first workspace owner. Without a workspace you land on `/create-workspace` first.
+2. Open the app. While the channel is not connected, it redirects to **Settings → Getting started**.
+3. Step 1, **Meta access token**: paste the token; it is stored as a workspace-managed secret.
+4. Step 2, **WABA and phone number**: enter the WABA ID and pick the phone number to use.
+5. Step 3, **Webhook configuration**: generate the verify token for the Meta App Dashboard, then check that the WhatsApp Business Account is subscribed and its callback points to Switchbord.
+6. Steps 4 to 6: enter a test recipient, send the `hello_world` template and confirm delivery.
+7. Open the inbox and run a controlled send test.
 
 ## Secrets And Storage
 
@@ -43,10 +48,11 @@ The setup checklist is complete when:
 
 - workspace profile is set
 - channel identity is present
+- the Phone Number ID and WABA ID are real Meta values, not placeholders
 - Meta access token is stored
-- webhook signing secret is stored
+- webhook signing secret is stored (not needed for Embedded Signup numbers: Switchbord's Meta app signs their webhooks)
 - Meta verify token is stored
-- Meta validation no longer reports an invalid token
+- Meta validation reports the token as valid
 
 ## Operational Notes
 

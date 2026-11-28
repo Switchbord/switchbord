@@ -72,7 +72,7 @@ const conversation = {
 		// Production contacts expose raw snake_case phone/email columns. The proxy
 		// must redact phone, while approved GBCA/Switchbord contexts may pass raw
 		// contact email unless an opt-out flag is present.
-		phone_e164: "+393****4635",
+		phone_e164: "+393****4567",
 		email: "maria.rossi@example.com",
 		locale: "it",
 	},
@@ -82,7 +82,7 @@ const conversation = {
 		sourceType: "ad",
 		headline: "Vacanze in Calabria per famiglie",
 		adBodyPreview:
-			"Porto Rhoca a giugno. Scrivi a ads@example.com o +39 333 123 4635",
+			"Porto Rhoca a giugno. Scrivi a ads@example.com o +39 349 123 4567",
 		metaAdName: "Porto Rhoca family ad",
 		metaCampaignName: "Estate Calabria",
 		sourceUrl: "https://facebook.com/ads/example?access_token=secret#frag",
@@ -345,7 +345,7 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 			contact: {
 				id: "contact-1",
 				displayName: "Maria Rossi",
-				phoneE164Redacted: "+39******635",
+				phoneE164Redacted: "+39******567",
 				email: "maria.rossi@example.com",
 				emailSource: "contact_profile",
 				locale: "it",
@@ -371,18 +371,18 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 			campaignName: "Estate Calabria",
 			adName: "Porto Rhoca family ad",
 			headline: "Vacanze in Calabria per famiglie",
-			body: "Porto Rhoca a giugno. Scrivi a ads@example.com o +39 333 123 4635",
+			body: "Porto Rhoca a giugno. Scrivi a ads@example.com o +39 349 123 4567",
 		});
 		expect(upstreamBody).not.toHaveProperty("endpointUrl");
 		expect(upstreamBody).not.toHaveProperty("expectedEndpointHost");
 		expect(upstreamBody).not.toHaveProperty("connectorRunId");
-		expect(JSON.stringify(upstreamBody)).not.toContain("+393331234635");
+		expect(JSON.stringify(upstreamBody)).not.toContain("+393491234567");
 		expect(upstreamBody.contact.email).toBe("maria.rossi@example.com");
 		expect(JSON.stringify(upstreamBody)).not.toContain("cliente@example.com");
 		expect(JSON.stringify(upstreamBody)).toContain("ads@example.com");
 		expect(JSON.stringify(upstreamBody)).not.toContain("access_token");
 		expect(JSON.stringify(upstreamBody)).not.toContain("secret#frag");
-		expect(JSON.stringify(upstreamBody)).toContain("+39 333 123 4635");
+		expect(JSON.stringify(upstreamBody)).toContain("+39 349 123 4567");
 		expect(JSON.stringify(upstreamBody)).not.toContain(
 			"FUTURE MESSAGE SHOULD NOT BE SENT",
 		);
@@ -464,7 +464,7 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 				id: "m-flow-prompt",
 				direction: "inbound",
 				deliveryStatus: "read",
-				authorLabel: "Giovanna",
+				authorLabel: "Laura",
 				body: "Richiedi un preventivo o parla con un consulente di viaggi.",
 				createdAt: "2026-06-03T19:10:00.000Z",
 			},
@@ -472,7 +472,7 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 				id: "m-quote-slots",
 				direction: "inbound",
 				deliveryStatus: "read",
-				authorLabel: "Giovanna",
+				authorLabel: "Laura",
 				body: "Buonasera! Vorrei un preventivo per la settimana 18-25 luglio per 4 persone: 2 adulti e due bambine di 4 e 9 anni. Pensione completa. All inclusive",
 				createdAt: "2026-06-03T19:15:00.000Z",
 			},
@@ -480,15 +480,15 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 				id: "m-name",
 				direction: "inbound",
 				deliveryStatus: "read",
-				authorLabel: "Giovanna",
-				body: "Sono Giovanna di Benevento.",
+				authorLabel: "Laura",
+				body: "Sono Laura di Roma.",
 				createdAt: "2026-06-03T19:16:00.000Z",
 			},
 			{
 				id: "m-product",
 				direction: "inbound",
 				deliveryStatus: "read",
-				authorLabel: "Giovanna",
+				authorLabel: "Laura",
 				body: "Nicotera beach village. Vibo Valencia. Calabria.",
 				createdAt: "2026-06-03T19:17:00.000Z",
 			},
@@ -497,22 +497,22 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 				direction: "outbound",
 				deliveryStatus: "sent",
 				authorLabel: "Operator",
-				body: "ciao Giovanna\nMi scrivi la tua mail?",
+				body: "ciao Laura\nMi scrivi la tua mail?",
 				createdAt: "2026-06-03T19:18:00.000Z",
 			},
 			{
 				id: "m-email",
 				direction: "inbound",
 				deliveryStatus: "read",
-				authorLabel: "Giovanna",
-				body: "giovanna.facchino@libero.it",
+				authorLabel: "Laura",
+				body: "laura.bianchi@example.com",
 				createdAt: "2026-06-03T19:19:00.000Z",
 			},
 			{
 				id: "m-future",
 				direction: "inbound",
 				deliveryStatus: "read",
-				authorLabel: "Giovanna",
+				authorLabel: "Laura",
 				body: "FUTURE MESSAGE SHOULD NOT BE SENT future@example.com",
 				createdAt: "2026-06-03T19:19:00.000Z",
 			},
@@ -536,7 +536,7 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 		const upstreamBody = JSON.parse(String((init as RequestInit).body));
 		expect(upstreamBody.contact).toMatchObject({
 			id: "contact-1",
-			email: "giovanna.facchino@libero.it",
+			email: "laura.bianchi@example.com",
 			emailSource: "message_history",
 		});
 		expect(
@@ -556,7 +556,7 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 		expect(serializedMessages).toContain("4 e 9 anni");
 		expect(serializedMessages).toContain("All inclusive");
 		expect(serializedMessages).toContain("Mi scrivi la tua mail");
-		expect(serializedMessages).toContain("giovanna.facchino@libero.it");
+		expect(serializedMessages).toContain("laura.bianchi@example.com");
 		expect(serializedMessages).not.toContain("[redacted-email]");
 		expect(JSON.stringify(upstreamBody)).not.toContain("future@example.com");
 		expect(JSON.stringify(upstreamBody)).not.toContain(
@@ -583,7 +583,7 @@ describe("POST /api/inbox/conversations/[conversationId]/gb-agent/draft-stream",
 			"Nicotera beach village",
 		);
 		expect(upstreamBody.context.activeInquiry.transcriptText).toContain(
-			"giovanna.facchino@libero.it",
+			"laura.bianchi@example.com",
 		);
 		expect(upstreamBody.context.activeInquiry.transcriptText).not.toContain(
 			"[redacted-email]",

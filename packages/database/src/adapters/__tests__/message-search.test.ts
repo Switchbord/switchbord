@@ -685,7 +685,7 @@ describe("searchConversationsCombined (contact token + message token)", () => {
 				id: "c-maria",
 				workspace_id: "ws-1",
 				name: "Maria",
-				phone_e164: "+393289214993",
+				phone_e164: "+393331234567",
 				email: "maria@example.com",
 			},
 			{
@@ -818,7 +818,7 @@ describe("searchConversationsCombined (contact token + message token)", () => {
 					id: "c-maria",
 					workspace_id: "ws-OTHER",
 					name: "Maria",
-					phone_e164: "+393289214993",
+					phone_e164: "+393331234567",
 					email: "maria@example.com",
 				},
 			],

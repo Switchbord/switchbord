@@ -28,7 +28,7 @@ const message = (input: {
 		id: input.id,
 		direction: input.direction ?? "inbound",
 		deliveryStatus: "read",
-		authorLabel: input.direction === "outbound" ? "Operator" : "Giovanna",
+		authorLabel: input.direction === "outbound" ? "Operator" : "Laura",
 		body: input.body,
 		createdAt: input.createdAt ?? "2026-06-03T10:00:00.000Z",
 		...(input.meta ? { meta: input.meta } : {}),
@@ -43,7 +43,7 @@ const baseConversation = (
 		contact: {
 			id: "contact-1",
 			externalReferenceId: "contact-ext-1",
-			name: "Giovanna Facchino",
+			name: "Laura Bianchi",
 			phoneNumber: "+39••••1234",
 			email: undefined,
 			locale: "it",
@@ -179,7 +179,7 @@ describe("GB-Agent connector request payload convergence", () => {
 				id: "m-quote-slots",
 				body: "Buonasera! Vorrei un preventivo per la settimana 18-25 luglio per 4 persone: 2 adulti e due bambine di 4 e 9 anni. Pensione completa. All inclusive",
 			}),
-			message({ id: "m-name", body: "Sono Giovanna di Benevento." }),
+			message({ id: "m-name", body: "Sono Laura di Roma." }),
 			message({
 				id: "m-product",
 				body: "Nicotera beach village. Vibo Valencia. Calabria.",
@@ -187,9 +187,9 @@ describe("GB-Agent connector request payload convergence", () => {
 			message({
 				id: "m-operator-email-request",
 				direction: "outbound",
-				body: "ciao Giovanna\nMi scrivi la tua mail?",
+				body: "ciao Laura\nMi scrivi la tua mail?",
 			}),
-			message({ id: "m-email", body: "giovanna.facchino@libero.it" }),
+			message({ id: "m-email", body: "laura.bianchi@example.com" }),
 			message({
 				id: "m-future",
 				body: "future@example.com FUTURE MESSAGE SHOULD NOT BE SENT",
@@ -203,7 +203,7 @@ describe("GB-Agent connector request payload convergence", () => {
 
 		expect(payload.contact).toMatchObject({
 			id: "contact-1",
-			email: "giovanna.facchino@libero.it",
+			email: "laura.bianchi@example.com",
 			emailSource: "message_history",
 		});
 		expect(payload.messages.map((item) => item.id)).toEqual([
@@ -221,12 +221,12 @@ describe("GB-Agent connector request payload convergence", () => {
 		expect(serializedMessages).toContain("All inclusive");
 		expect(serializedMessages).toContain("Mi scrivi la tua mail");
 		expect(serializedMessages).toContain("[redacted-email]");
-		expect(serializedMessages).not.toContain("giovanna.facchino@libero.it");
+		expect(serializedMessages).not.toContain("laura.bianchi@example.com");
 		expect(serializedPayload).not.toContain("future@example.com");
 		expect(serializedPayload).not.toContain(
 			"FUTURE MESSAGE SHOULD NOT BE SENT",
 		);
-		expect(request.contact?.email).toBe("giovanna.facchino@libero.it");
+		expect(request.contact?.email).toBe("laura.bianchi@example.com");
 		expect(request.contact?.emailSource).toBe("message_history");
 		expect(request.context.activeInquiry).toMatchObject({
 			version: "switchbord_active_inquiry_v1",
@@ -253,7 +253,7 @@ describe("GB-Agent connector request payload convergence", () => {
 			"[redacted-email]",
 		);
 		expect(JSON.stringify(request.context.activeInquiry)).not.toContain(
-			"giovanna.facchino@libero.it",
+			"laura.bianchi@example.com",
 		);
 		expect(JSON.stringify(request.context.activeInquiry)).not.toContain(
 			"FUTURE MESSAGE SHOULD NOT BE SENT",
@@ -263,7 +263,7 @@ describe("GB-Agent connector request payload convergence", () => {
 	it("does not extract message-history email when the contact has opted out", () => {
 		const messages = [
 			message({ id: "m-request", body: "Nicotera 18-25 luglio per 2 adulti" }),
-			message({ id: "m-email", body: "giovanna.facchino@libero.it" }),
+			message({ id: "m-email", body: "laura.bianchi@example.com" }),
 		];
 		const conversation = baseConversation({
 			contact: {
@@ -280,9 +280,7 @@ describe("GB-Agent connector request payload convergence", () => {
 			emailOptOut: true,
 		});
 		expect(payload.contact).not.toHaveProperty("email");
-		expect(JSON.stringify(payload)).not.toContain(
-			"giovanna.facchino@libero.it",
-		);
+		expect(JSON.stringify(payload)).not.toContain("laura.bianchi@example.com");
 	});
 
 	it("prefers contact profile email over a different message-history email", () => {

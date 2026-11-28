@@ -53,7 +53,6 @@ Se a variável for omitida, o repositório permanece em modo `mock` por padrão.
 - `WHATSAPP_META_API_VERSION` para sobrescrever a versão padrão da Graph API. O repositório usa `v25.0` por padrão.
 - `WORKSPACE_BOOTSTRAP_ADMIN_EMAILS` como uma lista de e-mails separados por vírgula com permissão para inicializar acesso privilegiado ao workspace sem convite.
 - `WORKSPACE_ALLOW_FIRST_CLAIM` para permitir que um único primeiro usuário reivindique a função de owner quando ainda não existem membros no workspace. O comportamento padrão é desabilitado, a menos que você defina explicitamente esse valor como `true`.
-- `DEFAULT_WORKSPACE_SLUG` para inicializar o contexto de workspace padrão
 - `DEFAULT_CHANNEL_WABA_ID`, `DEFAULT_CHANNEL_PHONE_NUMBER_ID`, `DEFAULT_CHANNEL_PHONE_E164` e `DEFAULT_CHANNEL_DISPLAY_NAME` para metadados de canal padrão
 
 ## Divisão de implantação
@@ -63,7 +62,7 @@ Se a variável for omitida, o repositório permanece em modo `mock` por padrão.
 - `apps/worker` na Railway precisa de `WHATSAPP_META_ACCESS_TOKEN` para o despacho real ao provedor
 - `apps/api` na Vercel precisa de `WEBHOOK_SIGNATURE_SECRET` para a ingestão de webhooks assinados na postura alpha atual
 - somente runtimes de servidor devem receber `SUPABASE_DB_URL`
-- o servidor do app do operador precisa de `SUPABASE_DB_URL` se você quiser que `/setup` e **Settings -> Provider** armazenem ou rotacionem segredos gerenciados pelo workspace
+- o servidor do app do operador precisa de `SUPABASE_DB_URL` se você quiser que **Settings → Getting started** e **Settings → Canais → WhatsApp → Credenciais** armazenem ou rotacionem segredos gerenciados pelo workspace
 - o servidor do app do operador também precisa de `WORKSPACE_BOOTSTRAP_ADMIN_EMAILS` se você quiser que o caminho do primeiro operador privilegiado seja explícito, em vez de apenas por convite
 - se um primeiro operador autenticado chegar em `/pending-access` com zero membros no workspace, recupere definindo `WORKSPACE_BOOTSTRAP_ADMIN_EMAILS`, habilitando temporariamente `WORKSPACE_ALLOW_FIRST_CLAIM=true`, ou provisionando manualmente a linha em `workspace_members`; não é necessário excluir o usuário de autenticação
 - `apps/control-plane` permanece no repositório, mas não faz parte do contrato atual do alpha hospedado, a menos que a decisão de ingress mude

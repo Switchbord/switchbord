@@ -76,7 +76,7 @@ test("legacy journey endpoint queues a trigger job with a charles-style response
 		new Request(legacyJourneyUrl, {
 			body: JSON.stringify({
 				first_name: "Max",
-				phone_number: "491573758431",
+				phone_number: "4915112345678",
 			}),
 			headers: compatHeaders(),
 			method: "POST",
@@ -153,7 +153,7 @@ test("legacy journey endpoint returns 401 without compat secret", async () => {
 	const response = await postLegacyJourneyTrigger(
 		new Request(legacyJourneyUrl, {
 			body: JSON.stringify({
-				phone_number: "491573758431",
+				phone_number: "4915112345678",
 			}),
 			headers: {
 				"content-type": "application/json",

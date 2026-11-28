@@ -135,7 +135,7 @@ const buildFakeContactsAdmin = (seed: Row[]) => {
 
 describe("upsertInboundContact — tolerant of duplicate contacts by wa_id", () => {
 	const workspaceId = "ws-1";
-	const waId = "393347417560";
+	const waId = "393461234567";
 
 	it("does NOT throw when two contact rows share the same wa_id (masked + real phone)", async () => {
 		const { admin } = buildFakeContactsAdmin([
@@ -144,8 +144,8 @@ describe("upsertInboundContact — tolerant of duplicate contacts by wa_id", () 
 				id: "contact-history",
 				workspace_id: workspaceId,
 				wa_id: waId,
-				phone_e164: "+393****7560",
-				name: "Max Lenarciak",
+				phone_e164: "+393****4567",
+				name: "Mario Rossi",
 				created_at: "2026-04-22T01:13:36.000Z",
 			},
 			// Newer thin row created by a recent inbound, with the real E.164.
@@ -153,8 +153,8 @@ describe("upsertInboundContact — tolerant of duplicate contacts by wa_id", () 
 				id: "contact-new",
 				workspace_id: workspaceId,
 				wa_id: waId,
-				phone_e164: "+393347417560",
-				name: "Max",
+				phone_e164: "+393461234567",
+				name: "Mario",
 				created_at: "2026-06-17T19:00:23.000Z",
 			},
 		]);
@@ -162,7 +162,7 @@ describe("upsertInboundContact — tolerant of duplicate contacts by wa_id", () 
 		await expect(
 			upsertInboundContact(admin, workspaceId, {
 				waId,
-				profileName: "Max",
+				profileName: "Mario",
 				timestamp: "2026-07-07T20:50:13.000Z",
 			}),
 		).resolves.toMatchObject({ isNew: false });
@@ -174,23 +174,23 @@ describe("upsertInboundContact — tolerant of duplicate contacts by wa_id", () 
 				id: "contact-history",
 				workspace_id: workspaceId,
 				wa_id: waId,
-				phone_e164: "+393****7560",
-				name: "Max Lenarciak",
+				phone_e164: "+393****4567",
+				name: "Mario Rossi",
 				created_at: "2026-04-22T01:13:36.000Z",
 			},
 			{
 				id: "contact-new",
 				workspace_id: workspaceId,
 				wa_id: waId,
-				phone_e164: "+393347417560",
-				name: "Max",
+				phone_e164: "+393461234567",
+				name: "Mario",
 				created_at: "2026-06-17T19:00:23.000Z",
 			},
 		]);
 
 		const result = await upsertInboundContact(admin, workspaceId, {
 			waId,
-			profileName: "Max",
+			profileName: "Mario",
 			timestamp: "2026-07-07T20:50:13.000Z",
 		});
 
@@ -203,7 +203,7 @@ describe("upsertInboundContact — tolerant of duplicate contacts by wa_id", () 
 
 		const result = await upsertInboundContact(admin, workspaceId, {
 			waId,
-			profileName: "Max",
+			profileName: "Mario",
 			timestamp: "2026-07-07T20:50:13.000Z",
 		});
 
@@ -218,15 +218,15 @@ describe("upsertInboundContact — tolerant of duplicate contacts by wa_id", () 
 				id: "contact-solo",
 				workspace_id: workspaceId,
 				wa_id: waId,
-				phone_e164: "+393347417560",
-				name: "Max",
+				phone_e164: "+393461234567",
+				name: "Mario",
 				created_at: "2026-06-17T19:00:23.000Z",
 			},
 		]);
 
 		const result = await upsertInboundContact(admin, workspaceId, {
 			waId,
-			profileName: "Max",
+			profileName: "Mario",
 			timestamp: "2026-07-07T20:50:13.000Z",
 		});
 

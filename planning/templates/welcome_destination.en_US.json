@@ -5,7 +5,7 @@
 	"components": [
 		{
 			"type": "BODY",
-			"text": "Hi {{1}}, welcome! We're so glad you've arrived in *{{2}}*.\n\nWe hope everything went smoothly on arrival. We're available here on WhatsApp throughout your stay.\n\n🆘 *Useful numbers:*\nEmergencies: {{3}}\nHotel: {{4}}\nGB Viaggi: +39 06 8115 0354\n\nEnjoy your holiday — we'll be in touch when you return!",
+			"text": "Hi {{1}}, welcome! We're so glad you've arrived in *{{2}}*.\n\nWe hope everything went smoothly on arrival. We're available here on WhatsApp throughout your stay.\n\n🆘 *Useful numbers:*\nEmergencies: {{3}}\nHotel: {{4}}\nGB Viaggi: +39 06 XXXX XXXX\n\nEnjoy your holiday — we'll be in touch when you return!",
 			"example": {
 				"body_text": [
 					[

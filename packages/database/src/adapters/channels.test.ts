@@ -17,16 +17,16 @@ describe("normalizeChannelE164", () => {
 	});
 
 	it("strips spaces, dashes, parentheses and dots", () => {
-		expect(normalizeChannelE164("+39 (068) 115-0355")).toBe("+390681150355");
+		expect(normalizeChannelE164("+39 (061) 234-5678")).toBe("+390612345678");
 		expect(normalizeChannelE164("+1.555.654.7867")).toBe("+15556547867");
 	});
 
 	it("adds a leading + when the input has none", () => {
-		expect(normalizeChannelE164("390681150355")).toBe("+390681150355");
+		expect(normalizeChannelE164("390612345678")).toBe("+390612345678");
 	});
 
 	it("returns a valid E.164 string for already-canonical input", () => {
-		expect(normalizeChannelE164("+390681150355")).toBe("+390681150355");
+		expect(normalizeChannelE164("+390612345678")).toBe("+390612345678");
 	});
 
 	it("returns undefined for empty / nullish / non-numeric input", () => {
@@ -39,7 +39,7 @@ describe("normalizeChannelE164", () => {
 
 	it("rejects numbers that cannot be coerced into valid E.164", () => {
 		// A number whose digits start with 0 (no country code) is invalid.
-		expect(normalizeChannelE164("0681150355")).toBeUndefined();
+		expect(normalizeChannelE164("0612345678")).toBeUndefined();
 		// Too long (>15 digits total).
 		expect(normalizeChannelE164("+1234567890123456")).toBeUndefined();
 	});

@@ -12,10 +12,10 @@ shown.
 
 | Item                   | Value                                            |
 |------------------------|--------------------------------------------------|
-| FB user                | 10100970087538740                                |
-| System user (name)     | switchboard (id 61570711705690)                  |
-| Meta App ID            | 1485717133228319 ("Switchbord.ai")               |
-| WABA ID                | 1265675975158561 ("Switchbord")                  |
+| FB user                | `<fb-user-id>`                                   |
+| System user (name)     | switchboard (id `<system-user-id>`)              |
+| Meta App ID            | `<app-id>` ("Switchbord.ai")                     |
+| WABA ID                | `<waba-id>` ("Switchbord")                       |
 | Access token (in env)  | EAAV...ZDZD  (length 195, type SYSTEM_USER)      |
 | Env file               | /root/switchbord/.env.local                      |
 
@@ -25,7 +25,7 @@ shown.
 
     is_valid            : true
     type                : SYSTEM_USER
-    application         : Switchbord.ai   (app_id 1485717133228319)
+    application         : Switchbord.ai   (app_id <app-id>)
     issued_at           : 1776350219  (2026-04-16 UTC)
     expires_at          : 0           (never — permanent system user token)
     data_access_expires_at : 0        (no 90-day re-consent cliff)
@@ -62,9 +62,9 @@ shown.
 
 ## 2. App details  (GET /{APP_ID})
 
-    id    : 1485717133228319
+    id    : <app-id>
     name  : Switchbord.ai
-    link  : https://www.facebook.com/games/?app_id=1485717133228319
+    link  : https://www.facebook.com/games/?app_id=<app-id>
 
 Fields `category`, `app_domains`, `namespace`, `privacy_policy_url`,
 `terms_of_service_url` returned empty / not exposed to a system user token
@@ -85,11 +85,11 @@ Fields `category`, `app_domains`, `namespace`, `privacy_policy_url`,
 
 ## 3. WABA details  (GET /{WABA_ID})
 
-    id                          : 1265675975158561
+    id                          : <waba-id>
     name                        : Switchbord
     currency                    : EUR
     timezone_id                 : 12
-    message_template_namespace  : 28e6cb4d_25ad_4f69_b653_bd66bbea55b4
+    message_template_namespace  : <template-namespace>
     account_review_status       : APPROVED
     business_verification_status: verified
     ownership_type              : SELF
@@ -113,8 +113,8 @@ Fields `category`, `app_domains`, `namespace`, `privacy_policy_url`,
 
 One number registered:
 
-    id                        : 1111425798714508
-    display_phone_number      : +39 06 8115 0354
+    id                        : <phone-number-id>
+    display_phone_number      : +39 06 XXXX XXXX
     verified_name             : Switchbord
     quality_rating            : GREEN
     code_verification_status  : VERIFIED
@@ -190,7 +190,7 @@ No variables / placeholders — pure static sample.
 
 One flow exists:
 
-    id                 : 2210459123044617
+    id                 : <flow-id>
     name               : Anagrafica Live
     status             : DRAFT        ⚠
     categories         : [CUSTOMER_SUPPORT]
@@ -212,9 +212,9 @@ One flow exists:
     [
       {
         whatsapp_business_api_data: {
-          id:   1485717133228319,
+          id:   <app-id>,
           name: Switchbord.ai,
-          link: https://www.facebook.com/games/?app_id=1485717133228319
+          link: https://www.facebook.com/games/?app_id=<app-id>
         }
       }
     ]
@@ -331,7 +331,7 @@ BLOCKER (must land before alpha gate)
   (OTP), one UTILITY (generic notification with 2 variables), one
   MARKETING (opt-in / re-engagement) in **both en and it**. Target
   milestone: `alpha.messaging.foundations`.
-- **B2** — Resolve `name_status = DECLINED` on +39 06 8115 0354 (resubmit
+- **B2** — Resolve `name_status = DECLINED` on +39 06 XXXX XXXX (resubmit
   verified display name with trademark/business registration evidence, or
   change requested display name to one Meta will approve). Without this,
   `is_official_business_account` stays false and the "green checkmark"

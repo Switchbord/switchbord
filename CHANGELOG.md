@@ -2,6 +2,14 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.214 — 2026-11-28
+
+### Changed
+
+- Tests and docs examples no longer contain realistic personal data. Real-looking Italian and German mobile numbers, a consumer email address and the name attached to it are replaced with sequential placeholders that are still valid numbers (`+39333 1234567`, `+49151 12345678`), `@example.com` addresses and generic names. The Meta surface audit and the planning templates no longer show production Meta IDs or the business phone line. Git history still contains the old values.
+- Operator Onboarding docs describe the real first-run flow, **Settings → Getting started** (`/settings/getting-started`). The old `/setup` page only redirects there. The Environment page no longer lists `DEFAULT_WORKSPACE_SLUG`, which was removed in BORD-191, and names the Settings pages that store workspace secrets. The Italian and Portuguese pages match.
+- The API middleware comment now says how internal routes pick a workspace, instead of pointing to the removed `readSingleWorkspace()`.
+
 ## v0.18.213 — 2026-11-28
 
 ### Changed
