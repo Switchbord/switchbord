@@ -209,8 +209,42 @@ const attempt = async (
 const message = (fake: ReturnType<typeof createFakeSupabase>) =>
 	fake.rows("messages")[0] as Record<string, unknown>;
 
+/**
+ * Fake timers do not drive `AbortSignal.timeout`. Route it through a faked
+ * `setTimeout`, so a send deadline fires when the test advances the clock and
+ * aborts with the same `TimeoutError` reason as the real signal.
+ */
+const fakeAbortSignalTimeout = () =>
+	vi.spyOn(AbortSignal, "timeout").mockImplementation((ms: number) => {
+		const controller = new AbortController();
+		setTimeout(
+			() =>
+				controller.abort(
+					new DOMException("The operation timed out.", "TimeoutError"),
+				),
+			ms,
+		);
+		return controller.signal;
+	});
+
+/** Tracks whether a promise has settled, for checks on the fake clock. */
+const track = <T>(promise: Promise<T>) => {
+	const state = { settled: false };
+	void promise.then(
+		() => {
+			state.settled = true;
+		},
+		() => {
+			state.settled = true;
+		},
+	);
+	return state;
+};
+
 describe("dispatchMessageViaMetaInSupabase — send hardening", () => {
 	afterEach(() => {
+		vi.useRealTimers();
+		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
 		delete process.env.META_SEND_GUARD;
 		delete process.env.META_SEND_TIMEOUT_MS;
@@ -245,11 +279,14 @@ describe("dispatchMessageViaMetaInSupabase — send hardening", () => {
 	it("flag off: the Graph POST keeps the previous no-deadline behaviour", async () => {
 		// A deadline without the guard would turn this slow-but-accepted send
 		// into a generic retry, i.e. a second POST.
+		vi.useFakeTimers();
+		const deadline = fakeAbortSignalTimeout();
 		process.env.META_SEND_TIMEOUT_MS = "1000";
 		const seenSignals: Array<AbortSignal | undefined> = [];
 		const fetchImpl = vi.fn(
 			async (_url: string, init: { signal?: AbortSignal }) => {
 				seenSignals.push(init.signal);
+				// Answers 150 ms after META_SEND_TIMEOUT_MS would have expired.
 				await new Promise((resolve) => setTimeout(resolve, 1_150));
 				return new Response(
 					JSON.stringify({
@@ -263,8 +300,11 @@ describe("dispatchMessageViaMetaInSupabase — send hardening", () => {
 		);
 		vi.stubGlobal("fetch", fetchImpl);
 		const fake = createFakeSupabase(seedTables());
-		expect(await attempt(fake, 1)).toBe("ok");
+		const result = attempt(fake, 1);
+		await vi.advanceTimersByTimeAsync(1_150);
+		expect(await result).toBe("ok");
 		expect(seenSignals).toEqual([undefined]);
+		expect(deadline).not.toHaveBeenCalled();
 		expect(fetchImpl).toHaveBeenCalledTimes(1);
 		expect(message(fake)).toMatchObject({
 			status: "accepted",
@@ -360,39 +400,55 @@ describe("dispatchMessageViaMetaInSupabase — send hardening", () => {
 			});
 		});
 
-		it("a POST that succeeds but times out is never sent twice (1,000 runs)", async () => {
-			let duplicates = 0;
-			for (let run = 0; run < 1_000; run += 1) {
-				const meta = createFakeMeta([{ kind: "accept_then_timeout_now" }]);
-				vi.stubGlobal("fetch", meta.fetchImpl);
-				const fake = createFakeSupabase(seedTables());
-				// Attempt 1 times out; the worker would then retry the job.
-				expect(await attempt(fake, 1)).toBe("completed_without_send");
-				expect(await attempt(fake, 2)).toBe("completed_without_send");
-				expect(await attempt(fake, 3)).toBe("completed_without_send");
-				if (meta.state.accepted > 1) duplicates += 1;
-				expect(meta.state.posts).toBe(1);
-				expect(message(fake)).toMatchObject({
-					status: "failed",
-					error_code: DISPATCH_OUTCOME_UNKNOWN,
-					payload: { dispatch: { state: "unknown", reason: "timeout" } },
-				});
+		// The send path is deterministic (no randomness, no clock reads that
+		// change the outcome), so repeating one scenario adds nothing. Vary the
+		// number of worker retries instead.
+		it.each([
+			1, 2, 5,
+		])("a POST that succeeds but times out is never sent twice (%i retries)", async (retries) => {
+			const meta = createFakeMeta([{ kind: "accept_then_timeout_now" }]);
+			vi.stubGlobal("fetch", meta.fetchImpl);
+			const fake = createFakeSupabase(seedTables());
+			// Attempt 1 times out; the worker then retries the job.
+			for (
+				let attemptNumber = 1;
+				attemptNumber <= retries + 1;
+				attemptNumber++
+			) {
+				expect(await attempt(fake, attemptNumber)).toBe(
+					"completed_without_send",
+				);
 			}
-			expect(duplicates).toBe(0);
+			expect(meta.fetchImpl).toHaveBeenCalledTimes(1);
+			expect(meta.state.posts).toBe(1);
+			expect(meta.state.accepted).toBe(1);
+			expect(message(fake)).toMatchObject({
+				status: "failed",
+				error_code: DISPATCH_OUTCOME_UNKNOWN,
+				payload: { dispatch: { state: "unknown", reason: "timeout" } },
+			});
 		});
 
 		it("the deadline fires at META_SEND_TIMEOUT_MS", async () => {
+			vi.useFakeTimers();
+			const deadline = fakeAbortSignalTimeout();
 			process.env.META_SEND_TIMEOUT_MS = "1000";
 			const meta = createFakeMeta([{ kind: "accept_then_hang" }]);
 			vi.stubGlobal("fetch", meta.fetchImpl);
 			const fake = createFakeSupabase(seedTables());
-			const startedAt = Date.now();
-			expect(await attempt(fake, 1)).toBe("completed_without_send");
-			const elapsedMs = Date.now() - startedAt;
-			expect(elapsedMs).toBeGreaterThanOrEqual(950);
-			expect(elapsedMs).toBeLessThan(3_000);
+			const result = attempt(fake, 1);
+			const progress = track(result);
+			await vi.advanceTimersByTimeAsync(999);
+			expect(meta.fetchImpl).toHaveBeenCalledTimes(1);
+			expect(progress.settled).toBe(false);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(progress.settled).toBe(true);
+			expect(await result).toBe("completed_without_send");
+			expect(deadline).toHaveBeenCalledExactlyOnceWith(1_000);
+			expect(meta.state.posts).toBe(1);
 			expect(message(fake)).toMatchObject({
 				error_code: DISPATCH_OUTCOME_UNKNOWN,
+				payload: { dispatch: { state: "unknown", reason: "timeout" } },
 			});
 		});
 
@@ -407,7 +463,16 @@ describe("dispatchMessageViaMetaInSupabase — send hardening", () => {
 				(_rows, patch) => Boolean(patch?.provider_message_id),
 				3,
 			);
-			const first = await attempt(fake, 1);
+			// The accepted-send write is tried at once, then 250 ms and another
+			// 1,000 ms later: the third failure lands at 1,250 ms.
+			vi.useFakeTimers();
+			const pending = attempt(fake, 1);
+			const progress = track(pending);
+			await vi.advanceTimersByTimeAsync(1_249);
+			expect(progress.settled).toBe(false);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(progress.settled).toBe(true);
+			const first = await pending;
 			expect(first).toBeInstanceOf(Error);
 			expect((first as Error).message).toContain("wamid.sent-1");
 			// Immediate retry: the first attempt's claim is still fresh → back off.
