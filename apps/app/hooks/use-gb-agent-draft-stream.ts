@@ -652,6 +652,14 @@ const isTerminalOutcome = (outcome: StreamAttemptOutcome): boolean =>
 	outcome === "no_reply" ||
 	outcome === "cancelled";
 
+// Timing knobs for the fallback chain. Production never reassigns them; they
+// are exported so tests can skip the real inter-leg wait instead of sleeping
+// for 1.5-4.5 s per retry.
+export const draftStreamTiming = {
+	// Leg 2 backoff: a 1.5-4.5 s jittered wait (see runOrchestration).
+	retryBackoffMs: (): number => 1500 + Math.floor(Math.random() * 3000),
+};
+
 // Drive a full run (the 3-leg fallback chain) for a conversation. This is
 // module-level so it keeps running after the React hook unmounts.
 const runOrchestration = async (
@@ -673,7 +681,7 @@ const runOrchestration = async (
 	// workers retrying at once (thundering-herd avoidance).
 	setRun(conversationId, { phase: "retrying", status: "streaming" });
 	await new Promise((resolve) =>
-		setTimeout(resolve, 1500 + Math.floor(Math.random() * 3000)),
+		setTimeout(resolve, draftStreamTiming.retryBackoffMs()),
 	);
 	if (run.cancelled) {
 		settle(conversationId, "cancelled");

@@ -8,6 +8,7 @@ import {
 	fireEvent,
 	render,
 	screen,
+	waitFor,
 	within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -19,6 +20,13 @@ import {
 	SettingsOverviewProvider,
 	useSettingsOverview,
 } from "./settings-context";
+
+// Every test renders the whole WhatsApp settings section, and the pairing
+// flows take up to ~1.5 s of CPU each. When the full app suite shares a busy
+// machine, that can exceed the 5 s default. A timed-out test keeps running in
+// the background and clicks through the next test's DOM, so one timeout used to
+// fail several tests. 15 s still stops a hung test.
+vi.setConfig({ testTimeout: 15_000 });
 
 const m = messages.settings.channel;
 const date = "2025-01-02";
@@ -129,7 +137,10 @@ function mount(
 	// The unrelated agents list loads on mount. No secret should be read.
 	expect(request.mock.calls.map(([url]) => url)).toEqual(["/api/agents"]);
 	request.mockClear();
-	return { request, user: userEvent.setup() };
+	// `delay: null` skips user-event's setTimeout between every keystroke and
+	// pointer action. These flows are long, and the default macrotask per step
+	// pushed them close to the 5 s test timeout under load.
+	return { request, user: userEvent.setup({ delay: null }) };
 }
 
 function field(label: string) {
@@ -161,10 +172,9 @@ it.each([
 	"Save",
 	"Enter",
 ])("pairs only the explicitly confirmed draft with %s", async (submit) => {
-	const { request, user } = mount();
-	request.mockResolvedValueOnce(preview());
-	await user.click(screen.getByRole("button", { name: pairAction }));
-	const dialog = within(screen.getByRole("dialog"));
+	const page = mount();
+	const { request, user } = page;
+	const dialog = await openPairing(page);
 	const input = dialog.getByLabelText<HTMLInputElement>(
 		/Re-enter the active default/,
 	);
@@ -177,7 +187,8 @@ it.each([
 	expect(confirm.checked).toBe(false);
 	expect(input.value).toBe("");
 	expect(input.type).toBe("password");
-	await user.type(input, "synthetic sample");
+	await user.click(input);
+	await user.paste("synthetic sample");
 	await user.keyboard("{Enter}");
 	expect(save.disabled).toBe(true);
 	expect(request).toHaveBeenCalledExactlyOnceWith(
@@ -213,12 +224,18 @@ it.each([
 	).toBeTruthy();
 });
 
+// The dialog loads the signing key preview when it opens and after a
+// conflict. React renders that response outside act(), so wait for it rather
+// than relying on user-event's internal timers to have let it land.
+const previewSettled = () =>
+	waitFor(() => expect(screen.queryByText(m.pairing.loading)).toBeNull());
 async function openPairing(
 	page: ReturnType<typeof mount>,
 	response = preview(),
 ) {
 	page.request.mockResolvedValueOnce(response);
 	await page.user.click(screen.getByRole("button", { name: pairAction }));
+	await previewSettled();
 	return within(screen.getByRole("dialog"));
 }
 const pairInput = () =>
@@ -227,7 +244,11 @@ const checkbox = () => screen.getByRole<HTMLInputElement>("checkbox");
 const pairSave = () =>
 	screen.getByRole<HTMLButtonElement>("button", { name: m.pairing.save });
 async function confirmDraft(user: ReturnType<typeof userEvent.setup>) {
-	await user.type(pairInput(), "synthetic sample");
+	// Paste the draft in one input event; typing it key by key added nothing
+	// here. Per-keystroke invalidation is covered by the single-character
+	// type in "pairs only the explicitly confirmed draft".
+	await user.click(pairInput());
+	await user.paste("synthetic sample");
 	await user.click(checkbox());
 }
 
@@ -291,13 +312,16 @@ it.each([
 		.mockResolvedValueOnce(preview(replacement));
 	await user.click(pairSave());
 	expect(await screen.findByText(m.pairing.conflict)).toBeTruthy();
+	await previewSettled();
 	expect(screen.queryByText(m.pairing.success)).toBeNull();
 	expect(pairInput().value).toBe("");
 	expect(checkbox().checked).toBe(false);
 	expect(screen.getByRole("checkbox", { name: new RegExp(maskedHint) })).toBe(
 		checkbox(),
 	);
-	await user.type(pairInput(), "synthetic sample{Enter}");
+	await user.click(pairInput());
+	await user.paste("synthetic sample");
+	await user.keyboard("{Enter}");
 	await user.click(pairSave());
 	expect(
 		request.mock.calls.map(([url, init]) => [url, init?.method ?? "GET"]),
@@ -315,7 +339,8 @@ it.each([
 		JSON.parse(String(request.mock.lastCall?.[1]?.body))
 			.discoverySignerRevision,
 	).toBe(replacement.revision);
-	const acknowledged = within(await screen.findByRole("dialog"));
+	await screen.findByText(m.pairing.success);
+	const acknowledged = within(screen.getByRole("dialog"));
 	expect(acknowledged.getByRole("status").textContent).toBe(m.pairing.success);
 	await user.click(acknowledged.getByRole("button", { name: m.badges.done }));
 	expect(screen.queryByRole("dialog")).toBeNull();
@@ -365,15 +390,13 @@ it.each([
 	const { request, user } = page;
 	// Even a draft typed in the ordinary editor before choosing pairing must
 	// not become an unpaired retry of this write when the dialog closes.
-	await user.type(
-		field(m.secrets.metaAccessToken.label).input,
-		"superseded draft",
-	);
+	await user.click(field(m.secrets.metaAccessToken.label).input);
+	await user.paste("superseded draft");
 	await openPairing(page);
 	await confirmDraft(user);
 	request.mockImplementationOnce(async () => response());
 	await user.click(pairSave());
-	expect(screen.getByRole("alert").textContent).toBe(m.pairing.failed);
+	expect((await screen.findByRole("alert")).textContent).toBe(m.pairing.failed);
 	expect(screen.queryByText("private response detail")).toBeNull();
 	expect(screen.queryByText(m.pairing.success)).toBeNull();
 	await user.click(pairSave());
@@ -415,11 +438,11 @@ it.each([
 					: changed(),
 		);
 	}
-	expect(screen.queryByRole("checkbox")).toBeNull();
-	expect(pairSave().disabled).toBe(true);
-	expect(screen.getByRole("alert").textContent).toBe(
+	expect((await screen.findByRole("alert")).textContent).toBe(
 		"The workspace changed. Reopen Settings in the intended workspace before pairing.",
 	);
+	expect(screen.queryByRole("checkbox")).toBeNull();
+	expect(pairSave().disabled).toBe(true);
 	expect(screen.queryByRole("button", { name: m.pairing.refresh })).toBeNull();
 	expect(screen.queryByText(m.pairing.conflict)).toBeNull();
 	expect(
@@ -459,6 +482,7 @@ it.each([
 	await page.user.click(
 		dialog.getByRole("button", { name: m.pairing.refresh }),
 	);
+	await previewSettled();
 	expect(checkbox().checked).toBe(false);
 	expect(
 		page.request.mock.calls.map(([, init]) => init?.method ?? "GET"),
@@ -498,7 +522,7 @@ it("does not submit either mask, log the draft, or put pairing material in brows
 		Response.json({ error: marker }, { status: 400 }),
 	);
 	await page.user.click(pairSave());
-	expect(screen.getByRole("alert").textContent).toBe(m.pairing.failed);
+	expect((await screen.findByRole("alert")).textContent).toBe(m.pairing.failed);
 	expect(
 		logSpies.some((spy) => JSON.stringify(spy.mock.calls).includes(marker)),
 	).toBe(false);
@@ -555,9 +579,10 @@ it("requires new confirmation after a normal rotation; revalidation does not pai
 		Response.json({ overview: overview("unknown") }),
 	);
 	await user.click(pairSave());
-	await user.click(screen.getByRole("button", { name: m.badges.done }));
+	await user.click(await screen.findByRole("button", { name: m.badges.done }));
 	const signingField = field(m.secrets.webhookSigningSecret.label);
-	await user.type(signingField.input, "synthetic signer");
+	await user.click(signingField.input);
+	await user.paste("synthetic signer");
 	request.mockResolvedValueOnce(
 		Response.json({ overview: overview("unknown") }),
 	);
@@ -602,7 +627,7 @@ it("saves consecutive keystrokes from the configured row without its hint", asyn
 			}),
 		}),
 	);
-	expect(input.value).toBe("");
+	await waitFor(() => expect(input.value).toBe(""));
 	expect(input.placeholder).toBe(hint);
 	expect(input.type).toBe("password");
 	expect(save.disabled).toBe(true);
@@ -626,7 +651,7 @@ it("uses a password draft, preserves a rejected paste for retry and clears revea
 	);
 	await user.click(input);
 	await user.keyboard("{Enter}");
-	expect(controls.getByText("save_failed")).toBeTruthy();
+	expect(await controls.findByText("save_failed")).toBeTruthy();
 	expect(controls.queryByText("Saved")).toBeNull();
 	expect(input.value).toBe("  sample  draft  ");
 	// The existing submission convention trims the edges, not internal spaces.
@@ -642,7 +667,7 @@ it("uses a password draft, preserves a rejected paste for retry and clears revea
 	);
 	await user.keyboard("{Enter}");
 	expect(request).toHaveBeenNthCalledWith(2, endpoint, post);
-	expect(input.value).toBe("");
+	await waitFor(() => expect(input.value).toBe(""));
 	expect(input.type).toBe("password");
 });
 
@@ -681,6 +706,7 @@ it("allows explicit reveal and copy of the newly generated verify token", async 
 			}),
 		}),
 	);
+	await waitFor(() => expect(input.value).toBe("generated sample"));
 	expect(input.type).toBe("password");
 	await user.click(controls.getByRole("button", { name: "Reveal value" }));
 	expect(input.type).toBe("text");
@@ -715,6 +741,6 @@ it("keeps the display name as an ordinary editable text field", async () => {
 			body: JSON.stringify({ field: "displayName", value: "Changed label" }),
 		}),
 	);
+	await waitFor(() => expect(save.disabled).toBe(true));
 	expect(input.value).toBe("Changed label");
-	expect(save.disabled).toBe(true);
 });

@@ -79,7 +79,10 @@ describe("CommandPalette", () => {
 			</CommandPaletteProvider>,
 		);
 
-		fireEvent.keyDown(window, { key: "k", metaKey: true });
+		// The shortcut listener is registered on `document` (command-palette.tsx).
+		// A keydown dispatched on `window` never reaches it: `window` sits above
+		// `document` in the event path, so the event does not bubble down to it.
+		fireEvent.keyDown(document, { key: "k", metaKey: true });
 
 		const input = await screen.findByPlaceholderText(
 			"Type a command or search…",
