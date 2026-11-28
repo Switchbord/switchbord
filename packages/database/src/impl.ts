@@ -48,8 +48,10 @@ import type { VerifiedPhoneOwnership } from "./adapters/phone-number-routing-cla
 import type { TemplateVersionPerformanceRollupOptions } from "./adapters/template-version-performance";
 import {
 	listActiveWorkspacesOwningWabasInSupabase,
+	lookupPinnedPhoneRoutingInSupabase,
 	lookupWorkspaceByPhoneNumberIdInSupabase,
 	lookupWorkspaceByWabaIdInSupabase,
+	type PinnedPhoneRouting,
 	type WabaOwnersLookup,
 	type WebhookWorkspaceLookup,
 } from "./adapters/webhook-routing";
@@ -1751,6 +1753,7 @@ export const resolveWorkspaceSecret = async (
 };
 
 export type {
+	PinnedPhoneRouting,
 	WabaOwnersLookup,
 	WebhookWorkspaceLookup,
 } from "./adapters/webhook-routing";
@@ -1776,6 +1779,18 @@ export const lookupWorkspaceByPhoneNumberId = async (
 			createAdminClient(),
 			phoneNumberId,
 		);
+	} catch {
+		return { kind: "error" };
+	}
+};
+
+/** Pinned storage's phone rule for a verified workspace; see webhook-routing. */
+export const lookupPinnedPhoneRouting = async (input: {
+	readonly workspaceId: string;
+	readonly phoneNumberId: string;
+}): Promise<PinnedPhoneRouting | { readonly kind: "error" }> => {
+	try {
+		return await lookupPinnedPhoneRoutingInSupabase(createAdminClient(), input);
 	} catch {
 		return { kind: "error" };
 	}

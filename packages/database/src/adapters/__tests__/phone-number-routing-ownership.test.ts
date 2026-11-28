@@ -233,11 +233,11 @@ describe("Settings identity save (updateChannelSettings)", () => {
 			saveIdentity(fake, { phoneNumberId: ATTACKER_PHONE }),
 		).resolves.toEqual({ ok: true });
 
+		// Same ids: not a claim, the route is left as it is.
 		expect(routeOf(fake, ATTACKER_PHONE)).toMatchObject({
 			workspace_id: ATTACKER,
 			channel_id: "ch-attacker",
 			is_active: true,
-			waba_id: ATTACKER_WABA,
 		});
 		expect(channelOf(fake, "ch-attacker")?.display_name).toBe("Renamed");
 		expect(fake.rows("phone_number_routing")).toHaveLength(2);
@@ -738,5 +738,130 @@ describe("release path atomicity", () => {
 			[VICTIM, "settings.channel.phone_routing_released"],
 			[ATTACKER, "settings.channel.phone_routing_claimed"],
 		]);
+	});
+});
+
+// Re-review item 4: a save that changes none of the identity columns is not a
+// claim. On a channel whose number nobody routes (legacy rows), a rename, an
+// auto-reply or MM API change must never need Meta, and must not write the
+// trigger columns (the channels → routing trigger would claim the number).
+describe("identity-unchanged saves are not claims (hosted)", () => {
+	const IDENTITY_COLUMNS = [
+		"phone_number_id",
+		"waba_id",
+		"phone_number_e164",
+		"is_active",
+	];
+	const unroutedSeed = () =>
+		seed({ victimRoute: false, victimChannelPhone: VICTIM_PHONE });
+
+	/** The patches written to `channels` while `run` executes. */
+	const channelPatches = async (
+		fake: ReturnType<typeof seed>,
+		run: (admin: unknown) => Promise<unknown>,
+	) => {
+		const patches: Row[] = [];
+		const admin = {
+			...fake.admin,
+			from: (table: string) => {
+				const query = fake.admin.from(table);
+				if (table === "channels") {
+					const update = query.update.bind(query);
+					query.update = (values: Row) => {
+						patches.push(values);
+						return update(values);
+					};
+				}
+				return query;
+			},
+		};
+		await run(admin);
+		return patches;
+	};
+
+	beforeEach(() => {
+		deployment.singleTenant = false;
+	});
+
+	it("a rename / auto-reply / MM API save of an unrouted channel needs no proof and writes no trigger column", async () => {
+		const fake = unroutedSeed();
+
+		const patches = await channelPatches(fake, (admin) =>
+			updateChannelSettingsInSupabase(admin as typeof fake.admin, {
+				workspaceId: VICTIM,
+				displayName: "Renamed",
+				isActive: true,
+				phoneNumberId: VICTIM_PHONE,
+				wabaId: VICTIM_WABA,
+				autoReplyMode: "off",
+				marketingSendMode: "mm_api",
+			}),
+		);
+
+		expect(patches).toHaveLength(1);
+		for (const column of IDENTITY_COLUMNS) {
+			expect(patches[0]).not.toHaveProperty(column);
+		}
+		expect(patches[0]).toMatchObject({
+			display_name: "Renamed",
+			auto_reply_mode: "off",
+			marketing_send_mode: "mm_api",
+		});
+		expect(routeOf(fake, VICTIM_PHONE)).toBeUndefined();
+	});
+
+	it("an inventory rename of an unrouted channel needs no proof either", async () => {
+		const fake = unroutedSeed();
+
+		const patches = await channelPatches(fake, (admin) =>
+			updateWorkspaceChannel(admin as typeof fake.admin, {
+				workspaceId: VICTIM,
+				channelId: "ch-victim",
+				displayName: "Front desk",
+				isActive: true,
+			}),
+		);
+
+		for (const column of IDENTITY_COLUMNS) {
+			expect(patches[0]).not.toHaveProperty(column);
+		}
+		expect(channelOf(fake, "ch-victim")?.display_name).toBe("Front desk");
+		expect(routeOf(fake, VICTIM_PHONE)).toBeUndefined();
+	});
+
+	it("reactivating an unrouted channel is a claim and still needs the proof", async () => {
+		const fake = seed({ victimChannelActive: false, victimRoute: false });
+
+		await expect(
+			updateChannelSettingsInSupabase(fake.admin, {
+				workspaceId: VICTIM,
+				displayName: "WhatsApp",
+				isActive: true,
+				phoneNumberId: VICTIM_PHONE,
+				wabaId: VICTIM_WABA,
+			}),
+		).rejects.toThrow("phone_number_ownership_unverified");
+		expect(channelOf(fake, "ch-victim")?.is_active).toBe(false);
+	});
+
+	it("a rename of a channel whose number another workspace routes is allowed and touches nothing else", async () => {
+		// Legacy duplicate: this workspace's channel carries a number routed to
+		// the other workspace. Renaming it must not need (or take) the number.
+		const fake = seed();
+		const legacy = channelOf(fake, "ch-attacker");
+		if (legacy) legacy.phone_number_id = VICTIM_PHONE;
+
+		await updateChannelSettingsInSupabase(fake.admin, {
+			workspaceId: ATTACKER,
+			displayName: "Renamed",
+			isActive: true,
+			phoneNumberId: VICTIM_PHONE,
+			wabaId: ATTACKER_WABA,
+		});
+		expect(channelOf(fake, "ch-attacker")?.display_name).toBe("Renamed");
+		expect(routeOf(fake, VICTIM_PHONE)).toMatchObject({
+			workspace_id: VICTIM,
+			channel_id: "ch-victim",
+		});
 	});
 });

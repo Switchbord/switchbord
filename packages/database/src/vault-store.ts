@@ -881,7 +881,7 @@ const doReadWorkspaceSecret = async (
 			return vaultSecret;
 		}
 
-		if (await isSingleTenantSelfHosted()) {
+		if (await isSingleTenantSelfHosted(undefined, input.workspaceId)) {
 			const value = input.fallbackValue?.trim() ?? undefined;
 			maybeSetCachedSecret(
 				input.workspaceId,
@@ -928,7 +928,7 @@ const doReadWorkspaceSecret = async (
 			// underlying issue (RPC outage, missing secret) is fixed.
 			throw error;
 		}
-		if (await isSingleTenantSelfHosted()) {
+		if (await isSingleTenantSelfHosted(undefined, input.workspaceId)) {
 			const value = input.fallbackValue?.trim() ?? undefined;
 			maybeSetCachedSecret(
 				input.workspaceId,
@@ -1240,7 +1240,10 @@ const doReadWorkspaceSecretFromKms = async (
 		if (error instanceof Error && error.message.startsWith("vault_")) {
 			throw error;
 		}
-		if (input.allowMissing || (await isSingleTenantSelfHosted())) {
+		if (
+			input.allowMissing ||
+			(await isSingleTenantSelfHosted(undefined, input.workspaceId))
+		) {
 			return fallback();
 		}
 		throw new Error(
@@ -1258,7 +1261,10 @@ const doReadWorkspaceSecretFromKms = async (
 		);
 		return secret;
 	}
-	if (input.allowMissing || (await isSingleTenantSelfHosted())) {
+	if (
+		input.allowMissing ||
+		(await isSingleTenantSelfHosted(undefined, input.workspaceId))
+	) {
 		return fallback();
 	}
 	throw new Error(

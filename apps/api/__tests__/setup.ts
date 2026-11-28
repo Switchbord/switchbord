@@ -185,6 +185,9 @@ vi.mock("@repo/database", () => {
 			.mockResolvedValue({ kind: "ok", workspaceIds: [] }),
 		// Fail-safe single-tenant decision (hosted unless a test says otherwise).
 		isSingleTenantSelfHosted: vi.fn().mockResolvedValue(false),
+		resolveDeploymentMode: vi.fn().mockResolvedValue("hosted"),
+		// Pinned storage's phone rule, used by ingest's D-7 check.
+		lookupPinnedPhoneRouting: vi.fn().mockResolvedValue({ kind: "owned" }),
 		listWebhookDeliveries: vi.fn().mockResolvedValue([
 			mockWebhookDelivery(),
 			mockWebhookDelivery({

@@ -969,20 +969,30 @@ export const updateWorkspaceChannel = async (
 		throw new Error(WORKSPACE_CHANNEL_NOT_FOUND_ERROR);
 	}
 	const nextIsActive = input.isActive ?? existing.is_active;
+	// A save that changes none of the identity columns (number, WABA, display
+	// number, active flag) is not a claim: only the other columns are written,
+	// so the channels → routing trigger does not fire and no route is touched
+	// (renames, channel type: never a Meta check).
+	const identityUnchanged =
+		nextPhoneNumberId === existing.phone_number_id &&
+		nextWabaId === existing.waba_id &&
+		nextPhoneNumberE164 === existing.phone_number_e164 &&
+		nextIsActive === existing.is_active;
 	// Deactivating without changing the number only releases this channel's
 	// own route: it never needs (or takes) ownership.
 	const releasing =
 		!nextIsActive && nextPhoneNumberId === existing.phone_number_id;
 
-	const claim: PhoneRoutingClaimCheck = releasing
-		? { kind: "skipped" }
-		: await preparePhoneNumberRoutingClaim(admin, {
-				workspaceId: input.workspaceId,
-				channelId: input.channelId,
-				phoneNumberId: nextPhoneNumberId,
-				wabaId: nextWabaId,
-				verifiedOwnership: input.verifiedPhoneOwnership,
-			});
+	const claim: PhoneRoutingClaimCheck =
+		releasing || identityUnchanged
+			? { kind: "skipped" }
+			: await preparePhoneNumberRoutingClaim(admin, {
+					workspaceId: input.workspaceId,
+					channelId: input.channelId,
+					phoneNumberId: nextPhoneNumberId,
+					wabaId: nextWabaId,
+					verifiedOwnership: input.verifiedPhoneOwnership,
+				});
 	throwIfRoutingConflict(claim);
 	await claimWithReleasedRoute(
 		admin,
@@ -1011,17 +1021,23 @@ export const updateWorkspaceChannel = async (
 				...(input.displayName !== undefined
 					? { display_name: input.displayName }
 					: {}),
-				...(input.phoneNumberId !== undefined
-					? { phone_number_id: input.phoneNumberId }
-					: {}),
-				...(input.wabaId !== undefined ? { waba_id: input.wabaId } : {}),
-				...(input.phoneNumberE164 !== undefined
-					? { phone_number_e164: input.phoneNumberE164 }
-					: {}),
 				...(input.channelType !== undefined
 					? { channel_type: input.channelType }
 					: {}),
-				...(input.isActive !== undefined ? { is_active: input.isActive } : {}),
+				...(identityUnchanged
+					? {}
+					: {
+							...(input.phoneNumberId !== undefined
+								? { phone_number_id: input.phoneNumberId }
+								: {}),
+							...(input.wabaId !== undefined ? { waba_id: input.wabaId } : {}),
+							...(input.phoneNumberE164 !== undefined
+								? { phone_number_e164: input.phoneNumberE164 }
+								: {}),
+							...(input.isActive !== undefined
+								? { is_active: input.isActive }
+								: {}),
+						}),
 				provider_account_id: providerAccount.id,
 			};
 
@@ -1040,13 +1056,14 @@ export const updateWorkspaceChannel = async (
 				throw new Error(`update workspace channel: ${update.error.message}`);
 			}
 
-			if (releasing) {
+			// An identity-unchanged save is not a claim: no route is written.
+			if (releasing && !identityUnchanged) {
 				await deactivatePhoneNumberRouting(admin, {
 					workspaceId: input.workspaceId,
 					channelId: input.channelId,
 					phoneNumberId: nextPhoneNumberId,
 				});
-			} else {
+			} else if (!identityUnchanged) {
 				const routing = await writePhoneNumberRouting(admin, {
 					workspaceId: input.workspaceId,
 					channelId: input.channelId,
@@ -1572,28 +1589,38 @@ export const updateChannelSettingsInSupabase = async (
 		throw new Error(`read target channel: ${targetRow.error.message}`);
 	}
 	const previous = targetRow.data as ChannelIdentitySnapshot;
+	// A save that changes none of the identity columns (number, WABA, display
+	// number, active flag) is not a claim: only the other columns are written,
+	// so the channels → routing trigger does not fire and no route is touched.
+	// Display name, auto-reply and MM API saves never need a Meta check.
+	const identityUnchanged =
+		input.phoneNumberId === previous.phone_number_id &&
+		input.wabaId === previous.waba_id &&
+		(!e164 || e164 === previous.phone_number_e164) &&
+		input.isActive === previous.is_active;
 	// Deactivating without changing the number only releases this channel's
 	// own route: it never needs (or takes) ownership.
 	const releasing =
 		!input.isActive && input.phoneNumberId === previous.phone_number_id;
 	// Never let the channel row take a number another workspace owns: the
 	// claim is checked before the update (the routing trigger fires on it).
-	const claim: PhoneRoutingClaimCheck = releasing
-		? { kind: "skipped" }
-		: await preparePhoneNumberRoutingClaim(admin, {
-				workspaceId,
-				channelId: targetChannelId,
-				phoneNumberId: input.phoneNumberId,
-				wabaId: input.wabaId,
-				verifiedOwnership: input.verifiedPhoneOwnership,
-			});
+	const claim: PhoneRoutingClaimCheck =
+		releasing || identityUnchanged
+			? { kind: "skipped" }
+			: await preparePhoneNumberRoutingClaim(admin, {
+					workspaceId,
+					channelId: targetChannelId,
+					phoneNumberId: input.phoneNumberId,
+					wabaId: input.wabaId,
+					verifiedOwnership: input.verifiedPhoneOwnership,
+				});
 	throwIfRoutingConflict(claim);
 
 	const updatePayload: {
 		display_name: string;
-		is_active: boolean;
-		phone_number_id: string;
-		waba_id: string;
+		is_active?: boolean;
+		phone_number_id?: string;
+		waba_id?: string;
 		phone_number_e164?: string;
 		auto_reply_mode?: "off" | "draft" | "auto_send";
 		auto_reply_agent_id?: string | null;
@@ -1602,14 +1629,18 @@ export const updateChannelSettingsInSupabase = async (
 		mm_api_message_activity_sharing?: boolean;
 	} = {
 		display_name: input.displayName,
-		is_active: input.isActive,
-		phone_number_id: input.phoneNumberId,
-		waba_id: input.wabaId,
+		...(identityUnchanged
+			? {}
+			: {
+					is_active: input.isActive,
+					phone_number_id: input.phoneNumberId,
+					waba_id: input.wabaId,
+				}),
 	};
 
 	// Only update e164 if a non-empty value was provided; otherwise keep the
 	// existing DB value so we don't violate the NOT NULL constraint.
-	if (e164) {
+	if (e164 && !identityUnchanged) {
 		updatePayload.phone_number_e164 = e164;
 	}
 
@@ -1652,14 +1683,15 @@ export const updateChannelSettingsInSupabase = async (
 			}
 
 			// Route webhooks for the number to this workspace — only if it owns
-			// the route (guarded write, never an upsert over another's row).
-			if (releasing) {
+			// the route (guarded write, never an upsert over another's row). An
+			// identity-unchanged save is not a claim: no route is written.
+			if (releasing && !identityUnchanged) {
 				await deactivatePhoneNumberRouting(admin, {
 					workspaceId,
 					channelId: settingsChannelId,
 					phoneNumberId: input.phoneNumberId,
 				});
-			} else {
+			} else if (!identityUnchanged) {
 				const routing = await writePhoneNumberRouting(admin, {
 					workspaceId,
 					channelId: settingsChannelId,

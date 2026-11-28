@@ -75,6 +75,74 @@ export const lookupWorkspaceByPhoneNumberIdInSupabase = async (
 };
 
 /**
+ * Whether a phone number id belongs to a given (verified) workspace, with the
+ * rule pinned webhook storage applies (recordWebhookEventRow): the phone's
+ * active routing row decides; without one, the workspace's own active Meta
+ * channel for the phone wins, even when other workspaces have one too (legacy
+ * numbers the BORD-720 backfill left unrouted); another workspace's channel
+ * alone makes it foreign; no channel anywhere is unknown. Query errors throw.
+ */
+export type PinnedPhoneRouting =
+	| { readonly kind: "owned"; readonly channelId?: string }
+	| { readonly kind: "foreign" }
+	| { readonly kind: "unknown" };
+
+export const readPinnedPhoneRouting = async (
+	admin: SupabaseClient<Database>,
+	input: { readonly workspaceId: string; readonly phoneNumberId: string },
+): Promise<PinnedPhoneRouting> => {
+	// biome-ignore lint/suspicious/noExplicitAny: phone_number_routing not in generated types
+	const routing = await (admin as any)
+		.from("phone_number_routing")
+		.select("workspace_id, channel_id")
+		.eq("phone_number_id", input.phoneNumberId)
+		.eq("is_active", true)
+		.maybeSingle();
+	if (routing.error) {
+		throw new Error(
+			`recordWebhookEventRow: phone routing lookup failed: ${routing.error.message ?? "unknown error"}`,
+		);
+	}
+	if (routing.data) {
+		return routing.data.workspace_id === input.workspaceId
+			? { kind: "owned", channelId: routing.data.channel_id ?? undefined }
+			: { kind: "foreign" };
+	}
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
+	const channels = await (admin as any)
+		.from("channels")
+		.select("workspace_id, id")
+		.eq("phone_number_id", input.phoneNumberId)
+		.eq("provider", "meta_whatsapp_cloud")
+		.eq("is_active", true)
+		.order("created_at", { ascending: false });
+	if (channels.error) {
+		throw new Error(
+			`recordWebhookEventRow: channel routing lookup failed: ${channels.error.message ?? "unknown error"}`,
+		);
+	}
+	const rows = (channels.data ?? []) as ReadonlyArray<{
+		readonly workspace_id?: string | null;
+		readonly id?: string;
+	}>;
+	const own = rows.find((row) => row.workspace_id === input.workspaceId);
+	if (own) return { kind: "owned", channelId: own.id };
+	return rows.length > 0 ? { kind: "foreign" } : { kind: "unknown" };
+};
+
+/** readPinnedPhoneRouting for ingest: a failed lookup is `error`, never a pass. */
+export const lookupPinnedPhoneRoutingInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: { readonly workspaceId: string; readonly phoneNumberId: string },
+): Promise<PinnedPhoneRouting | { readonly kind: "error" }> => {
+	try {
+		return await readPinnedPhoneRouting(admin, input);
+	} catch {
+		return LOOKUP_ERROR;
+	}
+};
+
+/**
  * Template lifecycle webhooks carry the WABA id. Found only when every active
  * Meta channel of the WABA is in one workspace; a shared WABA is not_found.
  */

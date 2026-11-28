@@ -1,18 +1,21 @@
 // F2(a) (review of #1669): API ingest refuses a verified delivery that names
-// another tenant's phone number or WABA. Any workspace admin sets its own
-// signing secret, so it can sign a multi-entry batch: a template update for
-// its own WABA (routing goes by that WABA, the batch has no unambiguous phone)
-// plus a message entry for the victim's phone under the victim's WABA. Without
-// this check the batch was stored in the attacker's workspace and the worker
-// discovered the victim's number there. Synthetic ids only.
+// another tenant's phone number. Any workspace admin sets its own signing
+// secret, so it can sign a multi-entry batch: a template update for its own
+// WABA (routing goes by that WABA, the batch has no unambiguous phone) plus a
+// message entry for the victim's phone. Phones are judged with pinned
+// storage's rule (lookupPinnedPhoneRouting); an entry WABA only when the entry
+// has no phone id. R1/R2 (re-review): legitimate legacy shapes still pass.
+// Synthetic ids only.
 import { createHmac } from "node:crypto";
 import {
 	isSingleTenantSelfHosted,
 	listActiveWorkspacesOwningWabas,
+	lookupPinnedPhoneRouting,
 	lookupWorkspaceByPhoneNumberId,
 	lookupWorkspaceByWabaId,
 	queueOutboxJob,
 	recordWebhookEvent,
+	resolveDeploymentMode,
 	resolveWorkspaceSecret,
 } from "@repo/database";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -29,9 +32,17 @@ const VICTIM_WABA = "2000000000000101";
 const ATTACKER_PHONE = "1000000000000202";
 const VICTIM_PHONE = "1000000000000101";
 const UNROUTED_PHONE = "1000000000000303";
+const SHARED_LEGACY_PHONE = "1000000000000404";
 const SECRET = "attacker-own-signing-value";
 
-const PHONE_OWNER: Record<string, string> = {
+// Active Meta channels per phone (no routing rows unless ROUTED says so).
+const PHONE_CHANNELS: Record<string, readonly string[]> = {
+	[ATTACKER_PHONE]: [ATTACKER],
+	[VICTIM_PHONE]: [VICTIM],
+	// R1: BORD-720 left it unrouted; both workspaces have an active channel.
+	[SHARED_LEGACY_PHONE]: [ATTACKER, VICTIM],
+};
+const ROUTED: Record<string, string> = {
 	[ATTACKER_PHONE]: ATTACKER,
 	[VICTIM_PHONE]: VICTIM,
 };
@@ -81,13 +92,13 @@ const messageEntry = (wabaId: string, phoneNumberId: string) => ({
 const envelope = (...entry: unknown[]) =>
 	JSON.stringify({ object: "whatsapp_business_account", entry });
 
-const post = (body: string, hint = ATTACKER) =>
+const post = (body: string, hint = ATTACKER, secret = SECRET) =>
 	POST(
 		new Request(`http://localhost/webhooks/meta?w=${hint}`, {
 			method: "POST",
 			headers: {
 				"content-type": "application/json",
-				"x-hub-signature-256": `sha256=${createHmac("sha256", SECRET).update(body).digest("hex")}`,
+				"x-hub-signature-256": `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`,
 			},
 			body,
 		}),
@@ -98,18 +109,36 @@ beforeEach(() => {
 	vi.mocked(recordWebhookEvent).mockClear();
 	vi.mocked(queueOutboxJob).mockClear();
 	vi.mocked(isSingleTenantSelfHosted).mockResolvedValue(false);
-	// The attacker's workspace secret is the attacker's own value.
+	vi.mocked(resolveDeploymentMode).mockResolvedValue("hosted");
 	vi.mocked(resolveWorkspaceSecret).mockImplementation(
 		async (kind: string, workspaceId: string) =>
 			kind === "webhook-signing-secret" && workspaceId === ATTACKER
 				? SECRET
 				: undefined,
 	);
+	// BORD-1131 tri-state lookup: routing row, else exactly one workspace.
 	vi.mocked(lookupWorkspaceByPhoneNumberId).mockImplementation(
-		async (id: string) =>
-			PHONE_OWNER[id]
-				? { kind: "found", workspaceId: PHONE_OWNER[id] }
-				: { kind: "not_found" },
+		async (id: string) => {
+			const owner =
+				ROUTED[id] ??
+				(PHONE_CHANNELS[id]?.length === 1 ? PHONE_CHANNELS[id][0] : undefined);
+			return owner
+				? { kind: "found", workspaceId: owner }
+				: { kind: "not_found" };
+		},
+	);
+	// Pinned storage's rule (packages/database readPinnedPhoneRouting).
+	vi.mocked(lookupPinnedPhoneRouting).mockImplementation(
+		async ({ workspaceId, phoneNumberId }) => {
+			if (ROUTED[phoneNumberId]) {
+				return ROUTED[phoneNumberId] === workspaceId
+					? { kind: "owned" }
+					: { kind: "foreign" };
+			}
+			const channels = PHONE_CHANNELS[phoneNumberId] ?? [];
+			if (channels.includes(workspaceId)) return { kind: "owned" };
+			return channels.length > 0 ? { kind: "foreign" } : { kind: "unknown" };
+		},
 	);
 	vi.mocked(lookupWorkspaceByWabaId).mockImplementation(async (id: string) =>
 		WABA_OWNERS[id]?.length === 1
@@ -124,15 +153,15 @@ beforeEach(() => {
 	);
 });
 
-const expectRefused = async (response: Response) => {
+const expectRefused = async (response: Response, stage = "verify_routing") => {
 	expect(response.status).toBe(503);
-	expect(await response.json()).toMatchObject({ stage: "verify_routing" });
+	expect(await response.json()).toMatchObject({ stage });
 	expect(recordWebhookEvent).not.toHaveBeenCalled();
 	expect(queueOutboxJob).not.toHaveBeenCalled();
 };
 
-describe("F2(a): every routing id of a verified delivery must be the verifying workspace's", () => {
-	it("refuses the review's batch: own template entry + the victim's unrouted phone under the victim's WABA", async () => {
+describe("F2(a): every phone of a verified delivery must be the verifying workspace's", () => {
+	it("refuses the review's batch: own template entry + the victim's unrouted phone", async () => {
 		await expectRefused(
 			await post(
 				envelope(
@@ -144,8 +173,6 @@ describe("F2(a): every routing id of a verified delivery must be the verifying w
 	});
 
 	it("refuses a batch hiding the victim's routed phone next to the attacker's own", async () => {
-		// Two phone ids: no unambiguous phone, so routing goes by the template
-		// WABA and the attacker's secret verifies the whole batch.
 		await expectRefused(
 			await post(
 				envelope(
@@ -157,12 +184,13 @@ describe("F2(a): every routing id of a verified delivery must be the verifying w
 		);
 	});
 
-	it("refuses the attacker's own phone filed under the victim's WABA", async () => {
+	it("refuses a phone-less entry for a WABA only another workspace uses", async () => {
 		await expectRefused(
 			await post(
 				envelope(
 					templateEntry(ATTACKER_WABA),
-					messageEntry(VICTIM_WABA, ATTACKER_PHONE),
+					templateEntry(VICTIM_WABA),
+					messageEntry(ATTACKER_WABA, ATTACKER_PHONE),
 				),
 			),
 		);
@@ -175,7 +203,7 @@ describe("F2(a): every routing id of a verified delivery must be the verifying w
 	});
 
 	it("refuses when a routing lookup fails (retriable, never a pass)", async () => {
-		vi.mocked(listActiveWorkspacesOwningWabas).mockResolvedValueOnce({
+		vi.mocked(lookupPinnedPhoneRouting).mockResolvedValueOnce({
 			kind: "error",
 		});
 		await expectRefused(
@@ -183,6 +211,7 @@ describe("F2(a): every routing id of a verified delivery must be the verifying w
 				envelope(
 					templateEntry(ATTACKER_WABA),
 					messageEntry(ATTACKER_WABA, ATTACKER_PHONE),
+					messageEntry(ATTACKER_WABA, SHARED_LEGACY_PHONE),
 				),
 			),
 		);
@@ -224,14 +253,6 @@ describe("F2(a): every routing id of a verified delivery must be the verifying w
 		expect(queueOutboxJob).toHaveBeenCalledTimes(1);
 	});
 
-	it("accepts a WABA no active channel names when its phone is the workspace's", async () => {
-		const response = await post(
-			envelope(messageEntry("2000000000000909", ATTACKER_PHONE)),
-		);
-
-		expect(response.status).toBe(200);
-	});
-
 	it("single-tenant self-hosted: a phone routed nowhere passes (discovery), a foreign one does not", async () => {
 		vi.mocked(isSingleTenantSelfHosted).mockResolvedValue(true);
 		expect(
@@ -252,7 +273,86 @@ describe("F2(a): every routing id of a verified delivery must be the verifying w
 	});
 });
 
+describe("re-review regressions: legitimate legacy shapes pass", () => {
+	it("R1: a phone on two workspaces' active channels with no route is the verifying workspace's", async () => {
+		// The tri-state lookup is ambiguous (not_found), so the ?w= hint picks the
+		// secret; pinned storage then accepts it because the workspace's own
+		// active channel wins. Ingest must apply the same rule.
+		const response = await post(
+			envelope(messageEntry(ATTACKER_WABA, SHARED_LEGACY_PHONE)),
+		);
+
+		expect(response.status).toBe(200);
+		expect(recordWebhookEvent).toHaveBeenCalledWith(
+			expect.objectContaining({
+				workspaceId: ATTACKER,
+				phoneNumberId: SHARED_LEGACY_PHONE,
+			}),
+		);
+	});
+
+	it("R2: a message entry under a WABA used by another workspace (stale channel waba_id) passes on its phone", async () => {
+		const response = await post(
+			envelope(messageEntry(VICTIM_WABA, ATTACKER_PHONE)),
+		);
+
+		expect(response.status).toBe(200);
+		expect(queueOutboxJob).toHaveBeenCalledTimes(1);
+	});
+
+	it("R2: a WABA no active channel names passes when its entry carries the workspace's phone", async () => {
+		expect(
+			(await post(envelope(messageEntry("2000000000000909", ATTACKER_PHONE))))
+				.status,
+		).toBe(200);
+	});
+});
+
+describe("SELF_HOSTED refused by the fail-safe", () => {
+	it("answers 503 (retried) instead of a lost 200 when the delivery cannot be verified", async () => {
+		vi.mocked(resolveDeploymentMode).mockResolvedValue("self_hosted_refused");
+		const errors = vi
+			.spyOn(console, "error")
+			.mockImplementation(() => undefined);
+
+		await expectRefused(
+			await post(
+				envelope(messageEntry(ATTACKER_WABA, ATTACKER_PHONE)),
+				ATTACKER,
+				"platform-secret-the-workspace-no-longer-gets",
+			),
+			"self_hosted_refused",
+		);
+		await post(
+			envelope(messageEntry(ATTACKER_WABA, ATTACKER_PHONE)),
+			ATTACKER,
+			"platform-secret-the-workspace-no-longer-gets",
+		);
+		const loud = errors.mock.calls.filter(([line]) =>
+			String(line).includes("self_hosted_refused"),
+		);
+		expect(loud.length).toBeGreaterThanOrEqual(2);
+		errors.mockRestore();
+	});
+});
+
 describe("collectDeliveryRoutingIds", () => {
+	it("checks the WABA only of entries without phone ids", () => {
+		expect(
+			collectDeliveryRoutingIds({
+				entry: [
+					templateEntry(ATTACKER_WABA),
+					messageEntry(VICTIM_WABA, ATTACKER_PHONE),
+				],
+			}),
+		).toEqual({
+			phoneNumberIds: [ATTACKER_PHONE],
+			phonelessEntryWabaIds: [ATTACKER_WABA],
+			entryIdCount: 2,
+			malformed: false,
+		});
+	});
+
 	it("reads waba_info, not the business id, for an account-level-only entry", () => {
 		expect(
 			collectDeliveryRoutingIds({
@@ -270,32 +370,7 @@ describe("collectDeliveryRoutingIds", () => {
 						],
 					},
 				],
-			}),
-		).toEqual({
-			phoneNumberIds: [],
-			wabaIds: [ATTACKER_WABA],
-			malformed: false,
-		});
-	});
-
-	it("keeps entry.id when the entry mixes in non-account changes", () => {
-		const ids = collectDeliveryRoutingIds({
-			entry: [
-				{
-					id: VICTIM_WABA,
-					changes: [
-						{
-							field: "account_update",
-							value: { waba_info: { waba_id: ATTACKER_WABA } },
-						},
-						messageEntry(VICTIM_WABA, ATTACKER_PHONE).changes[0],
-					],
-				},
-			],
-		});
-		expect(ids.wabaIds).toEqual(
-			expect.arrayContaining([ATTACKER_WABA, VICTIM_WABA]),
-		);
-		expect(ids.phoneNumberIds).toEqual([ATTACKER_PHONE]);
+			}).phonelessEntryWabaIds,
+		).toEqual([ATTACKER_WABA]);
 	});
 });

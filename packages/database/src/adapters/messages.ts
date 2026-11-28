@@ -1115,7 +1115,7 @@ export const ensureChannelForSignal = async (
 	// of a number this workspace does not already have. A payload can name any
 	// number, so discovery would be a first claim on numbers nobody routes yet.
 	// Only a single-tenant self-hosted install discovers (deployment-mode.ts).
-	const singleTenant = await isSingleTenantSelfHosted(admin);
+	const singleTenant = await isSingleTenantSelfHosted(admin, workspaceId);
 
 	if (!channelId && !singleTenant) {
 		throw new Error(SIGNAL_PHONE_NOT_ROUTED_ERROR);

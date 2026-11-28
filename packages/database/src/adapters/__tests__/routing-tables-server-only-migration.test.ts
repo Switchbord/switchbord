@@ -50,11 +50,28 @@ describe("routing tables server-only migration", () => {
 		expect(sql).not.toMatch(/\bgrant\b/i);
 	});
 
-	it("is drift-safe and bounded: catalog lookups, NOTICE on absence, a lock timeout", () => {
-		expect(sql).toMatch(/left join pg_class c/);
+	it("is drift-safe: catalog lookup and NOTICE when a table is absent", () => {
+		expect(sql).toMatch(/from pg_class c/);
 		expect(sql).toMatch(/raise notice/);
-		expect(sql).toMatch(/set local lock_timeout = '5s'/);
 		expect(migration).toMatch(/NOT APPLIED AUTOMATICALLY/);
+	});
+
+	it("locks one table per short transaction (never waits for a lock while holding one)", () => {
+		const transactions = sql
+			.split(/^begin;$/m)
+			.slice(1)
+			.map((chunk) => chunk.slice(0, chunk.indexOf("commit;")));
+		expect(transactions).toHaveLength(TABLES.length);
+		for (const [index, table] of TABLES.entries()) {
+			const transaction = transactions[index];
+			expect(transaction).toContain(`v_tbl constant text := '${table}'`);
+			for (const other of TABLES.filter((name) => name !== table)) {
+				expect(transaction).not.toContain(`'${other}'`);
+			}
+			const timeout = /set local lock_timeout = '(\d+)s'/.exec(transaction);
+			expect(Number(timeout?.[1])).toBeGreaterThan(0);
+			expect(Number(timeout?.[1])).toBeLessThanOrEqual(2);
+		}
 	});
 });
 

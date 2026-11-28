@@ -30,9 +30,12 @@
 -- migration is what closes direct PostgREST writes.
 --
 -- Drift-safe and idempotent: a missing table or policy is skipped with a
--- NOTICE, and a second run changes nothing. DROP/CREATE POLICY takes a short
--- ACCESS EXCLUSIVE lock on the table; lock_timeout keeps it from queueing
--- behind long transactions (re-run if it times out).
+-- NOTICE, and a second run changes nothing (a partial run is completed by
+-- re-running). One short transaction per table: DROP/CREATE POLICY take an
+-- ACCESS EXCLUSIVE lock on that table only, and it is released before the
+-- next table's transaction waits for its own lock; lock_timeout = 2s makes a
+-- transaction give up instead of queueing behind a long one (re-run if it
+-- times out).
 --
 -- Verify after applying (read-only):
 --   select table_name, grantee, privilege_type
@@ -48,69 +51,173 @@
 --      and tablename in ('channels', 'whatsapp_provider_accounts', 'phone_number_routing');
 --   -- expected: only SELECT policies for authenticated
 
+-- ── public.channels ──
 begin;
 
-set local lock_timeout = '5s';
+set local lock_timeout = '2s';
 
 do $$
 declare
-  t record;
-  v_obj text;
+  v_tbl constant text := 'channels';
+  v_write_policy constant text := 'channels workspace access';
+  v_read_policy constant text := 'channels workspace read';
+  v_obj text := format('public.%I', v_tbl);
   v_privs text := 'insert, update, delete, truncate, references, trigger';
 begin
   if current_setting('server_version_num')::int >= 170000 then
     v_privs := v_privs || ', maintain';
   end if;
 
-  for t in
-    select s.tbl, s.write_policy, s.read_policy, c.oid
-      from (values
-        ('channels', 'channels workspace access', 'channels workspace read'),
-        ('whatsapp_provider_accounts',
-         'whatsapp_provider_accounts workspace access',
-         'whatsapp_provider_accounts workspace read'),
-        ('phone_number_routing', null, null)
-      ) as s (tbl, write_policy, read_policy)
-      left join pg_class c
-        on c.relname = s.tbl
+  if not exists (
+    select 1 from pg_class c
+     where c.relname = v_tbl
        and c.relnamespace = 'public'::regnamespace
        and c.relkind in ('r', 'p')
-     order by s.tbl
-  loop
-    v_obj := format('public.%I', t.tbl);
+  ) then
+    raise notice 'routing write lockdown: table % not present; skipped', v_obj;
+    return;
+  end if;
 
-    if t.oid is null then
-      raise notice 'routing write lockdown: table % not present; skipped', v_obj;
-      continue;
+  if v_write_policy is not null then
+    if exists (
+      select 1 from pg_policies
+       where schemaname = 'public'
+         and tablename = v_tbl
+         and policyname = v_write_policy
+    ) then
+      execute format('drop policy %I on %s', v_write_policy, v_obj);
     end if;
-
-    if t.write_policy is not null then
-      if exists (
-        select 1 from pg_policies
-         where schemaname = 'public'
-           and tablename = t.tbl
-           and policyname = t.write_policy
-      ) then
-        execute format('drop policy %I on %s', t.write_policy, v_obj);
-      end if;
-      if not exists (
-        select 1 from pg_policies
-         where schemaname = 'public'
-           and tablename = t.tbl
-           and policyname = t.read_policy
-      ) then
-        execute format(
-          'create policy %I on %s for select to authenticated using (app.has_workspace_access(workspace_id))',
-          t.read_policy,
-          v_obj
-        );
-      end if;
+    if not exists (
+      select 1 from pg_policies
+       where schemaname = 'public'
+         and tablename = v_tbl
+         and policyname = v_read_policy
+    ) then
+      execute format(
+        'create policy %I on %s for select to authenticated using (app.has_workspace_access(workspace_id))',
+        v_read_policy,
+        v_obj
+      );
     end if;
+  end if;
 
-    -- table-level REVOKE also removes the matching column-level grants
-    execute format('revoke %s on table %s from public, anon, authenticated', v_privs, v_obj);
-    execute format('revoke all on table %s from anon', v_obj);
-  end loop;
+  -- table-level REVOKE also removes the matching column-level grants
+  execute format('revoke %s on table %s from public, anon, authenticated', v_privs, v_obj);
+  execute format('revoke all on table %s from anon', v_obj);
+end $$;
+
+commit;
+
+-- ── public.whatsapp_provider_accounts ──
+begin;
+
+set local lock_timeout = '2s';
+
+do $$
+declare
+  v_tbl constant text := 'whatsapp_provider_accounts';
+  v_write_policy constant text := 'whatsapp_provider_accounts workspace access';
+  v_read_policy constant text := 'whatsapp_provider_accounts workspace read';
+  v_obj text := format('public.%I', v_tbl);
+  v_privs text := 'insert, update, delete, truncate, references, trigger';
+begin
+  if current_setting('server_version_num')::int >= 170000 then
+    v_privs := v_privs || ', maintain';
+  end if;
+
+  if not exists (
+    select 1 from pg_class c
+     where c.relname = v_tbl
+       and c.relnamespace = 'public'::regnamespace
+       and c.relkind in ('r', 'p')
+  ) then
+    raise notice 'routing write lockdown: table % not present; skipped', v_obj;
+    return;
+  end if;
+
+  if v_write_policy is not null then
+    if exists (
+      select 1 from pg_policies
+       where schemaname = 'public'
+         and tablename = v_tbl
+         and policyname = v_write_policy
+    ) then
+      execute format('drop policy %I on %s', v_write_policy, v_obj);
+    end if;
+    if not exists (
+      select 1 from pg_policies
+       where schemaname = 'public'
+         and tablename = v_tbl
+         and policyname = v_read_policy
+    ) then
+      execute format(
+        'create policy %I on %s for select to authenticated using (app.has_workspace_access(workspace_id))',
+        v_read_policy,
+        v_obj
+      );
+    end if;
+  end if;
+
+  -- table-level REVOKE also removes the matching column-level grants
+  execute format('revoke %s on table %s from public, anon, authenticated', v_privs, v_obj);
+  execute format('revoke all on table %s from anon', v_obj);
+end $$;
+
+commit;
+
+-- ── public.phone_number_routing ──
+begin;
+
+set local lock_timeout = '2s';
+
+do $$
+declare
+  v_tbl constant text := 'phone_number_routing';
+  v_write_policy constant text := null;
+  v_read_policy constant text := null;
+  v_obj text := format('public.%I', v_tbl);
+  v_privs text := 'insert, update, delete, truncate, references, trigger';
+begin
+  if current_setting('server_version_num')::int >= 170000 then
+    v_privs := v_privs || ', maintain';
+  end if;
+
+  if not exists (
+    select 1 from pg_class c
+     where c.relname = v_tbl
+       and c.relnamespace = 'public'::regnamespace
+       and c.relkind in ('r', 'p')
+  ) then
+    raise notice 'routing write lockdown: table % not present; skipped', v_obj;
+    return;
+  end if;
+
+  if v_write_policy is not null then
+    if exists (
+      select 1 from pg_policies
+       where schemaname = 'public'
+         and tablename = v_tbl
+         and policyname = v_write_policy
+    ) then
+      execute format('drop policy %I on %s', v_write_policy, v_obj);
+    end if;
+    if not exists (
+      select 1 from pg_policies
+       where schemaname = 'public'
+         and tablename = v_tbl
+         and policyname = v_read_policy
+    ) then
+      execute format(
+        'create policy %I on %s for select to authenticated using (app.has_workspace_access(workspace_id))',
+        v_read_policy,
+        v_obj
+      );
+    end if;
+  end if;
+
+  -- table-level REVOKE also removes the matching column-level grants
+  execute format('revoke %s on table %s from public, anon, authenticated', v_privs, v_obj);
+  execute format('revoke all on table %s from anon', v_obj);
 end $$;
 
 commit;

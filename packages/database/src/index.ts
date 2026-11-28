@@ -577,7 +577,11 @@ export {
 	type MessageCategory,
 } from "./classifier";
 // Fail-safe single-tenant decision behind every SELF_HOSTED relaxation.
-export { isSingleTenantSelfHosted } from "./deployment-mode";
+export {
+	type DeploymentMode,
+	isSingleTenantSelfHosted,
+	resolveDeploymentMode,
+} from "./deployment-mode";
 export { AuthError, DatabaseError, NotFoundError } from "./errors";
 export * from "./impl";
 // BORD-130: Bulk contact operations

@@ -4,24 +4,42 @@ import type { Database } from "../types";
 import {
 	isSingleTenantSelfHosted,
 	resetDeploymentModeCache,
+	resolveDeploymentMode,
 } from "./deployment-mode";
 
-const adminWithWorkspaces = (
-	count: number | null,
-	error: { message: string } | null = null,
+/** workspace_members rows; `fail` makes every query error. */
+const membersAdmin = (
+	members: ReadonlyArray<{ readonly workspace_id: string }>,
+	options: { readonly fail?: boolean } = {},
 ) => {
-	const select = vi.fn(async () => ({ count, error, data: null }));
+	const queries = vi.fn();
+	const from = (table: string) => {
+		expect(table).toBe("workspace_members");
+		let excluded: string | undefined;
+		const chain = {
+			select: () => chain,
+			neq: (_column: string, value: string) => {
+				excluded = value;
+				return chain;
+			},
+			limit: () => chain,
+			maybeSingle: async () => {
+				queries();
+				if (options.fail) return { data: null, error: { message: "boom" } };
+				const row = members.find((m) => m.workspace_id !== excluded) ?? null;
+				return { data: row, error: null };
+			},
+		};
+		return chain;
+	};
 	return {
-		admin: {
-			from: vi.fn(() => ({ select })),
-		} as unknown as SupabaseClient<Database>,
-		select,
+		admin: { from } as unknown as SupabaseClient<Database>,
+		queries,
 	};
 };
 
 beforeEach(() => {
 	resetDeploymentModeCache();
-	vi.spyOn(console, "warn").mockImplementation(() => undefined);
 });
 
 afterEach(() => {
@@ -29,52 +47,100 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-describe("isSingleTenantSelfHosted (fail safe)", () => {
-	it("is false without SELF_HOSTED=true, with no database read", async () => {
-		const { admin, select } = adminWithWorkspaces(1);
-		await expect(isSingleTenantSelfHosted(admin)).resolves.toBe(false);
-		expect(select).not.toHaveBeenCalled();
+describe("resolveDeploymentMode (fail safe)", () => {
+	it("is hosted without SELF_HOSTED=true, with no database read", async () => {
+		const { admin, queries } = membersAdmin([{ workspace_id: "ws-1" }]);
+		await expect(resolveDeploymentMode(admin)).resolves.toBe("hosted");
+		expect(queries).not.toHaveBeenCalled();
 	});
 
-	it("is true for SELF_HOSTED=true with at most one workspace", async () => {
+	it("a fresh install is single tenant: the seeded member-less workspace does not count", async () => {
+		// 20260322120000 seeds "default" with no member; /create-workspace adds
+		// the real one, so the database holds two workspaces but one with members.
 		vi.stubEnv("SELF_HOSTED", "true");
-		await expect(
-			isSingleTenantSelfHosted(adminWithWorkspaces(1).admin),
-		).resolves.toBe(true);
+		const { admin } = membersAdmin([
+			{ workspace_id: "ws-real" },
+			{ workspace_id: "ws-real" },
+		]);
+		await expect(isSingleTenantSelfHosted(admin, "ws-real")).resolves.toBe(
+			true,
+		);
 		resetDeploymentModeCache();
 		await expect(
-			isSingleTenantSelfHosted(adminWithWorkspaces(0).admin),
+			isSingleTenantSelfHosted(membersAdmin([]).admin),
 		).resolves.toBe(true);
 	});
 
-	it("refuses SELF_HOSTED=true on a multi-tenant database", async () => {
+	it("refuses SELF_HOSTED=true when two workspaces have members, and says so every time", async () => {
 		vi.stubEnv("SELF_HOSTED", "true");
-		await expect(
-			isSingleTenantSelfHosted(adminWithWorkspaces(2).admin),
-		).resolves.toBe(false);
-	});
+		const errors = vi
+			.spyOn(console, "error")
+			.mockImplementation(() => undefined);
+		const { admin } = membersAdmin([
+			{ workspace_id: "ws-a" },
+			{ workspace_id: "ws-b" },
+		]);
 
-	it("refuses when the workspaces cannot be counted", async () => {
-		vi.stubEnv("SELF_HOSTED", "true");
-		await expect(
-			isSingleTenantSelfHosted(
-				adminWithWorkspaces(null, { message: "boom" }).admin,
+		await expect(resolveDeploymentMode(admin)).resolves.toBe(
+			"self_hosted_refused",
+		);
+		await expect(resolveDeploymentMode(admin)).resolves.toBe(
+			"self_hosted_refused",
+		);
+		expect(
+			errors.mock.calls.filter(([line]) =>
+				String(line).includes("deployment_mode.self_hosted_refused"),
 			),
-		).resolves.toBe(false);
-		resetDeploymentModeCache();
-		const throwing = {
-			from: () => {
-				throw new Error("network");
-			},
-		} as unknown as SupabaseClient<Database>;
-		await expect(isSingleTenantSelfHosted(throwing)).resolves.toBe(false);
+		).toHaveLength(2);
 	});
 
-	it("caches the answer", async () => {
+	it("SELF_HOSTED_WORKSPACE_ID applies the relaxations to that workspace only", async () => {
 		vi.stubEnv("SELF_HOSTED", "true");
-		const { admin, select } = adminWithWorkspaces(1);
-		await isSingleTenantSelfHosted(admin);
-		await isSingleTenantSelfHosted(admin);
-		expect(select).toHaveBeenCalledTimes(1);
+		vi.stubEnv("SELF_HOSTED_WORKSPACE_ID", "ws-own");
+		vi.spyOn(console, "error").mockImplementation(() => undefined);
+		const { admin, queries } = membersAdmin([
+			{ workspace_id: "ws-own" },
+			{ workspace_id: "ws-other" },
+		]);
+
+		await expect(isSingleTenantSelfHosted(admin, "ws-own")).resolves.toBe(true);
+		await expect(resolveDeploymentMode(admin, "ws-other")).resolves.toBe(
+			"self_hosted_refused",
+		);
+		expect(queries).not.toHaveBeenCalled();
+	});
+
+	it("refuses when the members cannot be counted, and never caches that", async () => {
+		vi.stubEnv("SELF_HOSTED", "true");
+		vi.spyOn(console, "error").mockImplementation(() => undefined);
+		const failing = membersAdmin([{ workspace_id: "ws-1" }], { fail: true });
+		await expect(resolveDeploymentMode(failing.admin)).resolves.toBe(
+			"self_hosted_refused",
+		);
+		await expect(resolveDeploymentMode(failing.admin)).resolves.toBe(
+			"self_hosted_refused",
+		);
+		expect(failing.queries).toHaveBeenCalledTimes(2);
+
+		const healthy = membersAdmin([{ workspace_id: "ws-1" }]);
+		await expect(resolveDeploymentMode(healthy.admin)).resolves.toBe(
+			"single_tenant",
+		);
+	});
+
+	it("caches a successful count for a few seconds only", async () => {
+		vi.useFakeTimers();
+		try {
+			vi.stubEnv("SELF_HOSTED", "true");
+			const { admin, queries } = membersAdmin([{ workspace_id: "ws-1" }]);
+			await resolveDeploymentMode(admin);
+			await resolveDeploymentMode(admin);
+			const afterFirst = queries.mock.calls.length;
+			vi.advanceTimersByTime(6_000);
+			await resolveDeploymentMode(admin);
+			expect(queries.mock.calls.length).toBeGreaterThan(afterFirst);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

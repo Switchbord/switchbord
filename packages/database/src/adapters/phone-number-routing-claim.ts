@@ -225,7 +225,10 @@ export const preparePhoneNumberRoutingClaim = async (
 	const route = await readRoute(admin, input.phoneNumberId);
 	if (!route) {
 		// Rule 3: in hosted mode a first claim needs the Meta proof too.
-		if (!proven && !(await isSingleTenantSelfHosted(admin))) {
+		if (
+			!proven &&
+			!(await isSingleTenantSelfHosted(admin, input.workspaceId))
+		) {
 			return { kind: "conflict", reason: PHONE_OWNERSHIP_UNVERIFIED_ERROR };
 		}
 		return { kind: "available" };

@@ -3,6 +3,7 @@
 // workspace must be the workspace whose secret verified the delivery.
 import { createHmac } from "node:crypto";
 import {
+	lookupPinnedPhoneRouting,
 	lookupWorkspaceByPhoneNumberId,
 	lookupWorkspaceByWabaId,
 	queueOutboxJob,
@@ -115,6 +116,17 @@ const mockPhoneLookup = (result: Lookup) => {
 			: result === "error"
 				? { kind: "error" }
 				: { kind: "not_found" },
+	);
+	// Pinned storage's rule, as ingest's D-7 check applies it.
+	vi.mocked(lookupPinnedPhoneRouting).mockImplementation(
+		async ({ workspaceId }) =>
+			typeof result === "object"
+				? result.found === workspaceId
+					? { kind: "owned" }
+					: { kind: "foreign" }
+				: result === "error"
+					? { kind: "error" }
+					: { kind: "unknown" },
 	);
 };
 

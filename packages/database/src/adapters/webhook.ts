@@ -86,6 +86,7 @@ import {
 	type InboundEffectGate,
 	resolveInboundEffectGate,
 } from "./webhook-inbound-effects";
+import { readPinnedPhoneRouting } from "./webhook-routing";
 // BORD-297: centralised template field handlers (message_template_*, template_category_*)
 import { processTemplateFieldChangesInSupabase } from "./webhook-templates";
 import {
@@ -1154,45 +1155,12 @@ const resolvePinnedPhoneChannelId = async (
 	admin: SupabaseClient<Database>,
 	input: { readonly workspaceId: string; readonly phoneNumberId: string },
 ): Promise<string | undefined> => {
-	// biome-ignore lint/suspicious/noExplicitAny: phone_number_routing not in generated types
-	const routing = await (admin as any)
-		.from("phone_number_routing")
-		.select("workspace_id, channel_id")
-		.eq("phone_number_id", input.phoneNumberId)
-		.eq("is_active", true)
-		.maybeSingle();
-	if (routing.error) {
-		throw new Error(
-			`recordWebhookEventRow: phone routing lookup failed: ${routing.error.message ?? "unknown error"}`,
-		);
+	// The same rule API ingest checks every phone id with (readPinnedPhoneRouting).
+	const routing = await readPinnedPhoneRouting(admin, input);
+	if (routing.kind === "owned") {
+		return routing.channelId;
 	}
-	if (routing.data) {
-		if (routing.data.workspace_id !== input.workspaceId) {
-			throw new Error(
-				`recordWebhookEventRow: phone_number_id ${PINNED_ROUTING_MISMATCH}`,
-			);
-		}
-		return routing.data.channel_id ?? undefined;
-	}
-	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
-	const channels = await (admin as any)
-		.from("channels")
-		.select("workspace_id, id")
-		.eq("phone_number_id", input.phoneNumberId)
-		.eq("provider", "meta_whatsapp_cloud")
-		.eq("is_active", true)
-		.order("created_at", { ascending: false });
-	if (channels.error) {
-		throw new Error(
-			`recordWebhookEventRow: channel routing lookup failed: ${channels.error.message ?? "unknown error"}`,
-		);
-	}
-	const rows = (channels.data ?? []) as PinnedChannelRow[];
-	const own = rows.find((row) => row.workspace_id === input.workspaceId);
-	if (own) {
-		return own.id;
-	}
-	if (rows.length > 0) {
+	if (routing.kind === "foreign") {
 		throw new Error(
 			`recordWebhookEventRow: phone_number_id ${PINNED_ROUTING_MISMATCH}`,
 		);

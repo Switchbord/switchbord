@@ -9,6 +9,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import {
 	listActiveWorkspacesOwningWabas,
+	lookupPinnedPhoneRouting,
 	lookupWorkspaceByPhoneNumberId,
 	lookupWorkspaceByWabaId,
 	queueOutboxJob,
@@ -167,6 +168,14 @@ describe("BORD-1131: a mixed batch signed by the attacker is pinned to the attac
 			OWNER[id]
 				? { kind: "found", workspaceId: OWNER[id] }
 				: { kind: "not_found" },
+		);
+		vi.mocked(lookupPinnedPhoneRouting).mockImplementation(
+			async ({ workspaceId, phoneNumberId }) =>
+				OWNER[phoneNumberId]
+					? OWNER[phoneNumberId] === workspaceId
+						? { kind: "owned" }
+						: { kind: "foreign" }
+					: { kind: "unknown" },
 		);
 		vi.mocked(listActiveWorkspacesOwningWabas).mockImplementation(
 			async (ids: readonly string[]) => ({

@@ -432,7 +432,8 @@ const readManagementToken = async (
 	// The env token stands in for the workspace's own token only on a
 	// single-tenant self-hosted deployment (fail safe: see deployment-mode.ts).
 	const envToken = keys().WHATSAPP_META_ACCESS_TOKEN?.trim();
-	if (!envToken || !(await isSingleTenantSelfHosted(admin))) return undefined;
+	if (!envToken || !(await isSingleTenantSelfHosted(admin, input.workspaceId)))
+		return undefined;
 	return { accessToken: envToken };
 };
 
