@@ -29,6 +29,8 @@ const widget = {
 	mmApiTosSignedAt: null,
 	mmApiMessageActivitySharing: true,
 	websiteWidget: {
+		// The adapters always resolve the widget's own workspace.
+		workspaceId: "ws-1",
 		slug: "switchbord-support",
 		isEnabled: true,
 		allowedOrigins: ["https://switchbord.ai"],
@@ -210,6 +212,74 @@ describe("website widget public API", () => {
 		expect(secureApiWithWorkspaceLimit).toHaveBeenCalledWith(
 			expect.any(Request),
 			"ws-1",
+			expect.objectContaining({ requestsPerMinute: 120 }),
+		);
+	});
+
+	it("does not spend a workspace's widget rate limit on a slug that does not resolve", async () => {
+		vi.mocked(secureApiWithWorkspaceLimit).mockClear();
+		vi.mocked(
+			db.getWebsiteWidgetChannelBySlugForWorkspace,
+		).mockResolvedValueOnce(null);
+		vi.mocked(db.getWebsiteWidgetChannelPublicBySlug).mockResolvedValueOnce(
+			null,
+		);
+		const bogus = { params: Promise.resolve({ slug: "no-such-widget" }) };
+		const url =
+			"https://api.switchbord.ai/api/v1/widgets/no-such-widget/config";
+
+		const hinted = await getWidgetConfig(
+			request(url, {
+				headers: {
+					"x-switchbord-workspace-id": "ws-victim",
+					origin: "https://switchbord.ai",
+				},
+			}),
+			bogus,
+		);
+		const unhinted = await getWidgetConfig(
+			publicRequest(url, { headers: { origin: "https://switchbord.ai" } }),
+			bogus,
+		);
+
+		expect(hinted.status).toBe(404);
+		expect(await hinted.json()).toEqual({ error: "widget_not_found" });
+		expect(unhinted.status).toBe(404);
+		expect(db.getWebsiteWidgetChannelBySlugForWorkspace).toHaveBeenCalledWith(
+			"ws-victim",
+			"no-such-widget",
+		);
+		expect(securePublicApi).toHaveBeenCalled();
+		expect(secureApiWithWorkspaceLimit).not.toHaveBeenCalled();
+	});
+
+	it("keys the widget rate limit on the widget's workspace, not the header", async () => {
+		vi.mocked(secureApiWithWorkspaceLimit).mockClear();
+		vi.mocked(
+			db.getWebsiteWidgetChannelBySlugForWorkspace,
+		).mockResolvedValueOnce({
+			...widget,
+			websiteWidget: { ...widget.websiteWidget, workspaceId: "ws-widget" },
+		});
+
+		const response = await getWidgetConfig(
+			request(
+				"https://api.switchbord.ai/api/v1/widgets/switchbord-support/config",
+				{
+					headers: {
+						"x-switchbord-workspace-id": "ws-header",
+						origin: "https://switchbord.ai",
+					},
+				},
+			),
+			params,
+		);
+
+		expect(response.status).toBe(200);
+		expect(secureApiWithWorkspaceLimit).toHaveBeenCalledTimes(1);
+		expect(secureApiWithWorkspaceLimit).toHaveBeenCalledWith(
+			expect.any(Request),
+			"ws-widget",
 			expect.objectContaining({ requestsPerMinute: 120 }),
 		);
 	});

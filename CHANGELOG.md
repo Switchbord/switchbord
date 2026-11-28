@@ -2,6 +2,17 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.210 — 2026-11-28
+
+### Performance
+
+- Arcjet protection no longer opens a new connection to Arcjet on every guarded request. The webhook POST, the v1 API routes, the website widget poll and invite email validation used to build a new Arcjet client per call, and each one did its own TLS and HTTP/2 handshake and started with an empty deny cache. Each server process now keeps one connection and one client per rule set, built on first use, so repeat requests skip the handshake and repeated denials can be answered from the local cache. The rules, limits and responses are unchanged.
+- The clients are rebuilt every 10 minutes and keep the same connection. Arcjet's local deny cache has no size limit, so a flood of denied requests can no longer grow a server's memory for the life of the process.
+
+### Security
+
+- The website widget API's per-workspace rate limit (120 requests per minute) is now keyed on the workspace that owns the widget, looked up from its slug. The `x-switchbord-workspace-id` header could choose the workspace before the widget was found. Anyone who knew a workspace ID could use up that workspace's widget limit with a slug that does not exist. Such requests now get "widget not found" without touching any workspace's limit. They are still limited per IP address.
+
 ## v0.18.209 — 2026-11-28
 
 ### Fixed
