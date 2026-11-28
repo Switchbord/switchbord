@@ -2,7 +2,7 @@
 
 Branch: `feat/meta-tech-provider-onboarding`
 Backend: Wave 1 (commit 51e01ffe) · Client: Wave 2 (commit fb2b3c06)
-QA WhatsApp test number: +39 334 74 17 560 (Max)
+QA WhatsApp test number: the maintainer's own number (+39 3XX XXX XXXX; not stored in the repo)
 
 ## What shipped (code-complete, behind a flag, OFF by default)
 - Server route `POST /api/onboarding/meta/exchange` — code→token exchange,
@@ -71,7 +71,7 @@ Pre: deploy branch to a preview with the env above + flag ON, migration applied.
    `/welcome` → confirm ONLY the existing manual wizard renders (no chooser).
    This proves self-hosted/BYOK is unaffected.
 2. **Flag-on chooser**: set flag, reload `/welcome` → 3 cards appear.
-3. **Path (b) onboard-with-us** (use a NEW test number, NOT +39 334 74 17 560 if
+3. **Path (b) onboard-with-us** (use a NEW test number, NOT the QA test number if
    it's already on a WABA — for a fresh number use a spare SIM/number):
    - Click "Onboard with us" → "Continue with Meta" → Embedded Signup popup.
    - Complete: pick/create business, create WABA, add the number, verify via SMS.
@@ -79,18 +79,18 @@ Pre: deploy branch to a preview with the env above + flag ON, migration applied.
    - Verify server-side: a `whatsapp_provider_accounts` row + `channels` row for
      the workspace; `meta-access-token`, `meta-verify-token`, `meta-phone-pin`
      bindings exist in `app_private.workspace_secret_bindings`.
-   - Verify webhook: send a WhatsApp message TO the new number from +39 334 74
-     17 560 → confirm a `webhook_events` row (topic `messages`) appears scoped to
+   - Verify webhook: send a WhatsApp message TO the new number from the QA test
+     number → confirm a `webhook_events` row (topic `messages`) appears scoped to
      the workspace (the `?w=` override callback is working).
-4. **Path (c) migrate** with **+39 334 74 17 560**'s existing WABA (if Max's
+4. **Path (c) migrate** with **the QA test number's** existing WABA (if that
    number is already a registered WhatsApp Business number under a business you
    control): click "Migrate existing WhatsApp account" → Meta popup → select the
    existing WABA + number → expect "Connected". If the number is already
    registered, `phoneRegistered:false` is expected and the UI shows the "finish
    registration in Settings" note — that's correct, not a failure.
 5. **Send test**: from the connected channel, send the `hello_world` template (or
-   use the existing welcome test-send step) to +39 334 74 17 560 → confirm Max
-   receives it on WhatsApp. Reply → confirm inbound lands in `/inbox`.
+   use the existing welcome test-send step) to the QA test number → confirm the
+   message arrives on WhatsApp. Reply → confirm inbound lands in `/inbox`.
 6. **Error paths** (sanity): replay an expired `code` → expect a clean
    `code_exchange_failed` 502 with Meta's message, no token in the response.
 

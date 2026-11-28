@@ -85,12 +85,17 @@ const isVercelCronRequest = async (
 };
 
 /**
- * BORD-45: Currently all /internal/* routes are protected by a shared
- * INTERNAL_API_KEY. In single-tenant alpha this is acceptable because
- * workspace scoping is implicit via readSingleWorkspace(). When we move
- * to multi-tenant, this middleware must also validate the caller's
- * workspace membership and enforce operator/admin role requirements
- * per-endpoint.
+ * BORD-45: /internal/* (and the other protected prefixes that are not
+ * route-authenticated, see below) are guarded only by the shared
+ * INTERNAL_API_KEY, or the CRON_SECRET bearer on the cron routes. This
+ * middleware does not scope requests to a workspace. Each handler picks its
+ * own workspace: most call resolveDefaultWorkspaceId()
+ * (apps/api/lib/workspace-resolver.ts, the oldest workspace row), and the
+ * internal conversation routes read the `x-workspace-id` header, or the
+ * workspace of the `x-user-id` caller. readSingleWorkspace() and
+ * DEFAULT_WORKSPACE_SLUG no longer exist (BORD-191). Both headers are
+ * caller-supplied, so a holder of INTERNAL_API_KEY can act on any
+ * workspace.
  *
  * TODO(multi-tenant): Extract workspace ID from request (header or JWT),
  * verify the caller is a member of that workspace, and enforce RBAC

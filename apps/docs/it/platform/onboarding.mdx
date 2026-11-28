@@ -5,14 +5,18 @@ description: Cosa fa un proprietario di workspace nel prodotto per preparare la 
 
 # Onboarding dell'Operatore
 
-L'app dell'operatore ha ora una route dedicata `Setup` su `/setup` per la configurazione al primo avvio.
+La configurazione al primo avvio si fa in **Impostazioni → Per iniziare** su `/settings/getting-started`.
+Finché il workspace non ha un canale WhatsApp collegato, aprire l'app (`/`) o l'inbox ti porta lì.
+Il vecchio URL `/setup` è solo un reindirizzamento a questa pagina.
 
-Usala per il lavoro di connessione al primo avvio.
+Quando il feature flag di Embedded Signup è abilitato, `/welcome` offre lo stesso wizard come uno dei tre percorsi di onboarding (vedi [sotto](#onboarding-di-un-ulteriore-account-whatsapp-business)).
+
+Usa **Per iniziare** per il lavoro di connessione al primo avvio.
 Usa `Settings` su `/settings` per la manutenzione continua dopo che il workspace è live.
 
-## Cosa Copre Setup
+## Cosa Copre Per Iniziare
 
-Il flusso di setup è progettato per rispondere a quattro domande:
+Il flusso Per iniziare è progettato per rispondere a quattro domande:
 
 1. Il profilo del workspace è utilizzabile?
 2. Un canale WhatsApp è collegato al workspace?
@@ -21,12 +25,13 @@ Il flusso di setup è progettato per rispondere a quattro domande:
 
 ## Flusso di Prodotto Previsto
 
-1. Accedi come primo proprietario del workspace.
-2. Apri `Setup`.
-3. Rivedi l'identità del workspace e del canale.
-4. Inserisci i segreti del provider gestiti dal workspace.
-5. Valida la configurazione del provider.
-6. Apri l'inbox ed esegui un test di invio controllato.
+1. Accedi come primo proprietario del workspace. Se non hai ancora un workspace, arrivi prima su `/create-workspace`.
+2. Apri l'app. Finché il canale non è collegato, ti reindirizza a **Impostazioni → Per iniziare**.
+3. Passaggio 1, **Token di accesso Meta**: incolla il token; viene salvato come segreto gestito dal workspace.
+4. Passaggio 2, **WABA e numero di telefono**: inserisci il WABA ID e scegli il numero da usare.
+5. Passaggio 3, **Configurazione webhook**: genera il verify token per la Meta App Dashboard, poi verifica che l'account WhatsApp Business sia iscritto e che il suo callback punti a Switchbord.
+6. Passaggi da 4 a 6: inserisci un destinatario di test, invia il template `hello_world` e conferma la consegna.
+7. Apri l'inbox ed esegui un test di invio controllato.
 
 ## Segreti e Storage
 
@@ -43,10 +48,11 @@ La checklist di setup è completa quando:
 
 - il profilo del workspace è impostato
 - l'identità del canale è presente
+- il Phone Number ID e il WABA ID sono valori Meta reali, non segnaposto
 - il token di accesso Meta è memorizzato
-- il segreto di firma del webhook è memorizzato
+- il segreto di firma del webhook è memorizzato (non serve per i numeri Embedded Signup: i loro webhook sono firmati dall'app Meta di Switchbord)
 - il token di verifica Meta è memorizzato
-- la validazione Meta non segnala più un token non valido
+- la validazione Meta segnala il token come valido
 
 ## Note Operative
 

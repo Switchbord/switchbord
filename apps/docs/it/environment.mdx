@@ -53,7 +53,6 @@ Se la variabile viene omessa, il repository resta in modalità `mock` di default
 - `WHATSAPP_META_API_VERSION` per sovrascrivere la versione di default della Graph API. Il repository usa `v25.0` come default.
 - `WORKSPACE_BOOTSTRAP_ADMIN_EMAILS` come elenco separato da virgole di email autorizzate a effettuare il bootstrap dell'accesso privilegiato all'area di lavoro senza un invito.
 - `WORKSPACE_ALLOW_FIRST_CLAIM` per consentire la richiesta del ruolo owner da parte del primo utente quando non esistono ancora membri dell'area di lavoro. Il comportamento di default è disabilitato, a meno che tu non lo imposti esplicitamente su `true`.
-- `DEFAULT_WORKSPACE_SLUG` per il bootstrap del contesto dell'area di lavoro predefinita
 - `DEFAULT_CHANNEL_WABA_ID`, `DEFAULT_CHANNEL_PHONE_NUMBER_ID`, `DEFAULT_CHANNEL_PHONE_E164` e `DEFAULT_CHANNEL_DISPLAY_NAME` per i metadati del canale predefinito
 
 ## Suddivisione del deployment
@@ -63,7 +62,7 @@ Se la variabile viene omessa, il repository resta in modalità `mock` di default
 - `apps/worker` su Railway necessita di `WHATSAPP_META_ACCESS_TOKEN` per l'invio reale al provider
 - `apps/api` su Vercel necessita di `WEBHOOK_SIGNATURE_SECRET` per l'ingestione firmata dei webhook nell'attuale postura alpha
 - solo i runtime server dovrebbero ricevere `SUPABASE_DB_URL`
-- il server dell'app operatore necessita di `SUPABASE_DB_URL` se vuoi che `/setup` e **Impostazioni → Provider** archivino o ruotino i segreti gestiti dall'area di lavoro
+- il server dell'app operatore necessita di `SUPABASE_DB_URL` se vuoi che **Impostazioni → Per iniziare** e **Impostazioni → Canali → WhatsApp → Credenziali** archivino o ruotino i segreti gestiti dall'area di lavoro
 - il server dell'app operatore necessita anche di `WORKSPACE_BOOTSTRAP_ADMIN_EMAILS` se vuoi che il percorso del primo operatore privilegiato sia esplicito invece che solo su invito
 - se un primo operatore autenticato raggiunge `/pending-access` con zero membri dell'area di lavoro, recupera impostando `WORKSPACE_BOOTSTRAP_ADMIN_EMAILS`, abilitando temporaneamente `WORKSPACE_ALLOW_FIRST_CLAIM=true`, oppure creando manualmente la riga `workspace_members`; non è necessario eliminare l'utente auth
 - `apps/control-plane` resta nel repository ma non fa parte dell'attuale contratto alpha hosted, a meno che la decisione sull'ingress non cambi

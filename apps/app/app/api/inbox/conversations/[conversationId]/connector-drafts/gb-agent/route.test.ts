@@ -89,7 +89,7 @@ const inboundMessage = {
 	media: {
 		type: "image",
 		url: "https://cdn.example.com/raw-private-media.jpg",
-		caption: "Tour photo cliente@example.com +39 333 123 4635",
+		caption: "Tour photo cliente@example.com +39 349 123 4567",
 		mimeType: "image/jpeg",
 	},
 };
@@ -104,7 +104,7 @@ const conversation = {
 	contact: {
 		id: "contact-1",
 		name: "Maria Rossi",
-		phone_e164: "+393331234635",
+		phone_e164: "+393491234567",
 		email: "maria.rossi@example.com",
 		locale: "it",
 		tags: [{ id: "tag-1", label: "VIP" }],
@@ -115,7 +115,7 @@ const conversation = {
 		sourceType: "ad",
 		headline: "Vacanze in Calabria per famiglie",
 		adBodyPreview:
-			"Porto Rhoca a giugno. Scrivi a ads@example.com o +39 333 123 4635",
+			"Porto Rhoca a giugno. Scrivi a ads@example.com o +39 349 123 4567",
 		metaAdName: "Porto Rhoca family ad",
 		metaCampaignName: "Estate Calabria",
 		sourceUrl: "https://facebook.com/ads/example?access_token=secret#frag",
@@ -656,7 +656,7 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 				contact: {
 					id: "contact-1",
 					displayName: "Maria Rossi",
-					phoneE164Redacted: "+39******635",
+					phoneE164Redacted: "+39******567",
 					email: "maria.rossi@example.com",
 					emailSource: "contact_profile",
 					locale: "it",
@@ -712,14 +712,14 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 		});
 		expect(queuedPayload.context.allowedActions).toEqual(["draft_reply"]);
 		const serialized = JSON.stringify(queuedPayload);
-		expect(serialized).not.toContain("+393****4635");
+		expect(serialized).not.toContain("+393****4567");
 		expect(queuedPayload.contact.email).toBe("maria.rossi@example.com");
 		expect(queuedPayload.contact.emailSource).toBe("contact_profile");
 		expect(serialized).not.toContain("cliente@example.com");
 		expect(serialized).not.toContain("ads@example.com");
 		expect(serialized).not.toContain("access_token");
 		expect(serialized).not.toContain("secret#frag");
-		expect(serialized).not.toContain("+39 333 123 4635");
+		expect(serialized).not.toContain("+39 349 123 4567");
 		expect(serialized).not.toContain("FUTURE MESSAGE SHOULD NOT BE SENT");
 		expect(serialized).not.toContain("flow_token");
 		expect(serialized).not.toContain("should-not-leak");
@@ -776,7 +776,7 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 				id: "m-flow-prompt",
 				direction: "inbound",
 				deliveryStatus: "read",
-				authorLabel: "Giovanna",
+				authorLabel: "Laura",
 				body: "Richiedi un preventivo o parla con un consulente di viaggi.",
 				createdAt: "2026-06-03T19:10:00.000Z",
 			},
@@ -784,7 +784,7 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 				id: "m-quote-slots",
 				direction: "inbound",
 				deliveryStatus: "read",
-				authorLabel: "Giovanna",
+				authorLabel: "Laura",
 				body: "Buonasera! Vorrei un preventivo per la settimana 18-25 luglio per 4 persone: 2 adulti e due bambine di 4 e 9 anni. Pensione completa. All inclusive",
 				createdAt: "2026-06-03T19:15:00.000Z",
 			},
@@ -792,15 +792,15 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 				id: "m-name",
 				direction: "inbound",
 				deliveryStatus: "read",
-				authorLabel: "Giovanna",
-				body: "Sono Giovanna di Benevento.",
+				authorLabel: "Laura",
+				body: "Sono Laura di Roma.",
 				createdAt: "2026-06-03T19:16:00.000Z",
 			},
 			{
 				id: "m-product",
 				direction: "inbound",
 				deliveryStatus: "read",
-				authorLabel: "Giovanna",
+				authorLabel: "Laura",
 				body: "Nicotera beach village. Vibo Valencia. Calabria.",
 				createdAt: "2026-06-03T19:17:00.000Z",
 			},
@@ -809,22 +809,22 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 				direction: "outbound",
 				deliveryStatus: "sent",
 				authorLabel: "Operator",
-				body: "ciao Giovanna\nMi scrivi la tua mail?",
+				body: "ciao Laura\nMi scrivi la tua mail?",
 				createdAt: "2026-06-03T19:18:00.000Z",
 			},
 			{
 				id: "m-email",
 				direction: "inbound",
 				deliveryStatus: "read",
-				authorLabel: "Giovanna",
-				body: "giovanna.facchino@libero.it",
+				authorLabel: "Laura",
+				body: "laura.bianchi@example.com",
 				createdAt: "2026-06-03T19:19:00.000Z",
 			},
 			{
 				id: "m-future",
 				direction: "inbound",
 				deliveryStatus: "read",
-				authorLabel: "Giovanna",
+				authorLabel: "Laura",
 				body: "FUTURE MESSAGE SHOULD NOT BE SENT future@example.com",
 				createdAt: "2026-06-03T19:19:00.000Z",
 			},
@@ -844,7 +844,7 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 		const queuedPayload = queueOutboxJobMock.mock.calls[0][0].payload;
 		expect(queuedPayload.contact).toMatchObject({
 			id: "contact-1",
-			email: "giovanna.facchino@libero.it",
+			email: "laura.bianchi@example.com",
 			emailSource: "message_history",
 		});
 		expect(
@@ -865,7 +865,7 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 		expect(serializedMessages).toContain("All inclusive");
 		expect(serializedMessages).toContain("Mi scrivi la tua mail");
 		expect(serializedMessages).toContain("[redacted-email]");
-		expect(serializedMessages).not.toContain("giovanna.facchino@libero.it");
+		expect(serializedMessages).not.toContain("laura.bianchi@example.com");
 		expect(JSON.stringify(queuedPayload)).not.toContain("future@example.com");
 		expect(JSON.stringify(queuedPayload)).not.toContain(
 			"FUTURE MESSAGE SHOULD NOT BE SENT",

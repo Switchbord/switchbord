@@ -45,9 +45,9 @@ parentheses).
 
 | Raw input        | Normalised |
 | ---------------- | ---------- |
-| `+393289214993`  | `+393289214993` |
+| `+393331234567`  | `+393331234567` |
 | `+1 (555) 123-4567` | `+15551234567` |
-| `393289214993`   | `+393289214993` |
+| `393331234567`   | `+393331234567` |
 | `555-123-4567`   | ❌ missing country code — rejected |
 
 Tip: if your spreadsheet strips the leading `+` or adds scientific notation,
@@ -57,7 +57,7 @@ format the phone column as **Text** before exporting.
 
 ```csv
 name,phone,tags,email
-Alice Rossi,+393289214993,vip;newsletter,alice@example.com
+Alice Rossi,+393331234567,vip;newsletter,alice@example.com
 Bob Meyer,+4915112345678,partners,bob@example.com
 Carla Díaz,+34911234567,vip,
 Derek Okafor,+2348011234567,,
