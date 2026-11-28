@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import type { CachedOperatorInfo } from "@/lib/inbox-cache";
 import { sanitizeOperatorInfo } from "@/lib/inbox-cache";
 import { useInboxStore } from "@/stores";
@@ -170,8 +171,16 @@ export const ConversationAssign = ({
 	onAssignChange,
 }: ConversationAssignProps) => {
 	const t = useTranslations("inbox.assign");
+	// Frontend audit #7: subscribe to this slice only, not to every store
+	// write (each composer keystroke updates the drafts map).
 	const { pendingAssignments, setPendingAssignment, clearPendingAssignment } =
-		useInboxStore();
+		useInboxStore(
+			useShallow((state) => ({
+				pendingAssignments: state.pendingAssignments,
+				setPendingAssignment: state.setPendingAssignment,
+				clearPendingAssignment: state.clearPendingAssignment,
+			})),
+		);
 	const operatorCache = useOperatorCache({
 		workspaceId: workspaceId ?? null,
 		cacheOwnerId: currentOperatorId ?? null,

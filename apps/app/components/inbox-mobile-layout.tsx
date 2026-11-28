@@ -41,6 +41,7 @@ import { Virtuoso } from "react-virtuoso";
 import { cancelGbAgentDraftRun } from "@/hooks/use-gb-agent-draft-stream";
 import { formatDateTime } from "@/lib/format-date";
 import { useGbAgentDraftRunsStore } from "@/stores/gb-agent-draft-runs-store";
+import { flushPendingInboxDraftWrites } from "@/stores/inbox-store";
 import {
 	extractFilesFromClipboard,
 	gateAttachmentFiles,
@@ -1267,6 +1268,7 @@ const ConversationDetailPane = ({
 								: t("composePlaceholder")
 						}
 						value={draft}
+						onBlur={flushPendingInboxDraftWrites}
 						className="flex-1 resize-none text-sm"
 						rows={2}
 					/>

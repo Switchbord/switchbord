@@ -2,6 +2,15 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.224 — 2026-11-28
+
+### Performance
+
+- Opening the inbox no longer reloads the conversation list twice. The page sends the first 60 conversations. The browser used to fetch 250 right away, then another 250 when the saved filters arrived, even when they had not changed. Now it fetches 250 once, after the live updates connect, so changes made between page load and connection still show up, and the tabs and filters (Assigned to me, Resolved, campaign, unresponded) see the same conversations as before. Older conversations still load as you scroll.
+- The inbox no longer asks for your saved filters and notification settings after it opens. The page already reads them while it loads, so it now sends them along. Saved filters still win over the ones remembered in this browser.
+- Typing in the composer no longer rewrites browser storage on every keystroke. The remembered filters are only saved when they change. The draft is saved to the browser database when you pause typing (after 0.3 s, and at least every 2 s while you type), and right away when you leave the text box, switch conversation, leave the inbox or close the tab. Typing 20 characters made 20 storage writes and 20 database writes; now it makes none and one.
+- Switching conversation no longer reloads the workspace's label list for the label picker. The inbox already has it. The picker still loads the conversation's own labels, and refreshes the list when you open it.
+
 ## v0.18.223 — 2026-11-28
 
 ### Performance

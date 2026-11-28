@@ -23,6 +23,7 @@ import {
 	getRequestAuth,
 	getRequestOperatorAccess,
 	getRequestSettingsOverview,
+	getRequestUserSettingsProfile,
 	preloadAppShellData,
 	runInboxPageLoader,
 } from "@/lib/request-scope";
@@ -89,11 +90,12 @@ const InboxPage = async ({
 
 		// BORD-1097 (API-09): AppShell's own lookups (profile, memberships) start
 		// now and overlap the loads below; AppShell awaits the same promises.
-		preloadAppShellData({
+		const profileInput = {
 			workspaceId,
 			userId,
 			email: authState.user?.email ?? null,
-		});
+		};
+		preloadAppShellData(profileInput);
 		// SECURITY (BORD-152): pass the resolved caller workspace id —
 		// never call getSettingsOverview with no argument. The adapter
 		// no longer has an env-based fallback.
@@ -105,6 +107,7 @@ const InboxPage = async ({
 			templates,
 			settingsOverview,
 			gbAgentAccess,
+			initialPreferences,
 		] = await Promise.all([
 			// SSR ships 200 conversations so operators see a deep unread backlog
 			// without paging. Preview hydration is capped at 1 message per row
@@ -140,6 +143,14 @@ const InboxPage = async ({
 					userId,
 					settingsOverview: overview,
 				}),
+			),
+			// Frontend audit #8: the same memoised profile read AppShell awaits
+			// (started by preloadAppShellData above), so the client no longer
+			// fetches /api/user/settings on mount. On failure the client falls
+			// back to that fetch, as before.
+			getRequestUserSettingsProfile(profileInput).then(
+				(profile) => profile.preferences,
+				() => undefined,
 			),
 		]);
 		// BORD-1097 (API-08): AppShell renders only build + environment, so skip
@@ -224,6 +235,7 @@ const InboxPage = async ({
 					gbTravioClientContextEnabled={gbTravioClientContextEnabled}
 					wildixClickToCallEnabled={wildixClickToCallEnabled}
 					initialGbAgentAccess={gbAgentAccess}
+					initialPreferences={initialPreferences}
 				/>
 			</AppShell>
 		);

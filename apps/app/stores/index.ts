@@ -1,4 +1,4 @@
-export { useInboxStore } from "./inbox-store";
+export { flushPendingInboxDraftWrites, useInboxStore } from "./inbox-store";
 export { useSettingsStore } from "./settings-store";
 export {
 	DEFAULT_BUILDER_LAYOUT,

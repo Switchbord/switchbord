@@ -109,6 +109,108 @@ export interface InboxFilters {
 	readonly showArchived: boolean;
 }
 
+const isSameFilterValue = (left: unknown, right: unknown): boolean => {
+	if (Object.is(left, right)) return true;
+	if (!Array.isArray(left) || !Array.isArray(right)) return false;
+	return (
+		left.length === right.length &&
+		left.every((value, index) => Object.is(value, right[index]))
+	);
+};
+
+// Frontend audit #2: `setFilters` used to build new arrays on every call, so
+// re-applying the saved preferences (identical content) changed `filters`
+// and re-ran every effect keyed on it, including a 250-row list refetch.
+// Returns `current` itself when the patch changes nothing.
+export const mergeInboxFilters = (
+	current: InboxFilters,
+	patch: Partial<InboxFilters>,
+): InboxFilters => {
+	const next = { ...current, ...patch };
+	const keys = new Set([...Object.keys(current), ...Object.keys(next)]);
+	for (const key of keys) {
+		if (
+			!isSameFilterValue(
+				current[key as keyof InboxFilters],
+				next[key as keyof InboxFilters],
+			)
+		) {
+			return next;
+		}
+	}
+	return current;
+};
+
+// Frontend audit #7: the composer calls `setDraft` on every keystroke and
+// each call used to write IndexedDB. The in-memory map stays the source of
+// truth; the IndexedDB write now waits until typing pauses for
+// DRAFT_WRITE_DEBOUNCE_MS, and is flushed right away on composer blur,
+// conversation switch, workspace unmount, `pagehide` and the tab becoming
+// hidden. Continuous typing still writes at least every
+// DRAFT_WRITE_MAX_WAIT_MS.
+export const DRAFT_WRITE_DEBOUNCE_MS = 300;
+export const DRAFT_WRITE_MAX_WAIT_MS = 2_000;
+const pendingDraftWrites = new Map<string, string>();
+let draftWriteTimer: ReturnType<typeof setTimeout> | null = null;
+let firstPendingDraftWriteAt: number | null = null;
+let draftFlushListenersInstalled = false;
+
+const writeDraftToStore = (conversationId: string, text: string) => {
+	// Fire-and-forget the Dexie write so a quota / open failure never
+	// throws into React's commit phase. The in-memory map is the source of
+	// truth for the current session; the IndexedDB row is the persistence
+	// layer.
+	getInboxDraftsStore()
+		.setDraft(conversationId, text)
+		.catch(() => {
+			// Defensive: keep parity with the cache store's silent-failure
+			// stance. The render path doesn't care; the next setDraft retries.
+		});
+};
+
+/** Writes every draft still waiting for its debounced IndexedDB write. */
+export const flushPendingInboxDraftWrites = (): void => {
+	if (draftWriteTimer !== null) {
+		clearTimeout(draftWriteTimer);
+		draftWriteTimer = null;
+	}
+	firstPendingDraftWriteAt = null;
+	if (pendingDraftWrites.size === 0) return;
+	const writes = [...pendingDraftWrites];
+	pendingDraftWrites.clear();
+	for (const [conversationId, text] of writes) {
+		writeDraftToStore(conversationId, text);
+	}
+};
+
+const installDraftFlushListeners = () => {
+	if (draftFlushListenersInstalled || typeof window === "undefined") return;
+	draftFlushListenersInstalled = true;
+	// The page can go away before the debounce fires: write what is pending.
+	window.addEventListener("pagehide", flushPendingInboxDraftWrites);
+	document.addEventListener("visibilitychange", () => {
+		if (document.visibilityState === "hidden") {
+			flushPendingInboxDraftWrites();
+		}
+	});
+};
+
+const scheduleDraftWrite = (conversationId: string, text: string) => {
+	pendingDraftWrites.set(conversationId, text);
+	installDraftFlushListeners();
+	const now = Date.now();
+	if (firstPendingDraftWriteAt === null) firstPendingDraftWriteAt = now;
+	if (draftWriteTimer !== null) clearTimeout(draftWriteTimer);
+	const delayMs = Math.max(
+		0,
+		Math.min(
+			DRAFT_WRITE_DEBOUNCE_MS,
+			firstPendingDraftWriteAt + DRAFT_WRITE_MAX_WAIT_MS - now,
+		),
+	);
+	draftWriteTimer = setTimeout(flushPendingInboxDraftWrites, delayMs);
+};
+
 export interface PendingInboxAssignment {
 	readonly assigneeIds: readonly string[];
 	readonly assigneeNames: readonly string[];
@@ -179,17 +281,8 @@ export const useInboxStore = create<InboxStore>()(
 				set((state) => ({
 					drafts: { ...state.drafts, [conversationId]: text },
 				}));
-				// Fire-and-forget the Dexie write so a quota / open
-				// failure never throws into React's commit phase. The
-				// in-memory map is the source of truth for the current
-				// session; the IndexedDB row is the persistence layer.
-				getInboxDraftsStore()
-					.setDraft(conversationId, text)
-					.catch(() => {
-						// Defensive: keep parity with the cache store's
-						// silent-failure stance. The render path
-						// doesn't care; the next setDraft retries.
-					});
+				// Debounced IndexedDB write (see scheduleDraftWrite above).
+				scheduleDraftWrite(conversationId, text);
 			},
 
 			clearDraft: (conversationId) => {
@@ -198,8 +291,11 @@ export const useInboxStore = create<InboxStore>()(
 					const { [conversationId]: _seed, ...draftSeeds } = state.draftSeeds;
 					return { drafts, draftSeeds };
 				});
-				// Fire-and-forget the Dexie delete. See setDraft above
-				// for the same swallow-errors rationale.
+				// A debounced write still pending for this conversation must
+				// not bring the draft back after the delete.
+				pendingDraftWrites.delete(conversationId);
+				// Fire-and-forget the Dexie delete. See writeDraftToStore
+				// above for the same swallow-errors rationale.
 				getInboxDraftsStore()
 					.clearDraft(conversationId)
 					.catch(() => {
@@ -217,6 +313,8 @@ export const useInboxStore = create<InboxStore>()(
 				})),
 			clearDraftSeed: (conversationId) =>
 				set((state) => {
+					// No seed: keep the same map (no render, no persist write).
+					if (state.draftSeeds[conversationId] === undefined) return state;
 					const { [conversationId]: _, ...draftSeeds } = state.draftSeeds;
 					return { draftSeeds };
 				}),
@@ -237,7 +335,10 @@ export const useInboxStore = create<InboxStore>()(
 					return { selectedTemplateIds: rest };
 				}),
 			setFilters: (filters) =>
-				set((state) => ({ filters: { ...state.filters, ...filters } })),
+				set((state) => {
+					const next = mergeInboxFilters(state.filters, filters);
+					return next === state.filters ? state : { filters: next };
+				}),
 			toggleCampaignFilter: (campaignId) =>
 				set((state) => {
 					const existing = new Set(state.filters.campaignIds);

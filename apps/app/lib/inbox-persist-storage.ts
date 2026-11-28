@@ -103,6 +103,48 @@ const isQuotaError = (error: unknown): boolean => {
 //
 // `getItem` / `removeItem` never throw out of this adapter for
 // the same reason.
+//
+// Unchanged blobs are not rewritten (frontend audit #7): zustand
+// calls `setItem` after EVERY `set`, including the per-keystroke
+// `setDraft` whose `drafts` map is not persisted. When every
+// partialized field is the same reference as in the last successful
+// write, the blob would serialize to the same string, so the write
+// is skipped. The first write of a page load always goes through
+// (it is what drops a legacy `drafts`-carrying blob).
+interface WrittenBlob {
+	readonly version: number | undefined;
+	readonly state: unknown;
+}
+
+const isSameBlob = (
+	previous: WrittenBlob | undefined,
+	next: WrittenBlob,
+): boolean => {
+	if (!previous || previous.version !== next.version) return false;
+	const before = previous.state;
+	const after = next.state;
+	if (Object.is(before, after)) return true;
+	if (
+		!before ||
+		!after ||
+		typeof before !== "object" ||
+		typeof after !== "object"
+	) {
+		return false;
+	}
+	const beforeKeys = Object.keys(before);
+	const afterRecord = after as Record<string, unknown>;
+	const beforeRecord = before as Record<string, unknown>;
+	return (
+		beforeKeys.length === Object.keys(afterRecord).length &&
+		beforeKeys.every(
+			(key) =>
+				Object.hasOwn(afterRecord, key) &&
+				Object.is(beforeRecord[key], afterRecord[key]),
+		)
+	);
+};
+
 export const createGuardedInboxStorage = <S>(): PersistStorage<S> => {
 	const json = createJSONStorage<S>(() => window.localStorage);
 	if (!json) {
@@ -116,6 +158,11 @@ export const createGuardedInboxStorage = <S>(): PersistStorage<S> => {
 			removeItem: () => undefined,
 		};
 	}
+	// Last successful full write per key. Recorded before the write
+	// (localStorage writes synchronously) so back-to-back sets in one
+	// tick compare against it; dropped again when the write fails, so
+	// the next mutation retries.
+	const lastWrites = new Map<string, WrittenBlob>();
 	return {
 		getItem: async (name) => {
 			try {
@@ -125,10 +172,14 @@ export const createGuardedInboxStorage = <S>(): PersistStorage<S> => {
 			}
 		},
 		setItem: async (name, value) => {
+			const blob: WrittenBlob = { version: value.version, state: value.state };
+			if (isSameBlob(lastWrites.get(name), blob)) return;
+			lastWrites.set(name, blob);
 			try {
 				await json.setItem(name, value);
 				return;
 			} catch (error) {
+				if (lastWrites.get(name) === blob) lastWrites.delete(name);
 				if (!isQuotaError(error)) return;
 			}
 			// Quota path: retry once with the slim blob. A second
@@ -153,6 +204,7 @@ export const createGuardedInboxStorage = <S>(): PersistStorage<S> => {
 			}
 		},
 		removeItem: async (name) => {
+			lastWrites.delete(name);
 			try {
 				await json.removeItem(name);
 			} catch {

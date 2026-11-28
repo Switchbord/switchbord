@@ -14,7 +14,7 @@
  */
 
 import { auth } from "@repo/auth/server";
-import { getSettingsOverview } from "@repo/database";
+import { getSettingsOverview, getUserSettingsProfile } from "@repo/database";
 import { clearAllTtlReadCaches } from "@repo/database/read-cache";
 import {
 	createRequestScope,
@@ -98,6 +98,7 @@ vi.mock("@repo/database", async (importOriginal) => {
 	return {
 		...actual,
 		getSettingsOverview: vi.fn(actual.getSettingsOverview),
+		getUserSettingsProfile: vi.fn(actual.getUserSettingsProfile),
 		// Send path itself is out of scope (messages.ts): measure the route's
 		// read side only.
 		appendOutboundMessage: vi.fn(async () => ({
@@ -404,6 +405,7 @@ afterEach(() => {
 	vi.mocked(auth).mockClear();
 	vi.mocked(resolveOperatorWorkspaceAccessForRequest).mockClear();
 	vi.mocked(getSettingsOverview).mockClear();
+	vi.mocked(getUserSettingsProfile).mockClear();
 	clearAllTtlReadCaches();
 });
 
@@ -433,6 +435,9 @@ describe("inbox request shape budgets (BORD-1097)", () => {
 			vi.mocked(resolveOperatorWorkspaceAccessForRequest),
 		).toHaveBeenCalledTimes(1);
 		expect(vi.mocked(getSettingsOverview)).toHaveBeenCalledTimes(1);
+		// Frontend audit #8: the page passes the saved preferences to the
+		// client from the same profile read AppShell uses.
+		expect(vi.mocked(getUserSettingsProfile)).toHaveBeenCalledTimes(1);
 		// API-08: no runtime-status count queries on /inbox.
 		expect(tableCalls("webhook_events")).toBe(0);
 		expect(tableCalls("outbox_jobs")).toBe(0);
