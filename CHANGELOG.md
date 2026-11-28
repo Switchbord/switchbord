@@ -2,7 +2,7 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
-## v0.18.225 — 2026-11-28
+## v0.18.213 — 2026-11-28
 
 ### Changed
 
