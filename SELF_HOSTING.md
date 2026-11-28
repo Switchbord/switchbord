@@ -61,13 +61,9 @@ Required for **apps/api** only:
 | `RESEND_API_KEY` | api | Transactional email via Resend |
 | `RESEND_WEBHOOK_SECRET` | api | Resend webhook signing secret |
 | `BETTERSTACK_API_KEY` | app, api, web | BetterStack uptime monitoring |
-| `KNOCK_SECRET_API_KEY` | app | Knock notification feeds (server) |
-| `NEXT_PUBLIC_KNOCK_API_KEY` | app | Knock public key |
-| `NEXT_PUBLIC_KNOCK_FEED_CHANNEL_ID` | app | Knock feed channel ID |
 | `FLAGS_SECRET` | app, web | Vercel Feature Flags / Edge Config |
 | `LINEAR_API_KEY` | app | Linear integration for issue creation |
 | `OPENAI_API_KEY` | api | OpenAI for AI features (must start `sk-`) |
-| `SVIX_TOKEN` | api | Svix outbound webhook delivery |
 | `STORAGE_DRIVER` | app | Object storage driver: `s3_compatible` (default), `aws_s3`, or `vercel_blob` (reserved) |
 | `STORAGE_ENDPOINT` | app | S3-compatible storage endpoint (MinIO / Supabase S3 / R2) |
 | `STORAGE_ACCESS_KEY` | app | S3 access key ID |

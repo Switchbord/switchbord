@@ -139,7 +139,6 @@ See `.env.example` at the repo root for the full list with documentation.
 | `RESEND_TOKEN` | Resend API key for transactional email |
 | `STRIPE_SECRET_KEY` | Stripe secret key for payments |
 | `BETTERSTACK_API_KEY` | BetterStack logging integration |
-| `KNOCK_API_KEY` | Knock notification service |
 | `FLAGS_SECRET` | Feature flag encryption secret |
 
 ## Customizing Ports

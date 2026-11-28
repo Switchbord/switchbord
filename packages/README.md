@@ -6,8 +6,9 @@ Every directory in `packages/` should be declared as a workspace member in
 `pnpm-workspace.yaml` at the repo root. Packages not in the workspace are
 "orphan" packages that pnpm does not track — their dependencies are not
 installed, they cannot be imported via `@repo/<name>`, and their presence
-is a source of confusion. See the Linear workspace for the active
-orphan-package audit.
+is a source of confusion. The last next-forge orphans (`cms`,
+`collaboration`, `internationalization`, `notifications`, `webhooks`, plus
+`apps/email` and `apps/studio`) were removed in v0.18.222.
 
 ## Active packages
 

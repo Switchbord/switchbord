@@ -1,8 +1,5 @@
 {
 	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
-	"javascript": {
-		"globals": ["Liveblocks"]
-	},
 	"linter": {
 		"rules": {
 			"correctness": { "useExhaustiveDependencies": "off" },
@@ -26,16 +23,12 @@
 			"!packages/design-system/hooks",
 			"!packages/design-system/styles/globals.css",
 			"!packages/ai",
-			"!packages/collaboration",
-			"!packages/cms",
 			"!docs",
 			"!apps/docs/**/*.json",
 			"!apps/api/public/openapi.json",
 			"!supabase/.temp",
 			"!supabase/templates/**/*.html",
 			"!supabase/templates/_base.css",
-			"!apps/email",
-			"!apps/studio",
 			"!packages/database/types.generated.ts",
 			"!pnpm-lock.yaml"
 		]
