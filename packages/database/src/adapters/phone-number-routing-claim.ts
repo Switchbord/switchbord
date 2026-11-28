@@ -211,6 +211,14 @@ export const preparePhoneNumberRoutingClaim = async (
 		readonly phoneNumberId: string;
 		readonly wabaId?: string | null;
 		readonly verifiedOwnership?: VerifiedPhoneOwnership;
+		/**
+		 * The channel goes from inactive to active. Hosted: always needs the
+		 * proof, whatever the route state. Deactivating a channel makes the
+		 * channels → routing trigger insert an INACTIVE route for it when the
+		 * number had none, so without this a deactivate → reactivate would turn
+		 * a legacy number shared with another workspace into this one's (rule 3).
+		 */
+		readonly reactivating?: boolean;
 	},
 ): Promise<PhoneRoutingClaimCheck> => {
 	if (!isRoutablePhoneNumberId(input.phoneNumberId)) return { kind: "skipped" };
@@ -221,6 +229,14 @@ export const preparePhoneNumberRoutingClaim = async (
 		proof.phoneNumberId === input.phoneNumberId &&
 		Boolean(input.wabaId) &&
 		proof.wabaId === input.wabaId;
+
+	if (
+		input.reactivating &&
+		!proven &&
+		!(await isSingleTenantSelfHosted(admin, input.workspaceId))
+	) {
+		return { kind: "conflict", reason: PHONE_OWNERSHIP_UNVERIFIED_ERROR };
+	}
 
 	const route = await readRoute(admin, input.phoneNumberId);
 	if (!route) {

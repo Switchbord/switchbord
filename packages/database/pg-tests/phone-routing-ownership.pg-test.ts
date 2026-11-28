@@ -207,11 +207,98 @@ describe("phone_number_routing ownership (real Postgres + triggers)", () => {
 				channelId: previous.channelId,
 				isActive: true,
 			}),
+		).rejects.toThrow("phone_number_ownership_unverified");
+		await expect(
+			updateWorkspaceChannel(admin, {
+				workspaceId: previous.workspaceId,
+				channelId: previous.channelId,
+				isActive: true,
+				verifiedPhoneOwnership: {
+					phoneNumberId: previous.phoneNumberId,
+					wabaId: previous.wabaId,
+				},
+			}),
 		).rejects.toThrow("phone_number_claimed");
 		expect((await route(previous.phoneNumberId)).workspace_id).toBe(
 			next.workspaceId,
 		);
 		expect((await channelPhone(previous.channelId)).is_active).toBe(false);
+	});
+
+	// Re-review: deactivating a channel makes the channels → routing trigger
+	// insert an INACTIVE route for it when the number had none. Without the
+	// reactivation proof, deactivate → reactivate would hand a legacy number
+	// that two workspaces' active channels carry (no route) to one of them,
+	// and the other's inbound would become foreign.
+	it("deactivate → reactivate of a shared unrouted legacy number needs the Meta proof", async () => {
+		const own = await tenant();
+		const other = await tenant();
+		const shared = metaId("1");
+		// The legacy state: both channels active on the number, no route for it
+		// (the trigger creates one on each update; remove it each time).
+		for (const channelId of [own.channelId, other.channelId]) {
+			await pool.query(
+				"update public.channels set phone_number_id = $1 where id = $2",
+				[shared, channelId],
+			);
+			await pool.query(
+				"delete from public.phone_number_routing where phone_number_id = $1",
+				[shared],
+			);
+		}
+		expect(await route(shared)).toBeUndefined();
+
+		await deactivateWorkspaceChannel(admin, {
+			workspaceId: own.workspaceId,
+			channelId: own.channelId,
+		});
+		// The trigger's leftover: an inactive route owned by this channel.
+		expect(await route(shared)).toEqual({
+			workspace_id: own.workspaceId,
+			channel_id: own.channelId,
+			is_active: false,
+		});
+
+		await expect(
+			updateWorkspaceChannel(admin, {
+				workspaceId: own.workspaceId,
+				channelId: own.channelId,
+				isActive: true,
+			}),
+		).rejects.toThrow("phone_number_ownership_unverified");
+		expect((await channelPhone(own.channelId)).is_active).toBe(false);
+		expect((await route(shared)).is_active).toBe(false);
+
+		await updateWorkspaceChannel(admin, {
+			workspaceId: own.workspaceId,
+			channelId: own.channelId,
+			isActive: true,
+			verifiedPhoneOwnership: { phoneNumberId: shared, wabaId: own.wabaId },
+		});
+		expect(await route(shared)).toEqual({
+			workspace_id: own.workspaceId,
+			channel_id: own.channelId,
+			is_active: true,
+		});
+	});
+
+	it("deactivating, and saves that change no identity column, never need Meta", async () => {
+		const owner = await tenant();
+		await pool.query(
+			"delete from public.phone_number_routing where phone_number_id = $1",
+			[owner.phoneNumberId],
+		);
+
+		await updateWorkspaceChannel(admin, {
+			workspaceId: owner.workspaceId,
+			channelId: owner.channelId,
+			displayName: "Renamed",
+		});
+		await deactivateWorkspaceChannel(admin, {
+			workspaceId: owner.workspaceId,
+			channelId: owner.channelId,
+		});
+		expect((await channelPhone(owner.channelId)).is_active).toBe(false);
 	});
 
 	it("does not move a released number without a proof", async () => {

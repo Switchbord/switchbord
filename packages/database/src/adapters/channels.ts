@@ -992,6 +992,7 @@ export const updateWorkspaceChannel = async (
 					phoneNumberId: nextPhoneNumberId,
 					wabaId: nextWabaId,
 					verifiedOwnership: input.verifiedPhoneOwnership,
+					reactivating: !existing.is_active && nextIsActive,
 				});
 	throwIfRoutingConflict(claim);
 	await claimWithReleasedRoute(
@@ -1613,6 +1614,7 @@ export const updateChannelSettingsInSupabase = async (
 					phoneNumberId: input.phoneNumberId,
 					wabaId: input.wabaId,
 					verifiedOwnership: input.verifiedPhoneOwnership,
+					reactivating: !previous.is_active && input.isActive,
 				});
 	throwIfRoutingConflict(claim);
 

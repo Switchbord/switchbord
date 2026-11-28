@@ -320,11 +320,17 @@ describe("Settings identity save (updateChannelSettings)", () => {
 		});
 		await saveIdentity(fake, { phoneNumberId: VICTIM_PHONE, verified: true });
 
+		// Even with a proof for its own WABA, the number is now actively routed
+		// to the new owner (without one, the reactivation needs the proof first).
 		await expectClaimed(
 			updateWorkspaceChannel(fake.admin, {
 				workspaceId: VICTIM,
 				channelId: "ch-victim",
 				isActive: true,
+				verifiedPhoneOwnership: {
+					phoneNumberId: VICTIM_PHONE,
+					wabaId: VICTIM_WABA,
+				},
 			}),
 		);
 		expect(routeOf(fake, VICTIM_PHONE)).toMatchObject({
@@ -863,5 +869,98 @@ describe("identity-unchanged saves are not claims (hosted)", () => {
 			workspace_id: VICTIM,
 			channel_id: "ch-victim",
 		});
+	});
+});
+
+// Re-review: any inactive → active transition needs the proof in hosted mode,
+// whatever the route state. Deactivating makes the channels → routing trigger
+// leave an INACTIVE route owned by this channel when the number had none; a
+// plain `owned` check would then let deactivate → reactivate take a legacy
+// number that another workspace's active channel also carries.
+describe("reactivation always needs the proof (hosted)", () => {
+	const sharedLegacy = () => {
+		const fake = seed({
+			victimRoute: false,
+			victimChannelPhone: ATTACKER_PHONE,
+		});
+		// No route for the shared number, then the trigger's leftover of a
+		// deactivation: an inactive route owned by the attacker's channel.
+		const routes = fake.rows("phone_number_routing");
+		routes.splice(0, routes.length, {
+			phone_number_id: ATTACKER_PHONE,
+			workspace_id: ATTACKER,
+			channel_id: "ch-attacker",
+			is_active: false,
+		});
+		const own = channelOf(fake, "ch-attacker");
+		if (own) own.is_active = false;
+		return fake;
+	};
+
+	beforeEach(() => {
+		deployment.singleTenant = false;
+	});
+
+	it("refuses deactivate → reactivate without a proof, even with its own inactive route", async () => {
+		const fake = sharedLegacy();
+
+		await expect(
+			updateChannelSettingsInSupabase(fake.admin, {
+				workspaceId: ATTACKER,
+				displayName: "WhatsApp",
+				isActive: true,
+				phoneNumberId: ATTACKER_PHONE,
+				wabaId: ATTACKER_WABA,
+			}),
+		).rejects.toThrow("phone_number_ownership_unverified");
+		await expect(
+			updateWorkspaceChannel(fake.admin, {
+				workspaceId: ATTACKER,
+				channelId: "ch-attacker",
+				isActive: true,
+			}),
+		).rejects.toThrow("phone_number_ownership_unverified");
+		expect(routeOf(fake, ATTACKER_PHONE)?.is_active).toBe(false);
+		expect(channelOf(fake, "ch-attacker")?.is_active).toBe(false);
+	});
+
+	it("allows it with a proof", async () => {
+		const fake = sharedLegacy();
+
+		await updateWorkspaceChannel(fake.admin, {
+			workspaceId: ATTACKER,
+			channelId: "ch-attacker",
+			isActive: true,
+			verifiedPhoneOwnership: {
+				phoneNumberId: ATTACKER_PHONE,
+				wabaId: ATTACKER_WABA,
+			},
+		});
+		expect(routeOf(fake, ATTACKER_PHONE)).toMatchObject({
+			workspace_id: ATTACKER,
+			is_active: true,
+		});
+	});
+
+	it("deactivating and turning auto-reply off never need Meta", async () => {
+		const fake = seed({
+			victimRoute: false,
+			victimChannelPhone: ATTACKER_PHONE,
+		});
+		fake.rows("phone_number_routing").splice(0);
+
+		await updateChannelSettingsInSupabase(fake.admin, {
+			workspaceId: ATTACKER,
+			displayName: "WhatsApp",
+			isActive: true,
+			phoneNumberId: ATTACKER_PHONE,
+			wabaId: ATTACKER_WABA,
+			autoReplyMode: "off",
+		});
+		await deactivateWorkspaceChannel(fake.admin, {
+			workspaceId: ATTACKER,
+			channelId: "ch-attacker",
+		});
+		expect(channelOf(fake, "ch-attacker")?.is_active).toBe(false);
 	});
 });
