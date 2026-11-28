@@ -7,9 +7,11 @@ import {
 	INBOX_MESSAGES_SCROLL_REGION_CLASS,
 	INBOX_MOBILE_COMPOSER_CLASS,
 	INBOX_MOBILE_MESSAGE_SCROLL_CLASS,
+	INBOX_MOBILE_SCROLL_TO_BOTTOM_BUTTON_CLASS,
 	INBOX_PANE_RESIZER_CLASS,
 	INBOX_THREAD_COLUMN_CLASS,
 	INBOX_VIEWPORT_SHELL_CLASS,
+	INBOX_VIRTUALIZED_DATE_SEPARATOR_CLASS,
 	INBOX_WORKSPACE_BODY_CLASS,
 } from "./layout-classes";
 
@@ -94,6 +96,18 @@ describe("inbox layout scroll containment classes", () => {
 		expect(INBOX_MESSAGE_DATE_SEPARATOR_CLASS).toContain("border-border/70");
 	});
 
+	it("drops the dead sticky positioning for separators inside virtualized rows", () => {
+		const tokens = INBOX_VIRTUALIZED_DATE_SEPARATOR_CLASS.split(/\s+/);
+		expect(tokens).not.toContain("sticky");
+		expect(tokens).not.toContain("top-3");
+		expectClasses(INBOX_VIRTUALIZED_DATE_SEPARATOR_CLASS, [
+			"mx-auto",
+			"my-3",
+			"w-fit",
+			"rounded-full",
+		]);
+	});
+
 	it("keeps the contact pane independent from message scrolling", () => {
 		expectClasses(INBOX_CONTACT_PANE_CLASS, ["min-h-0", "overflow-hidden"]);
 		expectClasses(INBOX_CONTACT_SCROLL_REGION_CLASS, [
@@ -105,9 +119,10 @@ describe("inbox layout scroll containment classes", () => {
 
 	it("uses the same fixed-composer pattern on mobile", () => {
 		expectClasses(INBOX_MOBILE_MESSAGE_SCROLL_CLASS, [
+			"relative",
 			"min-h-0",
 			"flex-1",
-			"overflow-y-auto",
+			"overflow-hidden",
 			"inbox-overlay-scrollbar",
 		]);
 		expect(INBOX_MOBILE_MESSAGE_SCROLL_CLASS).not.toContain(
@@ -120,6 +135,12 @@ describe("inbox layout scroll containment classes", () => {
 			"sticky",
 			"bottom-0",
 			"flex-none",
+		]);
+		// The scroll-to-bottom button floats inside the message region (above
+		// the composer) and respects the right safe-area inset.
+		expectClasses(INBOX_MOBILE_SCROLL_TO_BOTTOM_BUTTON_CLASS, [
+			"bottom-3",
+			"right-[max(0.75rem,env(safe-area-inset-right))]",
 		]);
 	});
 });

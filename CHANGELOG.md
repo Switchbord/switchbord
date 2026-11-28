@@ -2,6 +2,24 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.204 — 2026-11-27
+
+### Fixed
+
+- Switching between chats in the inbox no longer jumps to the first message. A chat now opens on its latest message. If you scrolled up in that chat earlier in the session, it reopens on the row you were reading. The old pane saved Virtuoso's first rendered row, including 800px of overscan above the screen, every time the visible rows changed, even at the bottom. For a short chat that row is always the first message. One list was also shared by all chats, so a save during a switch could be filed under the wrong chat. Each chat now gets its own list, and the pane saves the first visible row with its pixel offset, in memory per chat, only while you are scrolled up.
+- Incoming messages no longer pull you down while you read older messages. At the bottom, new messages, and media that finishes loading, keep the view on the latest message. Sending a message still brings you back to the bottom.
+- Older messages that load above the current view keep the visible rows in place.
+- The mobile inbox chat now behaves the same way. Before, it always opened at the first message, and one scroll position was shared by every chat. It now uses the same list as desktop, one per chat, so it opens on the latest message or where you left off, follows new messages at the bottom and stays put while you read older ones. Like the desktop chat, it now renders only the messages near the screen, so the browser's find-in-page can't find messages further away. Date headers in the mobile chat no longer stay pinned to the top while you scroll.
+- Opening a chat no longer stops 24px short of the latest message for each date separator, because the separator's margin is now included in the row's measured height.
+- A message search result, or the message you were reading, now stays on screen when a chat's full history loads more than 1.5 seconds after you open it. Before, the view slid to the latest message.
+- While a chat is being positioned on open, or on a search result, its scroll events don't decide whether you are at the bottom. When positioning ends, the chat checks where it really is. A scroll in that time that we can't detect, such as from a screen reader, therefore still counts: the button appears and new messages don't pull you down. If you are near the bottom, the chat scrolls the latest message fully into view. Moving focus into the chat ends positioning early. So does a scroll key pressed in the chat, or pressed on the page with the pointer over the chat. A key held down elsewhere, such as in the conversation list, doesn't.
+- Using the scroll-to-bottom button, or sending a message, ends positioning straight away, so the next message is followed. In Safari, where clicking a button doesn't focus it, a message arriving soon after could be missed and the button could come back.
+- Leaving a chat before its full history has loaded no longer forgets where you were reading in it.
+
+### Added
+
+- A round scroll-to-bottom button appears in the chat, on desktop and mobile, while you are scrolled up, like on WhatsApp. It shows how many messages from the customer arrived since you left the bottom; your own and your team's replies are not counted. Clicking it scrolls to the latest message and clears the count: smoothly for a short distance, instantly for a long one. It can be used with the keyboard, and after it is used focus moves to the chat instead of the page. It has a label in all 7 languages. On mobile it sits above the message composer and keeps clear of the right safe area. Sending a photo that joins a group of photos also brings you back to the bottom.
+
 ## v0.18.203 — 2026-11-28
 
 ### Security
@@ -20,6 +38,8 @@ All notable repository-level releases are tracked here. Dates are derived from t
 ### Changed
 
 - A number can move to another workspace only after the workspace that had it deactivates or deletes its channel, or points the channel at another number. The new workspace must also prove that its own WhatsApp Business Account owns the number. Both workspaces get an audit log entry for the move. Before this change, a deactivated channel kept its number for good.
+
+## v0.18.202 — 2026-11-27
 
 ### Fixed
 
