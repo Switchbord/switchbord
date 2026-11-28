@@ -24,6 +24,11 @@ import {
 import { Label } from "@repo/design-system/components/ui/label";
 import { Textarea } from "@repo/design-system/components/ui/textarea";
 import {
+	isCampaignSendMessage,
+	type Message,
+	resolveInboxSortKey,
+} from "@repo/domain";
+import {
 	ArchiveIcon,
 	BellOffIcon,
 	FlagOffIcon,
@@ -400,6 +405,8 @@ type InboxPriorityMessage = {
 	readonly direction: string;
 	readonly createdAt: string;
 	readonly authorLabel?: string;
+	readonly sendMode?: string;
+	readonly meta?: Message["meta"];
 };
 
 const getLatestInboxPriorityMessage = (conversation: {
@@ -423,6 +430,17 @@ export const isLatestMessageGbAgentAutoOutbound = (conversation: {
 	return latest?.direction === "outbound" && latest.authorLabel === "GB Agent";
 };
 
+// The latest message that is inbox activity: campaign sends are skipped, so
+// a broadcast does not change how a conversation ranks.
+const getLatestInboxActivityMessage = (conversation: {
+	readonly messages?: readonly InboxPriorityMessage[];
+}) =>
+	getLatestInboxPriorityMessage({
+		messages: (conversation.messages ?? []).filter(
+			(message) => !isCampaignSendMessage(message),
+		),
+	});
+
 /**
  * Inbox list order: the most recent activity wins. Pinned state is a visual
  * affordance, not an override for the operator's "latest at top" expectation.
@@ -430,10 +448,18 @@ export const isLatestMessageGbAgentAutoOutbound = (conversation: {
  * for ranking so the row leaves the unread cluster once the AI has answered for
  * the operator. Operator-accepted AI drafts still behave like normal human
  * outbounds.
+ *
+ * v0.18.205: when the server sends `inboxSortAt` (INBOX_SORT_KEY=inbox_sort_at),
+ * activity is that sort key, which campaign sends never advance, and campaign
+ * sends do not count as the latest message. Conversations without inbox
+ * activity yet (inboxSortAt null, e.g. created by a campaign) rank below
+ * everything else, as read; an unread customer message still ranks first.
+ * Without `inboxSortAt` the order is exactly the lastMessageAt order above.
  */
 export const sortConversationsByInboxPriority = <
 	T extends {
 		lastMessageAt: string;
+		inboxSortAt?: string | null;
 		unreadCount?: number;
 		messages?: readonly InboxPriorityMessage[];
 		activeFlags?: readonly { readonly activatedAt: string }[];
@@ -447,15 +473,21 @@ export const sortConversationsByInboxPriority = <
 			(latest, flag) => Math.max(latest, parseTimestamp(flag.activatedAt)),
 			0,
 		);
+	const activityAt = (item: T) => parseTimestamp(resolveInboxSortKey(item).at);
 	const score = (item: T) => {
-		const lastMessage = getLatestInboxPriorityMessage(item);
+		const sortKey = resolveInboxSortKey(item);
+		const lastMessage =
+			sortKey.tier === "legacy"
+				? getLatestInboxPriorityMessage(item)
+				: getLatestInboxActivityMessage(item);
 		if (
 			(item.unreadCount ?? 0) > 0 &&
 			!isLatestMessageGbAgentAutoOutbound(item)
 		) {
 			return 3;
 		}
-		const last = parseTimestamp(item.lastMessageAt);
+		if (sortKey.tier === "unsorted") return -1;
+		const last = parseTimestamp(sortKey.at);
 		if (now - last <= 60 * 60 * 1000) return 2;
 		if (lastMessage?.direction === "outbound") return 0;
 		return 1;
@@ -465,7 +497,7 @@ export const sortConversationsByInboxPriority = <
 		if (flagDelta !== 0) return flagDelta;
 		const scoreDelta = score(b) - score(a);
 		if (scoreDelta !== 0) return scoreDelta;
-		return parseTimestamp(b.lastMessageAt) - parseTimestamp(a.lastMessageAt);
+		return activityAt(b) - activityAt(a);
 	});
 };
 

@@ -81,20 +81,43 @@ export const createDraftsResyncScheduler = ({
 	};
 };
 
+// v0.18.205: under the inbox_sort_at order, a row whose local activity
+// (realtime message or own send) is at or after the broad request's start is
+// newer than the snapshot, even before its targeted refresh has started (the
+// refresh is debounced).
+const hasLocalActivitySince = (
+	conversation: Conversation,
+	requestStartedAt: number | undefined,
+): boolean => {
+	if (requestStartedAt === undefined) return false;
+	if (conversation.inboxSortAt === undefined) return false;
+	const activityAt = Math.max(
+		Date.parse(conversation.lastMessageAt),
+		conversation.inboxSortAt ? Date.parse(conversation.inboxSortAt) : 0,
+	);
+	return Number.isFinite(activityAt) && activityAt >= requestStartedAt;
+};
+
 /**
  * A broad refresh response is a snapshot read when the request started. For
  * a conversation whose targeted refresh started after that, the local row is
  * newer (or will be once that refresh lands): keep it in place of the
  * snapshot's row, and keep it when the snapshot no longer lists it. Every
  * other row comes from the snapshot through `applyBroadRefreshPreservation`.
+ *
+ * `requestStartedAt` (epoch ms, optional): with the inbox_sort_at order, rows
+ * whose local activity is at or after the request start are kept as well.
  */
 export const applyBroadRefreshKeepingNewerRows = (
 	current: Conversation[],
 	refreshed: Conversation[],
 	hasNewerTargetedRefresh: (conversationId: string) => boolean,
+	requestStartedAt?: number,
 ): Conversation[] => {
-	const newer = current.filter((conversation) =>
-		hasNewerTargetedRefresh(conversation.id),
+	const newer = current.filter(
+		(conversation) =>
+			hasNewerTargetedRefresh(conversation.id) ||
+			hasLocalActivitySince(conversation, requestStartedAt),
 	);
 	if (newer.length === 0) {
 		return applyBroadRefreshPreservation(current, refreshed);

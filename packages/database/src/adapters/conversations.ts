@@ -22,6 +22,15 @@ import {
 	fetchActiveReviewRequestsByConversationIds,
 } from "./conversation-review";
 import {
+	computeInboxSortKeyCursorAfterOverlay,
+	InboxSortKeyUnavailableError,
+	isInboxSortKeyEnabled,
+	isInboxSortKeyFilteredEnabled,
+	listInboxSortKeyPage,
+	markInboxSortKeyUnavailable,
+	readInboxSortAtForClient,
+} from "./conversations-inbox-sort";
+import {
 	fetchHydrationTemplatesForWorkspace,
 	isInboxParallelHydrateEnabled,
 	runIndependentLoads,
@@ -297,6 +306,16 @@ export const resolveServiceWindowClosesAt = (
 	return new Date(
 		Date.parse(row.last_message_at) + 24 * 60 * 60 * 1000,
 	).toISOString();
+};
+
+// v0.18.205: the inbox sort key, only when INBOX_SORT_KEY=inbox_sort_at is
+// on and the column exists. Omitted otherwise, so the client keeps ordering
+// by lastMessageAt exactly as before.
+const withInboxSortAt = (
+	row: Row<"conversations">,
+): { readonly inboxSortAt?: string | null } => {
+	const inboxSortAt = readInboxSortAtForClient(row);
+	return inboxSortAt === undefined ? {} : { inboxSortAt };
 };
 
 // BORD-349: pin / mute / close columns exposed to the domain layer.
@@ -1504,6 +1523,12 @@ export type ListConversationsOptions = ConversationLabelFilter & {
 	readonly archivedOnly?: boolean;
 	readonly assigneeIds?: readonly string[];
 	readonly groupsOnly?: boolean;
+	/**
+	 * Offset list only (the inbox SSR page): with INBOX_SORT_KEY=inbox_sort_at,
+	 * the first page is the first page of the keyset list's two-tier order
+	 * (conversations-inbox-sort.ts). Ignored when the flag is off.
+	 */
+	readonly inboxSortOrder?: boolean;
 };
 
 export const listConversationsFromSupabase = async (
@@ -1536,6 +1561,29 @@ export const listConversationsFromSupabase = async (
 	const assigneeIds = uniqueNonEmpty(options?.assigneeIds);
 	const hasAssigneeFilter = assigneeIds.length > 0;
 	const usesServerSideMembershipFilter = hasLabelFilter || hasAssigneeFilter;
+
+	if (
+		options?.inboxSortOrder &&
+		offset === 0 &&
+		!options.archivedOnly &&
+		!usesServerSideMembershipFilter &&
+		isInboxSortKeyEnabled()
+	) {
+		try {
+			const page = await listInboxSortKeyPage(admin, resolvedWorkspaceId, {
+				limit: safeLimit,
+				cursor: null,
+				labelIds: [],
+				assigneeIds: [],
+				includeArchived: options.includeArchived,
+				groupsOnly: options.groupsOnly,
+			});
+			return hydrateConversationRows(admin, resolvedWorkspaceId, page.rows);
+		} catch (error) {
+			if (!(error instanceof InboxSortKeyUnavailableError)) throw error;
+			markInboxSortKeyUnavailable(error);
+		}
+	}
 
 	// By default exclude archived; options override for archive drawer
 	let query = admin
@@ -1881,6 +1929,7 @@ const hydrateConversationRows = async (
 			queue: conversation.queue,
 			unreadCount: conversation.unread_count,
 			lastMessageAt: conversation.last_message_at,
+			...withInboxSortAt(conversation),
 			campaign: actionColumns.campaignId
 				? (campaignMap.get(actionColumns.campaignId) ?? {
 						id: actionColumns.campaignId,
@@ -1957,8 +2006,19 @@ export const listConversationsByLabelsFromSupabase = async (
 // as in listConversationsFromSupabase.
 
 export type ConversationCursor = {
+	/**
+	 * Keyset value of the page's order: last_message_at in the recency order;
+	 * with INBOX_SORT_KEY=inbox_sort_at, inbox_sort_at in the main tier and
+	 * last_message_at in the unsorted tier.
+	 */
 	readonly lastMessageAt: string;
 	readonly id: string;
+	/**
+	 * v0.18.205: the order this cursor belongs to. Absent = the recency order;
+	 * "main" / "unsorted" = the two tiers of the INBOX_SORT_KEY=inbox_sort_at
+	 * order ("unsorted": conversations without inbox activity yet).
+	 */
+	readonly tier?: "main" | "unsorted";
 };
 
 const DEFAULT_KEYSET_LIMIT = 40;
@@ -2070,6 +2130,153 @@ export const computeNextConversationCursorAfterOverlay = (
 	return null;
 };
 
+// BORD-914 first-page overlays, shared by both keyset orderings.
+const loadActiveFlagOverlayRows = async (
+	admin: SupabaseClient<Database>,
+	resolvedWorkspaceId: string,
+	groupsOnly: boolean | undefined,
+): Promise<Row<"conversations">[]> => {
+	// Query instances first rather than joining the one-to-many table from
+	// conversations. That keeps this bounded by activation recency, avoids
+	// duplicate conversation rows when several rules match, and is backed by
+	// conversation_flag_instances_active_overlay_idx.
+	// biome-ignore lint/suspicious/noExplicitAny: additive migration lags generated types.
+	const activeFlagInstances = await (admin as any)
+		.from("conversation_flag_instances")
+		.select("conversation_id")
+		.eq("workspace_id", resolvedWorkspaceId)
+		.is("deactivated_at", null)
+		.order("activated_at", { ascending: false })
+		.limit(ACTIVE_FLAG_OVERLAY_LIMIT);
+	if (activeFlagInstances.error) {
+		throw new Error(
+			`list conversations active flag overlay: ${activeFlagInstances.error.message}`,
+		);
+	}
+	const activeFlagConversationIds: string[] = Array.from(
+		new Set(
+			(activeFlagInstances.data ?? [])
+				.map((row: { conversation_id?: string }) => row.conversation_id)
+				.filter((id: string | undefined): id is string => Boolean(id)),
+		),
+	);
+	if (activeFlagConversationIds.length === 0) return [];
+	let activeFlagQuery = admin
+		.from("conversations")
+		.select("*")
+		.eq("workspace_id", resolvedWorkspaceId)
+		.in("id", activeFlagConversationIds);
+	activeFlagQuery = asConversationArchiveQuery(activeFlagQuery).is(
+		"archived_at",
+		null,
+	);
+	if (groupsOnly) {
+		activeFlagQuery = activeFlagQuery.or(CONVERSATION_GROUP_METADATA_OR);
+	}
+	activeFlagQuery = activeFlagQuery
+		.order("last_message_at", { ascending: false })
+		.order("id", { ascending: false });
+	const activeFlagResult = await activeFlagQuery;
+	return expectData(
+		activeFlagResult.data,
+		activeFlagResult.error,
+		"list conversations active flag overlay rows",
+	);
+};
+
+const loadUnreadOverlayRows = async (
+	admin: SupabaseClient<Database>,
+	resolvedWorkspaceId: string,
+	groupsOnly: boolean | undefined,
+): Promise<Row<"conversations">[]> => {
+	let overlayQuery = admin
+		.from("conversations")
+		.select("*")
+		.eq("workspace_id", resolvedWorkspaceId)
+		.gt("unread_count", 0);
+	overlayQuery = asConversationArchiveQuery(overlayQuery).is(
+		"archived_at",
+		null,
+	);
+	if (groupsOnly) {
+		overlayQuery = overlayQuery.or(CONVERSATION_GROUP_METADATA_OR);
+	}
+	overlayQuery = overlayQuery
+		.order("last_message_at", { ascending: false })
+		.order("id", { ascending: false })
+		.limit(UNREAD_OVERLAY_LIMIT);
+	const overlayResult = await overlayQuery;
+	return expectData(
+		overlayResult.data,
+		overlayResult.error,
+		"list conversations unread overlay",
+	);
+};
+
+// v0.18.205: the keyset list in the two-tier inbox_sort_at order. Same
+// overlays, merge and hydration as the recency order below; only the page
+// read and its cursor differ. Each page is one indexed range read per tier.
+const listConversationsKeysetByInboxSortKey = async (
+	admin: SupabaseClient<Database>,
+	resolvedWorkspaceId: string,
+	input: {
+		readonly pageLimit: number;
+		readonly cursor: ConversationCursor | null;
+		readonly labelIds: readonly string[];
+		readonly assigneeIds: readonly string[];
+		readonly includeArchived?: boolean;
+		readonly groupsOnly?: boolean;
+		readonly fetchOverlay: boolean;
+	},
+): Promise<{
+	conversations: Conversation[];
+	nextCursor: ConversationCursor | null;
+}> => {
+	const [page, activeFlagOverlayRows, overlayRows] = await runIndependentLoads([
+		() =>
+			listInboxSortKeyPage(admin, resolvedWorkspaceId, {
+				limit: input.pageLimit,
+				cursor: input.cursor,
+				labelIds: input.labelIds,
+				assigneeIds: input.assigneeIds,
+				includeArchived: input.includeArchived,
+				groupsOnly: input.groupsOnly,
+			}),
+		() =>
+			input.fetchOverlay
+				? loadActiveFlagOverlayRows(
+						admin,
+						resolvedWorkspaceId,
+						input.groupsOnly,
+					)
+				: Promise.resolve([] as Row<"conversations">[]),
+		() =>
+			input.fetchOverlay
+				? loadUnreadOverlayRows(admin, resolvedWorkspaceId, input.groupsOnly)
+				: Promise.resolve([] as Row<"conversations">[]),
+	]);
+	const activeFlagOverlay = mergeActiveFlagOverlayRows(
+		page.rows,
+		activeFlagOverlayRows,
+	);
+	const combinedRows = mergeUnreadOverlayRows(
+		activeFlagOverlay.rows,
+		overlayRows,
+	);
+	const conversations = await hydrateConversationRows(
+		admin,
+		resolvedWorkspaceId,
+		combinedRows,
+	);
+	return {
+		conversations,
+		nextCursor: computeInboxSortKeyCursorAfterOverlay(
+			page,
+			activeFlagOverlay.recencyRowsForCursor,
+		),
+	};
+};
+
 export const listConversationsKeyset = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
@@ -2109,6 +2316,47 @@ export const listConversationsKeyset = async (
 		? Math.min(safeLimit, POSTGREST_IN_SAFE_SIZE)
 		: safeLimit;
 
+	// v0.18.205: cursors carry their order (tier set = the inbox_sort_at order,
+	// untagged = the recency order below). A cursor from the other order, e.g.
+	// across a flag change or a fallback, restarts the list from its first
+	// page instead of being read as this order's key.
+	const recencyCursor =
+		opts.cursor && opts.cursor.tier === undefined ? opts.cursor : null;
+	const sortKeyCursor =
+		opts.cursor && opts.cursor.tier !== undefined ? opts.cursor : null;
+
+	// v0.18.205: with INBOX_SORT_KEY=inbox_sort_at, page the two-tier order
+	// (conversations-inbox-sort.ts). The archive drawer keeps recency order.
+	// Falls back to the order below when the migration is not applied; a
+	// missing label/assignee RPC only affects those views.
+	const sortKeyOrder = usesServerSideMembershipFilter
+		? isInboxSortKeyFilteredEnabled()
+		: isInboxSortKeyEnabled();
+	if (!opts.archivedOnly && sortKeyOrder) {
+		try {
+			return await listConversationsKeysetByInboxSortKey(
+				admin,
+				resolvedWorkspaceId,
+				{
+					pageLimit,
+					cursor: sortKeyCursor,
+					labelIds: resolvedLabelIds,
+					assigneeIds,
+					includeArchived: opts.includeArchived,
+					groupsOnly: opts.groupsOnly,
+					fetchOverlay: shouldFetchUnreadOverlay({
+						cursor: sortKeyCursor,
+						archivedOnly: opts.archivedOnly,
+						usesServerSideMembershipFilter,
+					}),
+				},
+			);
+		} catch (error) {
+			if (!(error instanceof InboxSortKeyUnavailableError)) throw error;
+			markInboxSortKeyUnavailable(error);
+		}
+	}
+
 	let query = admin
 		.from("conversations")
 		.select("*")
@@ -2119,7 +2367,7 @@ export const listConversationsKeyset = async (
 			labelIds: resolvedLabelIds,
 			assigneeIds,
 			limit: safeLimit,
-			cursor: opts.cursor,
+			cursor: recencyCursor,
 			includeArchived: opts.includeArchived,
 			archivedOnly: opts.archivedOnly,
 			groupsOnly: opts.groupsOnly,
@@ -2140,9 +2388,9 @@ export const listConversationsKeyset = async (
 		query = query.or(CONVERSATION_GROUP_METADATA_OR);
 	}
 
-	if (!usesServerSideMembershipFilter && opts.cursor) {
+	if (!usesServerSideMembershipFilter && recencyCursor) {
 		query = query.or(
-			`last_message_at.lt.${opts.cursor.lastMessageAt},and(last_message_at.eq.${opts.cursor.lastMessageAt},id.lt.${opts.cursor.id})`,
+			`last_message_at.lt.${recencyCursor.lastMessageAt},and(last_message_at.eq.${recencyCursor.lastMessageAt},id.lt.${recencyCursor.id})`,
 		);
 	}
 
@@ -2168,92 +2416,28 @@ export const listConversationsKeyset = async (
 	//   narrow views, and the filtered-id helper has its own PostgREST .in()
 	//   size limits that an overlay would compound.
 	const fetchOverlay = shouldFetchUnreadOverlay({
-		cursor: opts.cursor,
+		cursor: recencyCursor,
 		archivedOnly: opts.archivedOnly,
 		usesServerSideMembershipFilter,
 	});
-	let overlayRows: Row<"conversations">[] = [];
-	let activeFlagOverlayRows: Row<"conversations">[] = [];
-	const loadActiveFlagOverlay = async () => {
-		// Query instances first rather than joining the one-to-many table from
-		// conversations. That keeps this bounded by activation recency, avoids
-		// duplicate conversation rows when several rules match, and is backed by
-		// conversation_flag_instances_active_overlay_idx.
-		// biome-ignore lint/suspicious/noExplicitAny: additive migration lags generated types.
-		const activeFlagInstances = await (admin as any)
-			.from("conversation_flag_instances")
-			.select("conversation_id")
-			.eq("workspace_id", resolvedWorkspaceId)
-			.is("deactivated_at", null)
-			.order("activated_at", { ascending: false })
-			.limit(ACTIVE_FLAG_OVERLAY_LIMIT);
-		if (activeFlagInstances.error) {
-			throw new Error(
-				`list conversations active flag overlay: ${activeFlagInstances.error.message}`,
-			);
-		}
-		const activeFlagConversationIds: string[] = Array.from(
-			new Set(
-				(activeFlagInstances.data ?? [])
-					.map((row: { conversation_id?: string }) => row.conversation_id)
-					.filter((id: string | undefined): id is string => Boolean(id)),
-			),
-		);
-		if (activeFlagConversationIds.length > 0) {
-			let activeFlagQuery = admin
-				.from("conversations")
-				.select("*")
-				.eq("workspace_id", resolvedWorkspaceId)
-				.in("id", activeFlagConversationIds);
-			activeFlagQuery = asConversationArchiveQuery(activeFlagQuery).is(
-				"archived_at",
-				null,
-			);
-			if (opts.groupsOnly) {
-				activeFlagQuery = activeFlagQuery.or(CONVERSATION_GROUP_METADATA_OR);
-			}
-			activeFlagQuery = activeFlagQuery
-				.order("last_message_at", { ascending: false })
-				.order("id", { ascending: false });
-			const activeFlagResult = await activeFlagQuery;
-			activeFlagOverlayRows = expectData(
-				activeFlagResult.data,
-				activeFlagResult.error,
-				"list conversations active flag overlay rows",
-			);
-		}
-	};
-	const loadUnreadOverlay = async () => {
-		let overlayQuery = admin
-			.from("conversations")
-			.select("*")
-			.eq("workspace_id", resolvedWorkspaceId)
-			.gt("unread_count", 0);
-		overlayQuery = asConversationArchiveQuery(overlayQuery).is(
-			"archived_at",
-			null,
-		);
-		if (opts.groupsOnly) {
-			overlayQuery = overlayQuery.or(CONVERSATION_GROUP_METADATA_OR);
-		}
-		overlayQuery = overlayQuery
-			.order("last_message_at", { ascending: false })
-			.order("id", { ascending: false })
-			.limit(UNREAD_OVERLAY_LIMIT);
-		const overlayResult = await overlayQuery;
-		overlayRows = expectData(
-			overlayResult.data,
-			overlayResult.error,
-			"list conversations unread overlay",
-		);
-	};
 	// BORD-1097 (API-02): neither overlay depends on the recency page, so the
 	// page and both overlays load together.
-	const [conversationResult] = await runIndependentLoads([
-		() => query,
-		() => (fetchOverlay ? loadActiveFlagOverlay() : Promise.resolve()),
-		() => (fetchOverlay ? loadUnreadOverlay() : Promise.resolve()),
-	]);
+	const [conversationResult, activeFlagOverlayRows, overlayRows] =
+		await runIndependentLoads([
+			() => query,
+			() =>
+				fetchOverlay
+					? loadActiveFlagOverlayRows(
+							admin,
+							resolvedWorkspaceId,
+							opts.groupsOnly,
+						)
+					: Promise.resolve([] as Row<"conversations">[]),
+			() =>
+				fetchOverlay
+					? loadUnreadOverlayRows(admin, resolvedWorkspaceId, opts.groupsOnly)
+					: Promise.resolve([] as Row<"conversations">[]),
+		]);
 	const conversationRows = expectData(
 		conversationResult.data,
 		conversationResult.error,
@@ -2603,6 +2787,7 @@ const hydrateConversationRow = async (
 		queue: conversation.queue,
 		unreadCount: conversation.unread_count,
 		lastMessageAt: conversation.last_message_at,
+		...withInboxSortAt(conversation),
 		campaign: actionColumns.campaignId
 			? { id: actionColumns.campaignId, name: "Campaign" }
 			: null,

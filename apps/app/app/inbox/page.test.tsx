@@ -129,10 +129,12 @@ describe("InboxPage conversation handoff links", () => {
 		// client keyset load-more (re-armed by the mount-time broad refresh,
 		// which derives hasMoreConversations from the server nextCursor) pages
 		// in the rest on demand.
+		// inboxSortOrder only takes effect with INBOX_SORT_KEY=inbox_sort_at.
 		expect(listConversationsMock).toHaveBeenCalledWith(
 			INITIAL_INBOX_PAGE_SIZE,
 			0,
 			"ws-1",
+			{ inboxSortOrder: true },
 		);
 		expect(listTemplateMenuMock).toHaveBeenCalledWith(100, 0, "ws-1");
 		expect(getConversationByIdMock).toHaveBeenCalledWith(

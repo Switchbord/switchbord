@@ -169,9 +169,26 @@ const listInboxConversations = async (request: Request) => {
 			.get("cursorLastMessageAt")
 			?.trim();
 		const cursorId = url.searchParams.get("cursorId")?.trim();
+		// v0.18.205: `cursorTier` names the order a cursor belongs to: "main" /
+		// "unsorted" are the two tiers of the INBOX_SORT_KEY=inbox_sort_at order
+		// ("unsorted": conversations without inbox activity yet, listed after
+		// all others). Absent or unknown = the recency order. The server hands
+		// tagged cursors out in `nextCursor` and restarts the list when a
+		// cursor's order does not match the one it serves.
+		const rawCursorTier = url.searchParams.get("cursorTier")?.trim();
+		const cursorTier: "main" | "unsorted" | null =
+			rawCursorTier === "main"
+				? "main"
+				: rawCursorTier === "unsorted"
+					? "unsorted"
+					: null;
 		const cursor =
 			cursorLastMessageAt && cursorId
-				? { lastMessageAt: cursorLastMessageAt, id: cursorId }
+				? {
+						lastMessageAt: cursorLastMessageAt,
+						id: cursorId,
+						...(cursorTier ? { tier: cursorTier } : {}),
+					}
 				: null;
 
 		if (ids.length === 0) {

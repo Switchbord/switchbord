@@ -249,6 +249,85 @@ describe("/api/inbox/conversations", () => {
 		});
 	});
 
+	it("pages the unsorted tier when the cursor carries cursorTier=unsorted", async () => {
+		listConversationsKeysetMock.mockResolvedValue({
+			conversations: [{ ...conversation, id: "campaign-only-conv" }],
+			nextCursor: {
+				lastMessageAt: "2026-05-30T10:00:00Z",
+				id: "campaign-only-conv",
+				tier: "unsorted",
+			},
+		});
+		const { GET } = await import("./route");
+
+		const response = await GET(
+			new Request(
+				"http://localhost/api/inbox/conversations?cursorLastMessageAt=9999-12-31T23:59:59.999Z&cursorId=ffffffff-ffff-ffff-ffff-ffffffffffff&cursorTier=unsorted&limit=40",
+			),
+		);
+
+		expect(response.status).toBe(200);
+		expect(listConversationsKeysetMock).toHaveBeenCalledWith("ws-1", {
+			limit: 40,
+			cursor: {
+				lastMessageAt: "9999-12-31T23:59:59.999Z",
+				id: "ffffffff-ffff-ffff-ffff-ffffffffffff",
+				tier: "unsorted",
+			},
+			includeArchived: false,
+			archivedOnly: false,
+		});
+		await expect(response.json()).resolves.toMatchObject({
+			nextCursor: { id: "campaign-only-conv", tier: "unsorted" },
+		});
+	});
+
+	it("passes a main-tier cursor through with its order tag", async () => {
+		listConversationsKeysetMock.mockResolvedValue({
+			conversations: [],
+			nextCursor: null,
+		});
+		const { GET } = await import("./route");
+
+		await GET(
+			new Request(
+				"http://localhost/api/inbox/conversations?cursorLastMessageAt=2026-05-31T09:00:00Z&cursorId=conv-9&cursorTier=main",
+			),
+		);
+
+		expect(listConversationsKeysetMock).toHaveBeenCalledWith(
+			"ws-1",
+			expect.objectContaining({
+				cursor: {
+					lastMessageAt: "2026-05-31T09:00:00Z",
+					id: "conv-9",
+					tier: "main",
+				},
+			}),
+		);
+	});
+
+	it("ignores an unknown cursorTier and pages the main order", async () => {
+		listConversationsKeysetMock.mockResolvedValue({
+			conversations: [],
+			nextCursor: null,
+		});
+		const { GET } = await import("./route");
+
+		await GET(
+			new Request(
+				"http://localhost/api/inbox/conversations?cursorLastMessageAt=2026-05-31T09:00:00Z&cursorId=conv-9&cursorTier=other",
+			),
+		);
+
+		expect(listConversationsKeysetMock).toHaveBeenCalledWith(
+			"ws-1",
+			expect.objectContaining({
+				cursor: { lastMessageAt: "2026-05-31T09:00:00Z", id: "conv-9" },
+			}),
+		);
+	});
+
 	it("combines label and assignee filters in the keyset conversation list", async () => {
 		listConversationsKeysetMock.mockResolvedValue({
 			conversations: [{ ...conversation, id: "filtered-conv" }],

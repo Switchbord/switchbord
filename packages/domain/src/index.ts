@@ -7,6 +7,7 @@ export * from "./env";
 export * from "./gb-agent";
 export * from "./gb-agent-connector-payload";
 export * from "./implementer";
+export * from "./inbox-campaign-sends";
 export * from "./integrations";
 export * from "./interactive";
 export * from "./journeys";

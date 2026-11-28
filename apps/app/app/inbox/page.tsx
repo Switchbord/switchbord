@@ -114,7 +114,11 @@ const InboxPage = async ({
 			// both sides read INITIAL_INBOX_PAGE_SIZE from lib/inbox-page-size.ts,
 			// otherwise an exactly-full SSR page disables the load-more sentinel
 			// and hides older conversations until a hard refresh.
-			listConversations(INITIAL_INBOX_PAGE_SIZE, 0, access.workspace.id),
+			// v0.18.205: with INBOX_SORT_KEY=inbox_sort_at the first page follows
+			// the keyset list's two-tier order; otherwise unchanged.
+			listConversations(INITIAL_INBOX_PAGE_SIZE, 0, access.workspace.id, {
+				inboxSortOrder: true,
+			}),
 			initialConversationId
 				? getConversationById(initialConversationId, access.workspace.id)
 				: Promise.resolve(null),

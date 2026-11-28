@@ -1031,6 +1031,8 @@ export const listConversations = async (
 		includeArchived?: boolean;
 		archivedOnly?: boolean;
 		groupsOnly?: boolean;
+		/** Inbox SSR: two-tier inbox_sort_at order when INBOX_SORT_KEY is on. */
+		inboxSortOrder?: boolean;
 	},
 ): Promise<Conversation[]> => {
 	return listConversationsFromSupabase(

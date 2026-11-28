@@ -387,6 +387,7 @@ import {
 	hasDuplicateOutboundMessageBody,
 	hasMoreInitialInboxConversations,
 	INBOX_KEYSET_PAGE_SIZE,
+	type InboxConversationCursor,
 	MAX_KEYSET_LOAD_MORE_CHAIN,
 	mergeConversations,
 	mergeMessagesPreservingLocal,
@@ -401,6 +402,7 @@ import {
 	shouldClearDisappearedSeededDraft,
 	shouldClearStaleComposerSeed,
 	shouldRefreshSelectedConversation,
+	withLocalInboxActivity,
 } from "./inbox-workspace-helpers";
 import type { SearchHitSelection } from "./message-search";
 import type { SavedReplyContext } from "./reply-picker";
@@ -862,10 +864,9 @@ export const InboxWorkspace = ({
 	// snapshot). After that we page strictly by the server's nextCursor, which
 	// only ever advances, so concurrent realtime inserts of older rows can't
 	// rewind paging into an all-duplicate page. Reset to null on filter change.
-	const conversationCursorRef = useRef<{
-		lastMessageAt: string;
-		id: string;
-	} | null>(null);
+	// v0.18.205: `tier` names the server order the cursor belongs to
+	// ("main" / "unsorted" with INBOX_SORT_KEY=inbox_sort_at).
+	const conversationCursorRef = useRef<InboxConversationCursor | null>(null);
 	const [isLoadingMore, setIsLoadingMore] = useState(false);
 	const [pendingSends, setPendingSends] = useState<
 		readonly PendingSendRequest[]
@@ -1263,6 +1264,9 @@ export const InboxWorkspace = ({
 				if (cursor) {
 					params.set("cursorLastMessageAt", cursor.lastMessageAt);
 					params.set("cursorId", cursor.id);
+					if (cursor.tier) {
+						params.set("cursorTier", cursor.tier);
+					}
 				}
 				appendConversationFilterParams(params, { includeArchived: true });
 				const response = await fetch(
@@ -1272,7 +1276,7 @@ export const InboxWorkspace = ({
 				if (!response.ok) return;
 				const payload = (await response.json()) as {
 					conversations?: Conversation[];
-					nextCursor?: { lastMessageAt: string; id: string } | null;
+					nextCursor?: InboxConversationCursor | null;
 				};
 				const incoming = payload.conversations ?? [];
 				const nextCursor = payload.nextCursor ?? null;
@@ -1991,6 +1995,7 @@ export const InboxWorkspace = ({
 				latestRefreshRequestRef.current = requestId;
 			}
 			const targetedSeqAtStart = targetedRefreshSequenceRef.current;
+			const requestStartedAt = Date.now();
 			const targetedRequestSeq =
 				uniqueConversationIds.length > 0
 					? targetedRefreshSequenceRef.current + 1
@@ -2050,7 +2055,7 @@ export const InboxWorkspace = ({
 
 				const payload = (await response.json()) as {
 					conversations?: Conversation[];
-					nextCursor?: { lastMessageAt: string; id: string } | null;
+					nextCursor?: InboxConversationCursor | null;
 				};
 				const refreshedConversations = payload.conversations ?? [];
 
@@ -2122,6 +2127,7 @@ export const InboxWorkspace = ({
 							refreshedConversations,
 							(conversationId) =>
 								(startedSeqs.get(conversationId) ?? 0) > targetedSeqAtStart,
+							requestStartedAt,
 						),
 					);
 				}
@@ -3509,7 +3515,7 @@ export const InboxWorkspace = ({
 					}
 					return {
 						...conversation,
-						lastMessageAt: request.message.createdAt,
+						...withLocalInboxActivity(conversation, request.message.createdAt),
 						unreadCount: 0,
 						messages: [...conversation.messages, request.message],
 					};
@@ -3878,14 +3884,23 @@ export const InboxWorkspace = ({
 				},
 			};
 
-			let rollbackSnapshot: { readonly lastMessageAt: string } | null = null;
+			let rollbackSnapshot: Pick<
+				Conversation,
+				"lastMessageAt" | "inboxSortAt"
+			> | null = null;
 			setLocalConversations((current) =>
 				current.map((conversation) => {
 					if (conversation.id !== selectedConversationId) return conversation;
-					rollbackSnapshot = { lastMessageAt: conversation.lastMessageAt };
+					rollbackSnapshot = {
+						lastMessageAt: conversation.lastMessageAt,
+						inboxSortAt: conversation.inboxSortAt,
+					};
 					return {
 						...conversation,
-						lastMessageAt: optimisticMessage.createdAt,
+						...withLocalInboxActivity(
+							conversation,
+							optimisticMessage.createdAt,
+						),
 						unreadCount: 0,
 						messages: [...conversation.messages, optimisticMessage],
 					};
@@ -3931,6 +3946,9 @@ export const InboxWorkspace = ({
 							...conversation,
 							lastMessageAt:
 								rollbackSnapshot?.lastMessageAt ?? conversation.lastMessageAt,
+							...(rollbackSnapshot && rollbackSnapshot.inboxSortAt !== undefined
+								? { inboxSortAt: rollbackSnapshot.inboxSortAt }
+								: {}),
 							messages: conversation.messages.filter(
 								(m) => m.id !== optimisticMessage.id,
 							),
@@ -4469,7 +4487,10 @@ export const InboxWorkspace = ({
 						? conversation
 						: {
 								...conversation,
-								lastMessageAt: optimisticMessage.createdAt,
+								...withLocalInboxActivity(
+									conversation,
+									optimisticMessage.createdAt,
+								),
 								messages: [...conversation.messages, optimisticMessage],
 							},
 				),

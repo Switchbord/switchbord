@@ -433,7 +433,16 @@ export interface Conversation {
 	readonly assignees?: readonly Operator[];
 	readonly queue: string;
 	readonly unreadCount: number;
+	/** Time of the last message of any kind (display, 24h window). */
 	readonly lastMessageAt: string;
+	/**
+	 * Inbox sort key (conversations.inbox_sort_at): time of the latest message
+	 * that is not a campaign send. Only sent when the server runs with
+	 * INBOX_SORT_KEY=inbox_sort_at; undefined = order by lastMessageAt. null =
+	 * no inbox activity yet (for example created by a campaign send): listed
+	 * after every other conversation. See inbox-campaign-sends.ts.
+	 */
+	readonly inboxSortAt?: string | null;
 	readonly campaign?: ConversationCampaignSummary | null;
 	readonly attribution?: ConversationAttributionSummary | null;
 	readonly review?: ConversationReviewState | null;
