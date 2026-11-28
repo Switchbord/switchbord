@@ -594,10 +594,28 @@ describe("inbox request shape budgets (BORD-1097)", () => {
 			() => GET(request(`/api/inbox/conversations?ids=${ids}&envelopeOnly=1`)),
 		);
 		expect(m.status).toBe(200);
-		// BEFORE: 72 calls (templates read once per id), 6 waves.
+		// BEFORE: 72 calls (templates read once per id), 6 waves. v0.18.214 —
+		// BEFORE: 68 calls, 5 waves (one full hydration per id, each with an
+		// unbounded thread read). AFTER: one `.in("id")` read and one batch
+		// hydration for all ids; only the five one-row previews stay per id.
 		expect(tableCalls("templates")).toBe(1);
-		expect(m.calls).toBeLessThanOrEqual(68);
+		expect(tableCalls("conversations")).toBe(1);
+		expect(tableCalls("contacts")).toBe(1);
+		// 5 previews + 1 referral read for all ids.
+		expect(tableCalls("messages")).toBe(6);
+		expect(m.calls).toBeLessThanOrEqual(19);
 		expect(m.waves).toBeLessThanOrEqual(5);
+		const body = (await m.response?.json()) as {
+			conversations: Array<{ id: string; messages: unknown[] }>;
+		};
+		expect(body.conversations.map((conversation) => conversation.id)).toEqual(
+			[3, 4, 5, 6, 7].map(conversationId),
+		);
+		expect(
+			body.conversations.every(
+				(conversation) => conversation.messages.length === 1,
+			),
+		).toBe(true);
 	});
 
 	it("thread GET: messages page", async () => {
@@ -613,10 +631,11 @@ describe("inbox request shape budgets (BORD-1097)", () => {
 			),
 		);
 		expect(m.status).toBe(200);
-		// BEFORE: 5 calls, 5 waves. Unchanged on purpose: the existence check
-		// must precede the messages read (conversations.test.ts pins it).
+		// BEFORE: 5 calls, 5 waves. v0.18.214: the existence check and the
+		// workspace-scoped messages read run together (conversations.test.ts
+		// pins that a missing conversation still returns null): 5 calls, 4 waves.
 		expect(m.calls).toBeLessThanOrEqual(5);
-		expect(m.waves).toBeLessThanOrEqual(5);
+		expect(m.waves).toBeLessThanOrEqual(4);
 		// The route's own entries are kept next to the request-scope ones.
 		expect(m.serverTiming).toMatch(/^access;dur=/);
 		expect(m.serverTiming).toMatch(/sb-waves;dur=\d+/);
@@ -677,9 +696,23 @@ describe("inbox request shape budgets (BORD-1097)", () => {
 				),
 		);
 		expect(m.status).toBe(200);
-		// BEFORE: 16 calls, 6 waves.
+		// BEFORE: 16 calls, 6 waves. v0.18.214: same count and depth for one
+		// id (the write joins the read's wave), but the batch hydration reads a
+		// one-row preview instead of the whole thread with payload.
 		expect(m.calls).toBeLessThanOrEqual(16);
 		expect(m.waves).toBeLessThanOrEqual(5);
+		expect(tableCalls("conversations", "PATCH")).toBe(1);
+		const body = (await m.response?.json()) as {
+			conversations: Array<{ id: string; unreadCount: number }>;
+		};
+		expect(body.conversations).toEqual([
+			expect.objectContaining({ id: UNREAD_CONVERSATION, unreadCount: 0 }),
+		]);
+		expect(
+			fake.tables.conversations?.find(
+				(conversation) => conversation.id === UNREAD_CONVERSATION,
+			)?.unread_count,
+		).toBe(0);
 	});
 
 	it("send one message (read side; send itself mocked)", async () => {

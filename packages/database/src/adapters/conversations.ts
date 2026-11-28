@@ -2560,9 +2560,15 @@ export const listConversationMessagesFromSupabase = async (
 			.limit(fetchLimit);
 	}
 
-	// The existence check stays first: a conversation outside the caller's
-	// workspace must not trigger a messages read (the builders above are lazy).
-	const conversationResult = await conversationCheck;
+	// The existence check and the messages read run together (one round trip;
+	// INBOX_PARALLEL_HYDRATE=0 runs them in this order): the messages read is
+	// itself scoped to the caller's workspace (workspace_id + conversation_id),
+	// so it cannot see another workspace's rows. A missing conversation returns
+	// null before anything else is read; its (empty) messages result is dropped.
+	const [conversationResult, messageResult] = await runIndependentLoads([
+		() => conversationCheck,
+		() => query,
+	]);
 	if (conversationResult.error) {
 		throw new Error(
 			`get conversation for message sync: ${conversationResult.error.message}`,
@@ -2571,7 +2577,6 @@ export const listConversationMessagesFromSupabase = async (
 	if (!conversationResult.data) {
 		return null;
 	}
-	const messageResult = await query;
 	const rows = expectData(
 		messageResult.data,
 		messageResult.error,
@@ -3129,6 +3134,75 @@ export const getConversationByIdFromSupabase = async (
 	return hydrateConversationRow(admin, conversation);
 };
 
+/**
+ * The inbox envelope refresh (`?ids=…&envelopeOnly=1`): list-shaped rows for
+ * the requested ids, with the same one-message preview as the conversation
+ * list. One `.in("id")` read plus one batch hydration for all ids, instead of
+ * one full hydrateConversationRow per id (13 loads each, including the whole
+ * thread with payload, of which the route kept only the last message; past
+ * max_rows=1000 that "last" message was the 1000th, not the newest).
+ *
+ * `markReadId` (when it is one of the ids) is cleared with
+ * clearConversationUnreadInSupabase, alongside the read, and its row comes
+ * back with unread_count 0. Rows outside the workspace are skipped.
+ * Results follow the order of `conversationIds`. No clientContext or
+ * contactContextRows: those belong to the selected-conversation detail read.
+ */
+export const listConversationEnvelopesByIdsFromSupabase = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	conversationIds: readonly string[],
+	options: { readonly markReadId?: string | null } = {},
+): Promise<Conversation[]> => {
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{ workspaceId },
+	);
+	const ids = [...new Set(conversationIds.filter(Boolean))];
+	if (ids.length === 0) {
+		return [];
+	}
+	const markReadId = options.markReadId?.trim();
+	const clearsUnread = Boolean(markReadId && ids.includes(markReadId));
+	// The mark-read write and the read run together (INBOX_PARALLEL_HYDRATE=0:
+	// write first); the cleared row is returned with unread_count 0, which is
+	// what the write stored (it changes nothing else the envelope maps). A
+	// failed write fails the request.
+	const [, conversationResult] = await runIndependentLoads([
+		() =>
+			clearsUnread && markReadId
+				? clearConversationUnreadInSupabase(
+						admin,
+						markReadId,
+						resolvedWorkspaceId,
+					)
+				: Promise.resolve(),
+		() =>
+			admin
+				.from("conversations")
+				.select("*")
+				.eq("workspace_id", resolvedWorkspaceId)
+				.in("id", ids),
+	]);
+	const rowsById = new Map(
+		expectData(
+			conversationResult.data,
+			conversationResult.error,
+			"list conversation envelopes",
+		).map((row) => [row.id, row]),
+	);
+	const orderedRows = ids
+		.map((id) => rowsById.get(id))
+		.filter((row): row is Row<"conversations"> => row !== undefined)
+		.map((row) =>
+			clearsUnread && row.id === markReadId ? { ...row, unread_count: 0 } : row,
+		);
+	if (orderedRows.length === 0) {
+		return [];
+	}
+	return hydrateConversationRows(admin, resolvedWorkspaceId, orderedRows);
+};
+
 export const startConversationForContactInSupabase = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
@@ -3222,6 +3296,47 @@ export const startConversationForContactInSupabase = async (
 	};
 };
 
+// getInboxSummaryFromSupabase sums unread_count over the rows that have any
+// (PostgREST has no aggregates here): one integer column per row, in pages of
+// max_rows (1000).
+const INBOX_SUMMARY_UNREAD_PAGE_SIZE = 1000;
+const INBOX_SUMMARY_UNREAD_MAX_PAGES = 100;
+
+const sumListedUnreadMessages = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+): Promise<number> => {
+	let total = 0;
+	for (let page = 0; page < INBOX_SUMMARY_UNREAD_MAX_PAGES; page += 1) {
+		const from = page * INBOX_SUMMARY_UNREAD_PAGE_SIZE;
+		const result = await admin
+			.from("conversations")
+			.select("id, unread_count")
+			.eq("workspace_id", workspaceId)
+			.is("archived_at", null)
+			.gt("unread_count", 0)
+			.order("id", { ascending: true })
+			.range(from, from + INBOX_SUMMARY_UNREAD_PAGE_SIZE - 1);
+		const rows = expectData(result.data, result.error, "sum unread messages");
+		for (const row of rows) {
+			total += row.unread_count ?? 0;
+		}
+		if (rows.length < INBOX_SUMMARY_UNREAD_PAGE_SIZE) {
+			break;
+		}
+	}
+	return total;
+};
+
+/**
+ * Inbox counts for ONE workspace, from head counts: no conversation is
+ * hydrated. Conversation counts cover the workspace's listed (not archived)
+ * conversations, all of them (not the latest 50), in the buckets of
+ * mapConversationStatus: a WhatsApp conversation whose service window has
+ * closed is neither open nor pending (it needs a template); website-widget
+ * conversations never are. templateOnlyConversations counts
+ * service_window_state = template_only, as before.
+ */
 export const getInboxSummaryFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
@@ -3236,31 +3351,86 @@ export const getInboxSummaryFromSupabase = async (
 	templateCount: number;
 	activeCampaignCount: number;
 }> => {
-	const [conversations, contactCount, templateCount, activeCampaignCount] =
-		await Promise.all([
-			listConversationsFromSupabase(admin, 50, 0, workspaceId),
-			countRows(admin, "contacts", (query) => query),
-			countRows(admin, "templates", (query) => query),
-			countRows(admin, "campaigns", (query) => query.eq("status", "running")),
-		]);
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{ workspaceId },
+	);
+	const now = new Date().toISOString();
+	// biome-ignore lint/suspicious/noExplicitAny: countRows passes the generic PostgREST builder.
+	type CountQuery = any;
+	const inWorkspace = (query: CountQuery) =>
+		query.eq("workspace_id", resolvedWorkspaceId);
+	const countListedConversations = (
+		filter: (query: CountQuery) => CountQuery = (query) => query,
+	) =>
+		countRows(admin, "conversations", (query) =>
+			filter(inWorkspace(query).is("archived_at", null)),
+		);
+	// isServiceWindowOpen as a filter (an explicit closes_at decides, otherwise
+	// the stored state), plus the workspace's website-widget channels.
+	const windowOpenFilter = Promise.resolve(
+		admin
+			.from("channels")
+			.select("id")
+			.eq("workspace_id", resolvedWorkspaceId)
+			.eq("provider", "website_widget"),
+	).then((result) => {
+		const widgetChannelIds = expectData(
+			result.data,
+			result.error,
+			"inbox summary channels",
+		).map((channel) => channel.id);
+		return [
+			`service_window_closes_at.gt.${now}`,
+			"and(service_window_closes_at.is.null,service_window_state.eq.open)",
+			...(widgetChannelIds.length > 0
+				? [`channel_id.in.(${widgetChannelIds.join(",")})`]
+				: []),
+		].join(",");
+	});
+	const [
+		totalConversations,
+		openConversations,
+		pendingConversations,
+		templateOnlyConversations,
+		resolvedConversations,
+		unreadMessages,
+		contactCount,
+		templateCount,
+		activeCampaignCount,
+	] = await Promise.all([
+		countListedConversations(),
+		windowOpenFilter.then((windowOpen) =>
+			countListedConversations((query) =>
+				query.eq("status", "open").or(windowOpen),
+			),
+		),
+		windowOpenFilter.then((windowOpen) =>
+			countListedConversations((query) =>
+				query.eq("status", "waiting").or(windowOpen),
+			),
+		),
+		countListedConversations((query) =>
+			query.eq("service_window_state", "template_only"),
+		),
+		countListedConversations((query) =>
+			query.in("status", ["resolved", "archived"]),
+		),
+		sumListedUnreadMessages(admin, resolvedWorkspaceId),
+		countRows(admin, "contacts", inWorkspace),
+		countRows(admin, "templates", inWorkspace),
+		countRows(admin, "campaigns", (query) =>
+			inWorkspace(query).eq("status", "running"),
+		),
+	]);
 
 	return {
-		totalConversations: conversations.length,
-		openConversations: conversations.filter(({ status }) => status === "open")
-			.length,
-		pendingConversations: conversations.filter(
-			({ status }) => status === "pending",
-		).length,
-		templateOnlyConversations: conversations.filter(
-			({ serviceWindowState }) => serviceWindowState === "template_only",
-		).length,
-		resolvedConversations: conversations.filter(
-			({ status }) => status === "resolved",
-		).length,
-		unreadMessages: conversations.reduce(
-			(total, conversation) => total + conversation.unreadCount,
-			0,
-		),
+		totalConversations,
+		openConversations,
+		pendingConversations,
+		templateOnlyConversations,
+		resolvedConversations,
+		unreadMessages,
 		contactCount,
 		templateCount,
 		activeCampaignCount,

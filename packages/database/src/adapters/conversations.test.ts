@@ -783,7 +783,7 @@ describe("listConversationMessagesFromSupabase", () => {
 		});
 	});
 
-	it("does not read messages when the workspace-scoped conversation is missing", async () => {
+	it("returns null when the workspace-scoped conversation is missing, reading only within the caller's workspace", async () => {
 		const { admin, calls } = seed();
 
 		const page = await listConversationMessagesFromSupabase(admin, {
@@ -793,6 +793,55 @@ describe("listConversationMessagesFromSupabase", () => {
 		});
 
 		expect(page).toBeNull();
-		expect(calls.some((call) => call.table === "messages")).toBe(false);
+		// The messages read runs alongside the existence check and is scoped to
+		// the caller's workspace, so another workspace's thread (conv-1 exists
+		// in ws-1 and ws-2) is never read. Nothing runs after it.
+		const messageCalls = calls.filter((call) => call.table === "messages");
+		expect(messageCalls).toHaveLength(1);
+		expect(messageCalls[0]?.filters).toEqual(
+			expect.arrayContaining([
+				{ column: "workspace_id", value: "ws-missing" },
+				{ column: "conversation_id", value: "conv-1" },
+			]),
+		);
+		expect(calls.some((call) => call.table === "whatsapp_flow_events")).toBe(
+			false,
+		);
+	});
+
+	it("starts the messages read together with the existence check (one wave, not two)", async () => {
+		const { admin, calls } = seed();
+		let releaseCheck: () => void = () => undefined;
+		const checkGate = new Promise<void>((resolve) => {
+			releaseCheck = resolve;
+		});
+		const gatedAdmin = {
+			from(table: keyof FakeDb) {
+				const query = admin.from(table as never) as unknown as {
+					maybeSingle: () => Promise<unknown>;
+				};
+				if (table === "conversations") {
+					const maybeSingle = query.maybeSingle.bind(query);
+					query.maybeSingle = () => checkGate.then(maybeSingle);
+				}
+				return query;
+			},
+		} as unknown as SupabaseClient<Database>;
+
+		const pending = listConversationMessagesFromSupabase(gatedAdmin, {
+			workspaceId: "ws-1",
+			conversationId: "conv-1",
+			limit: 2,
+		});
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		// The existence check has not answered yet, the messages read has run.
+		expect(calls.some((call) => call.table === "messages")).toBe(true);
+		releaseCheck();
+
+		const page = await pending;
+		expect(page?.messages.map((message) => message.id)).toEqual([
+			"msg-3",
+			"msg-4",
+		]);
 	});
 });

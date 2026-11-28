@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const authMock = vi.hoisted(() => vi.fn());
 const resolveAccessMock = vi.hoisted(() => vi.fn());
 const getConversationByIdMock = vi.hoisted(() => vi.fn());
+const listConversationEnvelopesByIdsMock = vi.hoisted(() => vi.fn());
 const listConversationsMock = vi.hoisted(() => vi.fn());
 const listConversationsByLabelsMock = vi.hoisted(() => vi.fn());
 const listConversationsFilteredMock = vi.hoisted(() => vi.fn());
@@ -20,6 +21,7 @@ vi.mock("@/lib/operator-access", () => ({
 
 vi.mock("@repo/database", () => ({
 	getConversationById: getConversationByIdMock,
+	listConversationEnvelopesByIds: listConversationEnvelopesByIdsMock,
 	listConversations: listConversationsMock,
 	listConversationsByLabels: listConversationsByLabelsMock,
 	listConversationsFiltered: listConversationsFilteredMock,
@@ -70,6 +72,7 @@ describe("/api/inbox/conversations", () => {
 		authMock.mockReset();
 		resolveAccessMock.mockReset();
 		getConversationByIdMock.mockReset();
+		listConversationEnvelopesByIdsMock.mockReset();
 		listConversationsMock.mockReset();
 		listConversationsByLabelsMock.mockReset();
 		listConversationsFilteredMock.mockReset();
@@ -384,13 +387,16 @@ describe("/api/inbox/conversations", () => {
 	});
 
 	it("strips sensitive client context from envelope-only refreshes", async () => {
-		getConversationByIdMock.mockResolvedValue({
-			...conversation,
-			id: "older-search-hit",
-			unreadCount: 0,
-			clientContext,
-			messages: [{ id: "preview-1" }, { id: "preview-2" }],
-		});
+		listConversationEnvelopesByIdsMock.mockResolvedValue([
+			{
+				...conversation,
+				id: "older-search-hit",
+				unreadCount: 0,
+				clientContext,
+				contactContextRows: [{ key: "vip", value: "yes" }],
+				messages: [{ id: "preview-1" }, { id: "preview-2" }],
+			},
+		]);
 		const { GET } = await import("./route");
 
 		const response = await GET(
@@ -405,7 +411,71 @@ describe("/api/inbox/conversations", () => {
 		};
 		expect(payload.conversations).toHaveLength(1);
 		expect(payload.conversations[0]).not.toHaveProperty("clientContext");
+		expect(payload.conversations[0]).not.toHaveProperty("contactContextRows");
 		expect(payload.conversations[0]?.messages).toEqual([{ id: "preview-2" }]);
+	});
+
+	it("serves envelope refreshes from one batch read, in the shape the client merges by id", async () => {
+		const envelope = (id: string, unreadCount: number) => ({
+			id,
+			contact: {
+				id: `contact-${id}`,
+				name: "Synthetic Contact",
+				phoneNumber: "+155****0000",
+				avatarUrl: null,
+			},
+			channel: { id: "channel-1", provider: "meta_whatsapp_cloud" },
+			status: "open",
+			unreadCount,
+			lastMessageAt: "2026-11-20T09:00:00.000Z",
+			assignees: [],
+			tags: [],
+			activeFlags: [],
+			robotPausedUntil: null,
+			serviceWindowState: "open",
+			messages: [{ id: `${id}-latest`, body: "latest" }],
+		});
+		listConversationEnvelopesByIdsMock.mockResolvedValue([
+			envelope("conv-1", 0),
+			envelope("conv-2", 4),
+		]);
+		const { GET } = await import("./route");
+
+		const response = await GET(
+			new Request(
+				"http://localhost/api/inbox/conversations?ids=conv-1,conv-2&markReadId=conv-1&envelopeOnly=1",
+			),
+		);
+
+		expect(response.status).toBe(200);
+		expect(listConversationEnvelopesByIdsMock).toHaveBeenCalledTimes(1);
+		expect(listConversationEnvelopesByIdsMock).toHaveBeenCalledWith(
+			"ws-1",
+			["conv-1", "conv-2"],
+			{ markReadId: "conv-1" },
+		);
+		expect(getConversationByIdMock).not.toHaveBeenCalled();
+		expect(markConversationReadMock).not.toHaveBeenCalled();
+		await expect(response.json()).resolves.toEqual({
+			conversations: [envelope("conv-1", 0), envelope("conv-2", 4)],
+		});
+	});
+
+	it("keeps the per-id detail hydration for ids without envelopeOnly", async () => {
+		getConversationByIdMock.mockResolvedValue({
+			...conversation,
+			id: "conv-2",
+			unreadCount: 1,
+		});
+		const { GET } = await import("./route");
+
+		const response = await GET(
+			new Request("http://localhost/api/inbox/conversations?ids=conv-2"),
+		);
+
+		expect(response.status).toBe(200);
+		expect(listConversationEnvelopesByIdsMock).not.toHaveBeenCalled();
+		expect(getConversationByIdMock).toHaveBeenCalledWith("conv-2", "ws-1");
 	});
 
 	it("loads filtered selected conversations by id so refreshes are not capped to the first page", async () => {

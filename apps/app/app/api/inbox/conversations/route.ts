@@ -1,5 +1,6 @@
 import {
 	getConversationById,
+	listConversationEnvelopesByIds,
 	listConversationsKeyset,
 	markConversationRead,
 	startConversationForContact,
@@ -215,6 +216,26 @@ const listInboxConversations = async (request: Request) => {
 			});
 		}
 
+		if (envelopeOnly) {
+			// One `.in("id")` read and one batch hydration for all ids, with the
+			// list's one-message preview (was one full-thread hydration per id).
+			const envelopes = await listConversationEnvelopesByIds(workspaceId, ids, {
+				markReadId,
+			});
+			return NextResponse.json({
+				conversations: envelopes.map((conversation) => ({
+					...withConversationContactDisplayMedia(conversation),
+					// SECURITY: envelope refreshes are metadata-only and must not
+					// carry GB/Travio customer context or workspace-defined contact
+					// attributes. The selected-conversation detail route owns those
+					// sensitive hydration paths.
+					clientContext: undefined,
+					contactContextRows: undefined,
+					messages: conversation.messages.slice(-1),
+				})),
+			});
+		}
+
 		const requestedConversations = await Promise.all(
 			ids.map(async (conversationId) => {
 				if (conversationId === markReadId) {
@@ -228,25 +249,12 @@ const listInboxConversations = async (request: Request) => {
 			(conversation) => conversation !== null,
 		);
 
-		const conversations = filteredConversations.map((conversation) =>
-			withConversationContactDisplayMedia(
-				stripClientContextUnlessEnabled(conversation, workspaceId),
-			),
-		);
-
 		return NextResponse.json({
-			conversations: envelopeOnly
-				? conversations.map((conversation) => ({
-						...conversation,
-						// SECURITY: envelope refreshes are metadata-only and must not
-						// carry GB/Travio customer context or workspace-defined contact
-						// attributes. The selected-conversation detail route owns those
-						// sensitive hydration paths.
-						clientContext: undefined,
-						contactContextRows: undefined,
-						messages: conversation.messages.slice(-1),
-					}))
-				: conversations,
+			conversations: filteredConversations.map((conversation) =>
+				withConversationContactDisplayMedia(
+					stripClientContextUnlessEnabled(conversation, workspaceId),
+				),
+			),
 		});
 	} catch (error) {
 		return inboxErrorResponse(error);
