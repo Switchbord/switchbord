@@ -19,6 +19,7 @@ const CONVERSATION = "2c366a3f-8f13-4fd7-a7a9-44f0af4a8c8e";
 const db = vi.hoisted(() => ({
 	getConversationById: vi.fn(),
 	getConversationByIdMarkingRead: vi.fn(),
+	listConversationEnvelopesByIds: vi.fn(),
 	listConversations: vi.fn(),
 	listConversationsKeyset: vi.fn(),
 	markConversationRead: vi.fn(),
@@ -135,6 +136,7 @@ beforeEach(() => {
 	]);
 	db.getConversationById.mockResolvedValue(conversation(STORED));
 	db.getConversationByIdMarkingRead.mockResolvedValue(conversation(STORED));
+	db.listConversationEnvelopesByIds.mockResolvedValue([conversation(STORED)]);
 	db.markConversationRead.mockResolvedValue(conversation(STORED));
 	db.listConversationsKeyset.mockResolvedValue({
 		conversations: [conversation(STORED), conversation(null, "conv-no-avatar")],

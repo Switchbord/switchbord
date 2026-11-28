@@ -172,6 +172,7 @@ import {
 	listConsentHistoryInSupabase,
 	listContactIdsFromSupabase,
 	listContactsFromSupabase,
+	listConversationEnvelopesByIdsFromSupabase,
 	listConversationMessagesByOffsetFromSupabase,
 	listConversationMessagesFromSupabase,
 	listConversationsByLabelsFromSupabase,
@@ -2018,6 +2019,24 @@ export const getConversationById = async (
 		createAdminClient(),
 		conversationId,
 		workspaceId,
+	);
+};
+
+/**
+ * Envelope refresh for the inbox (`?ids=…&envelopeOnly=1`): list-shaped rows
+ * (one-message preview) for the given ids with one batch hydration; clears
+ * `markReadId`'s unread count first when it is one of the ids.
+ */
+export const listConversationEnvelopesByIds = async (
+	workspaceId: string,
+	conversationIds: readonly string[],
+	options: { readonly markReadId?: string | null } = {},
+): Promise<Conversation[]> => {
+	return listConversationEnvelopesByIdsFromSupabase(
+		createAdminClient(),
+		workspaceId,
+		conversationIds,
+		options,
 	);
 };
 

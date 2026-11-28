@@ -2,6 +2,18 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.216 — 2026-11-28
+
+### Performance
+
+- The inbox refresh that runs when you open or leave a chat, and after every realtime event, now loads all requested conversations with one read and one shared lookup per detail (assignees, labels, flags, channels and so on), with the same one-message preview as the conversation list. It used to load each conversation on its own, including its whole message history, and keep only the last message. For five conversations that is 19 database requests instead of 68.
+- Opening a chat's message history no longer waits for the conversation check before reading the messages; both run together (one round trip less).
+
+### Fixed
+
+- In chats with more than 1,000 messages, the conversation list could show the 1,000th message as the latest after a refresh. It now shows the newest one.
+- The internal inbox summary (`/internal/inbox/summary`, `/internal/conversations`) counted contacts, templates and running campaigns across all workspaces. It now counts only the workspace's own. Its conversation counts now cover all of the workspace's listed conversations (not only the latest 50) and are read as counts, without loading conversations.
+
 ## v0.18.215 — 2026-11-28
 
 ### Performance

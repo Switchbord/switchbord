@@ -155,6 +155,7 @@ export {
 	getConversationByIdMarkingReadInSupabase,
 	getInboxSummaryFromSupabase,
 	type ListConversationMessagesInput,
+	listConversationEnvelopesByIdsFromSupabase,
 	listConversationMessagesByOffsetFromSupabase,
 	listConversationMessagesFromSupabase,
 	listConversationsByLabelsFromSupabase,
