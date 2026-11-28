@@ -19,14 +19,16 @@ const repoRoot = path.resolve(
 	"../../..",
 );
 const designSystemDir = path.join(repoRoot, "packages/design-system");
-const appDir = path.join(repoRoot, "apps/app");
 
-/** Entry points we ship that depend on Radix primitives. */
+/**
+ * Entry points we ship that depend on Radix primitives. apps/app has no direct
+ * cmdk dependency; it renders the design system's Command components, so the
+ * design system's cmdk is the only copy the app can load.
+ */
 const ROOTS: Array<{ from: string; name: string }> = [
 	{ from: designSystemDir, name: "radix-ui" },
 	{ from: designSystemDir, name: "vaul" },
 	{ from: designSystemDir, name: "cmdk" },
-	{ from: appDir, name: "cmdk" },
 ];
 
 /** Resolve an installed package directory with Node's lookup paths. */

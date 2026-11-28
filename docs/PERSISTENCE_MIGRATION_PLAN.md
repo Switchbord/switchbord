@@ -30,7 +30,7 @@ What is still weak:
 - there is no explicit repository interface layer for contacts, conversations, messages, webhooks, and outbox jobs
 - the repo cannot honestly claim a swappable ORM or data backend yet
 - schema ownership is conceptually split between `packages/database` and `supabase/`
-- dormant Prisma-era residue still exists, most visibly `apps/studio`
+- dormant Prisma-era residue still exists (the `apps/studio` Prisma Studio scaffold was removed in v0.18.222)
 
 ## 3. Target state
 
@@ -83,7 +83,7 @@ The target state is:
    - Add and maintain root scripts for schema apply, reset, and type generation so the workflow is as explicit as upstream `migrate` and `migrate:deploy`.
 
 6. **Eliminate misleading Prisma leftovers**
-   - Treat `apps/studio` as dormant legacy scaffold, not an active data tool.
+   - `apps/studio` (a Prisma Studio scaffold pointing at a missing `prisma.config.ts`) was removed in v0.18.222.
    - Remove or replace Prisma-specific residue when the real Supabase-backed developer workflow is ready.
 
 7. **Tighten type ownership**

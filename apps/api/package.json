@@ -11,9 +11,6 @@
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
-		"@ai-sdk/anthropic": "^3.0.71",
-		"@ai-sdk/openai": "^3.0.53",
-		"@repo/ai": "workspace:*",
 		"@repo/auth": "workspace:*",
 		"@repo/database": "workspace:*",
 		"@repo/domain": "workspace:*",
@@ -24,10 +21,8 @@
 		"@repo/whatsapp": "workspace:*",
 		"@sentry/nextjs": "^10.50.0",
 		"@t3-oss/env-nextjs": "^0.13.11",
-		"@vercel/analytics": "^2.0.1",
 		"import-in-the-middle": "^3.0.1",
 		"next": "16.2.6",
-		"posthog-node": "^5.30.0",
 		"react": "19.2.5",
 		"react-dom": "19.2.5",
 		"require-in-the-middle": "8.0.1",

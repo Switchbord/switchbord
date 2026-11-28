@@ -2,6 +2,13 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.222 — 2026-11-28
+
+### Changed
+
+- Removed seven next-forge leftovers that were never part of the pnpm workspace, so nothing installed or imported them: `packages/cms`, `packages/collaboration`, `packages/internationalization`, `packages/notifications`, `packages/webhooks`, `apps/email` and `apps/studio`. Three of them pinned `next` 16.2.6, which Dependabot reported as about 75 alerts. `apps/studio` pointed at a `prisma.config.ts` that does not exist. The stale `workspaces` field in the root `package.json` (pnpm ignores it), their Biome excludes, the Languine path for the old dictionaries and the Knock and Svix environment variables only those packages read (in the `.env.example` files, `docker-compose.yml` and the self-hosting docs) are gone too.
+- Removed dependencies that nothing imports: `@ai-sdk/anthropic`, `@ai-sdk/openai`, `@repo/ai`, `@vercel/analytics` and `posthog-node` from the API; `@monaco-editor/react`, `fuse.js`, `posthog-node` (its only importer was removed in v0.18.207), and the app's own copies of `cmdk`, `next-themes` and `libphonenumber-js` from the app (it uses the design system's); `three` and `@types/three` from the website; `react-moveable`, `@hookform/resolvers` and `zod` from the design system; and `streamdown` from `@repo/ai`. The lockfile is about 1,000 lines shorter (Monaco, Mermaid, D3 and Three.js no longer install). Nothing changes at runtime.
+
 ## v0.18.220 — 2026-11-28
 
 ### Performance

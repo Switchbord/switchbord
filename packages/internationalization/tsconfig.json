@@ -1,6 +1,0 @@
-{
-	"extends": "@repo/typescript-config/server.json",
-	"compilerOptions": {},
-	"include": ["**/*.ts", "**/*.tsx"],
-	"exclude": ["node_modules"]
-}
