@@ -21,31 +21,11 @@
 	},
 	{
 		"method": "GET",
-		"table": "workspaces",
-		"query": [
-			[
-				"select",
-				"metadata"
-			],
-			[
-				"eq",
-				"id",
-				"ws-1"
-			],
-			[
-				"maybeSingle"
-			]
-		],
-		"body": null,
-		"prefer": {}
-	},
-	{
-		"method": "GET",
 		"table": "channels",
 		"query": [
 			[
 				"select",
-				"id, provider, provider_account_id, channel_type, display_name, phone_number_id, waba_id, phone_number_e164, quality_rating, throughput_tier, is_active, created_at, updated_at, auto_reply_mode, auto_reply_agent_id, marketing_send_mode, mm_api_tos_signed, mm_api_tos_signed_at, mm_api_message_activity_sharing"
+				"id"
 			],
 			[
 				"eq",

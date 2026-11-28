@@ -2064,22 +2064,60 @@ export const resolveWorkspaceSecretInSupabase = async (
 		readonly fallbackValue?: string;
 		readonly kind: WorkspaceSecretKind;
 		readonly workspaceId: string;
+		/**
+		 * True only when the id was read from a database row (Meta webhook
+		 * ingest: the phone's routing row or channel), never when the request
+		 * supplied it (`?w=`, a route param, a session). Only then does the
+		 * existence check run beside the secret read instead of before it.
+		 */
+		readonly workspaceIdFromRow?: boolean;
 	},
 ): Promise<string | undefined> => {
-	// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
-	const workspace = (
-		await admin
-			.from("workspaces")
-			.select("id, slug, name, locale, timezone, metadata")
-			.eq("id", input.workspaceId)
-			.single()
-	).data!;
+	// The workspace row is only an existence check, so read just its id. A
+	// missing or unreadable workspace throws the same TypeError as before (the
+	// worker classifies it by name).
+	const workspaceRead = admin
+		.from("workspaces")
+		.select("id")
+		.eq("id", input.workspaceId)
+		.single();
+	const assertWorkspaceFound = (read: { readonly data: unknown }) => {
+		if (!read.data) {
+			// What the former `.data!.id` dereference of a failed read threw.
+			throw new TypeError("Cannot read properties of null (reading 'id')");
+		}
+	};
+	const readSecret = () =>
+		readWorkspaceSecret({
+			workspaceId: input.workspaceId,
+			kind: input.kind,
+			fallbackValue: input.fallbackValue,
+		});
 
-	return readWorkspaceSecret({
-		workspaceId: workspace.id,
-		kind: input.kind,
-		fallbackValue: input.fallbackValue,
-	});
+	if (!input.workspaceIdFromRow) {
+		// An id from the request may name no workspace: check first, so it never
+		// reaches the secret store (the KMS backend audits every read in
+		// tenant_secret_reads, and a self-hosted env fallback would be cached
+		// under it).
+		assertWorkspaceFound(await workspaceRead);
+		return readSecret();
+	}
+
+	// Webhook hot path, id from a routing row: both reads in one wave. The
+	// check still decides first, even when the secret read answered from the
+	// cache or the env fallback, or failed.
+	const [workspace, secret] = await Promise.allSettled([
+		workspaceRead,
+		readSecret(),
+	]);
+	if (workspace.status === "rejected") {
+		throw workspace.reason;
+	}
+	assertWorkspaceFound(workspace.value);
+	if (secret.status === "rejected") {
+		throw secret.reason;
+	}
+	return secret.value;
 };
 
 // ─── BORD-847: Insights channel selector ───

@@ -183,7 +183,24 @@ export const mapContactRow = (
 	};
 };
 
-export const mapWebhookRow = (row: Row<"webhook_events">): WebhookDelivery => ({
+export const mapWebhookRow = (
+	row: Pick<
+		Row<"webhook_events">,
+		| "id"
+		| "source"
+		| "direction"
+		| "topic"
+		| "delivery_id"
+		| "dedupe_key"
+		| "signature_valid"
+		| "processing_status"
+		| "attempt_count"
+		| "last_error"
+		| "received_at"
+		| "processed_at"
+		| "payload"
+	>,
+): WebhookDelivery => ({
 	id: row.id,
 	source: row.source,
 	direction: row.direction,

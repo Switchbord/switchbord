@@ -26,8 +26,8 @@ import {
 	listWorkspaceChannels,
 	readPrimaryChannel,
 	resolvePlatformCredentialStatuses,
-	resolveWorkspaceChannel,
 	resolveWorkspaceCredentialStatuses,
+	WORKSPACE_CHANNEL_NOT_FOUND_ERROR,
 } from "./channels";
 import {
 	acceptMatchingInviteInSupabase,
@@ -1002,10 +1002,26 @@ export const resolveWorkspaceContext = async (
 	},
 ) => {
 	if (input.channelId) {
-		const channel = await resolveWorkspaceChannel(admin, input);
+		// Only the id is used: the same scope check resolveWorkspaceChannel
+		// applies to an explicit channel (this workspace, active), without its
+		// workspaces.metadata read and full channel row. Webhook ingest and
+		// processing call this for every delivery.
+		const channel = await admin
+			.from("channels")
+			.select("id")
+			.eq("id", input.channelId)
+			.eq("workspace_id", input.workspaceId)
+			.eq("is_active", true)
+			.maybeSingle();
+		if (channel.error) {
+			throw new Error(`resolve explicit channel: ${channel.error.message}`);
+		}
+		if (!channel.data) {
+			throw new Error(WORKSPACE_CHANNEL_NOT_FOUND_ERROR);
+		}
 		return {
 			workspaceId: input.workspaceId,
-			channelId: channel?.id ?? "",
+			channelId: channel.data.id,
 		};
 	}
 
