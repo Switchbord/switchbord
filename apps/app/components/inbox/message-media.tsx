@@ -4,8 +4,7 @@
 // MessageMedia (BORD-344)
 // ---------------------------------------------------------------------------
 // Polished media rendering for inbox bubbles. Supersedes the Phase 1
-// MessageMediaContent (which still exists for backwards compatibility with
-// code that imports it directly) by adding:
+// MessageMediaContent (since removed) by adding:
 //
 //   - Image / sticker: loading skeleton + error placeholder, click to
 //     request the lightbox via the onOpen callback

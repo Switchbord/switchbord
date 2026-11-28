@@ -982,97 +982,6 @@
 				}
 			}
 		},
-		"admin": {
-			"saving": "Saving…",
-			"errors": {
-				"workspaceSlugTaken": "This workspace slug is already in use. Choose a different slug.",
-				"slugInvalid": "Slug must use lowercase letters, numbers, and hyphens only.",
-				"fallback": "Something went wrong."
-			},
-			"success": {
-				"workspace": "Workspace profile updated. Refreshing navigation…",
-				"integrations": "Integration inventory updated.",
-				"channel": "Channel settings updated.",
-				"customerData": "Customer-data policy updated.",
-				"billing": "Billing settings updated."
-			},
-			"summary": {
-				"workspace": "Workspace",
-				"channel": "Channel",
-				"customerData": "Customer data",
-				"slug": "Slug: {slug}",
-				"locale": "Locale: {locale}",
-				"timezone": "Timezone: {timezone}",
-				"phone": "Phone: {phone}",
-				"whatsAppPhoneId": "WhatsApp phone ID: {id}",
-				"wabaId": "WhatsApp Business Account ID: {id}",
-				"providerApi": "Provider API: {version}",
-				"status": "Status: {status}",
-				"exportCadence": "Export cadence: {cadence}",
-				"piiAccess": "PII access: {access}",
-				"csvExports": "CSV exports:"
-			},
-			"status": {
-				"active": "active",
-				"inactive": "inactive",
-				"enabled": "enabled",
-				"disabled": "disabled"
-			},
-			"tabs": {
-				"general": "General",
-				"customerData": "Customer data",
-				"billing": "Billing",
-				"provider": "Provider",
-				"developer": "Developer",
-				"apiKeys": "API keys",
-				"operations": "Operations",
-				"userManagement": "User Management",
-				"rollout": "Rollout",
-				"usage": "Usage",
-				"aiProviders": "AI Providers"
-			},
-			"workspaceProfile": {
-				"title": "Workspace profile",
-				"description": "Update the operator-facing identity for this workspace.",
-				"slugDescription": "Used by URLs and workspace identity.",
-				"localeDescription": "Use BCP-47 locale (for example en, en-GB, it-IT).",
-				"save": "Save workspace"
-			},
-			"workspaceLogo": {
-				"title": "Workspace logo",
-				"description": "Shown in the operator app and exported assets."
-			},
-			"fields": {
-				"name": "Name",
-				"slug": "Slug",
-				"locale": "Locale",
-				"timezone": "Timezone",
-				"displayName": "Display name",
-				"whatsAppPhoneId": "WhatsApp phone ID",
-				"wabaId": "WhatsApp Business Account ID",
-				"displayPhone": "Display phone",
-				"provider": "Provider",
-				"channelActive": "Channel active"
-			},
-			"channelControls": {
-				"title": "Channel controls",
-				"description": "Manage the active WhatsApp channel surfaced in the operator app.",
-				"warningTitle": "⚠️ Before saving credentials",
-				"warningIntro": "Your System User must be assigned to this WhatsApp Business Account in Meta Business Suite before validation will work:",
-				"steps": {
-					"accounts": "Business Settings → Accounts → WhatsApp Accounts",
-					"assignedUsers": "Select your WABA → Settings → Assigned system users",
-					"fullControl": "Add your System User with <strong>Full control</strong>"
-				},
-				"warningOutro": "Without this step, validation fails with error 190 even with a valid token.",
-				"phoneIdDescription": "The unique ID Meta assigns to this WhatsApp number. Find it in Meta Business Manager → Business Settings → WhatsApp Accounts → [your account] → Phone Numbers. NOT the display number (+1...).",
-				"wabaDescription": "15-digit numeric Account ID from: Meta Business Suite → Business Settings → Accounts → WhatsApp Accounts",
-				"activeDescription": "Inactive channels stay visible but should not be used for dispatch.",
-				"quality": "Quality {rating}",
-				"tier": "Tier {tier}",
-				"save": "Save channel mapping"
-			}
-		},
 		"channelsIndex": {
 			"title": "Channels",
 			"description": "Manage the places customers can start conversations with your team.",
@@ -1529,65 +1438,6 @@
 			"liveDescription": "Your first message has been delivered. Jump into the inbox to keep going."
 		}
 	},
-	"setup": {
-		"eyebrow": "Getting started",
-		"status": {
-			"connectedTitle": "WhatsApp channel connected",
-			"connectTitle": "Connect your WhatsApp channel"
-		},
-		"nextStep": {
-			"openInbox": "Open the inbox and run a live send validation.",
-			"finishRemaining": "Finish the remaining setup items and get a valid Meta token check before routing production traffic."
-		},
-		"badges": {
-			"readyToSend": "Ready to send",
-			"setupRequired": "Setup required"
-		},
-		"progress": "{completed} of {total} steps complete",
-		"checklist": {
-			"workspace-profile": {
-				"label": "Workspace profile",
-				"description": "Workspace name, locale, and timezone are set."
-			},
-			"channel-identity": {
-				"label": "Channel identity",
-				"description": "A WhatsApp number is attached to this workspace."
-			},
-			"meta-access-token": {
-				"label": "Meta access token",
-				"description": "A workspace-managed provider token is stored for outbound sends."
-			},
-			"webhook-signing-secret": {
-				"label": "Webhook signing secret",
-				"description": "Inbound webhook signature validation is configured."
-			},
-			"meta-verify-token": {
-				"label": "Meta verify token",
-				"description": "The Meta challenge response token is configured."
-			},
-			"channel-configured": {
-				"label": "Channel IDs configured",
-				"description": "Phone Number ID and WABA ID are real Meta values"
-			}
-		},
-		"nextActions": {
-			"eyebrow": "Next actions",
-			"liveTitle": "You're live",
-			"completeTitle": "Complete setup",
-			"workspaceChannelTitle": "Workspace and channel",
-			"workspaceChannelDescription": "Review workspace name, locale, timezone, and channel display name in Settings before going live.",
-			"inboxReadinessTitle": "Inbox readiness",
-			"inboxReadinessDescription": "Once credentials are saved, validate your token then open the inbox for a test send."
-		},
-		"actions": {
-			"settings": "Settings",
-			"openInbox": "Open inbox"
-		},
-		"branding": {
-			"eyebrow": "Branding (optional)",
-			"title": "Upload your workspace logo"
-		}
-	},
 	"gettingStarted": {
 		"title": "Getting started",
 		"description": "Get from zero to a delivered hello_world message in under five minutes.",
@@ -1755,14 +1605,6 @@
 			"connection": {
 				"reconnecting": "Reconnecting…",
 				"offline": "You’re offline — messages will sync when you reconnect"
-			},
-			"archive": {
-				"tab": "Archive",
-				"openDrawer": "Open archive",
-				"closeDrawer": "Close archive",
-				"drawerTitle": "Archived conversations",
-				"loading": "Loading…",
-				"empty": "No archived conversations"
 			},
 			"shortcuts": {
 				"title": "Keyboard shortcuts",

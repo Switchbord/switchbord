@@ -61,7 +61,6 @@ The command palette (BORD-204) is a ⌘K surface for navigation, search, and act
 
 - **`command-palette.tsx`** — the palette shell, triggered by <kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd>. Renders a searchable list of commands grouped by category.
 - **`command-palette-provider.tsx`** — React context that aggregates available commands from each module (inbox, contacts, campaigns, templates, journeys, settings) and manages open/close state.
-- **`command-palette-hint.tsx`** — inline hint badge rendered in the sidebar and page headers to discover the shortcut.
 
 The palette is extensible: any module can register commands via the provider's `registerCommands` hook.
 
