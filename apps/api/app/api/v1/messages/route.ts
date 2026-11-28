@@ -1,6 +1,6 @@
 import {
 	appendOutboundMessage,
-	getConversationById,
+	listConversationMessagesByOffset,
 	validateApiKey,
 } from "@repo/database";
 import { captureException } from "@repo/observability/error";
@@ -81,26 +81,28 @@ export const GET = async (request: Request) => {
 			0,
 		);
 
-		const conversation = await getConversationById(
+		// One range read plus a head count, oldest first. This used to hydrate
+		// the whole conversation and slice it here; that read stopped at
+		// PostgREST max_rows (1000), so `total` was capped and later messages
+		// were unreachable.
+		const page = await listConversationMessagesByOffset(
 			conversationId,
 			caller.workspaceId,
+			{ limit, offset },
 		);
-		if (!conversation) {
+		if (!page) {
 			return NextResponse.json(
 				{ error: "conversation_not_found" },
 				{ status: 404 },
 			);
 		}
 
-		const allMessages = conversation.messages ?? [];
-		const sliced = allMessages.slice(offset, offset + limit);
-
 		return NextResponse.json({
-			data: sliced,
+			data: page.messages,
 			pagination: {
 				limit,
 				offset,
-				total: allMessages.length,
+				total: page.total,
 			},
 		});
 	} catch (error) {

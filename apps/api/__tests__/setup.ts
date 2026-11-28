@@ -86,6 +86,10 @@ vi.mock("@repo/database", () => {
 		syncTemplatesFromMeta: vi.fn().mockResolvedValue({ synced: 0, errors: [] }),
 		listJourneys: vi.fn().mockResolvedValue([]),
 		listConversations: vi.fn().mockResolvedValue([]),
+		getRuntimeIdentity: vi.fn().mockReturnValue({
+			buildVersion: "test",
+			environment: "development",
+		}),
 		getRuntimeStatus: vi.fn().mockResolvedValue({
 			buildVersion: "test",
 			environment: "development",
@@ -298,6 +302,7 @@ vi.mock("@repo/database", () => {
 			},
 		}),
 		getConversationById: vi.fn().mockResolvedValue(null),
+		listConversationMessagesByOffset: vi.fn().mockResolvedValue(null),
 		getInboxSummary: vi.fn().mockResolvedValue({
 			totalConversations: 0,
 			openConversations: 0,
