@@ -69,6 +69,13 @@ const SCROLL_KEYS = new Set([
 	" ",
 ]);
 
+/**
+ * A scroll key on <body> right after a chat opens is the tail of whatever the
+ * operator was doing (holding ↓ in the conversation list), not a scroll of
+ * the thread.
+ */
+const PAGE_KEY_IGNORE_AFTER_OPEN_MS = 150;
+
 /** Sub-pixel scroll positions: "at the very bottom" within this many px. */
 const BOTTOM_EDGE_TOLERANCE_PX = 4;
 
@@ -228,6 +235,8 @@ export const InboxThreadMessageList = ({
 		until: initial.mountedAt + INITIAL_SETTLE_MS,
 	});
 	const lastInteractionAtRef = useRef(Number.NEGATIVE_INFINITY);
+	const pointerOverThreadRef = useRef(false);
+	const pointerDownInThreadRef = useRef(false);
 	const reconcileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const itemsRef = useRef(items);
 	const previousItemsRef = useRef(items);
@@ -322,18 +331,29 @@ export const InboxThreadMessageList = ({
 		reconcileTimerRef.current = null;
 		const element = scrollerRef.current;
 		if (!element || isPositioning()) return;
+		// A requested trip to the bottom (button, own send) is still running;
+		// its own scroll events settle the state.
+		if (Date.now() < suppressAwayUntilRef.current) return;
 		const metrics = {
 			scrollTop: element.scrollTop,
 			scrollHeight: element.scrollHeight,
 			clientHeight: element.clientHeight,
 		};
 		lastScrollTopRef.current = metrics.scrollTop;
-		atBottomEdgeRef.current = isWithinBottomThreshold(
-			metrics,
-			BOTTOM_EDGE_TOLERANCE_PX,
-		);
+		const atEdge = isWithinBottomThreshold(metrics, BOTTOM_EDGE_TOLERANCE_PX);
+		atBottomEdgeRef.current = atEdge;
 		if (isWithinBottomThreshold(metrics)) {
 			pinToBottom();
+			// Near the bottom counts as pinned, so show the latest message in
+			// full (a message that arrived during the window could otherwise sit
+			// cut off below the fold with no button).
+			if (!atEdge) {
+				virtuosoRef.current?.scrollToIndex({
+					index: "LAST",
+					align: "end",
+					behavior: "auto",
+				});
+			}
 			return;
 		}
 		if (!awayRef.current) {
@@ -361,6 +381,17 @@ export const InboxThreadMessageList = ({
 		};
 		scheduleReconcile(JUMP_SETTLE_MS);
 	}, [scheduleReconcile]);
+
+	// The operator asked for the bottom (button, own send): any open
+	// positioning window ends now, so new messages are followed again. This
+	// must not depend on focus events: Safari does not focus a clicked button.
+	const endPositioningWindow = useCallback(() => {
+		const now = Date.now();
+		positioningRef.current = { ...positioningRef.current, until: now };
+		lastInteractionAtRef.current = now;
+		if (reconcileTimerRef.current) clearTimeout(reconcileTimerRef.current);
+		reconcileTimerRef.current = null;
+	}, []);
 
 	const handleScroll = useCallback(() => {
 		const element = scrollerRef.current;
@@ -410,12 +441,22 @@ export const InboxThreadMessageList = ({
 			for (const type of LIST_INTERACTION_EVENTS) {
 				element.addEventListener(type, markUserInteraction, { passive: true });
 			}
+			const onPointerEnter = () => {
+				pointerOverThreadRef.current = true;
+			};
+			const onPointerLeave = () => {
+				pointerOverThreadRef.current = false;
+			};
+			element.addEventListener("pointerenter", onPointerEnter);
+			element.addEventListener("pointerleave", onPointerLeave);
 			lastScrollTopRef.current = element.scrollTop;
 			detachScrollListenerRef.current = () => {
 				element.removeEventListener("scroll", handleScroll);
 				for (const type of LIST_INTERACTION_EVENTS) {
 					element.removeEventListener(type, markUserInteraction);
 				}
+				element.removeEventListener("pointerenter", onPointerEnter);
+				element.removeEventListener("pointerleave", onPointerLeave);
 				detachScrollListenerRef.current = null;
 			};
 		},
@@ -443,15 +484,43 @@ export const InboxThreadMessageList = ({
 		}
 		const remaining = positioningRef.current.until - Date.now();
 		scheduleReconcile(Math.max(0, remaining));
-		// Keyboard scrolling can target the page or a focused row, so listen at
-		// document level (capture) for scroll keys outside text fields.
+		// Keyboard scrolling can target a focused row or, with focus on the
+		// page, whichever list the pointer last used. So scroll keys count when
+		// they come from inside the thread, or from <body> while the pointer is
+		// over (or last went down in) the thread. A key held down elsewhere, for
+		// example at the end of the conversation list, does not.
+		const onPointerDown = (event: PointerEvent) => {
+			const element = scrollerRef.current;
+			pointerDownInThreadRef.current =
+				element !== null &&
+				event.target instanceof Node &&
+				element.contains(event.target);
+		};
 		const onKeyDown = (event: KeyboardEvent) => {
-			if (SCROLL_KEYS.has(event.key) && !isEditableTarget(event.target)) {
+			if (!SCROLL_KEYS.has(event.key) || isEditableTarget(event.target)) {
+				return;
+			}
+			const element = scrollerRef.current;
+			const target = event.target;
+			const inThread =
+				element !== null && target instanceof Node && element.contains(target);
+			const onPage =
+				target === document.body || target === document.documentElement;
+			const pointerInThread =
+				pointerOverThreadRef.current || pointerDownInThreadRef.current;
+			if (
+				inThread ||
+				(onPage &&
+					pointerInThread &&
+					Date.now() - initial.mountedAt >= PAGE_KEY_IGNORE_AFTER_OPEN_MS)
+			) {
 				markUserInteraction();
 			}
 		};
+		document.addEventListener("pointerdown", onPointerDown, true);
 		document.addEventListener("keydown", onKeyDown, true);
 		return () => {
+			document.removeEventListener("pointerdown", onPointerDown, true);
 			document.removeEventListener("keydown", onKeyDown, true);
 			if (reconcileTimerRef.current) clearTimeout(reconcileTimerRef.current);
 			reconcileTimerRef.current = null;
@@ -483,6 +552,7 @@ export const InboxThreadMessageList = ({
 	}, [
 		attachScrollListener,
 		conversationId,
+		initial.mountedAt,
 		markUserInteraction,
 		scheduleReconcile,
 	]);
@@ -547,6 +617,7 @@ export const InboxThreadMessageList = ({
 			// late media — waits behind the button; `firstItemIndex` keeps the
 			// reading position when older rows are prepended.
 			if (hasNewLocalOutboundMessage(previous, items)) {
+				endPositioningWindow();
 				suppressAwayUntilRef.current = Date.now() + SMOOTH_SCROLL_GUARD_MS;
 				pinToBottom();
 				handle.scrollToIndex({
@@ -566,6 +637,7 @@ export const InboxThreadMessageList = ({
 			handle.scrollToIndex({ index: "LAST", align: "end", behavior: "auto" });
 		}
 	}, [
+		endPositioningWindow,
 		initial.mountedAt,
 		isJumping,
 		items,
@@ -665,6 +737,7 @@ export const InboxThreadMessageList = ({
 			if (element && document.activeElement === event.currentTarget) {
 				element.focus({ preventScroll: true });
 			}
+			endPositioningWindow();
 			suppressAwayUntilRef.current = Date.now() + SMOOTH_SCROLL_GUARD_MS;
 			pendingRestoreRef.current = null;
 			pinToBottom();
@@ -674,7 +747,7 @@ export const InboxThreadMessageList = ({
 				behavior: jumpBehavior(element),
 			});
 		},
-		[pinToBottom],
+		[endPositioningWindow, pinToBottom],
 	);
 
 	return (
