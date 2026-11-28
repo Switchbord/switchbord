@@ -61,7 +61,7 @@ Acima do painel de chat, o inbox mantém abas no estilo Chrome para as conversas
 - As abas têm um limite de **8** — abrir uma nona conversa descarta a aba mais antiga.
 - Desde a v0.18.14/v0.18.22, as abas **persistem entre atualizações de página** (F5 manual, atualização de um server component, ou uma remontagem causada por tempo real) via `localStorage`, isoladas por workspace (`switchbord.inbox.tabs.<workspaceId>`), de forma que as abas nunca se misturem entre workspaces. Leituras/escritas são seguras para SSR e tolerantes a valores armazenados corrompidos ou vazios.
 - Uma aba cuja conversa tem mensagens recebidas não lidas recebe o mesmo destaque esmeralda de uma linha não lida na lista de conversas — preenchimento, um destaque na borda superior, um ponto esmeralda e um título em negrito. A aba ativa nunca mostra como não lida (visualizar uma conversa a marca como lida).
-- Cada aba também exibe o status ao vivo do GB-Agent "Draft with me" daquela conversa (violeta/pulsante enquanto gera, verde quando pronto, âmbar em handoff, vermelho em falha, oculto quando ocioso) — veja [Conector gb-agent → Draft with me](/pt-BR/platform/gb-agent-connector#draft-with-me-assistência-por-streaming-por-conversa) para a semântica completa do indicador de status.
+- Cada aba também exibe o status ao vivo do GB-Agent "Draft with me" daquela conversa (violeta/pulsante enquanto gera, verde quando pronto, âmbar em handoff, vermelho em falha, oculto quando ocioso) — veja [Conector gb-agent → Draft with me](/pt-BR/platform/gb-agent-connector#”draft-with-me”-assistência-por-streaming-por-conversa) para a semântica completa do indicador de status.
 
 ## Integração com CRM
 
