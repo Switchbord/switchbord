@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import {
+	type MouseEvent,
 	type ReactNode,
 	useCallback,
 	useLayoutEffect,
@@ -24,6 +25,7 @@ import {
 	hasNewLocalOutboundMessage,
 	isWithinBottomThreshold,
 	NEAR_BOTTOM_THRESHOLD_PX,
+	resolveFirstItemIndexShift,
 	resolveFollowOutput,
 	resolvePrependedItemCount,
 	resolveThreadInitialLocation,
@@ -42,21 +44,40 @@ const THREAD_INCREASE_VIEWPORT_BY = { top: 800, bottom: 800 } as const;
 const SMOOTH_SCROLL_GUARD_MS = 1_000;
 
 /**
- * After mount, scroll events come from Virtuoso moving the list to its start
- * position (with retries for up to 1.2s), not from the operator. They are
- * ignored until the operator touches, wheels, clicks or types in the list, or
- * this long has passed.
+ * Positioning windows. After mount, and after a search or restore jump,
+ * scroll events come from Virtuoso moving the list (with retries for up to
+ * 1.2s), not from the operator. They are ignored until the operator acts on
+ * the list, or the window closes; then the state is reconciled once from the
+ * scroller's metrics.
  */
 const INITIAL_SETTLE_MS = 1_500;
-const USER_SCROLL_INTENT_EVENTS = [
+const JUMP_SETTLE_MS = 1_200;
+const LIST_INTERACTION_EVENTS = [
 	"wheel",
 	"touchstart",
 	"pointerdown",
-	"keydown",
+	"focusin",
 ] as const;
+/** Keys that scroll a focused list or the page. */
+const SCROLL_KEYS = new Set([
+	"ArrowDown",
+	"ArrowUp",
+	"End",
+	"Home",
+	"PageDown",
+	"PageUp",
+	" ",
+]);
 
 /** Sub-pixel scroll positions: "at the very bottom" within this many px. */
 const BOTTOM_EDGE_TOLERANCE_PX = 4;
+
+/**
+ * Scroll-to-bottom jumps further than this many screens are instant:
+ * smooth-scrolling a long virtualized thread takes seconds (about 2s for 200
+ * rows, about 8s for 1000).
+ */
+const SMOOTH_JUMP_MAX_VIEWPORTS = 3;
 
 /**
  * A remembered row may be missing from the first frame (a one-row list
@@ -68,6 +89,23 @@ const PENDING_RESTORE_WINDOW_MS = 5_000;
 
 const computeThreadItemKey = (_index: number, item: MessageRenderItem) =>
 	getThreadItemKey(item);
+
+/** Smooth for short trips to the bottom, instant for long ones. */
+const jumpBehavior = (element: HTMLElement | null): "auto" | "smooth" => {
+	if (!element) return "smooth";
+	const distance =
+		element.scrollHeight - element.scrollTop - element.clientHeight;
+	return distance > element.clientHeight * SMOOTH_JUMP_MAX_VIEWPORTS
+		? "auto"
+		: "smooth";
+};
+
+const isEditableTarget = (target: EventTarget | null): boolean =>
+	target instanceof HTMLElement &&
+	(target.isContentEditable ||
+		target.tagName === "INPUT" ||
+		target.tagName === "TEXTAREA" ||
+		target.tagName === "SELECT");
 
 interface ThreadListContext {
 	readonly edgeSpacerClassName?: string;
@@ -83,6 +121,12 @@ const THREAD_EDGE_SPACER_COMPONENTS = {
 	Header: ThreadEdgeSpacer,
 	Footer: ThreadEdgeSpacer,
 };
+
+interface PositioningWindow {
+	readonly kind: "open" | "jump";
+	readonly startedAt: number;
+	readonly until: number;
+}
 
 export interface InboxThreadMessageListProps {
 	/**
@@ -173,12 +217,18 @@ export const InboxThreadMessageList = ({
 		initial.startsAwayFromBottom && !initial.restored,
 	);
 	const sawScrollRef = useRef(false);
-	const userInteractedRef = useRef(false);
 	// Exactly at the bottom (not just within the "near" threshold).
 	const atBottomEdgeRef = useRef(!initial.startsAwayFromBottom);
 	const lastScrollTopRef = useRef(0);
 	const suppressAwayUntilRef = useRef(0);
 	const anchorFrameRef = useRef(0);
+	const positioningRef = useRef<PositioningWindow>({
+		kind: "open",
+		startedAt: initial.mountedAt,
+		until: initial.mountedAt + INITIAL_SETTLE_MS,
+	});
+	const lastInteractionAtRef = useRef(Number.NEGATIVE_INFINITY);
+	const reconcileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const itemsRef = useRef(items);
 	const previousItemsRef = useRef(items);
 	const onSearchAnchorHandledRef = useRef(onSearchAnchorHandled);
@@ -187,9 +237,11 @@ export const InboxThreadMessageList = ({
 	});
 
 	// Virtuoso `firstItemIndex`: decreases by the number of rows prepended
-	// above the first shared message row so the visible rows stay put.
-	// Derived from the previous render's items (React's "store information
-	// from previous renders" pattern), so data and index change together.
+	// above the first shared message row so the visible rows stay put. Not
+	// shifted when the previous list was the one-row preview (nothing to keep
+	// in place). Derived from the previous render's items (React's "store
+	// information from previous renders" pattern), so data and index change
+	// together.
 	const [shift, setShift] = useState(() => ({
 		items,
 		firstItemIndex: THREAD_FIRST_ITEM_INDEX_BASE,
@@ -198,10 +250,35 @@ export const InboxThreadMessageList = ({
 	if (shift.items !== items) {
 		firstItemIndex = Math.max(
 			0,
-			shift.firstItemIndex - resolvePrependedItemCount(shift.items, items),
+			shift.firstItemIndex - resolveFirstItemIndexShift(shift.items, items),
 		);
 		setShift({ items, firstItemIndex });
 	}
+
+	// A search hit or remembered row is about to be applied in this commit.
+	// Virtuoso decides whether to follow output in its own layout effect,
+	// before ours run, so this is noted during render (idempotent).
+	const jumpPlannedRef = useRef(false);
+	jumpPlannedRef.current =
+		typeof searchAnchorIndex === "number" ||
+		(pendingRestoreRef.current !== null &&
+			items.some(
+				(item) =>
+					getThreadItemKey(item) === pendingRestoreRef.current?.anchorKey,
+			));
+
+	const isPositioning = useCallback(() => {
+		const current = positioningRef.current;
+		return (
+			Date.now() < current.until &&
+			lastInteractionAtRef.current < current.startedAt
+		);
+	}, []);
+
+	const isJumping = useCallback(
+		() => isPositioning() && positioningRef.current.kind === "jump",
+		[isPositioning],
+	);
 
 	const pinToBottom = useCallback(() => {
 		anchorRef.current = null;
@@ -238,22 +315,64 @@ export const InboxThreadMessageList = ({
 		});
 	}, []);
 
+	// When a positioning window closes, read where the list really is once:
+	// anything that scrolled it meanwhile (assistive technology, focus moving
+	// to an off-screen row) produced no event we act on.
+	const reconcileFromMetrics = useCallback(() => {
+		reconcileTimerRef.current = null;
+		const element = scrollerRef.current;
+		if (!element || isPositioning()) return;
+		const metrics = {
+			scrollTop: element.scrollTop,
+			scrollHeight: element.scrollHeight,
+			clientHeight: element.clientHeight,
+		};
+		lastScrollTopRef.current = metrics.scrollTop;
+		atBottomEdgeRef.current = isWithinBottomThreshold(
+			metrics,
+			BOTTOM_EDGE_TOLERANCE_PX,
+		);
+		if (isWithinBottomThreshold(metrics)) {
+			pinToBottom();
+			return;
+		}
+		if (!awayRef.current) {
+			pendingRestoreRef.current = null;
+			leaveBottom(getLatestThreadMessage(itemsRef.current));
+		}
+		sawScrollRef.current = true;
+		anchorRef.current = getThreadViewportAnchor(element) ?? anchorRef.current;
+	}, [isPositioning, leaveBottom, pinToBottom]);
+
+	const scheduleReconcile = useCallback(
+		(delayMs: number) => {
+			if (reconcileTimerRef.current) clearTimeout(reconcileTimerRef.current);
+			reconcileTimerRef.current = setTimeout(reconcileFromMetrics, delayMs);
+		},
+		[reconcileFromMetrics],
+	);
+
+	const startJumpWindow = useCallback(() => {
+		const now = Date.now();
+		positioningRef.current = {
+			kind: "jump",
+			startedAt: now,
+			until: now + JUMP_SETTLE_MS,
+		};
+		scheduleReconcile(JUMP_SETTLE_MS);
+	}, [scheduleReconcile]);
+
 	const handleScroll = useCallback(() => {
 		const element = scrollerRef.current;
 		if (!element) return;
 		const scrollTop = element.scrollTop;
 		const previousScrollTop = lastScrollTopRef.current;
 		lastScrollTopRef.current = scrollTop;
-		if (
-			!userInteractedRef.current &&
-			Date.now() - initial.mountedAt < INITIAL_SETTLE_MS
-		) {
-			// Virtuoso is still placing the list where it opened. Its first
-			// passes use estimated row heights (one landed 28px from the
-			// "bottom" of a half-measured list), so they say nothing about where
-			// the operator is.
-			return;
-		}
+		// Virtuoso is still placing the list (on open, or for a search or
+		// restore jump). Its first passes use estimated row heights (one landed
+		// 28px from the "bottom" of a half-measured list), so they say nothing
+		// about where the operator is.
+		if (isPositioning()) return;
 		sawScrollRef.current = true;
 		const metrics = {
 			scrollTop,
@@ -271,31 +390,30 @@ export const InboxThreadMessageList = ({
 		}
 		if (!awayRef.current) {
 			// While pinned, only a scroll UP leaves the bottom. Content growing
-			// below the operator, a smooth follow and Virtuoso's own initial
-			// positioning all move the viewport down.
+			// below the operator and a smooth follow both move the viewport down.
 			if (scrollTop >= previousScrollTop) return;
 			if (Date.now() < suppressAwayUntilRef.current) return;
 			pendingRestoreRef.current = null;
 			leaveBottom(getLatestThreadMessage(itemsRef.current));
 		}
 		captureAnchorSoon();
-	}, [captureAnchorSoon, initial.mountedAt, leaveBottom, pinToBottom]);
+	}, [captureAnchorSoon, isPositioning, leaveBottom, pinToBottom]);
 
 	const markUserInteraction = useCallback(() => {
-		userInteractedRef.current = true;
+		lastInteractionAtRef.current = Date.now();
 	}, []);
 
 	const attachScrollListener = useCallback(
 		(element: HTMLElement) => {
 			detachScrollListenerRef.current?.();
 			element.addEventListener("scroll", handleScroll, { passive: true });
-			for (const type of USER_SCROLL_INTENT_EVENTS) {
+			for (const type of LIST_INTERACTION_EVENTS) {
 				element.addEventListener(type, markUserInteraction, { passive: true });
 			}
 			lastScrollTopRef.current = element.scrollTop;
 			detachScrollListenerRef.current = () => {
 				element.removeEventListener("scroll", handleScroll);
-				for (const type of USER_SCROLL_INTENT_EVENTS) {
+				for (const type of LIST_INTERACTION_EVENTS) {
 					element.removeEventListener(type, markUserInteraction);
 				}
 				detachScrollListenerRef.current = null;
@@ -316,17 +434,34 @@ export const InboxThreadMessageList = ({
 		[attachScrollListener],
 	);
 
-	// Mount / unmount: remember where the operator left this conversation.
+	// Mount / unmount: positioning window, keyboard, and remembering where
+	// the operator left this conversation.
 	useLayoutEffect(() => {
 		// StrictMode runs cleanup + setup once on mount: re-attach.
 		if (scrollerRef.current && !detachScrollListenerRef.current) {
 			attachScrollListener(scrollerRef.current);
 		}
+		const remaining = positioningRef.current.until - Date.now();
+		scheduleReconcile(Math.max(0, remaining));
+		// Keyboard scrolling can target the page or a focused row, so listen at
+		// document level (capture) for scroll keys outside text fields.
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (SCROLL_KEYS.has(event.key) && !isEditableTarget(event.target)) {
+				markUserInteraction();
+			}
+		};
+		document.addEventListener("keydown", onKeyDown, true);
 		return () => {
+			document.removeEventListener("keydown", onKeyDown, true);
+			if (reconcileTimerRef.current) clearTimeout(reconcileTimerRef.current);
+			reconcileTimerRef.current = null;
 			cancelAnimationFrame(anchorFrameRef.current);
 			anchorFrameRef.current = 0;
 			detachScrollListenerRef.current?.();
 			const store = useInboxThreadScrollStore.getState();
+			// A remembered row not applied yet (still waiting for the full
+			// window): keep it for next time instead of forgetting it.
+			if (pendingRestoreRef.current) return;
 			if (!awayRef.current) {
 				store.forgetThreadScrollPosition(conversationId);
 				return;
@@ -345,7 +480,32 @@ export const InboxThreadMessageList = ({
 				lastSeen: lastSeenRef.current,
 			});
 		};
-	}, [attachScrollListener, conversationId]);
+	}, [
+		attachScrollListener,
+		conversationId,
+		markUserInteraction,
+		scheduleReconcile,
+	]);
+
+	// Message-search hits. Runs before the thread-update effect below so a
+	// hit that arrives with the full window wins over "stay at the bottom".
+	useLayoutEffect(() => {
+		if (typeof searchAnchorIndex !== "number") return;
+		if (pendingInitialSearchRef.current) {
+			// Already applied through `initialTopMostItemIndex`.
+			pendingInitialSearchRef.current = false;
+		} else {
+			virtuosoRef.current?.scrollToIndex({
+				index: searchAnchorIndex,
+				align: "center",
+				behavior: "auto",
+			});
+			pendingRestoreRef.current = null;
+			leaveBottom(getLatestThreadMessage(itemsRef.current));
+			startJumpWindow();
+		}
+		onSearchAnchorHandledRef.current?.();
+	}, [leaveBottom, searchAnchorIndex, startJumpWindow]);
 
 	// Thread updates after mount: new messages, history materializing above.
 	useLayoutEffect(() => {
@@ -373,6 +533,7 @@ export const InboxThreadMessageList = ({
 					offset: Math.max(0, -pending.anchorOffset),
 					behavior: "auto",
 				});
+				startJumpWindow();
 				return;
 			}
 			if (pendingRestoreAttemptsRef.current >= MAX_PENDING_RESTORE_ATTEMPTS) {
@@ -391,7 +552,7 @@ export const InboxThreadMessageList = ({
 				handle.scrollToIndex({
 					index: "LAST",
 					align: "end",
-					behavior: "smooth",
+					behavior: jumpBehavior(scrollerRef.current),
 				});
 			}
 			return;
@@ -401,47 +562,40 @@ export const InboxThreadMessageList = ({
 		// When history lands above instead (the one-row preview growing into
 		// the full window), jump straight back to the latest message rather
 		// than animating through the whole thread.
-		if (resolvePrependedItemCount(previous, items) !== 0) {
+		if (!isJumping() && resolvePrependedItemCount(previous, items) !== 0) {
 			handle.scrollToIndex({ index: "LAST", align: "end", behavior: "auto" });
 		}
-	}, [initial.mountedAt, items, leaveBottom, pinToBottom]);
-
-	// Message-search hits.
-	useLayoutEffect(() => {
-		if (typeof searchAnchorIndex !== "number") return;
-		if (pendingInitialSearchRef.current) {
-			// Already applied through `initialTopMostItemIndex`.
-			pendingInitialSearchRef.current = false;
-		} else {
-			virtuosoRef.current?.scrollToIndex({
-				index: searchAnchorIndex,
-				align: "center",
-				behavior: "auto",
-			});
-			pendingRestoreRef.current = null;
-			leaveBottom(getLatestThreadMessage(itemsRef.current));
-		}
-		onSearchAnchorHandledRef.current?.();
-	}, [leaveBottom, searchAnchorIndex]);
+	}, [
+		initial.mountedAt,
+		isJumping,
+		items,
+		leaveBottom,
+		pinToBottom,
+		startJumpWindow,
+	]);
 
 	const followOutput = useCallback(
-		() => resolveFollowOutput(!awayRef.current),
-		[],
+		() =>
+			resolveFollowOutput(
+				!awayRef.current && !jumpPlannedRef.current && !isJumping(),
+			),
+		[isJumping],
 	);
 
 	// A row that grows after it was followed (an image or video finishing
 	// loading) pushes the latest message below the fold without a scroll
 	// event, and Virtuoso only re-follows growth within 100 ms of the append.
 	// Re-pin when the operator was sitting right at the bottom edge; someone
-	// who nudged a little up (still "near" the bottom) is left alone.
+	// who nudged a little up (still "near" the bottom) is left alone, and so
+	// is a search or restore jump that is still being placed.
 	const handleTotalListHeightChanged = useCallback(() => {
-		if (awayRef.current || !atBottomEdgeRef.current) return;
+		if (awayRef.current || !atBottomEdgeRef.current || isJumping()) return;
 		virtuosoRef.current?.scrollToIndex({
 			index: "LAST",
 			align: "end",
 			behavior: "auto",
 		});
-	}, []);
+	}, [isJumping]);
 
 	const itemContent = useCallback(
 		(_index: number, item: MessageRenderItem) => (
@@ -502,16 +656,26 @@ export const InboxThreadMessageList = ({
 		[away, items, lastSeen],
 	);
 
-	const scrollToLatest = useCallback(() => {
-		suppressAwayUntilRef.current = Date.now() + SMOOTH_SCROLL_GUARD_MS;
-		pendingRestoreRef.current = null;
-		pinToBottom();
-		virtuosoRef.current?.scrollToIndex({
-			index: "LAST",
-			align: "end",
-			behavior: "smooth",
-		});
-	}, [pinToBottom]);
+	const scrollToLatest = useCallback(
+		(event: MouseEvent<HTMLButtonElement>) => {
+			const element = scrollerRef.current;
+			// The button unmounts once the list is at the bottom. Hand focus to
+			// the list (Virtuoso's scroller is focusable) so keyboard and screen
+			// reader users do not land on <body>.
+			if (element && document.activeElement === event.currentTarget) {
+				element.focus({ preventScroll: true });
+			}
+			suppressAwayUntilRef.current = Date.now() + SMOOTH_SCROLL_GUARD_MS;
+			pendingRestoreRef.current = null;
+			pinToBottom();
+			virtuosoRef.current?.scrollToIndex({
+				index: "LAST",
+				align: "end",
+				behavior: jumpBehavior(element),
+			});
+		},
+		[pinToBottom],
+	);
 
 	return (
 		<>

@@ -11,6 +11,7 @@ import {
 	INBOX_PANE_RESIZER_CLASS,
 	INBOX_THREAD_COLUMN_CLASS,
 	INBOX_VIEWPORT_SHELL_CLASS,
+	INBOX_VIRTUALIZED_DATE_SEPARATOR_CLASS,
 	INBOX_WORKSPACE_BODY_CLASS,
 } from "./layout-classes";
 
@@ -93,6 +94,18 @@ describe("inbox layout scroll containment classes", () => {
 		expect(INBOX_MESSAGE_DATE_SEPARATOR_CLASS).toContain("w-fit");
 		expect(INBOX_MESSAGE_DATE_SEPARATOR_CLASS).toContain("rounded-full");
 		expect(INBOX_MESSAGE_DATE_SEPARATOR_CLASS).toContain("border-border/70");
+	});
+
+	it("drops the dead sticky positioning for separators inside virtualized rows", () => {
+		const tokens = INBOX_VIRTUALIZED_DATE_SEPARATOR_CLASS.split(/\s+/);
+		expect(tokens).not.toContain("sticky");
+		expect(tokens).not.toContain("top-3");
+		expectClasses(INBOX_VIRTUALIZED_DATE_SEPARATOR_CLASS, [
+			"mx-auto",
+			"my-3",
+			"w-fit",
+			"rounded-full",
+		]);
 	});
 
 	it("keeps the contact pane independent from message scrolling", () => {

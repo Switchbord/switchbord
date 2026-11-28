@@ -96,10 +96,10 @@ const ImageLightbox = dynamic(
 
 import { isInboxMobileVirtualListEnabled } from "./inbox/inbox-perf-flags";
 import {
-	INBOX_MESSAGE_DATE_SEPARATOR_CLASS,
 	INBOX_MOBILE_COMPOSER_CLASS,
 	INBOX_MOBILE_MESSAGE_SCROLL_CLASS,
 	INBOX_MOBILE_SCROLL_TO_BOTTOM_BUTTON_CLASS,
+	INBOX_VIRTUALIZED_DATE_SEPARATOR_CLASS,
 } from "./inbox/layout-classes";
 import {
 	buildMessageRenderModel,
@@ -513,7 +513,7 @@ const MobileMessageList = ({
 			if (item.kind === "date-separator") {
 				return (
 					<div className="px-3">
-						<div className={INBOX_MESSAGE_DATE_SEPARATOR_CLASS}>
+						<div className={INBOX_VIRTUALIZED_DATE_SEPARATOR_CLASS}>
 							{item.label}
 						</div>
 					</div>

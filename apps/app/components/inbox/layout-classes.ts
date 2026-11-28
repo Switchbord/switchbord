@@ -24,8 +24,15 @@ export const INBOX_THREAD_COLUMN_CLASS =
 export const INBOX_MESSAGES_SCROLL_REGION_CLASS =
 	"inbox-chat-bg inbox-overlay-scrollbar relative min-h-0 flex-1 overflow-hidden shadow-[inset_0_18px_30px_-32px_rgba(15,23,42,0.36)]";
 
-export const INBOX_MESSAGE_DATE_SEPARATOR_CLASS =
-	"sticky top-3 z-20 mx-auto my-3 flex w-fit justify-center rounded-full border border-border/70 bg-background/90 px-3 py-1 text-[11px] font-medium text-muted-foreground shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/75";
+const DATE_SEPARATOR_PILL_CLASS =
+	"mx-auto my-3 flex w-fit justify-center rounded-full border border-border/70 bg-background/90 px-3 py-1 text-[11px] font-medium text-muted-foreground shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/75";
+
+export const INBOX_MESSAGE_DATE_SEPARATOR_CLASS = `sticky top-3 z-20 ${DATE_SEPARATOR_PILL_CLASS}`;
+
+// Inside a virtualized row `sticky` has nothing to stick to (each row is its
+// own box), so rows rendered by InboxThreadMessageList on mobile use the plain
+// pill.
+export const INBOX_VIRTUALIZED_DATE_SEPARATOR_CLASS = DATE_SEPARATOR_PILL_CLASS;
 
 // Minimal layout class for the desktop chat composer. The visual bubble
 // (rounded, border, background, padding, shadow) lives INSIDE the composer

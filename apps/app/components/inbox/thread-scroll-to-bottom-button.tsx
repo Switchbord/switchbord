@@ -4,6 +4,7 @@ import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
 import { cn } from "@repo/design-system/lib/utils";
 import { ChevronDownIcon } from "lucide-react";
+import type { MouseEvent } from "react";
 
 export const MAX_SCROLL_TO_BOTTOM_BADGE_COUNT = 99;
 
@@ -24,11 +25,11 @@ export const ThreadScrollToBottomButton = ({
 	onClick,
 	className,
 }: {
-	/** New messages that arrived while the operator was scrolled up. */
+	/** Incoming messages that arrived while the operator was scrolled up. */
 	readonly count: number;
 	/** Accessible name; already includes the count when there is one. */
 	readonly label: string;
-	readonly onClick: () => void;
+	readonly onClick: (event: MouseEvent<HTMLButtonElement>) => void;
 	readonly className?: string;
 }) => (
 	<Button

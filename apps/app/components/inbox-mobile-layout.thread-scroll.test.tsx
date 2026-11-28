@@ -277,7 +277,10 @@ describe("Mobile inbox thread scrolling", () => {
 		scrollTo(400);
 		virtuoso.scrollToIndex.mockClear();
 
-		const more = buildMessages("a", 23).slice(20);
+		// Three customer messages (the badge counts incoming messages).
+		const more = buildMessages("a", 23)
+			.slice(20)
+			.map((message) => ({ ...message, direction: "inbound" as const }));
 		rerender(
 			<Layout
 				conversations={[

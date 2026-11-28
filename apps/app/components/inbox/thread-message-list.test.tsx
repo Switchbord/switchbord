@@ -54,9 +54,12 @@ vi.mock("react-virtuoso", async () => {
 		}, []);
 		const first = props.firstItemIndex ?? 0;
 		return (
+			// Like Virtuoso's scroller, focusable (tabIndex 0).
 			<div
 				data-testid="virtuoso-scroller"
 				ref={(element) => props.scrollerRef?.(element)}
+				// biome-ignore lint/a11y/noNoninteractiveTabindex: mirrors Virtuoso's focusable scroller
+				tabIndex={0}
 			>
 				{props.data.map((item, index) => (
 					<div
@@ -644,6 +647,65 @@ describe("InboxThreadMessageList — Virtuoso's own positioning after mount", ()
 		vi.spyOn(Date, "now").mockReturnValue(mountedAt + 5_000);
 		scrollProgrammatically(300);
 		expect(scrollButton()).not.toBeNull();
+	});
+});
+
+describe("InboxThreadMessageList — review fixes", () => {
+	it("F3: hands focus to the list when the focused button is used", async () => {
+		const user = userEvent.setup();
+		render(<Pane conversationId="conv-a" items={thread("a", 20)} />);
+		settleAtBottom();
+		scrollTo(300);
+		(scrollButton() as HTMLButtonElement).focus();
+		await user.keyboard("{Enter}");
+		expect(scrollButton()).toBeNull();
+		expect(document.activeElement).toBe(scroller());
+	});
+
+	it("jumps instantly instead of smooth-scrolling a long way to the bottom", async () => {
+		render(<Pane conversationId="conv-a" items={thread("a", 60)} />);
+		settleAtBottom();
+		scrollTo(0);
+		await userEvent.click(scrollButton() as HTMLElement);
+		expect(virtuoso.scrollToIndex).toHaveBeenLastCalledWith({
+			index: "LAST",
+			align: "end",
+			behavior: "auto",
+		});
+	});
+
+	it("F4: the server copy of the operator's own message is not a new message", () => {
+		const items = thread("a", 20);
+		const { rerender } = render(<Pane conversationId="conv-a" items={items} />);
+		settleAtBottom();
+		scrollTo(300);
+		rerender(
+			<Pane
+				conversationId="conv-a"
+				items={[...items, message("server-copy", 30, "outbound")]}
+			/>,
+		);
+		expect(scrollButton()).not.toBeNull();
+		expect(screen.queryByTestId("thread-scroll-to-bottom-count")).toBeNull();
+	});
+
+	it("F7: switching away before a pending restore applies keeps the remembered row", () => {
+		const full = thread("a", 20);
+		const remembered = {
+			anchorKey: getThreadItemKey(full[5]),
+			anchorOffset: -8,
+			lastSeen: null,
+		};
+		useInboxThreadScrollStore
+			.getState()
+			.rememberThreadScrollPosition("conv-a", remembered);
+		const { rerender } = render(
+			<Pane conversationId="conv-a" items={[full[0], full[full.length - 1]]} />,
+		);
+		rerender(<Pane conversationId="conv-b" items={thread("b", 20)} />);
+		expect(useInboxThreadScrollStore.getState().positions["conv-a"]).toEqual(
+			remembered,
+		);
 	});
 });
 

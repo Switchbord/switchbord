@@ -262,16 +262,47 @@ export const hasNewLocalOutboundMessage = (
 	next: readonly MessageRenderItem[],
 ): boolean => {
 	const latest = latestMessageOf(next);
-	if (!latest || latest.kind !== "message") return false;
-	const { message } = latest;
-	if (message.direction !== "outbound") return false;
+	if (!latest) return false;
+	// A sent photo can join the previous photos' group row, so look at the
+	// newest message inside the row, not only at plain message rows.
+	const message =
+		latest.kind === "group"
+			? latest.group.messages[latest.group.messages.length - 1]
+			: latest.kind === "message"
+				? latest.message
+				: undefined;
+	if (!message || message.direction !== "outbound") return false;
 	if (!message.id.startsWith(LOCAL_MESSAGE_ID_PREFIX)) return false;
-	const previousLatest = latestMessageOf(previous);
-	return (
-		!previousLatest ||
-		getThreadItemKey(previousLatest) !== getThreadItemKey(latest)
-	);
+	return getLatestThreadMessage(previous)?.id !== message.id;
 };
+
+/**
+ * True for the list-row preview a cold open paints first: at most one
+ * message row. When the full window replaces it, nothing on screen needs to
+ * stay put, so it is a reset rather than a prepend.
+ */
+export const isThreadPreview = (
+	items: readonly MessageRenderItem[],
+): boolean => {
+	let messageRows = 0;
+	for (const item of items) {
+		if (isMessageRow(item)) messageRows += 1;
+		if (messageRows > 1) return false;
+	}
+	return true;
+};
+
+/**
+ * Virtuoso `firstItemIndex` shift for an update: rows inserted above (or
+ * removed from above) the first shared message row. Zero when the previous
+ * list was only the preview: shifting there made Virtuoso keep the preview
+ * row in view and slide a search hit or restored row off to the bottom.
+ */
+export const resolveFirstItemIndexShift = (
+	previous: readonly MessageRenderItem[],
+	next: readonly MessageRenderItem[],
+): number =>
+	isThreadPreview(previous) ? 0 : resolvePrependedItemCount(previous, next);
 
 const toTimestamp = (value: string): number => {
 	const parsed = Date.parse(value);
@@ -279,10 +310,12 @@ const toTimestamp = (value: string): number => {
 };
 
 /**
- * Messages newer than the watermark: the count on the scroll-to-bottom badge.
+ * Incoming messages newer than the watermark: the count on the
+ * scroll-to-bottom badge (WhatsApp counts unread incoming messages too).
  * Walks back from the newest row and stops at the watermark message. If that
  * message is gone (an optimistic row replaced by its server copy), falls back
- * to comparing timestamps.
+ * to comparing timestamps. Outbound rows are never counted, so the server copy
+ * of the operator's own message is not "1 new message".
  */
 export const countMessagesAfter = (
 	items: readonly MessageRenderItem[],
@@ -303,7 +336,7 @@ export const countMessagesAfter = (
 			const message = messages[m];
 			if (message.id === lastSeen.id) return count;
 			if (toTimestamp(message.createdAt) <= lastSeenAt) return count;
-			count += 1;
+			if (message.direction === "inbound") count += 1;
 		}
 	}
 	return count;

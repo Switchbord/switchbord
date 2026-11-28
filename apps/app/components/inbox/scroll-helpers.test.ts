@@ -7,8 +7,10 @@ import {
 	getThreadItemKey,
 	getThreadViewportAnchor,
 	hasNewLocalOutboundMessage,
+	isThreadPreview,
 	isWithinBottomThreshold,
 	NEAR_BOTTOM_THRESHOLD_PX,
+	resolveFirstItemIndexShift,
 	resolveFollowOutput,
 	resolvePrependedItemCount,
 	resolveThreadInitialLocation,
@@ -313,7 +315,70 @@ describe("countMessagesAfter", () => {
 	});
 });
 
+describe("isThreadPreview / resolveFirstItemIndexShift", () => {
+	it("treats a list with at most one message row as the preview", () => {
+		expect(isThreadPreview([])).toBe(true);
+		expect(isThreadPreview([separator("d1"), row("m9", 9)])).toBe(true);
+		expect(isThreadPreview([separator("d1"), row("m8", 8), row("m9", 9)])).toBe(
+			false,
+		);
+	});
+
+	it("does not shift when the one-row preview grows into the full window", () => {
+		const full = [
+			separator("d1"),
+			...Array.from({ length: 30 }, (_, index) => row(`m${index}`, index)),
+		];
+		const preview = [full[0], full[full.length - 1]];
+		expect(resolvePrependedItemCount(preview, full)).toBe(29);
+		expect(resolveFirstItemIndexShift(preview, full)).toBe(0);
+		// Real history above a full list still shifts.
+		expect(resolveFirstItemIndexShift([full[0], ...full.slice(10)], full)).toBe(
+			9,
+		);
+	});
+});
+
 describe("getLatestThreadMessage / hasNewLocalOutboundMessage", () => {
+	it("counts only incoming messages, so a replaced own message is not new", () => {
+		// The watermark was the optimistic row; its server copy replaced it.
+		const items = [row("m1", 1), row("server-copy", 2, "outbound")];
+		expect(
+			countMessagesAfter(items, {
+				id: "local-1700000000000-abc123",
+				createdAt: "2026-11-20T10:01:30.000Z",
+			}),
+		).toBe(0);
+		expect(
+			countMessagesAfter([...items, row("m3", 3)], {
+				id: "local-1700000000000-abc123",
+				createdAt: "2026-11-20T10:01:30.000Z",
+			}),
+		).toBe(1);
+	});
+
+	it("detects an own photo that joined an image group", () => {
+		const previous = [row("m1", 1)];
+		const grouped: MessageRenderItem = {
+			kind: "group",
+			group: {
+				kind: "image-group",
+				direction: "outbound",
+				messages: [
+					message("img-1", "2026-11-20T10:02:00.000Z", "outbound"),
+					message(
+						"local-1700000000000-abc123",
+						"2026-11-20T10:02:10.000Z",
+						"outbound",
+					),
+				],
+			},
+		};
+		expect(hasNewLocalOutboundMessage(previous, [...previous, grouped])).toBe(
+			true,
+		);
+	});
+
 	it("returns the newest message row as the seen watermark", () => {
 		expect(
 			getLatestThreadMessage([separator("d1"), row("m1", 1), row("m2", 2)]),
