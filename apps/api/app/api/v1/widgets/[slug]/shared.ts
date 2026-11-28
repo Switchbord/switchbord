@@ -97,9 +97,13 @@ export const loadPublicWidget = async (
 				slug,
 			)
 		: await getWebsiteWidgetChannelPublicBySlug(slug);
-	const workspaceId =
-		requestedWorkspaceId ?? widget?.websiteWidget?.workspaceId;
-	if (!workspaceId) {
+	// The workspace rate limit below is keyed on the workspace the widget
+	// belongs to, resolved from the slug. The x-switchbord-workspace-id header
+	// only narrows that lookup. It must never pick the bucket by itself:
+	// otherwise anyone who knows a workspace id could drain that workspace's
+	// widget limit with a slug that does not exist.
+	const workspaceId = widget?.websiteWidget?.workspaceId;
+	if (!widget || !workspaceId) {
 		return {
 			ok: false,
 			response: widgetJson({ error: "widget_not_found" }, { status: 404 }),
