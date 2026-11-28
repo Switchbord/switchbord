@@ -38,6 +38,7 @@ import {
 	ChannelRegistrationPanel,
 	RegistrationBadge,
 } from "@/components/channel-registration-panel";
+import { WebhookDeliveryPanel } from "@/components/webhook-delivery-panel";
 import {
 	derivePhoneStatusBadge,
 	formatRegistrationTarget,
@@ -50,6 +51,7 @@ import {
 	registrationBadgeKey,
 	sendFailureRegistrationCode,
 } from "@/lib/channel-registration-view";
+import type { WebhookSubscriptionState } from "@/lib/meta-webhook-subscription";
 import { phoneDiscoveryDiagnostics } from "@/lib/phone-discovery-diagnostics";
 import { KnownPhoneCheck } from "./known-phone-check";
 import { usePhoneProofRecovery } from "./use-phone-proof-recovery";
@@ -328,11 +330,20 @@ export const WelcomeWizard = ({
 	const [phoneSaving, setPhoneSaving] = useState(false);
 	const [savedPhone, setSavedPhone] = useState<SavedPhone | null>(null);
 
-	// Step 3 — verify token
+	// Step 3 — verify token + the real webhook check (Meta's subscribed_apps and
+	// the callback URL in effect, read by the webhook-subscription route)
 	const [verifyToken, setVerifyToken] = useState("");
 	const [verifyBusy, setVerifyBusy] = useState(false);
 	const [verifyError, setVerifyError] = useState<string | null>(null);
-	const [validationOk, setValidationOk] = useState(false);
+	const [webhookChannel, setWebhookChannel] = useState<
+		| { readonly kind: "idle" | "loading" | "missing" }
+		| { readonly kind: "ready"; readonly channelId: string }
+	>({ kind: "idle" });
+	/** undefined = not read yet, null = the read failed. */
+	const [webhookState, setWebhookState] = useState<
+		WebhookSubscriptionState | null | undefined
+	>(undefined);
+	const webhookEventRecorded = useRef(false);
 
 	// Step 4 — recipient
 	const [recipient, setRecipient] = useState("");
@@ -413,7 +424,7 @@ export const WelcomeWizard = ({
 			setSelectedPhoneId(null);
 			setResolvedWabaId(null);
 			setSavedPhone(null);
-			setValidationOk(false);
+			setWebhookState(undefined);
 			void recordEvent("token_saved");
 			setStep(2);
 		} catch {
@@ -565,30 +576,74 @@ export const WelcomeWizard = ({
 		}
 	}, [t]);
 
-	const runValidation = useCallback(async () => {
-		setVerifyBusy(true);
-		setVerifyError(null);
-		try {
-			const res = await fetch("/api/settings/secrets/validate", {
-				method: "POST",
-			});
-			if (!res.ok) {
-				const body = (await res.json().catch(() => ({}))) as {
-					error?: string;
-				};
-				throw new Error(body.error || t("errors.validateFailed"));
-			}
-			setValidationOk(true);
-			await recordEvent("webhook_validated");
-		} catch (error) {
-			setValidationOk(false);
-			setVerifyError(
-				error instanceof Error ? error.message : t("errors.validationFailed"),
-			);
-		} finally {
-			setVerifyBusy(false);
+	// Step 3 checks the channel saved in step 2, or (after a reload) the
+	// workspace's default WhatsApp channel with a real WABA id.
+	const savedChannelId = savedPhone?.channelId ?? null;
+	useEffect(() => {
+		if (step !== 3) return;
+		// The panel re-reads on every visit; never reuse another number's state.
+		setWebhookState(undefined);
+		if (savedChannelId) {
+			setWebhookChannel({ kind: "ready", channelId: savedChannelId });
+			return;
 		}
-	}, [t]);
+		let cancelled = false;
+		setWebhookChannel({ kind: "loading" });
+		void (async () => {
+			try {
+				const res = await fetch("/api/settings/channels", {
+					cache: "no-store",
+				});
+				const body = (await res.json().catch(() => ({}))) as {
+					channels?: ReadonlyArray<{
+						id?: unknown;
+						provider?: unknown;
+						wabaId?: unknown;
+						isDefault?: unknown;
+					}>;
+				};
+				const candidates = (
+					res.ok && Array.isArray(body.channels) ? body.channels : []
+				).filter(
+					(item) =>
+						typeof item.id === "string" &&
+						item.provider === "meta_whatsapp_cloud" &&
+						typeof item.wabaId === "string" &&
+						/^\d+$/.test(item.wabaId),
+				);
+				const pick =
+					candidates.find((item) => item.isDefault === true) ?? candidates[0];
+				if (cancelled) return;
+				setWebhookChannel(
+					typeof pick?.id === "string"
+						? { kind: "ready", channelId: pick.id }
+						: { kind: "missing" },
+				);
+			} catch {
+				if (!cancelled) setWebhookChannel({ kind: "missing" });
+			}
+		})();
+		return () => {
+			cancelled = true;
+		};
+	}, [step, savedChannelId]);
+
+	// Continue is blocked only by a definite problem Meta reports: the WABA is
+	// not subscribed, or the callback is missing or points somewhere that is
+	// not Switchbord's ingest. A value Meta did not report, or a read that
+	// failed (shown by the panel), never traps the operator.
+	const webhookConfirmed =
+		webhookState?.subscribed === true && webhookState.callbackMatches === true;
+	const webhookCanContinue =
+		webhookState !== undefined &&
+		webhookState?.subscribed !== false &&
+		webhookState?.callbackMatches !== false;
+
+	useEffect(() => {
+		if (!webhookConfirmed || webhookEventRecorded.current) return;
+		webhookEventRecorded.current = true;
+		void recordEvent("webhook_validated");
+	}, [webhookConfirmed]);
 
 	const sendTestMessage = useCallback(async () => {
 		if (!recipient) return;
@@ -1109,6 +1164,7 @@ export const WelcomeWizard = ({
 								placeholder="swb_…"
 								onGenerate={generateVerifyToken}
 								showGenerate
+								disabled={verifyBusy}
 							/>
 						</div>
 						{verifyError && (
@@ -1116,34 +1172,48 @@ export const WelcomeWizard = ({
 								{verifyError}
 							</p>
 						)}
-						{validationOk && (
-							<p className="text-sm text-emerald-600 dark:text-emerald-400">
-								<CheckCircle2 className="inline size-4 mr-1" />
-								{t("webhook.configurationGood")}
+						{webhookChannel.kind === "loading" ? (
+							<p className="flex items-center gap-2 text-sm text-muted-foreground">
+								<Loader2 className="size-4 animate-spin" />
+								{t("webhook.loadingChannel")}
 							</p>
-						)}
+						) : webhookChannel.kind === "missing" ? (
+							<p className="text-sm text-destructive" role="alert">
+								{t("webhook.noChannel")}
+							</p>
+						) : webhookChannel.kind === "ready" ? (
+							<WebhookDeliveryPanel
+								key={webhookChannel.channelId}
+								channelId={webhookChannel.channelId}
+								onStateChange={setWebhookState}
+							/>
+						) : null}
+						{webhookConfirmed ? (
+							<p
+								className="text-sm text-emerald-600 dark:text-emerald-400"
+								role="status"
+							>
+								<CheckCircle2 className="inline size-4 mr-1" />
+								{t("webhook.confirmed")}
+							</p>
+						) : webhookState === null ? (
+							<p className="text-sm text-muted-foreground" role="status">
+								{t("webhook.unreadable")}
+							</p>
+						) : webhookCanContinue ? (
+							<p className="text-sm text-muted-foreground" role="status">
+								{t("webhook.partlyConfirmed")}
+							</p>
+						) : webhookState ? (
+							<p className="text-sm text-muted-foreground">
+								{t("webhook.blocked")}
+							</p>
+						) : null}
 						<div className="flex gap-2">
 							<Button variant="outline" onClick={() => setStep(2)}>
 								{t("actions.back")}
 							</Button>
-							<Button
-								onClick={runValidation}
-								disabled={verifyBusy || !verifyToken}
-							>
-								{verifyBusy ? (
-									<>
-										<Loader2 className="mr-2 size-4 animate-spin" />{" "}
-										{t("actions.validating")}
-									</>
-								) : (
-									t("actions.validateConfiguration")
-								)}
-							</Button>
-							<Button
-								variant="outline"
-								onClick={() => setStep(4)}
-								disabled={!validationOk}
-							>
+							<Button onClick={() => setStep(4)} disabled={!webhookCanContinue}>
 								{t("actions.continue")}
 							</Button>
 						</div>

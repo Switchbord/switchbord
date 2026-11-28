@@ -58,15 +58,20 @@ export const MetaAdsCredentialsPanel = ({
 	initialAdAccountId,
 	initialMaskedHint,
 	initialValidationStatus,
+	initialReuseWhatsappToken,
 }: {
 	initialAdAccountId?: string | null;
 	initialMaskedHint?: string | null;
 	initialValidationStatus?: "valid" | "invalid" | "unknown" | null;
+	/** The saved ad account validates with the WhatsApp token. */
+	initialReuseWhatsappToken?: boolean;
 }) => {
 	const t = useTranslations("settings.metaAds");
 
 	const [adsToken, setAdsToken] = useState("");
-	const [reuseWhatsappToken, setReuseWhatsappToken] = useState(false);
+	const [reuseWhatsappToken, setReuseWhatsappToken] = useState(
+		initialReuseWhatsappToken === true,
+	);
 	const [adAccountId, setAdAccountId] = useState(initialAdAccountId ?? "");
 	const [maskedHint, setMaskedHint] = useState<string | null>(
 		initialMaskedHint ?? null,
@@ -210,6 +215,7 @@ export const MetaAdsCredentialsPanel = ({
 								</p>
 							</div>
 							<Switch
+								aria-label={t("reuseLabel")}
 								checked={reuseWhatsappToken}
 								onCheckedChange={(checked) => {
 									setReuseWhatsappToken(checked);
@@ -274,6 +280,11 @@ export const MetaAdsCredentialsPanel = ({
 					<p className="text-xs">
 						{state.message ? (
 							<span
+								role={
+									state.status === "error" || state.status === "invalid"
+										? "alert"
+										: "status"
+								}
 								className={
 									state.status === "error" || state.status === "invalid"
 										? "text-destructive"

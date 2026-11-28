@@ -264,6 +264,103 @@ describe("POST /api/settings/channel-field", () => {
 			expect.objectContaining({ autoReplyAgentId: null }),
 		);
 	});
+
+	describe("several fields in one request", () => {
+		const offChannel = {
+			displayName: "Main",
+			isActive: true,
+			phoneNumberId: "phone-1",
+			wabaId: "waba-1",
+			phoneNumberE164: "+155****4567",
+			autoReplyMode: "off",
+			autoReplyAgentId: null,
+		};
+		const post = (updates: unknown) =>
+			POST(
+				new Request("http://localhost/api/settings/channel-field", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ updates }),
+				}),
+			);
+
+		beforeEach(() => {
+			requireChannelConfigAccessMock.mockResolvedValue({
+				workspaceId: "workspace-1",
+			});
+			getSettingsOverviewMock.mockResolvedValue({ channel: offChannel });
+		});
+
+		it("writes mode and agent together in one channel update", async () => {
+			mockAgentLookup({
+				data: { id: "agent-1", is_active: true },
+				error: null,
+			});
+			updateChannelSettingsMock.mockResolvedValue({
+				channel: { autoReplyMode: "draft", autoReplyAgentId: "agent-1" },
+			});
+
+			const response = await post([
+				{ field: "autoReplyMode", value: "draft" },
+				{ field: "autoReplyAgentId", value: "agent-1" },
+			]);
+
+			expect(response.status).toBe(200);
+			expect(updateChannelSettingsMock).toHaveBeenCalledOnce();
+			expect(updateChannelSettingsMock).toHaveBeenCalledWith(
+				expect.objectContaining({
+					workspaceId: "workspace-1",
+					autoReplyMode: "draft",
+					autoReplyAgentId: "agent-1",
+				}),
+			);
+		});
+
+		it("saves nothing when the agent is inactive, even though the mode is valid", async () => {
+			mockAgentLookup({
+				data: { id: "agent-2", is_active: false },
+				error: null,
+			});
+
+			const response = await post([
+				{ field: "autoReplyMode", value: "draft" },
+				{ field: "autoReplyAgentId", value: "agent-2" },
+			]);
+
+			expect(response.status).toBe(400);
+			expect(await response.json()).toEqual({
+				error: "auto_reply_agent_not_found",
+			});
+			expect(updateChannelSettingsMock).not.toHaveBeenCalled();
+		});
+
+		it("saves nothing when the mode is refused, even though the agent is valid", async () => {
+			mockAgentLookup({
+				data: { id: "agent-1", is_active: true },
+				error: null,
+			});
+
+			const response = await post([
+				{ field: "autoReplyAgentId", value: "agent-1" },
+				{ field: "autoReplyMode", value: "auto_send" },
+			]);
+
+			expect(response.status).toBe(400);
+			expect(await response.json()).toEqual({
+				error: "auto_reply_auto_send_disabled",
+			});
+			expect(updateChannelSettingsMock).not.toHaveBeenCalled();
+		});
+
+		it("rejects an empty or unknown batch before reading settings", async () => {
+			expect((await post([])).status).toBe(400);
+			expect((await post([{ field: "notAField", value: "x" }])).status).toBe(
+				400,
+			);
+			expect(getSettingsOverviewMock).not.toHaveBeenCalled();
+			expect(updateChannelSettingsMock).not.toHaveBeenCalled();
+		});
+	});
 });
 
 // P1: Settings → Identity used to save any typed phone_number_id, and the

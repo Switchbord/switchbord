@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { EMBEDDED_SIGNUP_AUDIT_ACTION } from "@repo/domain";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	readDiscoverySignerPreview,
@@ -144,8 +145,10 @@ const PENDING_STATUS = {
 
 // Minimal stand-in for the audit ledger and separate onboarding telemetry.
 type LedgerRow = {
+	table?: string;
 	action?: string;
 	step_name?: string;
+	resource_id?: string;
 	metadata: Record<string, unknown>;
 };
 const ledgerRows: LedgerRow[] = [];
@@ -161,7 +164,7 @@ const ledgerFilter = (onRun: () => unknown) => {
 	return builder;
 };
 const fakeAdminClient = () => ({
-	from: () => ({
+	from: (table: string) => ({
 		select: () =>
 			ledgerFilter(() => ({
 				count: ledgerRows.filter(
@@ -171,7 +174,7 @@ const fakeAdminClient = () => ({
 			})),
 		insert: (row: LedgerRow) => {
 			const run = () => {
-				ledgerRows.push(row);
+				ledgerRows.push({ ...row, table });
 				return { data: { id: ledgerRows.length }, error: null };
 			};
 			return {
@@ -399,7 +402,7 @@ describe("POST /api/onboarding/meta/exchange", () => {
 		const ledger = fakeAdminClient();
 		createAdminClientMock.mockReturnValue({
 			from: (table: string) =>
-				table === "workspaces" ? workspace : ledger.from(),
+				table === "workspaces" ? workspace : ledger.from(table),
 			rpc: envelopeRpc(),
 		});
 		storeWorkspaceSecretMock.mockImplementation(storeWorkspaceSecret);
@@ -774,6 +777,36 @@ describe("POST /api/onboarding/meta/exchange", () => {
 			phoneRegistered: false,
 			registrationError: "pin_mismatch",
 		});
+	});
+
+	it("(o) records a server-only Embedded Signup marker for the number, even when registration is skipped", async () => {
+		wireHappyPath();
+		// Already registered: no ledger attempt row, so only the marker proves
+		// the number came through Embedded Signup.
+		getPhoneNumberStatusMock.mockResolvedValue({
+			...PENDING_STATUS,
+			status: "CONNECTED",
+			platformType: "CLOUD_API",
+		});
+		const response = await POST(makeRequest(validBody()));
+		expect(response.status).toBe(200);
+		expect(registerPhoneNumberForCloudApiMock).not.toHaveBeenCalled();
+		const marker = ledgerRows.find(
+			(row) => row.action === EMBEDDED_SIGNUP_AUDIT_ACTION,
+		);
+		// audit_logs, which members cannot write (BORD-1085), never the
+		// member-writable onboarding_events telemetry.
+		expect(marker).toMatchObject({
+			table: "audit_logs",
+			resource_id: "phone-1",
+			metadata: {
+				source: "embedded_signup",
+				wabaId: "waba-1",
+				phoneNumberId: "phone-1",
+				channelId: "channel-1",
+			},
+		});
+		expect(JSON.stringify(marker)).not.toContain(BUSINESS_TOKEN);
 	});
 
 	it("(n) reports a preflight blocker instead of registering", async () => {

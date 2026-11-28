@@ -171,6 +171,75 @@ describe("GET webhook-subscription", () => {
 		expect(res.body.callbackMatches).toBe(false);
 	});
 
+	it.each([
+		// Ingest finds the workspace by verify token / phone / WABA without ?w=.
+		[
+			"Switchbord ingest without ?w=",
+			"https://api.example.test/webhooks/meta",
+			true,
+			"no_workspace_hint",
+		],
+		[
+			"the /webhooks/whatsapp ingest path",
+			`https://api.example.test/webhooks/whatsapp?w=${WS}`,
+			true,
+			"matches",
+		],
+		[
+			"another workspace's ?w=",
+			"https://api.example.test/webhooks/meta?w=ws-someone-else",
+			null,
+			"other_workspace_hint",
+		],
+		[
+			"a Switchbord path that is not ingest",
+			`https://api.example.test/webhooks/resend?w=${WS}`,
+			false,
+			"mismatch",
+		],
+		[
+			"another host",
+			`https://elsewhere.example.test/webhooks/meta?w=${WS}`,
+			false,
+			"mismatch",
+		],
+		["not a URL", "not a url", false, "mismatch"],
+	] as const)("classifies a callback on %s", async (_name, url, matches, status) => {
+		replies = (_method, requestUrl) =>
+			requestUrl.pathname.endsWith("/subscribed_apps")
+				? { body: subscribedApps([APP]) }
+				: requestUrl.pathname.endsWith("/app")
+					? { body: { id: APP } }
+					: { body: { webhook_configuration: { application: url } } };
+
+		const res = await read(await GET(new Request("http://x"), ctx()));
+
+		expect(res.body).toMatchObject({
+			callbackMatches: matches,
+			callbackStatus: status,
+		});
+	});
+
+	it("reports a missing callback as missing, and an unread one as unknown", async () => {
+		const missing = await read(await GET(new Request("http://x"), ctx()));
+		expect(missing.body).toMatchObject({
+			callbackMatches: false,
+			callbackStatus: "missing",
+		});
+
+		replies = (_method, url) =>
+			url.pathname.endsWith("/subscribed_apps")
+				? { body: subscribedApps([APP]) }
+				: url.pathname.endsWith("/app")
+					? { body: { id: APP } }
+					: { status: 500, body: { error: { code: 2 } } };
+		const unread = await read(await GET(new Request("http://x"), ctx()));
+		expect(unread.body).toMatchObject({
+			callbackMatches: null,
+			callbackStatus: null,
+		});
+	});
+
 	it("retries signed only when Meta demands appsecret_proof", async () => {
 		replies = (_method, url) => {
 			if (!url.searchParams.has("appsecret_proof")) {

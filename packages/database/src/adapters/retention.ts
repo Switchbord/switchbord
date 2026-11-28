@@ -5,13 +5,18 @@
  * - Calculates cutoff date (now - retention_days)
  * - Deletes messaging_events older than cutoff
  * - Deletes conversations older than cutoff (cascade handles related data)
- * - Deletes audit_logs older than cutoff
+ * - Deletes audit_logs older than cutoff, except the Embedded Signup markers
+ *   (EMBEDDED_SIGNUP_MARKER_ACTIONS with metadata.source = "embedded_signup")
  * - Logs how many rows were deleted per table per workspace
  *
  * Fail-open: continues processing other workspaces if one fails.
  * Returns aggregate stats across all workspaces.
  */
 
+import {
+	EMBEDDED_SIGNUP_MARKER_ACTIONS,
+	EMBEDDED_SIGNUP_MARKER_SOURCE,
+} from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types";
 import { createAdminClient } from "../admin-client";
@@ -84,19 +89,43 @@ const sweepWorkspace = async (
 	}
 	const conversationsDeleted = conversationsDelete.count ?? 0;
 
-	// Delete audit_logs older than cutoff
-	const auditDelete = await admin
+	// Delete audit_logs older than cutoff, except the Embedded Signup markers:
+	// rows with one of EMBEDDED_SIGNUP_MARKER_ACTIONS AND
+	// metadata.source = "embedded_signup". Settings reads them to know the
+	// number needs no App Secret of its own; deleting them would send the
+	// tenant back to Getting Started after the retention window. Every other
+	// row, including the same actions from any other source, is deleted.
+	const markerActions = `(${EMBEDDED_SIGNUP_MARKER_ACTIONS.map((action) => `"${action}"`).join(",")})`;
+	const otherAuditDelete = await admin
 		.from("audit_logs")
 		.delete()
 		.eq("workspace_id", workspaceId)
-		.lt("created_at", cutoffDate);
+		.lt("created_at", cutoffDate)
+		.not("action", "in", markerActions);
 
-	if (auditDelete.error) {
+	if (otherAuditDelete.error) {
 		throw new Error(
-			`Failed to delete audit_logs for workspace ${workspaceId}: ${auditDelete.error.message}`,
+			`Failed to delete audit_logs for workspace ${workspaceId}: ${otherAuditDelete.error.message}`,
 		);
 	}
-	const auditDeleted = auditDelete.count ?? 0;
+
+	// The same actions from another source (settings, wizard, import). A row
+	// with no source at all is kept: these actions always record one.
+	const nonMarkerDelete = await asUntyped(admin)
+		.from("audit_logs")
+		.delete()
+		.eq("workspace_id", workspaceId)
+		.lt("created_at", cutoffDate)
+		.in("action", [...EMBEDDED_SIGNUP_MARKER_ACTIONS])
+		.neq("metadata->>source", EMBEDDED_SIGNUP_MARKER_SOURCE);
+
+	if (nonMarkerDelete.error) {
+		throw new Error(
+			`Failed to delete audit_logs for workspace ${workspaceId}: ${nonMarkerDelete.error.message}`,
+		);
+	}
+	const auditDeleted =
+		(otherAuditDelete.count ?? 0) + (nonMarkerDelete.count ?? 0);
 
 	console.info(
 		`[retention] Workspace ${workspaceId} deleted: messaging_events=${messagingDeleted}, conversations=${conversationsDeleted}, audit_logs=${auditDeleted}`,

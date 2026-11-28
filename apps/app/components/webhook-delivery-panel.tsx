@@ -10,7 +10,7 @@ import {
 	TriangleAlertIcon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { WebhookSubscriptionState } from "@/lib/meta-webhook-subscription";
 
 // Meta-side webhook delivery checks for one channel: WABA subscribed to the
@@ -28,8 +28,14 @@ const KNOWN_ERRORS = new Set([
 
 export const WebhookDeliveryPanel = ({
 	channelId,
+	onStateChange,
 }: {
 	readonly channelId: string;
+	/**
+	 * Called after every read: the route's state, or null when the read
+	 * failed. Lets the page badge and the welcome wizard use the real check.
+	 */
+	readonly onStateChange?: (state: WebhookSubscriptionState | null) => void;
 }) => {
 	const t = useTranslations("settings.channel.webhookDelivery");
 	const [state, setState] = useState<WebhookSubscriptionState | null>(null);
@@ -37,6 +43,11 @@ export const WebhookDeliveryPanel = ({
 	const [subscribing, setSubscribing] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [copied, setCopied] = useState(false);
+	// Read through a ref so an inline parent callback does not re-run the read.
+	const onStateChangeRef = useRef(onStateChange);
+	useEffect(() => {
+		onStateChangeRef.current = onStateChange;
+	}, [onStateChange]);
 
 	const describeError = useCallback(
 		(code: string, meta?: { message?: string; code?: number }) =>
@@ -62,6 +73,8 @@ export const WebhookDeliveryPanel = ({
 			>;
 			if (!res.ok) {
 				setError(describeError(body.error ?? `http_${res.status}`, body.meta));
+				// A refused POST leaves the last read state in place.
+				if (method === "GET") onStateChangeRef.current?.(null);
 				return;
 			}
 			// Never render a body that is not the route's state (proxy, HTML,
@@ -72,10 +85,12 @@ export const WebhookDeliveryPanel = ({
 				!Array.isArray(body.subscribedApps)
 			) {
 				setError(describeError("invalid_response"));
+				onStateChangeRef.current?.(null);
 				return;
 			}
 			setError(null);
 			setState(body as WebhookSubscriptionState);
+			onStateChangeRef.current?.(body as WebhookSubscriptionState);
 		},
 		[channelId, describeError],
 	);
@@ -88,6 +103,7 @@ export const WebhookDeliveryPanel = ({
 			setError(
 				describeError(e instanceof Error ? e.message : "request_failed"),
 			);
+			onStateChangeRef.current?.(null);
 		} finally {
 			setLoading(false);
 		}
@@ -159,7 +175,7 @@ export const WebhookDeliveryPanel = ({
 		>
 			<div className="flex flex-wrap items-start justify-between gap-2">
 				<div className="space-y-0.5">
-					<p className="font-medium">{t("title")}</p>
+					<h3 className="text-sm font-medium">{t("title")}</h3>
 					<p className="text-xs text-muted-foreground">{t("description")}</p>
 				</div>
 				<Button
@@ -238,13 +254,28 @@ export const WebhookDeliveryPanel = ({
 											? t("callbackMismatch")
 											: t("callbackMissing"),
 									)
-								: unknownBadge()}
+								: state.callbackStatus === "other_workspace_hint"
+									? warnBadge(t("callbackOtherWorkspace"))
+									: unknownBadge()}
 				</div>
-				{effectiveCallback && state?.callbackMatches === false ? (
+				{effectiveCallback && state && state.callbackMatches !== true ? (
 					<p className="text-xs text-muted-foreground">
 						{t("callbackCurrent")}{" "}
 						<code className="rounded bg-muted px-1 py-0.5 font-mono break-all">
 							{effectiveCallback}
+						</code>
+					</p>
+				) : null}
+				{state?.callbackStatus === "no_workspace_hint" ? (
+					// Delivery works (verify by token, routing by phone / WABA); the
+					// `?w=` hint only lets Switchbord find the workspace faster.
+					<p
+						className="text-xs text-muted-foreground"
+						data-testid="callback-workspace-hint"
+					>
+						{t("callbackNoWorkspaceHint")}{" "}
+						<code className="rounded bg-muted px-1 py-0.5 font-mono break-all">
+							{state.expectedCallbackUrl}
 						</code>
 					</p>
 				) : null}

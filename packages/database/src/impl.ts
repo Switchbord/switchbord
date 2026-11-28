@@ -1695,6 +1695,19 @@ export const upsertMetaAdsCredential = async (
 	return upsertMetaAdsCredentialInSupabase(createAdminClient(), input);
 };
 
+// The saved Marketing API credential state for the settings panel (no token,
+// no Meta call).
+export const readMetaAdsCredentialState = async (
+	workspaceId: string,
+): Promise<
+	import("./adapters/meta-ads-credentials").MetaAdsCredentialState
+> => {
+	const { readMetaAdsCredentialStateInSupabase } = await import(
+		"./adapters/meta-ads-credentials"
+	);
+	return readMetaAdsCredentialStateInSupabase(createAdminClient(), workspaceId);
+};
+
 // BORD-1001: Twenty CRM settings + dry-run ledger wrappers (no network).
 export const getTwentyCrmSettings = async (workspaceId: string) => {
 	const { getTwentyCrmSettingsFromSupabase } = await import(

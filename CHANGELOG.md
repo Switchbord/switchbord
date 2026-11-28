@@ -2,6 +2,25 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.206 — 2026-11-27
+
+### Changed
+
+- WhatsApp Settings now follows the setup order: Credentials, Numbers & registration (the separate "Channel identity" section is merged in), Webhook & subscription, Auto-reply, Marketing (Marketing Messages API and Meta Ads), Growth tools (QR code and click-to-chat) and the setup checklist. A connection status summary at the top links each check to the section that fixes it. Each section is its own component.
+- Data retention: the retention sweep no longer deletes Embedded Signup marker rows from `audit_logs`. These are rows whose action is `whatsapp.embedded_signup_completed`, `phone_registration_attempt` or `phone_registered` and whose `metadata.source` is `embedded_signup`. Settings needs them to recognize an Embedded Signup number, so they are kept beyond the workspace retention window. Every other audit row is still deleted at the cutoff, including the same actions from any other source.
+
+### Fixed
+
+- The "Connected" badge no longer appears just because a phone number ID and a WhatsApp Business Account ID are saved. It now requires Meta to accept the access token, the token to see the WhatsApp Business Account, the number to be registered on the Cloud API, the account to be subscribed to the token's app, and the callback URL to point to Switchbord. Otherwise it shows "Needs attention" (also when no access token is saved), "Not fully verified" or "Checking…". Changing the phone number ID or WhatsApp Business Account ID starts new checks instead of keeping the old result, and seeded placeholder IDs count as not set up.
+- Credentials has a real token check: a read-only Meta call shows whether the token works, which app it belongs to, and whether it can see the WhatsApp Business Account. It uses the workspace's own token for that account, never a hosted token, and changes nothing.
+- Quality rating and throughput were always empty because Switchbord never stored them. They now come live from Meta, and are hidden when Meta does not report them.
+- The Meta Ads panel now opens with the saved ad account, the masked token hint and the last validation, instead of an empty form.
+- The setup checklist no longer blocks Embedded Signup workspaces on an App Secret they cannot have (Switchbord's Meta app signs their webhooks), so they are not sent back to Getting Started. An Embedded Signup number is recognized only from audit rows the server writes, which members cannot write, for the workspace's current default number. The Embedded Signup exchange now records one for every imported number. If that lookup fails, the overview is not cached. The checklist is translated into all seven languages and explains each item for the way the workspace connected.
+- The Getting Started webhook step used to run the token validation and call it a webhook check. It now asks Meta whether the WhatsApp Business Account is subscribed and where the callback points, can subscribe the account, and only blocks Continue when the account is not subscribed or the callback clearly points elsewhere.
+- Saving auto-reply settings is now one request. Mode and agent are validated together and written in one update, so a refused agent saves nothing and says so. The agent picker lists only active agents and flags a saved agent that is inactive. If the agent list cannot be read, the saved agent is kept and the picker says why.
+- The webhook delivery check accepts every callback URL Switchbord's ingest serves. A URL on Switchbord's API origin at `/webhooks/meta` or `/webhooks/whatsapp` without `?w=` reaches Switchbord, and the panel only suggests adding the hint. A URL that names another workspace is shown as unknown. Only another host or path is a mismatch.
+- Phone number list spinners follow the request in flight. They were chosen by matching English message text, so they never appeared in other languages.
+
 ## v0.18.205 — 2026-11-28
 
 ### Fixed

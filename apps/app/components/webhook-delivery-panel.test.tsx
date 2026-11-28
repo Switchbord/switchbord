@@ -117,3 +117,69 @@ it("explains a missing token instead of failing silently", async () => {
 
 	expect(await screen.findByText(m.errors.missing_access_token)).toBeTruthy();
 });
+
+it("accepts a Switchbord callback without ?w= and only suggests adding it", async () => {
+	const bare = "https://api.example.test/webhooks/meta";
+	vi.stubGlobal(
+		"fetch",
+		vi.fn(
+			async () =>
+				new Response(
+					JSON.stringify(
+						state({
+							subscribed: true,
+							callback: {
+								application: bare,
+								whatsappBusinessAccount: null,
+								phoneNumber: null,
+							},
+							callbackMatches: true,
+							callbackStatus: "no_workspace_hint",
+						}),
+					),
+					{ status: 200 },
+				),
+		),
+	);
+
+	renderPanel();
+
+	expect(await screen.findByText(m.callbackMatches)).toBeTruthy();
+	const hint = screen.getByTestId("callback-workspace-hint");
+	expect(hint.textContent).toContain(m.callbackNoWorkspaceHint);
+	expect(hint.textContent).toContain(EXPECTED);
+	expect(screen.queryByText(m.callbackMismatch)).toBeNull();
+	expect(screen.queryByText(m.setupTitle)).toBeNull();
+});
+
+it("warns when the callback names another workspace, without calling it a mismatch", async () => {
+	const foreign = "https://api.example.test/webhooks/meta?w=ws-other";
+	vi.stubGlobal(
+		"fetch",
+		vi.fn(
+			async () =>
+				new Response(
+					JSON.stringify(
+						state({
+							subscribed: true,
+							callback: {
+								application: foreign,
+								whatsappBusinessAccount: null,
+								phoneNumber: null,
+							},
+							callbackMatches: null,
+							callbackStatus: "other_workspace_hint",
+						}),
+					),
+					{ status: 200 },
+				),
+		),
+	);
+
+	renderPanel();
+
+	expect(await screen.findByText(m.callbackOtherWorkspace)).toBeTruthy();
+	expect(screen.getByText(foreign)).toBeTruthy();
+	expect(screen.queryByText(m.callbackMismatch)).toBeNull();
+	expect(screen.getByText(m.setupTitle)).toBeTruthy();
+});

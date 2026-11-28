@@ -286,8 +286,12 @@ export {
 export type {
 	MetaAdsCredentialInput,
 	MetaAdsCredentialResult,
+	MetaAdsCredentialState,
 } from "./adapters/meta-ads-credentials";
-export { upsertMetaAdsCredentialInSupabase } from "./adapters/meta-ads-credentials";
+export {
+	readMetaAdsCredentialStateInSupabase,
+	upsertMetaAdsCredentialInSupabase,
+} from "./adapters/meta-ads-credentials";
 // BORD-851: Meta campaign comparison (ad-account campaigns ⋈ attributions).
 export type {
 	ListMetaCampaignsResult,

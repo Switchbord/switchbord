@@ -33,7 +33,7 @@ A mensagem da Meta `API calls from the server require an appsecret_proof argumen
 
 Mantenha **Require App Secret** ativado na Meta. Para uma consulta somente de leitura, use o comando de terminal abaixo. Os prompts ocultam as credenciais; não é preciso abrir as configurações nem salvar as credenciais de novo.
 
-Só siga estes passos se quiser assinar as consultas no app web e tiver permissão para configurar o canal. No workspace correto, abra **Settings → Channels → WhatsApp → Provider credentials**:
+Só siga estes passos se quiser assinar as consultas no app web e tiver permissão para configurar o canal. No workspace correto, abra **Settings → Channels → WhatsApp → Credentials**:
 
 1. Confira se o **Webhook Signing Secret** salvo é o App Secret do app da Meta que emitiu o token padrão do workspace. Se estiver correto, deixe o valor mascarado. Se não houver segredo salvo, salve primeiro o App Secret do emissor, mas só se ele também for a chave correta para os webhooks recebidos. Não substitua a chave de outro app nem troque credenciais só para assinar a consulta.
 2. Abra **Vincular token para carregar números de telefone**. Na janela que abrir, digite novamente o **Meta Access Token** padrão, marque a caixa para confirmar que a chave de assinatura exibida pertence ao app que emitiu o token e escolha **Salvar e vincular**. Salvar os campos normalmente ou revalidar as credenciais não cria esse vínculo.
@@ -192,7 +192,7 @@ Siga estes passos na ordem apresentada. Pular ou reordenar (especialmente os pas
 </Step>
 
 <Step title="Configure o Switchbord — Credenciais de Provider">
-  No Switchbord, abra **Settings → Channels → WhatsApp → Provider credentials**. Use **Save** em cada campo que preencher manualmente:
+  No Switchbord, abra **Settings → Channels → WhatsApp → Credentials**. Use **Save** em cada campo que preencher manualmente:
 
   - **Meta access token**: cole o token do System User do Passo 7
   - **Webhook Signing Secret**: para um novo webhook, salve o App Secret do app que envia os eventos. Se o segredo correto já estiver salvo, deixe o valor mascarado.

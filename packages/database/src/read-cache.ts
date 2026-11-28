@@ -50,6 +50,11 @@ export const createTtlReadCache = <T>(options: {
 	readonly ttlEnvVar: string;
 	readonly maxEntries?: number;
 	readonly now?: () => number;
+	/**
+	 * A resolved value this returns false for is evicted like a rejection:
+	 * callers of that load still get it, the next read loads again.
+	 */
+	readonly shouldCache?: (value: T) => boolean;
 }): TtlReadCache<T> => {
 	const entries = new Map<
 		string,
@@ -85,11 +90,14 @@ export const createTtlReadCache = <T>(options: {
 				if (oldest === undefined) break;
 				entries.delete(oldest);
 			}
-			promise.then(undefined, () => {
+			const evict = () => {
 				if (entries.get(key)?.promise === promise) {
 					entries.delete(key);
 				}
-			});
+			};
+			promise.then((value) => {
+				if (options.shouldCache && !options.shouldCache(value)) evict();
+			}, evict);
 			return promise;
 		},
 		invalidate(key) {

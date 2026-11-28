@@ -9,6 +9,7 @@ import {
 	WHATSAPP_PROVIDER_ACCOUNT_CREDENTIAL_KIND,
 } from "@repo/database";
 import { keys } from "@repo/database/keys";
+import { EMBEDDED_SIGNUP_AUDIT_ACTION } from "@repo/domain";
 import { listWabaPhoneNumbers } from "@repo/whatsapp";
 import {
 	debugToken,
@@ -285,6 +286,44 @@ export const POST = async (request: Request) => {
 					kind: tokenKind,
 				});
 			}
+		}
+
+		// 13c. Server-owned marker that this number came through Embedded Signup
+		// (Settings uses it to skip the workspace App Secret). It goes to
+		// audit_logs, which members cannot write, unlike onboarding_events.
+		// A failed write keeps the manual checklist, so it never fails the flow.
+		try {
+			const result = await (
+				createAdminClient() as unknown as {
+					from: (t: string) => {
+						insert: (
+							row: unknown,
+						) => Promise<{ error?: { message?: string } | null }>;
+					};
+				}
+			)
+				.from("audit_logs")
+				.insert({
+					workspace_id: workspaceId,
+					actor_user_id: userId,
+					actor_type: "operator",
+					action: EMBEDDED_SIGNUP_AUDIT_ACTION,
+					entity_type: "whatsapp_phone_number",
+					resource_id: body.phoneNumberId,
+					metadata: {
+						source: "embedded_signup",
+						wabaId: body.wabaId,
+						phoneNumberId: body.phoneNumberId,
+						...(channelResult.channel?.id
+							? { channelId: channelResult.channel.id }
+							: {}),
+					},
+				});
+			if (result?.error) {
+				captureRegistrationFailure("marker", "embedded_signup");
+			}
+		} catch {
+			captureRegistrationFailure("marker", "embedded_signup");
 		}
 
 		// 14. Best-effort telemetry — never block the happy path.

@@ -58,8 +58,14 @@ export type WebhookSubscriptionState = {
 		readonly whatsappBusinessAccount: string | null;
 		readonly phoneNumber: string | null;
 	} | null;
-	/** The callback Meta uses (most specific level) matches Switchbord's. */
+	/**
+	 * The callback Meta uses (most specific level) reaches Switchbord's ingest:
+	 * true for `matches` and `no_workspace_hint`, false for `mismatch` and
+	 * `missing`, null when unknown (not read, or another workspace's hint).
+	 */
 	readonly callbackMatches: boolean | null;
+	/** How the effective callback compares with ingest (null when not read). */
+	readonly callbackStatus: CallbackStatus | null;
 	readonly errors: ReadonlyArray<{
 		readonly step: "subscribed_apps" | "app" | "webhook_configuration";
 		readonly code?: number;
@@ -73,6 +79,57 @@ type ContextResult =
 
 export const expectedCallbackUrl = (workspaceId: string) =>
 	`${(process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3002").replace(/\/$/, "")}/webhooks/meta?w=${workspaceId}`;
+
+/**
+ * matches            – Switchbord's ingest with this workspace's `?w=`
+ * no_workspace_hint  – Switchbord's ingest without `?w=`: delivery works (GET
+ *                      verify finds the workspace by token, POST routes by
+ *                      phone / WABA); the hint only makes routing faster
+ * other_workspace_hint – Switchbord's ingest naming another workspace
+ * mismatch           – another host, another path, or not a URL
+ * missing            – Meta reports no callback at any level
+ */
+export type CallbackStatus =
+	| "matches"
+	| "no_workspace_hint"
+	| "other_workspace_hint"
+	| "mismatch"
+	| "missing";
+
+/** The ingest paths apps/api serves for Meta (both run the same pipeline). */
+const META_INGEST_PATHS = new Set(["/webhooks/meta", "/webhooks/whatsapp"]);
+
+export const classifyCallback = (
+	effective: string | null,
+	workspaceId: string,
+): CallbackStatus => {
+	if (!effective) return "missing";
+	let actual: URL;
+	try {
+		actual = new URL(effective);
+	} catch {
+		return "mismatch";
+	}
+	const expected = new URL(expectedCallbackUrl(workspaceId));
+	if (
+		actual.origin !== expected.origin ||
+		!META_INGEST_PATHS.has(actual.pathname)
+	) {
+		return "mismatch";
+	}
+	const hint = actual.searchParams.get("w");
+	if (!hint) return "no_workspace_hint";
+	return hint === workspaceId ? "matches" : "other_workspace_hint";
+};
+
+export const callbackReachesSwitchbord = (
+	status: CallbackStatus,
+): boolean | null =>
+	status === "matches" || status === "no_workspace_hint"
+		? true
+		: status === "other_workspace_hint"
+			? null
+			: false;
 
 export const resolveWebhookSubscriptionContext = async (
 	workspaceId: string,
@@ -261,6 +318,9 @@ export const readWebhookSubscription = async (
 		callback?.whatsappBusinessAccount ??
 		callback?.application ??
 		null;
+	const callbackStatus = callback
+		? classifyCallback(effective, context.workspaceId)
+		: null;
 	return {
 		wabaId: context.wabaId,
 		tokenApp,
@@ -273,7 +333,10 @@ export const readWebhookSubscription = async (
 				: null,
 		expectedCallbackUrl: expected,
 		callback,
-		callbackMatches: callback ? effective === expected : null,
+		callbackMatches: callbackStatus
+			? callbackReachesSwitchbord(callbackStatus)
+			: null,
+		callbackStatus,
 		errors,
 	};
 };

@@ -776,12 +776,50 @@ export interface SetupChecklistItem {
 	readonly actionLabel?: string;
 }
 
+/**
+ * How the workspace's default number was connected: "manual" (its own Meta
+ * app, token, verify token and App Secret) or "embedded_signup" (Switchbord's
+ * Meta app: Switchbord stores the token and verify token, and its App Secret
+ * signs the webhooks). Read from server-written audit rows only.
+ */
+export type OnboardingMethod = "manual" | "embedded_signup";
+
+/**
+ * `audit_logs.action` the Embedded Signup exchange writes for the number it
+ * imported (`resource_id` = phone number id, `metadata.source` =
+ * "embedded_signup"). Server-only: members cannot write `audit_logs`.
+ */
+export const EMBEDDED_SIGNUP_AUDIT_ACTION =
+	"whatsapp.embedded_signup_completed";
+
+/** `audit_logs.metadata.source` of every Embedded Signup marker row. */
+export const EMBEDDED_SIGNUP_MARKER_SOURCE = "embedded_signup";
+
+/**
+ * Audit actions whose rows with `metadata.source = "embedded_signup"` prove a
+ * number came through Embedded Signup: the exchange's own row and the
+ * registration ledger rows it writes when it registers the number. Settings
+ * reads them, and the retention sweep keeps them (only those rows).
+ */
+export const EMBEDDED_SIGNUP_MARKER_ACTIONS = [
+	EMBEDDED_SIGNUP_AUDIT_ACTION,
+	"phone_registration_attempt",
+	"phone_registered",
+] as const;
+
 export interface OnboardingStatus {
 	readonly complete: boolean;
 	readonly completedCount: number;
 	readonly totalCount: number;
 	readonly nextStep?: string;
 	readonly checklist: readonly SetupChecklistItem[];
+	/** Absent on older payloads: treat as "manual". */
+	readonly method?: OnboardingMethod;
+	/**
+	 * The method could not be read, so `method` fell back to "manual". An
+	 * overview with this flag must not be cached.
+	 */
+	readonly methodLookupFailed?: boolean;
 }
 
 export interface SettingsOverview {

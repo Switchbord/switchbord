@@ -388,8 +388,94 @@
 				"description": "Connect your WhatsApp Business API channel.",
 				"gettingStarted": "View the getting-started guide"
 			},
+			"sections": {
+				"credentials": {
+					"description": "Votre jeton d’accès Meta, le jeton de vérification et l’App Secret. Switchbord vérifie le jeton auprès de Meta.",
+					"embeddedSignup": "Connecté avec Embedded Signup : Switchbord a enregistré pour vous le jeton d’accès et le jeton de vérification, et l’app Meta de Switchbord signe vos webhooks, l’App Secret n’est donc pas nécessaire."
+				},
+				"numbers": {
+					"title": "Numéros et enregistrement",
+					"description": "Le numéro utilisé par défaut par Switchbord pour envoyer, et tous les numéros de ce workspace avec leur enregistrement sur la Cloud API.",
+					"defaultTitle": "Numéro par défaut",
+					"defaultDescription": "Les ID du numéro que Switchbord utilise par défaut. Copiez-les depuis WhatsApp Manager."
+				},
+				"webhook": {
+					"title": "Webhook et abonnement",
+					"description": "Meta ne livre les messages et les mises à jour de statut que si votre WhatsApp Business Account est abonné à votre app et que l’URL de callback de l’app pointe vers Switchbord.",
+					"endpoint": "URL de callback Switchbord :"
+				},
+				"marketing": {
+					"title": "Marketing",
+					"description": "Envoyez des modèles marketing via la Marketing Messages API et connectez Meta Ads pour lire les performances des campagnes."
+				},
+				"growth": {
+					"title": "Outils de croissance",
+					"description": "Aidez vos clients à démarrer une conversation WhatsApp avec votre numéro par défaut.",
+					"needsPhone": "Enregistrez le numéro affiché dans Numéros et enregistrement pour créer un QR code et des liens click-to-chat."
+				}
+			},
+			"status": {
+				"title": "État de la connexion",
+				"states": {
+					"notConfigured": "Non configuré",
+					"checking": "Vérification…",
+					"connected": "Connecté",
+					"attention": "Action requise",
+					"unverified": "Pas entièrement vérifié"
+				},
+				"hints": {
+					"notConfigured": "Enregistrez le jeton d’accès, l’ID du téléphone WhatsApp et l’ID du WhatsApp Business Account pour lancer les vérifications.",
+					"checking": "Vérification auprès de Meta…",
+					"connected": "Meta accepte le jeton, le numéro est enregistré et les webhooks arrivent à Switchbord.",
+					"attention": "Au moins une vérification a échoué. Ouvrez-la pour voir comment corriger.",
+					"unverified": "Aucune vérification n’a échoué, mais Meta n’a pas tout indiqué. Ouvrez les vérifications marquées inconnues."
+				},
+				"checks": {
+					"token": "Meta accepte le jeton d’accès",
+					"waba": "Le jeton voit le WhatsApp Business Account",
+					"registration": "Le numéro est enregistré sur la Cloud API",
+					"subscription": "Le WABA est abonné à votre app",
+					"callback": "L’URL de callback pointe vers Switchbord"
+				},
+				"results": {
+					"ok": "Réussie",
+					"failed": "Échouée",
+					"unknown": "Inconnue",
+					"pending": "En cours"
+				}
+			},
+			"credentialCheck": {
+				"title": "Vérification du jeton auprès de Meta",
+				"description": "Demande à Meta si le jeton enregistré fonctionne, à quelle app il appartient et s’il voit ce WhatsApp Business Account. Rien n’est modifié.",
+				"run": "Vérifier le jeton",
+				"checking": "Vérification…",
+				"idle": "Pas encore vérifié.",
+				"unknown": "Inconnu",
+				"tokenLabel": "Jeton d’accès :",
+				"tokenValid": "Accepté par Meta",
+				"tokenInvalid": "Refusé par Meta",
+				"tokenInvalidHint": "Meta a refusé ce jeton (expiré ou révoqué). Générez un nouveau jeton System User dans Meta Business Suite et enregistrez-le ci-dessus.",
+				"appLabel": "Appartient à l’app :",
+				"unnamedApp": "App sans nom",
+				"wabaLabel": "WhatsApp Business Account :",
+				"noWaba": "Aucun ID de WhatsApp Business Account enregistré",
+				"wabaVisible": "Visible pour ce jeton",
+				"wabaVisibleNamed": "Visible : {name}",
+				"wabaNotVisible": "Non visible pour ce jeton",
+				"wabaNotVisibleHint": "Le jeton fonctionne mais ne peut pas lire ce WhatsApp Business Account. Attribuez le System User au WABA avec le Contrôle total, ou vérifiez l’ID du WABA.",
+				"steps": {
+					"app": "Recherche de l’app",
+					"waba": "Recherche du WABA",
+					"phone_numbers": "Liste des numéros"
+				},
+				"errors": {
+					"channel_not_found": "Ce canal n’existe plus.",
+					"channel_not_whatsapp": "Ce canal n’est pas un canal WhatsApp Cloud API.",
+					"missing_access_token": "Enregistrez d’abord un jeton d’accès Meta.",
+					"generic": "Impossible de vérifier le jeton ({errorCode})."
+				}
+			},
 			"identity": {
-				"title": "Channel identity",
 				"displayName": {
 					"label": "Display name",
 					"description": "How this channel appears in the operator app.",
@@ -475,7 +561,7 @@
 				"success": "Association enregistrée. Meta ne l’a pas vérifiée."
 			},
 			"providerCredentials": {
-				"title": "Provider credentials",
+				"title": "Identifiants",
 				"warningTitle": "Your System User must be assigned to this WABA",
 				"warningDescription": "in Meta Business Suite before validation will work: Business Settings → Accounts → WhatsApp Accounts → select your WABA → Settings → Assigned system users. Add your System User with <strong>Full control</strong>.",
 				"savedVerified": "Saved · Verified as \"{name}\"",
@@ -504,7 +590,7 @@
 				"showDetails": "Show details",
 				"hideDetails": "Hide details",
 				"validating": "Validating…",
-				"complete": "Validation complete — see credential badges for updated status.",
+				"complete": "Validation terminée. Le résultat s’affiche à côté de chaque identifiant.",
 				"failed": "Validation failed ({errorCode}). Review credentials and retry.",
 				"revalidate": "Re-validate credentials",
 				"fields": {
@@ -526,27 +612,50 @@
 				},
 				"missingAccessToken": "Ce workspace n’a pas de jeton d’accès WhatsApp qui lui est propre. Enregistrez le jeton d’accès du workspace, puis relancez la validation."
 			},
-			"connection": {
-				"title": "Connection status",
-				"connected": "Connected to Meta Graph API",
-				"notConnected": "Not connected — configure WhatsApp phone ID and WhatsApp Business Account ID",
-				"active": "Active",
-				"webhookEndpoint": "Webhook endpoint:",
-				"phoneNumberQuality": "Phone number quality:",
-				"throughputTier": "Throughput tier:",
-				"notRegistered": "Lié à Meta, mais pas encore enregistré sur la WhatsApp Cloud API. Enregistrez-le dans la liste des numéros ci-dessus."
-			},
 			"badges": {
 				"saved": "Saved",
 				"notSet": "Not set",
 				"verified": "Verified",
-				"done": "Done",
-				"pending": "Pending"
+				"invalid": "Non valide",
+				"done": "Done"
 			},
-			"onboarding": {
-				"title": "Onboarding checklist",
-				"description": "Complete these steps to get your channel fully operational.",
-				"progress": "{completed}/{total} complete"
+			"checklist": {
+				"title": "Liste de configuration",
+				"description": "Ce dont ce workspace a besoin pour envoyer et recevoir des messages WhatsApp.",
+				"progress": "{completed}/{total} terminés",
+				"methodManual": "Connecté manuellement, avec votre propre app Meta.",
+				"methodEmbeddedSignup": "Connecté avec Embedded Signup. L’app Meta de Switchbord signe vos webhooks, vous n’avez donc pas besoin de votre propre App Secret.",
+				"done": "Terminé",
+				"todo": "À faire",
+				"items": {
+					"workspaceProfile": {
+						"label": "Profil du workspace",
+						"description": "Le nom, la langue et le fuseau horaire du workspace sont définis."
+					},
+					"channelIdentity": {
+						"label": "Numéro WhatsApp",
+						"description": "Un numéro WhatsApp avec un nom d’affichage est rattaché à ce workspace."
+					},
+					"metaAccessToken": {
+						"label": "Jeton d’accès Meta",
+						"description": "Un jeton pour envoyer des messages est enregistré pour ce workspace.",
+						"embeddedDescription": "Enregistré par Embedded Signup lorsque vous avez connecté le numéro."
+					},
+					"webhookSigningSecret": {
+						"label": "App Secret (signature des webhooks)",
+						"description": "L’App Secret de votre app Meta est enregistré, pour que Switchbord vérifie que les webhooks viennent de Meta.",
+						"embeddedDescription": "Pas nécessaire : l’app Meta de Switchbord signe vos webhooks."
+					},
+					"metaVerifyToken": {
+						"label": "Jeton de vérification Meta",
+						"description": "Le jeton que Meta renvoie lorsque vous enregistrez l’URL de callback dans votre app.",
+						"embeddedDescription": "Créé par Embedded Signup lorsque Switchbord a abonné votre WhatsApp Business Account."
+					},
+					"channelConfigured": {
+						"label": "ID du téléphone et ID du WABA",
+						"description": "Un ID de téléphone WhatsApp et un ID de WhatsApp Business Account réels sont enregistrés."
+					}
+				}
 			},
 			"autoReply": {
 				"title": "Auto-reply",
@@ -563,8 +672,11 @@
 				"noAgentSelectedDescription": "Auto-reply mode is set to <mode></mode> but no agent is assigned. Select an agent or set mode to Off.",
 				"saving": "Saving…",
 				"saved": "Auto-reply settings saved.",
-				"backendUnavailable": "Unable to save auto-reply settings. Please retry or contact support if this continues.",
-				"unableToSave": "Unable to save ({errorCode}).",
+				"backendUnavailable": "Rien n’a été enregistré. Réessayez ou contactez le support si le problème persiste.",
+				"agentNotFound": "Cet agent est inactif ou a été supprimé. Rien n’a été enregistré ; vos réglages de réponse automatique précédents restent en vigueur.",
+				"savedAgentInactive": "L’agent enregistré est inactif ou a été supprimé, il ne répond donc pas. Choisissez un agent actif et enregistrez.",
+				"agentsLoadFailed": "Impossible de charger vos agents ({errorCode}). L’enregistrement conserve l’agent déjà attribué.",
+				"unableToSave": "Rien n’a été enregistré ({errorCode}). Vos réglages de réponse automatique précédents restent en vigueur.",
 				"save": "Save auto-reply settings",
 				"modes": {
 					"off": {
@@ -658,7 +770,6 @@
 				"empty": "No WhatsApp phone numbers are configured yet. Add the first phone number from your WABA to start routing messages.",
 				"unnamed": "Unnamed channel",
 				"notSet": "Not set",
-				"notReported": "Not reported",
 				"actions": {
 					"refresh": "Refresh",
 					"addPhoneNumber": "Add phone number",
@@ -680,6 +791,15 @@
 					"wabaId": "WABA ID",
 					"quality": "Quality",
 					"throughput": "Throughput"
+				},
+				"quality": {
+					"high": "Élevée",
+					"medium": "Moyenne",
+					"low": "Faible"
+				},
+				"throughput": {
+					"standard": "Standard",
+					"high": "Élevé"
 				},
 				"status": {
 					"refreshing": "Refreshing phone numbers…",
@@ -836,13 +956,15 @@
 				"callbackMatches": "Pointe vers Switchbord",
 				"callbackMismatch": "Pointe ailleurs",
 				"callbackMissing": "Non définie",
+				"callbackOtherWorkspace": "Indique un autre workspace",
 				"callbackCurrent": "Meta utilise actuellement :",
+				"callbackNoWorkspaceHint": "La livraison fonctionne. Pour un routage plus rapide, ajoutez le paramètre ?w= de ce workspace :",
 				"setupTitle": "Configurez le webhook dans votre app Meta",
 				"setupStepOpen": "Ouvrez developers.facebook.com → votre app → WhatsApp → Configuration → Webhook → Modifier.",
 				"setupStepUrl": "URL de rappel :",
 				"copy": "Copier",
 				"copied": "Copié",
-				"setupStepVerifyToken": "Jeton de vérification : la valeur « Meta verify token » enregistrée dans Provider credentials sur cette page. Cliquez ensuite sur « Vérifier et enregistrer ».",
+				"setupStepVerifyToken": "Jeton de vérification : votre « Meta verify token » enregistré. Cliquez ensuite sur « Vérifier et enregistrer ».",
 				"setupStepFields": "Dans Champs du webhook, abonnez au moins messages, account_update, message_template_status_update et phone_number_quality_update.",
 				"setupStepLive": "Vérifiez que l’app est en mode Live : les apps en mode Développement ne reçoivent que des webhooks de test.",
 				"steps": {
@@ -1288,13 +1410,11 @@
 			"delivery": "Livraison"
 		},
 		"actions": {
-			"validating": "Validieren",
 			"saveAndContinue": "Enregistrer et continuer",
 			"loadPhones": "Telefonnummern laden",
 			"back": "Zurück",
 			"saving": "Speichern",
 			"useThisNumber": "Diese Nummer verwenden",
-			"validateConfiguration": "Konfiguration validieren",
 			"continue": "Weiter",
 			"sending": "Senden",
 			"sendTestMessage": "Testnachricht senden",
@@ -1307,7 +1427,6 @@
 		"errors": {
 			"tokenTooShort": "Le jeton semble trop court.",
 			"saveFailed": "Impossible d’enregistrer le jeton d’accès Meta. Réessayez.",
-			"validateFailed": "validate_failed",
 			"enterWabaId": "Bitte gib deine WABA ID ein.",
 			"couldNotLoadPhones": "Impossible de charger les numéros de téléphone. Réessayez ou contactez l’assistance si le problème persiste.",
 			"phoneTokenRejected": "Meta a refusé le jeton. Utilisez « Retour » pour enregistrer un jeton valide pour l’espace de travail à l’étape 1. Si le compte utilise un jeton dédié, mettez celui-ci à jour séparément.",
@@ -1324,7 +1443,6 @@
 			"phoneSaveFailed": "phone_save_failed",
 			"couldNotSavePhone": "Telefonauswahl konnte nicht gespeichert werden.",
 			"couldNotGenerateToken": "Token konnte nicht generiert werden.",
-			"validationFailed": "Validierung fehlgeschlagen.",
 			"couldNotSendMessage": "Nachricht konnte nicht gesendet werden.",
 			"channelNotConfigured": "Noch kein Kanal konfiguriert. Schließe Schritt 2 ab, um zuerst eine Telefonnummer auszuwählen.",
 			"metaAccessTokenMissing": "Le jeton d’accès Meta n’a pas été enregistré. Revenez à l’étape 1 et enregistrez-le.",
@@ -1378,10 +1496,15 @@
 		},
 		"webhook": {
 			"title": "Configurer le webhook",
-			"description": "Collez ces valeurs dans la configuration du webhook WhatsApp du Meta App Dashboard, puis validez.",
+			"description": "Collez ces valeurs dans la configuration webhook de votre app Meta (App Dashboard → WhatsApp → Configuration). Switchbord demande ensuite à Meta si votre WhatsApp Business Account est abonné et vers où pointe le callback.",
 			"callbackUrl": "Callback-URL",
 			"verifyToken": "Verifizierungstoken",
-			"configurationGood": "Konfiguration sieht gut aus."
+			"loadingChannel": "Recherche de votre numéro WhatsApp…",
+			"noChannel": "Aucun numéro WhatsApp avec un ID de WhatsApp Business Account n’est encore enregistré. Revenez en arrière et choisissez d’abord un numéro.",
+			"confirmed": "Meta confirme la livraison : le WABA est abonné et le callback pointe vers Switchbord.",
+			"partlyConfirmed": "Aucun problème trouvé, mais Meta n’a pas tout indiqué. Vous pouvez continuer et revérifier plus tard dans les Paramètres.",
+			"unreadable": "Switchbord n’a pas pu lire l’état du webhook auprès de Meta (voir ci-dessus). Vous pouvez continuer et revérifier plus tard dans les Paramètres.",
+			"blocked": "Corrigez les points ci-dessus, puis revérifiez pour continuer."
 		},
 		"recipient": {
 			"title": "Testempfänger wählen",
