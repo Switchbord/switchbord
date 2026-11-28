@@ -63,6 +63,12 @@ export const createFakeSupabase = (
 	const uniqueKeys = { ...DEFAULT_UNIQUE_KEYS, ...(options.uniqueKeys ?? {}) };
 	const failures: FailureRule[] = [];
 	const calls: Array<{ table: string; op: Operation }> = [];
+	/** Same order as `calls`, plus the `.select()` column list (if any). */
+	const selections: Array<{
+		table: string;
+		op: Operation;
+		columns: string | undefined;
+	}> = [];
 	let idCounter = 0;
 	let clockMs = Date.parse("2026-11-16T10:00:00.000Z");
 	let prng = options.seed ?? 1;
@@ -132,11 +138,13 @@ export const createFakeSupabase = (
 		private orderBy: { column: string; ascending: boolean } | null = null;
 		private limitCount: number | null = null;
 		private returning = false;
+		private columns: string | undefined;
 
 		constructor(private readonly table: string) {}
 
-		select(_columns?: string, _options?: unknown) {
+		select(columns?: string, _options?: unknown) {
 			if (this.op !== "select") this.returning = true;
+			this.columns = columns;
 			return this;
 		}
 		insert(values: Row | Row[]) {
@@ -273,6 +281,11 @@ export const createFakeSupabase = (
 		}> {
 			await delay();
 			calls.push({ table: this.table, op: this.op });
+			selections.push({
+				table: this.table,
+				op: this.op,
+				columns: this.columns,
+			});
 			const table = rowsOf(this.table);
 			if (this.op === "select") {
 				let rows = this.matching();
@@ -387,6 +400,7 @@ export const createFakeSupabase = (
 		tables,
 		rows: rowsOf,
 		calls,
+		selections,
 		failOnce: (
 			table: string,
 			op: Operation,

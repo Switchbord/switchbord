@@ -4,6 +4,9 @@
 // PostgREST requests. The fixtures under __fixtures__/outbox-doorbell-flag-off
 // were recorded by this file on the base commit (e2496817), before the
 // doorbell existed; a mismatch means a site changed its flag-off requests.
+// Site 8 was re-recorded in v0.18.210: webhook processing's
+// resolveWorkspaceContext no longer reads workspaces.metadata and checks the
+// channel with an id-only read (no enqueue request changed).
 //
 // The same module runs in every runtime that imports packages/database, so the
 // proof runs with the env shaped like each: app/api on Vercel (VERCEL=1,

@@ -805,6 +805,10 @@ const ingestMetaWebhookInner = async (args: IngestInnerArgs) => {
 			signatureSecret = await resolveWorkspaceSecret(
 				"webhook-signing-secret",
 				resolvedWorkspaceId,
+				// A routed id came from a phone_number_routing/channels row and
+				// names a workspace; the `?w=` hint may not, so only a routed id
+				// lets the secret read start before the workspace check returns.
+				{ workspaceIdFromRow: routingLookup?.kind === "found" },
 			);
 		} catch {
 			// Secret lookup failed — treat as unsigned (signature will not validate).

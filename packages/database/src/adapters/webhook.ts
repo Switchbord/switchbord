@@ -1060,14 +1060,43 @@ export const markWebhookEventProcessing = async (
 	}
 };
 
+/**
+ * What webhook ingest reads back from `webhook_events`: the stored routing
+ * (workspace, channel) plus the fields recordWebhookEventInSupabase,
+ * mapWebhookRow (shared.ts) and ingestMetaWebhookInSupabase return. Not
+ * raw_body, request_headers or signature_header: nothing on this path reads
+ * them back, and raw_body alone is as large as the delivery.
+ */
+export const WEBHOOK_EVENT_RETURN_COLUMNS =
+	"id, workspace_id, channel_id, source, direction, topic, delivery_id, dedupe_key, signature_valid, processing_status, attempt_count, last_error, received_at, processed_at, payload" as const;
+
+export type WebhookEventReturnRow = Pick<
+	Row<"webhook_events">,
+	| "id"
+	| "workspace_id"
+	| "channel_id"
+	| "source"
+	| "direction"
+	| "topic"
+	| "delivery_id"
+	| "dedupe_key"
+	| "signature_valid"
+	| "processing_status"
+	| "attempt_count"
+	| "last_error"
+	| "received_at"
+	| "processed_at"
+	| "payload"
+>;
+
 export const findExistingWebhookEvent = async (
 	admin: SupabaseClient<Database>,
 	input: RecordWebhookEventInput,
-): Promise<Row<"webhook_events"> | null> => {
+): Promise<WebhookEventReturnRow | null> => {
 	if (input.deliveryId) {
 		const byDelivery = await admin
 			.from("webhook_events")
-			.select("*")
+			.select(WEBHOOK_EVENT_RETURN_COLUMNS)
 			.eq("source", input.source)
 			.eq("delivery_id", input.deliveryId)
 			.maybeSingle();
@@ -1086,7 +1115,7 @@ export const findExistingWebhookEvent = async (
 	if (input.dedupeKey) {
 		const byDedupe = await admin
 			.from("webhook_events")
-			.select("*")
+			.select(WEBHOOK_EVENT_RETURN_COLUMNS)
 			.eq("dedupe_key", input.dedupeKey)
 			.maybeSingle();
 
@@ -1237,7 +1266,7 @@ const resolvePinnedWebhookChannelId = async (
 export const recordWebhookEventRowInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: RecordWebhookEventInput,
-): Promise<Row<"webhook_events">> => {
+): Promise<WebhookEventReturnRow> => {
 	const existing = await findExistingWebhookEvent(admin, input);
 	if (existing) {
 		return existing;
@@ -1399,7 +1428,7 @@ export const recordWebhookEventRowInSupabase = async (
 				onConflict: "dedupe_key",
 				ignoreDuplicates: true,
 			})
-			.select("*");
+			.select(WEBHOOK_EVENT_RETURN_COLUMNS);
 
 		if (upsertResult.error) {
 			throw new Error(`insert webhook event: ${upsertResult.error.message}`);
@@ -1413,7 +1442,7 @@ export const recordWebhookEventRowInSupabase = async (
 		// Duplicate — load the row that won the race.
 		const racedResult = await admin
 			.from("webhook_events")
-			.select("*")
+			.select(WEBHOOK_EVENT_RETURN_COLUMNS)
 			.eq("dedupe_key", input.dedupeKey)
 			.single();
 		return expectData(
@@ -1426,7 +1455,7 @@ export const recordWebhookEventRowInSupabase = async (
 	const insertResult = await admin
 		.from("webhook_events")
 		.insert(insertPayload)
-		.select("*")
+		.select(WEBHOOK_EVENT_RETURN_COLUMNS)
 		.single();
 
 	return expectData(

@@ -1776,10 +1776,19 @@ export const resolveWorkspaceSecret = async (
 		| "webhook-signing-secret"
 		| "widget-identity-secret",
 	workspaceId: string,
+	options: {
+		/**
+		 * The id was read from a database row (e.g. phone_number_routing),
+		 * not taken from the request: the existence check may then run beside
+		 * the secret read. Leave unset for request-supplied ids.
+		 */
+		readonly workspaceIdFromRow?: boolean;
+	} = {},
 ): Promise<string | undefined> => {
 	return resolveWorkspaceSecretInSupabase(createAdminClient(), {
 		kind,
 		workspaceId,
+		workspaceIdFromRow: options.workspaceIdFromRow,
 		fallbackValue:
 			kind === "meta-access-token"
 				? keys().WHATSAPP_META_ACCESS_TOKEN

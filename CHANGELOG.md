@@ -2,6 +2,15 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.212 — 2026-11-28
+
+### Performance
+
+- Meta webhook ingest makes fewer sequential database round trips per delivery. Looking up the workspace's signing secret no longer reads the whole workspace row: it checks that the workspace exists with an id-only read. When the number's routing names the workspace, that check runs at the same time as the secret read. A workspace named only in the callback URL (`?w=`) is still checked first, so an id that names no workspace never reaches the secret store. A missing workspace still fails the same way.
+- Storing a webhook no longer reads the workspace's settings and the full channel row only to confirm the routed channel. One id-only channel read does the same check (same workspace, active). Webhook processing in the worker gets the same saving once the worker runs this release.
+- Webhook ingest no longer reads back each stored delivery's raw body, request headers and signature header, which it never used.
+- Before the outbox enqueue, one verified delivery for a routed number now takes 6 sequential round trips instead of 8 (7 database calls instead of 8). Routing and signature checks are unchanged.
+
 ## v0.18.211 — 2026-11-28
 
 ### Performance
