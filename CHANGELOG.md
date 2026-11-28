@@ -2,6 +2,17 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.218 — 2026-11-28
+
+### Performance
+
+- The inbox, journeys and template pages no longer download a browser copy of Node's crypto, stream, util and buffer modules. `@repo/domain` used Node's `crypto` for job IDs, and client pages import that package. It now uses the browser's built-in Web Crypto, and the package is marked side-effect free so unused modules are left out of page bundles.
+- Sign-in and the other signed-out pages no longer download the zod validation library. The browser Supabase client and the browser PostHog setup read their public settings directly instead of through the server's zod check. That check still runs on the server and at build time. A malformed setting still stops with an error that names it. Signed-in pages still get zod from the Margaret assistant panel until that panel loads on demand.
+- React Flow's stylesheet now loads only on the journey editor. Before, every page loaded it before it could render.
+- The app no longer preloads two monospace fonts on every page. JetBrains Mono, which the app never uses, is gone from the app (the marketing site keeps it). Geist Mono, used only for monospace text, now loads when a page needs it.
+- First-load JavaScript on a production build: /inbox 3105 → 2618 KB (905 → 761 KB gzipped), the journey and template pages about 480 KB less, and sign-in 1688 → 1422 KB (491 → 427 KB gzipped). Pages now preload one font file (40 KB) instead of three (142 KB).
+- `pnpm --filter app bundle:check` checks a finished build: it fails if /inbox ships the crypto polyfill or /sign-in ships zod.
+
 ## v0.18.217 — 2026-11-28
 
 ### Performance

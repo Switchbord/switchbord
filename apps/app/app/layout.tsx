@@ -1,6 +1,6 @@
 import { AnalyticsProvider } from "@repo/analytics/provider";
 import { DesignSystemProvider } from "@repo/design-system";
-import { fonts } from "@repo/design-system/lib/fonts";
+import { fonts } from "@repo/design-system/lib/app-fonts";
 import { cookies } from "next/headers";
 import { getMessages } from "next-intl/server";
 import { MobileBottomBarWrapper } from "@/components/mobile-bottom-bar-wrapper";
@@ -17,7 +17,6 @@ import { getAppVersionTag } from "@/lib/app-version";
 import { FingerprintProviderWrapper } from "@/lib/fingerprint-provider";
 import { PostHogProvider } from "@/lib/posthog-provider";
 import "./styles.css";
-import "./journey-editor.css";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";

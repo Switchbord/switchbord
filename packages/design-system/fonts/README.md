@@ -1,6 +1,7 @@
 # Self-hosted fonts (@repo/design-system)
 
-Loaded by `lib/fonts.ts` with `next/font/local`. They replace `next/font/google`, which downloaded
+Loaded with `next/font/local` by `lib/ibm-plex-sans.ts`, `lib/fonts.ts` (apps/web) and
+`lib/app-fonts.ts` (apps/app). They replace `next/font/google`, which downloaded
 Google Fonts during every `next build` and intermittently failed builds.
 
 These are Google Fonts' own files, copied unmodified from their pinned, versioned
@@ -19,6 +20,12 @@ the range Google's CSS declares for that subset, and the fallback metrics are `n
 `OFL.txt` is the family's SIL OFL 1.1 licence and copyright notice (the same text as the licence in
 the family's Fontsource npm package).
 
+Geist Mono is not a Google font. `geist-mono/geist-mono-variable.woff2` is
+`dist/fonts/geist-mono/GeistMono-Variable.woff2` from the `geist` npm package (`1.7.0`), copied
+unmodified, and `geist-mono/OFL.txt` is that package's `LICENSE.txt` (SIL OFL 1.1). apps/web still
+loads it through `geist/font/mono`. apps/app loads this copy in `lib/app-fonts.ts` so it can turn off
+`preload`, which `geist/font/mono` hardcodes: apps/app only uses it for `.font-mono`.
+
 ## Files (sha256)
 
 | File | Bytes | sha256 | Source |
@@ -35,6 +42,7 @@ the family's Fontsource npm package).
 | `jetbrains-mono/jetbrains-mono-greek.woff2` | 6800 | `49c3da6c9a2b279b0f1f860f5cfb1f5dc38d88a5c7be9c9b1837bbc4e3db6111` | https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbv2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8yKwBNntkaToggR7BYRbKPxPcwgknk-6nFg.woff2 |
 | `jetbrains-mono/jetbrains-mono-cyrillic.woff2` | 8892 | `4995a9a43ac659ec32fcd8b463755cd6a07b31a6e6b3894a6a153b661cf490e2` | https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbv2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8yKwBNntkaToggR7BYRbKPxTcwgknk-6nFg.woff2 |
 | `jetbrains-mono/jetbrains-mono-cyrillic-ext.woff2` | 1664 | `9343de2ca5d9549f792e7962375af8efb0f320c7643bfd36c884b5a30e5c396f` | https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbv2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8yKwBNntkaToggR7BYRbKPx3cwgknk-6nFg.woff2 |
+| `geist-mono/geist-mono-variable.woff2` | 71004 | `5f687a5dd4c87da13deaff9f6b9503d5e62249ff501265a96b134565f9aa8c87` | npm `geist@1.7.0`, `dist/fonts/geist-mono/GeistMono-Variable.woff2` |
 
 ## Updating
 
