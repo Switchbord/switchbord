@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.227 — 2026-11-28
+
+### Fixed
+
+- The app and the marketing site no longer log a next-intl `ENVIRONMENT_FALLBACK` error ("There is no `timeZone` configured") on the first page render of each server instance. That happened dozens of times a day, mostly on /inbox and the site's home page. next-intl now gets an explicit UTC time zone on the server and in the browser. Neither app formats dates through next-intl, so nothing on screen changes.
+
 ## v0.18.226 — 2026-11-28
 
 ### Security
