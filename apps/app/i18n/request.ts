@@ -6,7 +6,7 @@
  */
 
 import { getRequestConfig } from "next-intl/server";
-import { defaultLocale, type Locale, locales } from "./routing";
+import { defaultLocale, type Locale, locales, timeZone } from "./routing";
 
 export default getRequestConfig(async ({ requestLocale }) => {
 	let locale: Locale = defaultLocale;
@@ -22,6 +22,7 @@ export default getRequestConfig(async ({ requestLocale }) => {
 
 	return {
 		locale,
+		timeZone,
 		messages: (await import(`../messages/${locale}.json`)).default,
 	};
 });

@@ -2,6 +2,7 @@
 
 import { type AbstractIntlMessages, NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
+import { timeZone } from "@/i18n/routing";
 
 interface I18nProviderProps {
 	readonly locale: string;
@@ -11,7 +12,9 @@ interface I18nProviderProps {
 
 /**
  * Wraps the app with NextIntlClientProvider so that `useTranslations()`
- * works in any client component below the provider tree.
+ * works in any client component below the provider tree. A client-side
+ * provider does not inherit the request config, so the time zone is passed
+ * here too.
  */
 export function I18nProvider({
 	locale,
@@ -19,7 +22,11 @@ export function I18nProvider({
 	children,
 }: I18nProviderProps) {
 	return (
-		<NextIntlClientProvider locale={locale} messages={messages}>
+		<NextIntlClientProvider
+			locale={locale}
+			messages={messages}
+			timeZone={timeZone}
+		>
 			{children}
 		</NextIntlClientProvider>
 	);
