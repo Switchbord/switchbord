@@ -7,6 +7,7 @@ import {
 import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { BULK_CONTACT_IDS_MAX } from "@/lib/contacts-bulk-limits";
 import {
 	requireContactBulkDestructiveAccess,
 	requireContactManagementAccess,
@@ -14,7 +15,14 @@ import {
 
 const bulkActionSchema = z.object({
 	action: z.enum(["tag", "segment", "delete", "export"]),
-	contactIds: z.array(z.string().uuid()).min(1).optional(),
+	contactIds: z
+		.array(z.string().uuid())
+		.min(1)
+		.max(
+			BULK_CONTACT_IDS_MAX,
+			`At most ${BULK_CONTACT_IDS_MAX} contacts per bulk action`,
+		)
+		.optional(),
 	tagIds: z.array(z.string().uuid()).min(1).optional(),
 	tagAction: z.enum(["add", "remove"]).optional(),
 	segmentId: z.string().uuid().optional(),
@@ -34,10 +42,19 @@ const errorResponse = (error: unknown) => {
 		);
 	}
 	captureException(error);
+	// A segment action that failed part-way (BulkAddToSegmentError) says how
+	// many contacts are in the segment once every started update settled.
+	const reportedCount =
+		error instanceof Error
+			? (error as Error & { contactsAdded?: unknown }).contactsAdded
+			: undefined;
+	const contactsAdded =
+		typeof reportedCount === "number" ? reportedCount : undefined;
 	return NextResponse.json(
 		{
 			error: "bulk_request_failed",
 			detail: error instanceof Error ? error.message : "unknown",
+			...(contactsAdded === undefined ? {} : { contactsAdded }),
 		},
 		{ status: 500 },
 	);
@@ -141,12 +158,18 @@ export const POST = async (request: Request) => {
 			}
 
 			case "export": {
-				const csv = await bulkExportContacts(workspaceId, payload.contactIds);
-				return new Response(csv, {
+				const result = await bulkExportContacts(
+					workspaceId,
+					payload.contactIds,
+				);
+				return new Response(result.csv, {
 					status: 200,
 					headers: {
 						"Content-Type": "text/csv",
 						"Content-Disposition": `attachment; filename="contacts-export-${new Date().toISOString().slice(0, 10)}.csv"`,
+						"X-Export-Row-Count": String(result.rowCount),
+						// "true" when more contacts matched than the export holds.
+						"X-Export-Truncated": result.truncated ? "true" : "false",
 					},
 				});
 			}

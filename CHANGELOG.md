@@ -2,6 +2,18 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.222 — 2026-11-28
+
+### Fixed
+
+- API keys now record "last used". The update was built but never sent, because a Supabase query only runs when it is awaited, so `last_used_at` stayed empty. It is now sent without delaying the API request, at most once every 5 minutes per key. A failed write is logged, and that key waits a minute before the next attempt.
+- Exporting all contacts no longer stops silently at 1,000 rows. The export reads page by page by contact id, so a contact created or renamed during the export is neither repeated nor skipped, up to 10,000 contacts (the first 10,000 by id, listed by name). Beyond that it says so: the response carries `X-Export-Truncated: true`, and the contacts page shows a notice.
+- A bulk contact action (tag, segment, delete, export of a selection) accepts at most 1,000 contacts, the most the contacts page can select. More returns a 400 that says the limit, and the page says so before sending.
+
+### Performance
+
+- Bulk contact actions send contact ids in batches of 150 instead of one long request URL. Adding contacts to a segment updates up to 10 contacts at a time instead of one after another. If one update fails, no new one starts, the ones already running finish first, and the error says how many contacts are in the segment; the contacts page shows that count.
+
 ## v0.18.221 — 2026-11-28
 
 ### Changed

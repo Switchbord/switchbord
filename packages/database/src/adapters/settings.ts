@@ -203,8 +203,76 @@ export const validateApiKeyInSupabase = async (
 		return null;
 	}
 
-	// Update last_used_at (fire-and-forget)
-	void apiKeysTable(admin).update({ last_used_at: nowIso() }).eq("id", row.id);
+	recordApiKeyUse(admin, row);
 
 	return mapApiKeyRow(row);
+};
+
+/**
+ * last_used_at only feeds the "last used" column of the API keys list, so it
+ * is written at most once per interval per key: not when the stored value is
+ * newer than that, nor when this process already wrote it within the interval
+ * (concurrent requests that all read the old value). After a failed write the
+ * key waits API_KEY_LAST_USED_RETRY_BACKOFF_MS before the next attempt, so a
+ * persistent failure costs one write and one warning per minute, not one per
+ * request.
+ */
+export const API_KEY_LAST_USED_WRITE_INTERVAL_MS = 5 * 60_000;
+export const API_KEY_LAST_USED_RETRY_BACKOFF_MS = 60_000;
+const API_KEY_LAST_USED_TRACKED_MAX = 1_000;
+/** key id -> time (ms) before which this process does not write again. */
+const apiKeyLastUsedNextWriteAt = new Map<string, number>();
+
+/** Test hook: forgets which keys this process wrote last_used_at for. */
+export const resetApiKeyLastUsedWrites = (): void => {
+	apiKeyLastUsedNextWriteAt.clear();
+};
+
+const recordApiKeyUse = (
+	admin: SupabaseClient<Database>,
+	row: ApiKeyRow,
+	nowMs: number = Date.now(),
+): void => {
+	const storedMs = row.last_used_at ? Date.parse(row.last_used_at) : Number.NaN;
+	if (
+		Number.isFinite(storedMs) &&
+		nowMs - storedMs < API_KEY_LAST_USED_WRITE_INTERVAL_MS
+	) {
+		return;
+	}
+	const nextWriteAt = apiKeyLastUsedNextWriteAt.get(row.id);
+	if (nextWriteAt !== undefined && nowMs < nextWriteAt) {
+		return;
+	}
+	const plannedNextWriteAt = nowMs + API_KEY_LAST_USED_WRITE_INTERVAL_MS;
+	apiKeyLastUsedNextWriteAt.delete(row.id);
+	apiKeyLastUsedNextWriteAt.set(row.id, plannedNextWriteAt);
+	while (apiKeyLastUsedNextWriteAt.size > API_KEY_LAST_USED_TRACKED_MAX) {
+		const oldest = apiKeyLastUsedNextWriteAt.keys().next().value;
+		if (oldest === undefined) break;
+		apiKeyLastUsedNextWriteAt.delete(oldest);
+	}
+	const forget = (reason: string) => {
+		if (apiKeyLastUsedNextWriteAt.get(row.id) === plannedNextWriteAt) {
+			apiKeyLastUsedNextWriteAt.set(
+				row.id,
+				Date.now() + API_KEY_LAST_USED_RETRY_BACKOFF_MS,
+			);
+		}
+		console.warn("[api-keys] last_used_at update failed:", reason);
+	};
+	// Fire-and-forget, but it must run: a postgrest-js builder only sends its
+	// request when then() is called, so the previous `void builder` never
+	// reached the database.
+	void apiKeysTable(admin)
+		.update({ last_used_at: new Date(nowMs).toISOString() })
+		.eq("id", row.id)
+		.then(
+			({ error }) => {
+				if (error) forget(error.message);
+			},
+			(error: unknown) => {
+				forget(error instanceof Error ? error.message : String(error));
+			},
+		);
 };
