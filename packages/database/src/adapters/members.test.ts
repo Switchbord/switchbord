@@ -37,8 +37,10 @@ vi.mock("./messages", () => ({
 
 // Import AFTER mocks so the module under test resolves the mocked
 // @repo/email and ./messages.
+import { clearAllTtlReadCaches } from "../read-cache";
 import {
 	createWorkspaceInviteInSupabase,
+	listWorkspaceMembersInSupabase,
 	resendWorkspaceInviteInSupabase,
 } from "./members";
 
@@ -710,5 +712,92 @@ describe("resendWorkspaceInviteInSupabase — sendInviteEmail wiring (BORD-341)"
 				summary: expect.stringContaining(INVITEE_EMAIL),
 			}),
 		);
+	});
+});
+
+describe("createWorkspaceInviteInSupabase — duplicate check uses live Auth emails", () => {
+	const OLD_EMAIL = "old-address@example.com";
+	const NEW_EMAIL = "new-address@example.com";
+
+	beforeEach(() => {
+		clearAllTtlReadCaches();
+	});
+
+	const setup = () => {
+		// Mutable: the member changes their Auth email mid-test.
+		const member: { id: string; email: string; user_metadata: object } = {
+			id: "user-existing",
+			email: OLD_EMAIL,
+			user_metadata: {},
+		};
+		const { admin, db } = createFakeAdmin(
+			{
+				...seedWorkspace(),
+				workspace_members: [
+					{
+						user_id: "user-existing",
+						workspace_id: WORKSPACE_ID,
+						role: "agent",
+						created_at: "2026-05-01T00:00:00.000Z",
+					},
+				],
+			},
+			[...seedActor(), member],
+		);
+		return { admin, db, member };
+	};
+
+	const invite = (admin: unknown, email: string) =>
+		createWorkspaceInviteInSupabase(
+			admin as never,
+			{ actorUserId: ACTOR_USER_ID, email, role: "agent" },
+			WORKSPACE_ID,
+		);
+
+	it("after a member's email change, the old address can be invited and the new one is refused", async () => {
+		const { admin, db, member } = setup();
+		sendInviteEmailMock.mockResolvedValue({ id: "resend-id" });
+
+		// A display read caches the member's current email (old address).
+		const before = await listWorkspaceMembersInSupabase(
+			admin as never,
+			WORKSPACE_ID,
+		);
+		expect(before[0]?.email).toBe(OLD_EMAIL);
+
+		member.email = NEW_EMAIL;
+
+		// The member now holds NEW_EMAIL, so OLD_EMAIL is free to invite.
+		await expect(invite(admin, OLD_EMAIL)).resolves.toBeDefined();
+		expect(
+			db.workspace_invites.filter((row) => row.email === OLD_EMAIL),
+		).toHaveLength(1);
+
+		// NEW_EMAIL belongs to the member: no duplicate pending invite.
+		await expect(invite(admin, NEW_EMAIL)).rejects.toThrow(
+			"workspace_member_already_exists",
+		);
+		expect(
+			db.workspace_invites.filter((row) => row.email === NEW_EMAIL),
+		).toHaveLength(0);
+	});
+
+	it("display reads still use the cache", async () => {
+		const { admin, member } = setup();
+
+		await listWorkspaceMembersInSupabase(admin as never, WORKSPACE_ID);
+		member.email = NEW_EMAIL;
+		const cached = await listWorkspaceMembersInSupabase(
+			admin as never,
+			WORKSPACE_ID,
+		);
+		const live = await listWorkspaceMembersInSupabase(
+			admin as never,
+			WORKSPACE_ID,
+			{ emails: "live" },
+		);
+
+		expect(cached[0]?.email).toBe(OLD_EMAIL);
+		expect(live[0]?.email).toBe(NEW_EMAIL);
 	});
 });

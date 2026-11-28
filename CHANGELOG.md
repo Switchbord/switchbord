@@ -2,6 +2,14 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.211 — 2026-11-28
+
+### Performance
+
+- The settings overview (loaded by the app shell on every page, by 19 settings and inbox API routes, and by the gb-agent checks before each draft) now reads the workspace row once instead of four or five times. The channel helpers reuse the metadata the overview already read, and the members list no longer reads the row again just for its id.
+- Member emails in the overview come from a 5-minute in-process cache keyed by user id, so a repeated overview no longer makes one Supabase Auth admin call per member. At most 10 lookups run at once on a cold cache, and a failed lookup is not cached. An email changed in Supabase Auth can take up to 5 minutes to show in the members list. The invite duplicate check bypasses the cache and compares against the emails Supabase Auth holds at that moment.
+- The operator access check that runs on every authenticated request now selects only `metadata->logoUrl` for each membership (the app shell's legacy logo fallback) instead of the whole `workspaces.metadata` column. The workspace switch response and the workspaces settings page no longer carry the full metadata either.
+
 ## v0.18.210 — 2026-11-28
 
 ### Performance

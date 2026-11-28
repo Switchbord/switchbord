@@ -184,24 +184,20 @@ export type WebsiteWidgetChannelUpdateInput = {
 
 const isNumericPhoneNumberId = isRoutablePhoneNumberId;
 
-const readWorkspaceActiveChannelId = async (
+const extractActiveChannelId = (metadata: Json | undefined | null) => {
+	const metadataRecord =
+		metadata && typeof metadata === "object"
+			? extractPayloadRecord(metadata)
+			: null;
+	return typeof metadataRecord?.activeChannelId === "string"
+		? metadataRecord.activeChannelId
+		: null;
+};
+
+const readWorkspaceMetadataColumn = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
-	workspaceMetadata?: Json,
-): Promise<string | null> => {
-	const extractActiveChannelId = (metadata: Json | undefined | null) => {
-		const metadataRecord =
-			metadata && typeof metadata === "object"
-				? extractPayloadRecord(metadata)
-				: null;
-		return typeof metadataRecord?.activeChannelId === "string"
-			? metadataRecord.activeChannelId
-			: null;
-	};
-
-	const providedActiveChannelId = extractActiveChannelId(workspaceMetadata);
-	if (providedActiveChannelId) return providedActiveChannelId;
-
+): Promise<Json> => {
 	const workspace = await admin
 		.from("workspaces")
 		.select("metadata")
@@ -212,8 +208,25 @@ const readWorkspaceActiveChannelId = async (
 		throw new Error(`read workspace metadata: ${workspace.error.message}`);
 	}
 
-	return extractActiveChannelId(workspace.data?.metadata ?? null);
+	return workspace.data?.metadata ?? null;
 };
+
+/**
+ * `workspaceMetadata` is the `workspaces.metadata` value a caller already
+ * read for this workspace. Anything other than `undefined` is trusted as-is
+ * (null, and metadata without `activeChannelId`, included), so the row is not
+ * read again. `undefined` means "not read yet".
+ */
+const readWorkspaceActiveChannelId = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	workspaceMetadata?: Json,
+): Promise<string | null> =>
+	extractActiveChannelId(
+		workspaceMetadata !== undefined
+			? workspaceMetadata
+			: await readWorkspaceMetadataColumn(admin, workspaceId),
+	);
 
 const toRecord = (value: Json | null | undefined): Record<string, unknown> =>
 	value && typeof value === "object" && !Array.isArray(value)
@@ -310,10 +323,13 @@ const compareWorkspaceChannels = (
 export const listWorkspaceChannels = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
+	/** The workspace's metadata, when the caller already read the row. */
+	workspaceMetadata?: Json,
 ): Promise<readonly ChannelSettingsSummary[]> => {
 	const activeChannelId = await readWorkspaceActiveChannelId(
 		admin,
 		workspaceId,
+		workspaceMetadata,
 	);
 	// biome-ignore lint/suspicious/noExplicitAny: mm_api_* columns may lag generated types
 	const result = await (admin as any)
@@ -335,10 +351,13 @@ export const listWorkspaceChannels = async (
 export const resolveWorkspaceChannel = async (
 	admin: SupabaseClient<Database>,
 	input: { readonly workspaceId: string; readonly channelId?: string },
+	/** The workspace's metadata, when the caller already read the row. */
+	workspaceMetadata?: Json,
 ): Promise<ChannelSettingsSummary | null> => {
 	const activeChannelId = await readWorkspaceActiveChannelId(
 		admin,
 		input.workspaceId,
+		workspaceMetadata,
 	);
 
 	if (input.channelId) {
@@ -1375,12 +1394,18 @@ export const readPrimaryChannel = async (
 	workspaceId: string,
 	workspaceMetadata?: Json,
 ): Promise<ChannelSettingsSummary> => {
-	const activeChannelId = await readWorkspaceActiveChannelId(
+	// One workspaces read at most: reuse the caller's metadata, or read it once
+	// here and hand it to resolveWorkspaceChannel as well.
+	const metadata =
+		workspaceMetadata !== undefined
+			? workspaceMetadata
+			: await readWorkspaceMetadataColumn(admin, workspaceId);
+	const activeChannelId = extractActiveChannelId(metadata);
+	const channel = await resolveWorkspaceChannel(
 		admin,
-		workspaceId,
-		workspaceMetadata,
+		{ workspaceId },
+		metadata,
 	);
-	const channel = await resolveWorkspaceChannel(admin, { workspaceId });
 
 	if (channel) return channel;
 

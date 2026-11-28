@@ -188,4 +188,19 @@ describe("TTL read cache (BORD-1097)", () => {
 		expect(await cache.get("ws-1", load)).toEqual({ degraded: false });
 		expect(load).toHaveBeenCalledTimes(2);
 	});
+
+	it("a fixed ttlMs is on without any env var and is not clamped", async () => {
+		let now = 0;
+		const cache = createTtlReadCache<string>({
+			ttlMs: 5 * 60_000,
+			now: () => now,
+		});
+		const load = vi.fn(async () => `v${load.mock.calls.length}`);
+		expect(await cache.get("user-1", load)).toBe("v1");
+		now = MAX_READ_CACHE_TTL_MS + 1;
+		expect(await cache.get("user-1", load)).toBe("v1");
+		now = 5 * 60_000 + 1;
+		expect(await cache.get("user-1", load)).toBe("v2");
+		expect(load).toHaveBeenCalledTimes(2);
+	});
 });

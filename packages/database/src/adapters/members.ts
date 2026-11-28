@@ -8,6 +8,8 @@ import type {
 import { type SendInviteEmailInput, sendInviteEmail } from "@repo/email";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Row } from "../../types";
+import { createTtlReadCache } from "../read-cache";
+import { memoizeInRequest } from "../request-scope";
 import { insertAuditLog } from "./messages";
 import { addHours, expectData, nowIso } from "./shared";
 import { normalizeEmail } from "./workspaces";
@@ -76,17 +78,69 @@ export const _readWorkspaceMembership = async (
 	return existingMember.data;
 };
 
+// Member emails come from one Supabase Auth admin call per user. They change
+// very rarely, so each process keeps them for USER_EMAIL_CACHE_TTL_MS, keyed
+// by user id (an auth identity, not tenant data). A failed lookup (null) is
+// not kept: the next read asks Auth again. The cache is for read and display
+// paths only: a mutation that decides on an email (the invite duplicate
+// check) asks Auth live, see `emails: "live"` below.
+export const USER_EMAIL_CACHE_TTL_MS = 5 * 60_000;
+export const USER_EMAIL_LOOKUP_CONCURRENCY = 10;
+
+const userEmailCache = createTtlReadCache<string | null>({
+	ttlMs: USER_EMAIL_CACHE_TTL_MS,
+	maxEntries: 2_000,
+	shouldCache: (email) => email !== null,
+});
+
+const lookupUserEmail = async (
+	admin: SupabaseClient<Database>,
+	userId: string,
+): Promise<string | null> => {
+	const response = await admin.auth.admin.getUserById(userId);
+
+	if (response.error) {
+		return null;
+	}
+
+	return response.data.user.email ?? userId;
+};
+
 export const resolveUserEmailById = async (
 	admin: SupabaseClient<Database>,
 	userId: string,
 ): Promise<string> => {
-	const response = await admin.auth.admin.getUserById(userId);
+	const email = await memoizeInRequest(`user-email:${userId}`, () =>
+		userEmailCache.get(userId, () => lookupUserEmail(admin, userId)),
+	);
+	return email ?? userId;
+};
 
-	if (response.error) {
-		return userId;
-	}
+/** Uncached: the email Supabase Auth holds right now (user id on failure). */
+const resolveLiveUserEmailById = async (
+	admin: SupabaseClient<Database>,
+	userId: string,
+): Promise<string> => (await lookupUserEmail(admin, userId)) ?? userId;
 
-	return response.data.user.email ?? userId;
+/** Maps `items` with at most `limit` calls in flight; keeps the input order. */
+const mapWithConcurrency = async <T, R>(
+	items: readonly T[],
+	limit: number,
+	map: (item: T) => Promise<R>,
+): Promise<R[]> => {
+	const results = new Array<R>(items.length);
+	let next = 0;
+	const worker = async () => {
+		while (next < items.length) {
+			const index = next;
+			next += 1;
+			results[index] = await map(items[index] as T);
+		}
+	};
+	await Promise.all(
+		Array.from({ length: Math.min(limit, items.length) }, worker),
+	);
+	return results;
 };
 
 /** Resolves a display name for the inviter; falls back to email then userId. */
@@ -152,7 +206,16 @@ export const upsertWorkspaceMembership = async (
 export const listWorkspaceMembersInSupabase = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
+	options: {
+		/**
+		 * "cached" (default) for read and display paths. "live" bypasses the
+		 * email cache and the in-request memo, for checks that decide a write.
+		 */
+		readonly emails?: "cached" | "live";
+	} = {},
 ): Promise<readonly WorkspaceMemberSummary[]> => {
+	const resolveEmail =
+		options.emails === "live" ? resolveLiveUserEmailById : resolveUserEmailById;
 	// biome-ignore lint/suspicious/noExplicitAny: first_name/last_name columns added via migration; generated types lag
 	const result = await (admin as any)
 		.from("workspace_members")
@@ -161,29 +224,32 @@ export const listWorkspaceMembersInSupabase = async (
 		.order("created_at", { ascending: true });
 
 	const rows = expectData(result.data, result.error, "list workspace members");
-	const members = await Promise.all(
+	// One Auth admin call per member on a cold cache: bounded, not all at once.
+	const emails = await mapWithConcurrency(
+		rows,
+		USER_EMAIL_LOOKUP_CONCURRENCY,
 		// biome-ignore lint/suspicious/noExplicitAny: row shape includes optional columns not yet in generated types
-		rows.map(async (row: any) => {
-			const email = await resolveUserEmailById(admin, row.user_id);
-			const firstName =
-				typeof row.first_name === "string" ? row.first_name.trim() : "";
-			const lastName =
-				typeof row.last_name === "string" ? row.last_name.trim() : "";
-			const displayName =
-				[firstName, lastName].filter(Boolean).join(" ") || email;
-			return {
-				userId: row.user_id,
-				email,
-				role: row.role as WorkspaceMemberRole,
-				joinedAt: row.created_at,
-				firstName,
-				lastName,
-				displayName,
-			};
-		}),
+		(row: any) => resolveEmail(admin, row.user_id),
 	);
-
-	return members;
+	// biome-ignore lint/suspicious/noExplicitAny: row shape includes optional columns not yet in generated types
+	return rows.map((row: any, index: number) => {
+		const email = emails[index] as string;
+		const firstName =
+			typeof row.first_name === "string" ? row.first_name.trim() : "";
+		const lastName =
+			typeof row.last_name === "string" ? row.last_name.trim() : "";
+		const displayName =
+			[firstName, lastName].filter(Boolean).join(" ") || email;
+		return {
+			userId: row.user_id,
+			email,
+			role: row.role as WorkspaceMemberRole,
+			joinedAt: row.created_at,
+			firstName,
+			lastName,
+			displayName,
+		};
+	});
 };
 
 export const ensureWorkspaceRoleCanMutateMembers = async (
@@ -317,21 +383,18 @@ export const listWorkspaceInvitesInSupabase = async (
 	return rows.map(mapWorkspaceInviteRow);
 };
 
+/**
+ * `workspaceId` must already be resolved: every caller passes the id of a
+ * workspaces row it has just read (the settings overview and the member and
+ * invite mutations below), so this does not read the row a second time.
+ */
 export const getWorkspaceAccessSettingsFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
 ): Promise<WorkspaceAccessSettings> => {
-	// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
-	const workspace = (
-		await admin
-			.from("workspaces")
-			.select("id, slug, name, locale, timezone, metadata")
-			.eq("id", workspaceId)
-			.single()
-	).data!;
 	const [members, invites] = await Promise.all([
-		listWorkspaceMembersInSupabase(admin, workspace.id),
-		listWorkspaceInvitesInSupabase(admin, workspace.id),
+		listWorkspaceMembersInSupabase(admin, workspaceId),
+		listWorkspaceInvitesInSupabase(admin, workspaceId),
 	]);
 
 	return {
@@ -360,9 +423,12 @@ export const createWorkspaceInviteInSupabase = async (
 			.single()
 	).data!;
 	const email = normalizeEmail(input.email);
+	// Live emails: a member who just changed their Auth email must not block
+	// an invite to the old address, nor let the new one through as a duplicate.
 	const existingMembers = await listWorkspaceMembersInSupabase(
 		admin,
 		workspace.id,
+		{ emails: "live" },
 	);
 
 	if (

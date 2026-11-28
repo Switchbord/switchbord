@@ -662,9 +662,13 @@ export async function listUserWorkspaces(
 	admin: SupabaseClient<Database>,
 	userId: string,
 ): Promise<readonly UserWorkspaceEntry[]> {
+	// Only metadata.logoUrl is needed: select that JSON path, not the whole
+	// metadata column, for every membership.
 	const { data, error } = await admin
 		.from("workspace_members")
-		.select("role, workspace_id, workspaces!inner(id, slug, name, metadata)")
+		.select(
+			"role, workspace_id, workspaces!inner(id, slug, name, metadata_logo_url:metadata->logoUrl)",
+		)
 		.eq("user_id", userId)
 		.order("created_at", { ascending: true });
 
@@ -676,15 +680,11 @@ export async function listUserWorkspaces(
 			id: string;
 			slug: string;
 			name: string;
-			metadata: Json | null;
+			metadata_logo_url?: Json | null;
 		};
-		// Extract logoUrl from metadata if present
-		const metadataRecord = extractPayloadRecord(ws.metadata) ?? {};
 		// BORD-1128: authorized /api/media path under STORAGE_PRIVATE_MEDIA.
 		const logoUrl = resolveMediaDisplayUrl(
-			typeof metadataRecord.logoUrl === "string"
-				? metadataRecord.logoUrl
-				: null,
+			typeof ws.metadata_logo_url === "string" ? ws.metadata_logo_url : null,
 		);
 
 		return {
@@ -729,10 +729,15 @@ export const getUserWorkspacesFromSupabase = async (
 ): Promise<
 	Array<{ workspace: WorkspaceContext; role: WorkspaceMemberRole }>
 > => {
+	// Runs on every authenticated request (operator access + AppShell). The
+	// legacy metadata.logoUrl is the only part of workspaces.metadata anyone
+	// reads here (AppShell's logo fallback), so select that JSON path instead
+	// of the whole column for every membership. It arrives as
+	// `metadata_logo_url`, the raw JSON value of the key (null when absent).
 	const result = await admin
 		.from("workspace_members")
 		.select(
-			"role, created_at, workspaces(id, slug, name, locale, timezone, logo_url, logo_thumb_url, metadata)",
+			"role, created_at, workspaces(id, slug, name, locale, timezone, logo_url, logo_thumb_url, metadata_logo_url:metadata->logoUrl)",
 		)
 		.eq("user_id", userId)
 		.order("created_at", { ascending: true });
@@ -950,10 +955,14 @@ export const getSettingsOverviewFromSupabase = async (
 		locale: workspace.locale,
 		timezone: workspace.timezone,
 	};
+	// The row above is the only workspaces read: its metadata goes to the
+	// channel helpers so they do not read the row again (null, not undefined,
+	// when the column is empty: undefined would mean "not read yet").
+	const workspaceMetadata = workspace.metadata ?? null;
 	const [channel, channels, providerAccounts, metadata, access] =
 		await Promise.all([
-			readPrimaryChannel(admin, workspace.id, workspace.metadata),
-			listWorkspaceChannels(admin, workspace.id),
+			readPrimaryChannel(admin, workspace.id, workspaceMetadata),
+			listWorkspaceChannels(admin, workspace.id, workspaceMetadata),
 			listWhatsappProviderAccounts(admin, workspace.id),
 			readSettingsMetadata(workspaceContext, workspace.metadata),
 			getWorkspaceAccessSettingsFromSupabase(admin, workspace.id),

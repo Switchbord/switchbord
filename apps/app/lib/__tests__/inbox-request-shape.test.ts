@@ -403,6 +403,32 @@ describe("inbox request shape budgets (BORD-1097)", () => {
 		expect(secondTemplateCalls).toBe(2);
 	});
 
+	it("settings overview: one workspaces read; the next overview skips the Auth email lookups", async () => {
+		const callsBefore = fake.calls.length;
+		const first = await measure("getSettingsOverview #1", () =>
+			getSettingsOverview(WORKSPACE_ID),
+		);
+		const firstCalls = fake.calls.slice(callsBefore);
+		// BEFORE: 5 workspaces reads per overview (4 when the stored metadata
+		// names the default channel).
+		expect(
+			firstCalls.filter((call) => call.table === "workspaces"),
+		).toHaveLength(1);
+		expect(firstCalls.filter((call) => call.table === "auth")).toHaveLength(1);
+
+		const callsBeforeSecond = fake.calls.length;
+		const second = await measure("getSettingsOverview #2", () =>
+			getSettingsOverview(WORKSPACE_ID),
+		);
+		const secondCalls = fake.calls.slice(callsBeforeSecond);
+		expect(
+			secondCalls.filter((call) => call.table === "workspaces"),
+		).toHaveLength(1);
+		// BEFORE: one Auth admin getUserById per member on every overview.
+		expect(secondCalls.filter((call) => call.table === "auth")).toHaveLength(0);
+		expect(second.calls).toBeLessThan(first.calls);
+	});
+
 	it("conversation list GET (first page, limit=60)", async () => {
 		const { GET } = await import("@/app/api/inbox/conversations/route");
 		const m = await measure("GET /api/inbox/conversations?limit=60", () =>
