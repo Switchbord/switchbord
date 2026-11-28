@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const setDraftMock = vi.hoisted(() => vi.fn());
 
@@ -15,8 +15,21 @@ import {
 } from "@/stores/gb-agent-draft-runs-store";
 import {
 	cancelGbAgentDraftRun,
+	draftStreamTiming,
 	useGbAgentDraftStream,
 } from "./use-gb-agent-draft-stream";
+
+// The orchestrator waits a real 1.5-4.5 s jittered backoff before its retry
+// leg. Tests skip it; the production default is covered at the end of the file.
+const defaultRetryBackoffMs = draftStreamTiming.retryBackoffMs;
+const retryBackoffMs = vi.fn(() => 0);
+beforeEach(() => {
+	retryBackoffMs.mockClear();
+	draftStreamTiming.retryBackoffMs = retryBackoffMs;
+});
+afterEach(() => {
+	draftStreamTiming.retryBackoffMs = defaultRetryBackoffMs;
+});
 
 // Build a ReadableStream that emits the given SSE text chunks then closes.
 const sseStream = (chunks: readonly string[]) => {
@@ -275,11 +288,12 @@ describe("useGbAgentDraftStream", () => {
 		expect(result.current.finalDraftText).toBe("Recovered reply");
 		expect(setDraftMock).toHaveBeenCalledTimes(1);
 		expect(setDraftMock).toHaveBeenCalledWith("conv-1", "Recovered reply");
-		// Two stream attempts were made.
+		// Two stream attempts were made, with one backoff between them.
 		const streamCalls = fetchMock.mock.calls.filter((c) =>
 			String(c[0]).includes("/draft-stream"),
 		);
 		expect(streamCalls).toHaveLength(2);
+		expect(retryBackoffMs).toHaveBeenCalledTimes(1);
 	});
 
 	it("falls back to the non-stream draft-run when both stream attempts come up empty", async () => {
@@ -429,6 +443,7 @@ describe("useGbAgentDraftStream", () => {
 		expect(result.current.finalDraftText).toBe("");
 		// Exactly ONE fetch: no stream retry and no non-stream fallback leg.
 		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(retryBackoffMs).not.toHaveBeenCalled();
 		expect(result.current.usedFallback).toBe(false);
 	});
 
@@ -996,9 +1011,7 @@ describe("cancelGbAgentDraftRun", () => {
 			startPromise = result.current.start({ inboundMessageId: "msg-1" });
 		});
 
-		await waitFor(() => expect(result.current.phase).toBe("falling_back"), {
-			timeout: 10_000,
-		});
+		await waitFor(() => expect(result.current.phase).toBe("falling_back"));
 		setDraftMock.mockClear();
 
 		expect(cancelGbAgentDraftRun("conv-pause-stop")).toBe(true);
@@ -1025,5 +1038,21 @@ describe("cancelGbAgentDraftRun", () => {
 			useGbAgentDraftRunsStore.getState().runs["conv-pause-stop"]
 				?.finalDraftText ?? "",
 		).not.toBe("FLOOD");
+	});
+});
+
+describe("draftStreamTiming", () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	it("defaults to a 1.5-4.5 s jittered retry backoff", () => {
+		const random = vi.spyOn(Math, "random");
+		random.mockReturnValue(0);
+		expect(defaultRetryBackoffMs()).toBe(1500);
+		random.mockReturnValue(0.5);
+		expect(defaultRetryBackoffMs()).toBe(3000);
+		random.mockReturnValue(0.999_999);
+		expect(defaultRetryBackoffMs()).toBe(4499);
 	});
 });

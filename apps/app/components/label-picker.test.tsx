@@ -81,7 +81,9 @@ describe("LabelPicker", () => {
 		await screen.findByRole("button", { name: /urgent/i });
 		fireEvent.click(screen.getByRole("button", { name: /urgent/i }));
 
-		await waitFor(() => expect(screen.queryByText("Urgent")).not.toBeNull());
+		// Wait until Urgent is really active: its badge renders next to the
+		// picker option, so there are two "Urgent" nodes.
+		await waitFor(() => expect(screen.getAllByText("Urgent")).toHaveLength(2));
 
 		rerender(
 			<NextIntlClientProvider locale="en" messages={messages}>
@@ -120,6 +122,16 @@ describe("LabelPicker", () => {
 		);
 		await vi.advanceTimersByTimeAsync(60);
 
-		expect(screen.queryAllByText("Urgent")).toHaveLength(2);
+		// conv-a's late response (Urgent attached) arrived after the switch and
+		// must be dropped: conv-b shows no active label badge. The only "Urgent"
+		// left is the workspace label's option inside the picker list.
+		expect(global.fetch).toHaveBeenCalledWith(
+			"/api/conversations/conv-a/labels",
+			expect.anything(),
+		);
+		expect(screen.getByText("Follow up")).toBeDefined();
+		const urgent = screen.getAllByText("Urgent");
+		expect(urgent).toHaveLength(1);
+		expect(urgent[0]?.closest("button")).not.toBeNull();
 	});
 });

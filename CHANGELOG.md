@@ -2,6 +2,20 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.220 — 2026-11-28
+
+### Fixed
+
+- App unit tests now unmount what they render after every test. The vitest config ran without globals, so Testing Library's automatic cleanup never ran, and later tests in a file could pass on DOM left by earlier ones. A setup file now runs `cleanup` after each test and gives `findBy*` / `waitFor` a 3 s budget.
+- Two tests that only passed on leaked DOM now test the real behavior: the command palette's ⌘K shortcut is dispatched on `document`, where the component listens, and the label picker checks that a stale response for the previous conversation adds no label badge.
+- The WhatsApp pairing settings tests wait for each request's result instead of relying on user-event's internal timers, so they no longer fail at random when the machine is busy.
+
+### Performance
+
+- The "draft with me" hook tests no longer wait the real 1.5–4.5 s retry backoff: the backoff is read from an exported `draftStreamTiming.retryBackoffMs()` that tests set to 0. Production keeps the same jittered wait. The file's tests take about 0.2 s instead of about 19 s.
+- The WhatsApp pairing settings tests paste drafts instead of typing them key by key and run user-event without per-step delays. The one single-character type that checks invalidation stays.
+- Removed the empty, skipped `journey-editor` canvas test placeholder.
+
 ## v0.18.218 — 2026-11-28
 
 ### Performance
