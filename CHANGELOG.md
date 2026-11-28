@@ -2,7 +2,7 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
-## v0.18.232 — 2026-11-28
+## v0.18.223 — 2026-11-28
 
 ### Performance
 
