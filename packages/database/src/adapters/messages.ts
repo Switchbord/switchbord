@@ -2348,6 +2348,9 @@ export const loadMessageDispatchContext = async (
 				Awaited<ReturnType<typeof loadTemplateVersionForMessageDispatch>>
 		  >["templateVersion"]
 		| null = null;
+	// The live templates.category (Meta reclassifications land only there);
+	// a pinned `template` carries its version's category.
+	let liveTemplateCategory: Row<"templates">["category"] | null = null;
 	if (message.send_mode === "template") {
 		if (!message.template_name) {
 			throw new Error("template_name_required");
@@ -2379,6 +2382,7 @@ export const loadMessageDispatchContext = async (
 			}
 			template = pinned.template;
 			templateVersion = pinned.templateVersion;
+			liveTemplateCategory = pinned.liveCategory;
 		} else {
 			template = await loadTemplateForChannelWaba(admin, {
 				workspaceId: job.workspace_id,
@@ -2387,10 +2391,12 @@ export const loadMessageDispatchContext = async (
 				locale: templateLocale,
 				notFoundMessage: `load template for dispatch ${message.template_name}: missing data`,
 			});
+			liveTemplateCategory = template?.category ?? null;
 		}
 	}
 
 	return {
+		liveTemplateCategory,
 		message,
 		conversation,
 		contact,
@@ -2499,6 +2505,8 @@ const resolveMetaHttpFailureOutcome = (input: {
 	readonly httpStatus: number | null;
 	readonly raw: unknown;
 	readonly fallbackMessage: string;
+	/** "mm": /marketing_messages, whose 131009 means "ad sync incomplete". */
+	readonly api: "cloud" | "mm";
 }): Exclude<MetaSendOutcome, { kind: "accepted" }> => {
 	const details = extractMetaGraphError(input.raw);
 	if (
@@ -2521,6 +2529,7 @@ const resolveMetaHttpFailureOutcome = (input: {
 		classification: classifyMetaSendError({
 			code: details.code,
 			httpStatus: input.httpStatus,
+			api: input.api,
 		}),
 		errorMessage: details.message ?? input.fallbackMessage,
 		raw: input.raw,
@@ -3077,8 +3086,15 @@ export const dispatchMessageViaMetaInSupabase = async (
 		await failMessageDispatchInSupabase(admin, job, "workspace_not_found");
 		return;
 	}
-	const { message, conversation, contact, channel, template } =
-		await loadMessageDispatchContext(admin, job);
+	const {
+		message,
+		conversation,
+		contact,
+		channel,
+		template,
+		templateVersion,
+		liveTemplateCategory,
+	} = await loadMessageDispatchContext(admin, job);
 	const channelProvider = normalizeChannelProvider(
 		(channel as { provider?: unknown }).provider,
 	);
@@ -3340,12 +3356,16 @@ export const dispatchMessageViaMetaInSupabase = async (
 
 	// BORD-373: MARKETING templates go to the MM API per the channel's
 	// marketing_send_mode and mm_api_enabled (resolveMarketingSendRoute holds
-	// the routing table; strict mode never falls back to Cloud API).
+	// the routing table; strict mode never falls back to Cloud API). Routing
+	// uses the LIVE templates.category: a pinned version keeps the category
+	// it was approved with, and Meta reclassifications update only the
+	// templates row.
 	// biome-ignore lint/suspicious/noExplicitAny: mm_api_enabled/marketing_send_mode not yet in generated types
 	const channelAny = channel as any;
 	const sendRoute = resolveMarketingSendRoute({
 		marketingSendMode: channelAny?.marketing_send_mode,
-		templateCategory: template?.category,
+		templateCategory: liveTemplateCategory ?? template?.category,
+		pinnedTemplateCategory: templateVersion ? template?.category : undefined,
 		mmApiEnabled: channelAny?.mm_api_enabled,
 	});
 
@@ -3443,6 +3463,7 @@ export const dispatchMessageViaMetaInSupabase = async (
 					httpStatus: err.status ?? null,
 					raw: err.raw,
 					fallbackMessage: err.message,
+					api: "mm",
 				});
 			} else {
 				mmOutcome = classifyMetaSendException(err);
@@ -3607,6 +3628,7 @@ export const dispatchMessageViaMetaInSupabase = async (
 				httpStatus: response.status,
 				raw: rawResponse,
 				fallbackMessage: response.statusText,
+				api: "cloud",
 			});
 		}
 	} catch (error) {

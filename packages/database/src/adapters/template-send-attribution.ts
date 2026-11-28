@@ -121,6 +121,12 @@ export const loadTemplateVersionForMessageDispatch = async (
 ): Promise<{
 	readonly template: Row<"templates">;
 	readonly templateVersion: TemplateVersionRow;
+	/**
+	 * The live templates.category. `template.category` is the version's,
+	 * frozen at approval; Meta reclassifications (template_category_update)
+	 * only update the templates row. Send routing needs the live one.
+	 */
+	readonly liveCategory: Row<"templates">["category"];
 } | null> => {
 	// BORD-760: template_versions/current_version_id await generated types.
 	// biome-ignore lint/suspicious/noExplicitAny: template_versions awaits generated Supabase types
@@ -157,6 +163,7 @@ export const loadTemplateVersionForMessageDispatch = async (
 
 	return {
 		templateVersion: version,
+		liveCategory: templateResult.data.category,
 		template: {
 			...templateResult.data,
 			name: input.fallbackTemplateName || templateResult.data.name,

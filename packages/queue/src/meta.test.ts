@@ -390,6 +390,24 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
 		"account-level change with a non-string entry.id",
 		envelope({ id: 7, changes: [{ field: "account_alerts" }] }),
 	],
+	[
+		"waba_info on a non-account-level field (ignored)",
+		envelope({
+			id: WABA,
+			changes: [
+				{ field: "messages", value: { waba_info: { waba_id: WABA_B } } },
+			],
+		}),
+	],
+	[
+		"waba_info on account_alerts (any account-level field, as in the api)",
+		envelope({
+			id: WABA,
+			changes: [
+				{ field: "account_alerts", value: { waba_info: { waba_id: WABA_B } } },
+			],
+		}),
+	],
 ];
 
 describe("parity with apps/api/lib/meta-webhook.ts private helpers", () => {
@@ -448,6 +466,57 @@ describe("parity with apps/api/lib/meta-webhook.ts private helpers", () => {
 				apiExtractAccountLevelWabaId(json),
 			);
 		}
+	});
+});
+
+describe("parity: accountLevelInfoWabaId is the api's accountLevelChangeWabaIds pick", () => {
+	// The api's per-change rule, rebuilt from accountLevelInfoWabaId: the
+	// waba_info pick when it returns one, else entry.id. Over the shared
+	// fixtures it must yield exactly the api's id sequence (or both throw).
+	const viaQueue = (payload: unknown): (string | undefined)[] => {
+		const ids: (string | undefined)[] = [];
+		for (const entry of extractWebhookEntries(payload)) {
+			const changes = Array.isArray(entry.changes) ? entry.changes : [];
+			for (const change of changes) {
+				if (!change || typeof change !== "object" || Array.isArray(change)) {
+					continue;
+				}
+				if (!ACCOUNT_LEVEL_FIELDS.has(String(change.field ?? ""))) {
+					// Non-account-level changes never name a routing WABA.
+					expect(accountLevelInfoWabaId(change)).toBeUndefined();
+					continue;
+				}
+				ids.push(
+					accountLevelInfoWabaId(change) ??
+						(typeof entry.id === "string" ? entry.id : undefined),
+				);
+			}
+		}
+		return ids;
+	};
+	const outcome = (fn: () => (string | undefined)[]) => {
+		try {
+			return { ids: fn() };
+		} catch {
+			return { threw: true };
+		}
+	};
+
+	it.each(FIXTURES)("%s", (_label, payload) => {
+		expect(outcome(() => viaQueue(payload))).toEqual(
+			outcome(() => accountLevelChangeWabaIds(payload)),
+		);
+	});
+
+	it("the fixtures exercise the waba_info pick, the entry.id fallback and no id", () => {
+		const all = FIXTURES.flatMap(([, payload]) => {
+			const result = outcome(() => accountLevelChangeWabaIds(payload));
+			return "ids" in result ? (result.ids ?? []) : [];
+		});
+		expect(all).toContain(WABA);
+		expect(all).toContain(WABA_B);
+		expect(all).toContain(BUSINESS);
+		expect(all).toContain(undefined);
 	});
 });
 

@@ -45,6 +45,8 @@ const TABLE: ReadonlyArray<
 	[368, "permanent"],
 	[131031, "permanent"],
 	// Marketing Messages API
+	[131055, "permanent"],
+	[132018, "permanent"],
 	[131062, "permanent"],
 	[131063, "permanent"],
 	[134100, "permanent"],
@@ -92,6 +94,33 @@ describe("classifyMetaSendError", () => {
 			retryAfterMs: 10 * 60_000,
 			label: "mm_template_syncing",
 		});
+	});
+
+	it("MM API: 131009 means 'ad sync incomplete, wait 10 minutes' on /marketing_messages only", () => {
+		expect(
+			classifyMetaSendError({ code: 131009, httpStatus: 400, api: "mm" }),
+		).toMatchObject({
+			errorClass: "backoff",
+			retryable: true,
+			retryAfterMs: 10 * 60_000,
+			label: "mm_ad_sync_incomplete",
+		});
+		for (const api of ["cloud", undefined] as const) {
+			expect(
+				classifyMetaSendError({ code: 131009, httpStatus: 400, api }),
+			).toMatchObject({
+				errorClass: "permanent",
+				label: "parameter_value_invalid",
+			});
+		}
+	});
+
+	it("MM API: other codes classify the same on both endpoints", () => {
+		for (const [code] of TABLE) {
+			expect(classifyMetaSendError({ code, api: "mm" })).toEqual(
+				classifyMetaSendError({ code, api: "cloud" }),
+			);
+		}
 	});
 
 	it("gives 131049 no fast retry", () => {

@@ -8,7 +8,8 @@
 // that the HTTP status and `error_subcode` are not reliable signals.
 //
 // Sources, checked 2026-11-16:
-//   - developers.facebook.com/docs/whatsapp/cloud-api/support/error-codes
+//   - developers.facebook.com/documentation/business-messaging/whatsapp/support/error-codes
+//     (formerly /docs/whatsapp/cloud-api/support/error-codes)
 //     ("Throttling errors": 4, 80007, 130429, 131048, 131056; 131042 =
 //     "Business eligibility payment issue"; 131049 = "not delivered to
 //     maintain healthy ecosystem engagement — wait at least 24 hours").
@@ -126,6 +127,11 @@ export const META_SEND_ERROR_TABLE: Readonly<Record<number, ClassEntry>> = {
 	// (disable_marketing_messages_on_cloud_api), also on a /marketing_messages
 	// CLOUD_API_FALLBACK when the MM terms are not signed.
 	131063: entry("permanent", "marketing_disabled_on_cloud_api"),
+	// 131055 (MM API table, "Method not allowed"): only marketing template
+	// messages are supported (non-template, utility or authentication sent).
+	131055: entry("permanent", "mm_only_marketing_templates"),
+	// 132018 (MM API table): template validation error in the parameters.
+	132018: entry("permanent", "mm_template_validation_error"),
 	// 134100: /marketing_messages accepts MARKETING templates only.
 	134100: entry("permanent", "mm_only_marketing_supported"),
 	// 134101: template still syncing to the ad account (up to 10 min): retry later.
@@ -133,6 +139,18 @@ export const META_SEND_ERROR_TABLE: Readonly<Record<number, ClassEntry>> = {
 	// 134102 (HTTP 500, with a code): ad sync failed or the WABA is not eligible
 	// for / onboarded to MM API. Meta: check onboarding status, then support.
 	134102: entry("permanent", "mm_template_unavailable_not_onboarded"),
+};
+
+/**
+ * Codes that mean something else on POST /marketing_messages (MM API table
+ * of developers.facebook.com/documentation/business-messaging/whatsapp/support/error-codes).
+ * 131009 there is "Ad syncing may be incomplete. Wait 10 minutes and try
+ * again"; on Cloud API it stays a permanent invalid parameter.
+ */
+export const META_MM_SEND_ERROR_OVERRIDES: Readonly<
+	Record<number, ClassEntry>
+> = {
+	131009: entry("backoff", "mm_ad_sync_incomplete", 10 * MINUTE_MS),
 };
 
 const toCode = (value: unknown): number | null => {
@@ -178,10 +196,14 @@ export const extractMetaGraphError = (raw: unknown): MetaGraphErrorDetails => {
 export const classifyMetaSendError = (input: {
 	readonly code?: number | null;
 	readonly httpStatus?: number | null;
+	/** Which endpoint answered: "mm" applies META_MM_SEND_ERROR_OVERRIDES. */
+	readonly api?: "cloud" | "mm";
 }): MetaSendErrorClassification => {
 	const code = input.code ?? null;
 	if (code !== null) {
-		const known = META_SEND_ERROR_TABLE[code];
+		const known =
+			(input.api === "mm" ? META_MM_SEND_ERROR_OVERRIDES[code] : undefined) ??
+			META_SEND_ERROR_TABLE[code];
 		if (known) {
 			return {
 				errorClass: known.errorClass,

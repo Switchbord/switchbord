@@ -1,3 +1,4 @@
+import { classifyMetaSendError } from "@repo/whatsapp";
 import { describe, expect, test } from "vitest";
 import { classifyJobError, decideFailure } from "./retry-policy";
 import { parseWorkerRuntimeConfig } from "./worker-config";
@@ -204,6 +205,35 @@ describe("job error classification", () => {
 		});
 		expect(classifyJobError("not an error")).toEqual({ kind: "retryable" });
 	});
+
+	test("backoff-class Meta errors carry their retry hint; transient ones do not", () => {
+		// What handleFailedMetaSend throws for 134101 (MM template still syncing).
+		const syncing = classifyMetaSendError({ code: 134101, api: "mm" });
+		expect(
+			classifyJobError(
+				Object.assign(new Error("MM API dispatch failed: (#134101)"), {
+					metaErrorClass: syncing.errorClass,
+					retryAfterMs: syncing.retryAfterMs,
+				}),
+			),
+		).toEqual({ kind: "retryable", minDelayMs: 600_000 });
+		expect(
+			classifyJobError(
+				Object.assign(new Error("x"), {
+					metaErrorClass: "transient",
+					retryAfterMs: 30_000,
+				}),
+			),
+		).toEqual({ kind: "retryable" });
+		expect(
+			classifyJobError(
+				Object.assign(new Error("x"), {
+					metaErrorClass: "backoff",
+					retryAfterMs: null,
+				}),
+			),
+		).toEqual({ kind: "retryable" });
+	});
 });
 
 describe("failure decision", () => {
@@ -232,6 +262,38 @@ describe("failure decision", () => {
 				failure: { kind: "retryable" },
 			}),
 		).toMatchObject({ outcome: "retry", delayMs: 1_800_000 });
+	});
+
+	test("a backoff hint sets the minimum delay: max(30 s·2ⁿ, retryAfterMs)", () => {
+		const send = { ...base, jobType: "message.dispatch" };
+		// 134101: 10 minutes, not 30 s.
+		expect(
+			decideFailure({
+				...send,
+				failure: { kind: "retryable", minDelayMs: 600_000 },
+			}),
+		).toEqual({
+			outcome: "retry",
+			delayMs: 600_000,
+			retryAt: "2026-11-16T10:10:00.000Z",
+			retryDeadlineAt: "2026-11-17T10:00:00.000Z",
+		});
+		// The exponential backoff wins once it is longer than the hint.
+		expect(
+			decideFailure({
+				...send,
+				attemptCount: 7,
+				failure: { kind: "retryable", minDelayMs: 600_000 },
+			}),
+		).toMatchObject({ outcome: "retry", delayMs: 1_800_000 });
+		// Still bounded by the retry deadline.
+		expect(
+			decideFailure({
+				...send,
+				retryDeadlineAt: "2026-11-16T10:05:00.000Z",
+				failure: { kind: "retryable", minDelayMs: 600_000 },
+			}),
+		).toEqual({ outcome: "dead_letter", reason: "retry_deadline" });
 	});
 
 	test("max attempts, rate-limit cap, deadline and non-retryable errors dead-letter", () => {

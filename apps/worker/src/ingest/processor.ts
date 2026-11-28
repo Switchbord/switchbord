@@ -50,8 +50,8 @@
  *  9. Tenant routing (ADR D-7): EVERY id the envelope carries — each
  *     entry[].id (WABA; this includes the template lifecycle WABA the adapter
  *     routes by), each account-level value.waba_info.waba_id (an entry whose
- *     every change names one is checked by those, not by its entry.id: a
- *     business portfolio id on MM_LITE_TERMS_SIGNED) and each
+ *     every change is an account_update naming one is checked by those, not
+ *     by its entry.id: a business portfolio id on MM_LITE_TERMS_SIGNED) and each
  *     changes[].value.metadata.phone_number_id (this
  *     includes the phone id the adapter routes by) — must resolve to the
  *     verified workspace: another workspace → `routing_conflict` (kept, logged
@@ -293,10 +293,12 @@ type RoutingIds = {
 /**
  * Every id a Meta envelope routes by (ADR D-7), deduplicated: each
  * changes[].value.metadata.phone_number_id, each entry[].id (the WABA), and
- * the value.waba_info.waba_id of an account-level change (#1667). An entry
- * whose every change names its WABA in waba_info is checked by those WABAs,
- * not by entry.id: on account_update MM_LITE_TERMS_SIGNED, entry.id is a
- * business portfolio id, which no channel carries (it would never resolve).
+ * the value.waba_info.waba_id of an account-level change (#1667, the api's
+ * pick for any account-level field). entry.id is skipped only for an entry
+ * whose every change is an account_update naming its WABA in waba_info: on
+ * MM_LITE_TERMS_SIGNED, entry.id is a business portfolio id, which no channel
+ * carries (it would never resolve). Meta documents entry.id as the WABA for
+ * the other account-level fields, so it is still checked for them.
  */
 const collectRoutingIds = (envelope: {
 	readonly entry: readonly {
@@ -308,12 +310,18 @@ const collectRoutingIds = (envelope: {
 	const wabaIds = new Set<string>();
 	let malformed = false;
 	for (const entry of envelope.entry) {
-		const infoWabaIds = entry.changes.map(accountLevelInfoWabaId);
-		for (const id of infoWabaIds) {
-			if (id !== undefined) wabaIds.add(id);
+		let routesByEntryId = entry.changes.length === 0;
+		for (const change of entry.changes) {
+			const infoWabaId = accountLevelInfoWabaId(change);
+			if (infoWabaId !== undefined) wabaIds.add(infoWabaId);
+			if (
+				infoWabaId === undefined ||
+				String((change as { readonly field?: unknown }).field ?? "") !==
+					"account_update"
+			) {
+				routesByEntryId = true;
+			}
 		}
-		const routesByEntryId =
-			infoWabaIds.length === 0 || infoWabaIds.some((id) => id === undefined);
 		if (routesByEntryId) {
 			if (typeof entry.id === "string" && entry.id !== "") {
 				wabaIds.add(entry.id);

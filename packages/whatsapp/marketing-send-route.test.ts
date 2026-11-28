@@ -119,6 +119,73 @@ describe("resolveMarketingSendRoute", () => {
 		}
 	});
 
+	describe("pinned template version vs the live category (Meta reclassification)", () => {
+		// [mode, live templates.category, pinned version category, enabled, expected]
+		const PINNED: ReadonlyArray<
+			readonly [string, string, string, boolean, Expected]
+		> = [
+			// Reclassified UTILITY → MARKETING after the version was pinned.
+			[
+				"mm_api",
+				"marketing",
+				"utility",
+				true,
+				["marketing_messages", "CLOUD_API_FALLBACK"],
+			],
+			[
+				"mm_api_strict",
+				"marketing",
+				"utility",
+				true,
+				["marketing_messages", "STRICT"],
+			],
+			["mm_api_strict", "marketing", "utility", false, ["refused"]],
+			// Reclassified MARKETING → UTILITY: fallback mode avoids 134100 …
+			["mm_api", "utility", "marketing", true, ["messages"]],
+			// … strict mode never moves a send that may be marketing to Cloud API.
+			[
+				"mm_api_strict",
+				"utility",
+				"marketing",
+				true,
+				["marketing_messages", "STRICT"],
+			],
+			["mm_api_strict", "utility", "marketing", false, ["refused"]],
+			["cloud_api", "marketing", "marketing", true, ["messages"]],
+		];
+		it.each(
+			PINNED,
+		)("mode %s, live %s, pinned %s, mm_api_enabled %s", (mode, live, pinned, mmApiEnabled, expected) => {
+			const route = resolveMarketingSendRoute({
+				marketingSendMode: mode,
+				templateCategory: live,
+				pinnedTemplateCategory: pinned,
+				mmApiEnabled,
+			});
+			if (expected[0] === "refused") {
+				expect(route.api).toBe("refused");
+			} else if (expected[0] === "marketing_messages") {
+				expect(route).toMatchObject({
+					api: "mm_api",
+					productPolicy: expected[1],
+				});
+			} else {
+				expect(route.api).toBe("cloud_api");
+			}
+		});
+
+		it("falls back to the pinned category when the live one is missing", () => {
+			expect(
+				resolveMarketingSendRoute({
+					marketingSendMode: "mm_api",
+					templateCategory: undefined,
+					pinnedTemplateCategory: "marketing",
+					mmApiEnabled: true,
+				}),
+			).toMatchObject({ api: "mm_api" });
+		});
+	});
+
 	it("non-template sends (no category) always use Cloud API, even in strict mode", () => {
 		for (const templateCategory of [undefined, null, ""]) {
 			expect(

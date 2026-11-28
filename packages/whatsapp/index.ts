@@ -144,6 +144,7 @@ export {
 	extractMetaGraphError,
 	isAmbiguousMetaHttpFailure,
 	isPreSendNetworkError,
+	META_MM_SEND_ERROR_OVERRIDES,
 	META_SEND_ERROR_TABLE,
 	resolveMetaSendTimeoutMs,
 } from "./send-errors";

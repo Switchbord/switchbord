@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { JobQueue, type WorkerEnv } from "@repo/domain";
 import type { Logger } from "@repo/observability";
+import { classifyMetaSendError } from "@repo/whatsapp";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const nowIso = () => new Date().toISOString();
@@ -454,6 +455,55 @@ describe("worker cycle", () => {
 				jobId: "failed-job-1",
 				maxAttempts: 3,
 				workspaceId: "workspace-failed",
+			}),
+		);
+	});
+
+	test("schedules a MM API 'template still syncing' (134101) retry 10 minutes out, not after 30 s", async () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date("2026-04-30T10:00:05.000Z"));
+		const logger = createMockLogger();
+		mockClaimNextOutboxJob.mockResolvedValueOnce(
+			mockOutboxJob({
+				id: "mm-syncing-job",
+				jobType: "message.dispatch",
+				status: "running",
+				createdAt: "2026-04-30T10:00:00.000Z",
+				scheduledAt: "2026-04-30T10:00:00.000Z",
+				attemptCount: 1,
+				maxAttempts: 10,
+			}),
+		);
+		// The error handleFailedMetaSend throws for a backoff-class MM rejection.
+		const syncing = classifyMetaSendError({ code: 134101, api: "mm" });
+		mockExecuteOutboxJob.mockImplementationOnce(async () => {
+			throw Object.assign(
+				new Error("MM API dispatch failed: (#134101) Template still syncing"),
+				{
+					metaErrorClass: syncing.errorClass,
+					retryAfterMs: syncing.retryAfterMs,
+				},
+			);
+		});
+		mockFailOutboxJob.mockResolvedValueOnce(
+			mockOutboxJob({ id: "mm-syncing-job", status: "pending" }),
+		);
+
+		const { runWorkerCycle } = await import("./worker");
+		await runWorkerCycle(undefined, logger);
+
+		expect(mockFailOutboxJob).toHaveBeenCalledWith(
+			"mm-syncing-job",
+			"MM API dispatch failed: (#134101) Template still syncing",
+			"2026-04-30T10:10:05.000Z",
+		);
+		expect(mockRateLimitOutboxJob).not.toHaveBeenCalled();
+		expect(logger.info).toHaveBeenCalledWith(
+			"Scheduling job retry with backoff",
+			expect.objectContaining({
+				jobId: "mm-syncing-job",
+				delayMs: 600_000,
+				retryAt: "2026-04-30T10:10:05.000Z",
 			}),
 		);
 	});

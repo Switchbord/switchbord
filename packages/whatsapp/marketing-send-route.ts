@@ -36,6 +36,14 @@
 // the operator asked for "MM API or nothing", so a silent Cloud API send would
 // break that promise. Meta's STRICT would refuse it too; refusing locally
 // also avoids a doomed request per recipient.
+//
+// "Category" is the LIVE templates.category: Meta can reclassify a template
+// (template_category_update updates templates.category only), while a send
+// pinned to a template version carries the version's category from approval
+// time. mm_api routes on the live category (a template now UTILITY would get
+// 134100 on /marketing_messages). mm_api_strict counts a template as
+// marketing when either the live row or the pinned version says MARKETING,
+// so a reclassification never moves a strict send to Cloud API silently.
 // ---------------------------------------------------------------------------
 
 export const MARKETING_SEND_MODES = [
@@ -89,8 +97,13 @@ export const isMarketingTemplateCategory = (value: unknown): boolean =>
 export const resolveMarketingSendRoute = (input: {
 	/** channels.marketing_send_mode */
 	readonly marketingSendMode: unknown;
-	/** templates.category; undefined/null for non-template sends */
+	/**
+	 * The live templates.category; undefined/null for non-template sends.
+	 * When absent, the pinned version's category stands in.
+	 */
 	readonly templateCategory: unknown;
+	/** The pinned template version's category (template_versions.category), if any. */
+	readonly pinnedTemplateCategory?: unknown;
 	/** channels.mm_api_enabled; only `true` enables the MM API */
 	readonly mmApiEnabled: unknown;
 }): MarketingSendRoute => {
@@ -102,7 +115,13 @@ export const resolveMarketingSendRoute = (input: {
 			reason: "send_mode_cloud_api",
 		};
 	}
-	if (!isMarketingTemplateCategory(input.templateCategory)) {
+	const liveCategory = input.templateCategory ?? input.pinnedTemplateCategory;
+	const isMarketing =
+		mode === "mm_api_strict"
+			? isMarketingTemplateCategory(liveCategory) ||
+				isMarketingTemplateCategory(input.pinnedTemplateCategory)
+			: isMarketingTemplateCategory(liveCategory);
+	if (!isMarketing) {
 		return {
 			api: "cloud_api",
 			endpoint: "messages",

@@ -31,7 +31,11 @@ type Post = {
 	readonly body: Record<string, unknown>;
 };
 
-const createFakeMeta = () => {
+/** A Graph error reply ({ error: { code } } with this HTTP status). */
+type MetaErrorReply = { readonly status: number; readonly code: number };
+
+/** Fake Meta: answers queued error replies first, then accepts. */
+const createFakeMeta = (errors: MetaErrorReply[] = []) => {
 	const posts: Post[] = [];
 	const fetchImpl = vi.fn(
 		async (url: string, init: { headers?: unknown; body?: unknown }) => {
@@ -41,6 +45,19 @@ const createFakeMeta = () => {
 				authorization: headers.Authorization,
 				body: JSON.parse(String(init.body)) as Record<string, unknown>,
 			});
+			const error = errors.shift();
+			if (error) {
+				return new Response(
+					JSON.stringify({
+						error: {
+							code: error.code,
+							message: `(#${error.code}) synthetic`,
+							type: "OAuthException",
+						},
+					}),
+					{ status: error.status },
+				);
+			}
 			return new Response(
 				JSON.stringify({
 					messaging_product: "whatsapp",
@@ -80,10 +97,32 @@ const seed = (input: {
 	readonly locale?: string;
 	/** Put the channel on a second WABA whose token sits in its own slot. */
 	readonly secondWaba?: boolean;
+	/**
+	 * Pin the message to a template version with this category (as campaign
+	 * sends do); `category` stays the live templates.category.
+	 */
+	readonly pinnedVersionCategory?: Category;
 }) => {
 	const locale = input.locale ?? "en";
 	const wabaId = input.secondWaba ? "waba-2" : "waba-1";
+	const pinned = input.pinnedVersionCategory !== undefined;
 	return {
+		template_versions: pinned
+			? [
+					{
+						id: "tv-1",
+						workspace_id: "ws-1",
+						template_id: "tpl-1",
+						channel_id: "ch-1",
+						components: [],
+						variables: [],
+						preview: "Synthetic promo",
+						category: input.pinnedVersionCategory,
+						locale,
+						status: "approved",
+					},
+				]
+			: [],
 		workspaces: [
 			{
 				id: "ws-1",
@@ -107,6 +146,7 @@ const seed = (input: {
 				send_mode: "template",
 				body: null,
 				template_name: "spring_promo",
+				template_version_id: pinned ? "tv-1" : null,
 				error_code: null,
 				payload: {
 					templateLocale: locale,
@@ -205,6 +245,32 @@ const run = async (tables: ReturnType<typeof seed>) => {
 	const result = await dispatchMessageViaMetaInSupabase(fake.admin, job());
 	const message = fake.rows("messages")[0] as Record<string, unknown>;
 	return { meta, fake, result, message };
+};
+
+/** One worker attempt: "ok" | "completed_without_send" | the thrown error. */
+const attempt = async (fake: ReturnType<typeof createFakeSupabase>) => {
+	try {
+		const result = await dispatchMessageViaMetaInSupabase(fake.admin, job());
+		return result ? "ok" : "completed_without_send";
+	} catch (error) {
+		return error as Error & {
+			metaErrorClass?: string;
+			retryAfterMs?: number | null;
+			metaRateLimitCode?: number;
+		};
+	}
+};
+
+/** META_SEND_GUARD / MESSAGE_STATUS_CAS as production runs them. */
+const withProductionFlags = () => {
+	beforeEach(() => {
+		process.env.META_SEND_GUARD = "true";
+		process.env.MESSAGE_STATUS_CAS = "true";
+	});
+	afterEach(() => {
+		delete process.env.META_SEND_GUARD;
+		delete process.env.MESSAGE_STATUS_CAS;
+	});
 };
 
 const endpointOf = (url: string) =>
@@ -389,6 +455,187 @@ describe("message.dispatch: marketing send routing", () => {
 			expect(meta.posts[0].body.template).toMatchObject({
 				name: "spring_promo",
 				language: { code: "it" },
+			});
+		});
+	});
+
+	describe("pinned template version: routes on the live templates.category (send guard on, as in production)", () => {
+		withProductionFlags();
+
+		// [mode, live category, pinned version category, mm_api_enabled, expected]
+		const PINNED: ReadonlyArray<
+			readonly [Mode, Category, Category, boolean, Expected]
+		> = [
+			// Meta reclassified UTILITY → MARKETING after the version was pinned.
+			[
+				"mm_api",
+				"marketing",
+				"utility",
+				true,
+				{ endpoint: "marketing_messages", policy: "CLOUD_API_FALLBACK" },
+			],
+			[
+				"mm_api_strict",
+				"marketing",
+				"utility",
+				true,
+				{ endpoint: "marketing_messages", policy: "STRICT" },
+			],
+			["mm_api_strict", "marketing", "utility", false, { endpoint: "refused" }],
+			// Reclassified MARKETING → UTILITY: fallback mode stays off
+			// /marketing_messages (134100) …
+			["mm_api", "utility", "marketing", true, { endpoint: "messages" }],
+			// … strict mode still treats it as marketing (either says MARKETING).
+			[
+				"mm_api_strict",
+				"utility",
+				"marketing",
+				true,
+				{ endpoint: "marketing_messages", policy: "STRICT" },
+			],
+			["mm_api_strict", "utility", "marketing", false, { endpoint: "refused" }],
+			["mm_api", "utility", "utility", true, { endpoint: "messages" }],
+			["cloud_api", "marketing", "marketing", true, { endpoint: "messages" }],
+		];
+
+		it.each(
+			PINNED,
+		)("mode %s, live %s, pinned version %s, mm_api_enabled %s", async (mode, category, pinnedVersionCategory, mmApiEnabled, expected) => {
+			const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+			try {
+				const { meta, fake, result, message } = await run(
+					seed({ mode, category, pinnedVersionCategory, mmApiEnabled }),
+				);
+				if (expected.endpoint === "refused") {
+					expect(result).toBeUndefined();
+					expect(meta.fetchImpl).not.toHaveBeenCalled();
+					expect(message).toMatchObject({
+						status: "failed",
+						error_code: "mm_api_strict_not_enabled",
+					});
+					expect(fake.rows("campaign_recipients")[0]).toMatchObject({
+						status: "failed",
+						error_code: "mm_api_strict_not_enabled",
+					});
+					return;
+				}
+				expect(meta.posts).toHaveLength(1);
+				const [post] = meta.posts;
+				expect(endpointOf(post.url)).toBe(expected.endpoint);
+				if (expected.endpoint === "marketing_messages") {
+					expect(post.body.product_policy).toBe(expected.policy);
+				} else {
+					expect("product_policy" in post.body).toBe(false);
+				}
+				expect(message).toMatchObject({
+					status: "accepted",
+					provider_message_id: "wamid.synthetic-1",
+					payload: { dispatch: { state: "accepted" } },
+				});
+			} finally {
+				warn.mockRestore();
+			}
+		});
+	});
+
+	describe("MM API error responses through handleFailedMetaSend", () => {
+		describe.each([
+			["send guard off", false],
+			["send guard on (production)", true],
+		] as const)("%s", (_label, guard) => {
+			beforeEach(() => {
+				if (guard) {
+					process.env.META_SEND_GUARD = "true";
+					process.env.MESSAGE_STATUS_CAS = "true";
+				}
+			});
+			afterEach(() => {
+				delete process.env.META_SEND_GUARD;
+				delete process.env.MESSAGE_STATUS_CAS;
+			});
+
+			const mmFake = (errors: MetaErrorReply[]) => {
+				const meta = createFakeMeta(errors);
+				vi.stubGlobal("fetch", meta.fetchImpl);
+				const fake = createFakeSupabase(
+					seed({ mode: "mm_api", category: "marketing", mmApiEnabled: true }),
+				);
+				return { meta, fake };
+			};
+
+			it.each([
+				[134100, 400],
+				// HTTP 500 *with* a Graph code: a rejection, never "outcome unknown".
+				[134102, 500],
+				[131055, 400],
+				[132018, 400],
+			])("%i (HTTP %i) marks the message failed without throwing (no retry)", async (code, status) => {
+				const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+				try {
+					const { meta, fake } = mmFake([{ status, code }]);
+					expect(await attempt(fake)).toBe("completed_without_send");
+					expect(endpointOf(meta.posts[0].url)).toBe("marketing_messages");
+					const message = fake.rows("messages")[0] as Record<string, unknown>;
+					expect(message).toMatchObject({
+						status: "failed",
+						error_code: `meta_mm_${code}`,
+						provider_message_id: null,
+					});
+					expect(fake.rows("campaign_recipients")[0]).toMatchObject({
+						status: "failed",
+						error_code: `meta_mm_${code}`,
+					});
+				} finally {
+					warn.mockRestore();
+				}
+			});
+
+			it.each([
+				134101, 131009,
+			])("%i throws a backoff error with a 10-minute hint, so the worker retries; the retry sends", async (code) => {
+				const { meta, fake } = mmFake([{ status: 400, code }]);
+				const first = await attempt(fake);
+				expect(first).toBeInstanceOf(Error);
+				expect(first).toMatchObject({
+					metaErrorClass: "backoff",
+					retryAfterMs: 600_000,
+				});
+				expect(
+					(first as { metaRateLimitCode?: number }).metaRateLimitCode,
+				).toBeUndefined();
+				expect(fake.rows("messages")[0]).toMatchObject({
+					error_code: `meta_mm_${code}`,
+				});
+				// The worker's retry: Meta accepts this time.
+				expect(await attempt(fake)).toBe("ok");
+				expect(meta.posts).toHaveLength(2);
+				expect(fake.rows("messages")[0]).toMatchObject({
+					status: "accepted",
+					provider_message_id: "wamid.synthetic-2",
+				});
+			});
+
+			it("131009 on Cloud API stays a permanent invalid parameter", async () => {
+				const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+				try {
+					const meta = createFakeMeta([{ status: 400, code: 131009 }]);
+					vi.stubGlobal("fetch", meta.fetchImpl);
+					const fake = createFakeSupabase(
+						seed({
+							mode: "cloud_api",
+							category: "marketing",
+							mmApiEnabled: true,
+						}),
+					);
+					expect(await attempt(fake)).toBe("completed_without_send");
+					expect(endpointOf(meta.posts[0].url)).toBe("messages");
+					expect(fake.rows("messages")[0]).toMatchObject({
+						status: "failed",
+						error_code: "meta_131009",
+					});
+				} finally {
+					warn.mockRestore();
+				}
 			});
 		});
 	});

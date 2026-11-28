@@ -1691,6 +1691,37 @@ describe("worker ingest processor (BORD-1110)", () => {
 			});
 		});
 
+		it("only account_update skips entry.id: waba_info on account_alerts still checks its entry.id (unknown → kept)", async () => {
+			const a = tenant();
+			const unknownEntryId = businessId();
+			const body = JSON.stringify({
+				object: "whatsapp_business_account",
+				entry: [
+					{
+						id: unknownEntryId,
+						changes: [
+							{
+								field: "account_alerts",
+								value: { waba_info: { waba_id: a.wabaId } },
+							},
+						],
+					},
+				],
+			});
+			const d = delivery({ body, signWith: a.secret });
+			expect(await run(d.message)).toEqual({
+				outcome: "transient_error",
+				delete: false,
+			});
+			expect(eventsFor(d.sha256)[0]).toMatchObject({
+				stage: "verify_routing",
+				reason: "unresolved_routing_id",
+				lookup: "not_found",
+			});
+			expect(db.lookupWorkspaceByWabaId).toHaveBeenCalledWith(unknownEntryId);
+			expect(state.events).toHaveLength(0);
+		});
+
 		it("two different account-level WABAs (ambiguous) route nothing: no secret without ?w=, deleted", async () => {
 			const a = tenant();
 			const b = tenant();
