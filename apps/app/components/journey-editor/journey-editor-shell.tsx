@@ -23,6 +23,9 @@ import { toast } from "sonner";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
 import { JourneyCanvas } from "./canvas";
 import { JourneyInspector } from "./inspector";
+// React Flow's stylesheet plus the app overrides. Imported here, not in the
+// root layout, so only /journeys/[id] loads it instead of every route.
+import "./journey-editor.css";
 import { NodePalette } from "./node-palette";
 
 export type JourneyEditorShellProps = {

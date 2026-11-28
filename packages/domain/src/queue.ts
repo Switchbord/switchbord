@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-
 export type JobPayload = Record<string, unknown>;
 
 export interface Job<T extends JobPayload = JobPayload> {
@@ -24,7 +22,10 @@ export class JobQueue<T extends JobPayload = JobPayload> {
 
 	enqueue(payload: T): Job<T> {
 		const job: Job<T> = {
-			id: randomUUID(),
+			// Web Crypto, not `node:crypto`: client components import the
+			// `@repo/domain` barrel, and `node:crypto` made Turbopack bundle
+			// crypto-browserify (~320 KB) into them. Node 19+ has it (engines >= 20).
+			id: globalThis.crypto.randomUUID(),
 			payload,
 			createdAt: Date.now(),
 			attempts: 0,

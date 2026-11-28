@@ -1,8 +1,9 @@
 import { createEnv } from "@t3-oss/env-nextjs";
 import { z } from "zod";
-
-const defaultSupabaseUrl = "http://127.0.0.1:54321";
-const defaultSupabasePublishableKey = "local-development-publishable-key";
+import {
+	DEFAULT_SUPABASE_PUBLISHABLE_KEY as defaultSupabasePublishableKey,
+	DEFAULT_SUPABASE_URL as defaultSupabaseUrl,
+} from "./public-env";
 
 export const keys = () =>
 	createEnv({

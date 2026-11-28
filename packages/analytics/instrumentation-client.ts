@@ -1,12 +1,43 @@
 import posthog from "posthog-js";
-import { keys } from "./keys";
+
+const isUrl = (value: string): boolean => {
+	try {
+		return Boolean(new URL(value));
+	} catch {
+		return false;
+	}
+};
+
+/*
+ * Browser-only, so no keys(): createEnv + zod here shipped all of zod
+ * (~264 KB raw) to every route. Next.js inlines these NEXT_PUBLIC_* values at
+ * build time, and keys() still validates them on the server (./provider.tsx in
+ * the root layout, ./server.ts). The checks are keys()'s, with a clear error.
+ */
+export const readPostHogConfig = (): { key: string; host: string } | null => {
+	const key = process.env.NEXT_PUBLIC_POSTHOG_KEY;
+	const host = process.env.NEXT_PUBLIC_POSTHOG_HOST;
+	if (!(key && host)) {
+		return null;
+	}
+	if (!key.startsWith("phc_")) {
+		throw new Error(
+			'[analytics] NEXT_PUBLIC_POSTHOG_KEY must start with "phc_".',
+		);
+	}
+	if (!isUrl(host)) {
+		throw new Error("[analytics] NEXT_PUBLIC_POSTHOG_HOST must be a URL.");
+	}
+	return { key, host };
+};
 
 export const initializeAnalytics = () => {
-	const { NEXT_PUBLIC_POSTHOG_KEY, NEXT_PUBLIC_POSTHOG_HOST } = keys();
-
-	if (!(NEXT_PUBLIC_POSTHOG_KEY && NEXT_PUBLIC_POSTHOG_HOST)) {
+	const config = readPostHogConfig();
+	if (!config) {
 		return;
 	}
+	const { key: NEXT_PUBLIC_POSTHOG_KEY, host: NEXT_PUBLIC_POSTHOG_HOST } =
+		config;
 
 	posthog.init(NEXT_PUBLIC_POSTHOG_KEY, {
 		api_host: NEXT_PUBLIC_POSTHOG_HOST,

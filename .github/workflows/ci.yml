@@ -131,6 +131,9 @@ jobs:
           '
           du -sh .turbo/cache
 
+      - name: App first-load bundle check
+        run: pnpm --filter app bundle:check
+
   hermetic:
     name: Production-shaped tests
     runs-on: ubuntu-latest

@@ -4,7 +4,7 @@ import { createBrowserClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createElement } from "react";
 import { UserButton as SupabaseUserButton } from "./components/user-button";
-import { keys, resolveSupabasePublicKey } from "./keys";
+import { readBrowserSupabaseConfig } from "./public-env";
 
 let browserClient: SupabaseClient | null = null;
 
@@ -13,11 +13,9 @@ export const createBrowserSupabaseClient = (): SupabaseClient => {
 		return browserClient;
 	}
 
-	const env = keys();
-	browserClient = createBrowserClient(
-		env.NEXT_PUBLIC_SUPABASE_URL,
-		resolveSupabasePublicKey(env),
-	);
+	// Not keys(): createEnv + zod would ship all of zod to every route.
+	const { url, publicKey } = readBrowserSupabaseConfig();
+	browserClient = createBrowserClient(url, publicKey);
 
 	return browserClient;
 };
