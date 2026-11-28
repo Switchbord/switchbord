@@ -33,6 +33,7 @@ import {
 import {
 	fetchHydrationTemplatesForWorkspace,
 	isInboxParallelHydrateEnabled,
+	isInboxPreviewEmbedEnabled,
 	runIndependentLoads,
 } from "./conversations-request-shape";
 import { sanitizeFlowResponseForInbox } from "./flow-response-redaction";
@@ -1653,16 +1654,12 @@ const LIST_PREVIEW_MESSAGES_PER_CONVERSATION = 1;
 // Batch in groups of 20 to avoid overwhelming the DB connection pool.
 const LIST_PREVIEW_BATCH_SIZE = 20;
 
-const fetchListPreviewRows = async (
+const fetchListPreviewRowsPerConversation = async (
 	admin: SupabaseClient<Database>,
 	resolvedWorkspaceId: string,
 	conversationIds: readonly string[],
-): Promise<{
-	readonly rowsByConversation: Map<string, MessageListPreviewRow[]>;
-	readonly flowEventResponses: FlowEventResponseByMessageId;
-}> => {
+): Promise<Map<string, MessageListPreviewRow[]>> => {
 	const rowsByConversation = new Map<string, MessageListPreviewRow[]>();
-	const missingFlowResponseMessageRows: MessageListPreviewRow[] = [];
 	for (let i = 0; i < conversationIds.length; i += LIST_PREVIEW_BATCH_SIZE) {
 		const batch = conversationIds.slice(i, i + LIST_PREVIEW_BATCH_SIZE);
 		const results = await Promise.all(
@@ -1681,14 +1678,131 @@ const fetchListPreviewRows = async (
 			const result = results[j];
 			if (cid && result && !result.error && result.data) {
 				// Reverse to restore chronological (ASC) order for rendering.
-				const rows = [...result.data].reverse() as MessageListPreviewRow[];
-				rowsByConversation.set(cid, rows);
-				missingFlowResponseMessageRows.push(
-					...rows.filter(isMessageMissingFlowResponseMetadata),
+				rowsByConversation.set(
+					cid,
+					[...result.data].reverse() as MessageListPreviewRow[],
 				);
 			}
 		}
 	}
+	return rowsByConversation;
+};
+
+// INBOX_PREVIEW_EMBED=1: the same previews from ONE embedded read per chunk of
+// up to 200 conversations instead of one messages read per conversation
+// (250 rows = 250 reads in 13 sequential batches of 20). PostgREST resolves
+// `messages` through messages_conversation_id_fkey and applies the
+// `messages.order` / `messages.limit` modifiers per conversation (a lateral
+// read on idx_messages_conversation_created), so each conversation still gets
+// exactly its newest row and max_rows does not cut across the chunk. 200 ids
+// keep the URL in the size of the list's other `.in("conversation_id")` reads.
+// The DB_BACKEND=bridge PostgREST (v14.18 behind nginx, same schema) serves the
+// same query. A chunk whose read fails falls back to the per-conversation
+// reads, so the list never loses its previews.
+const LIST_PREVIEW_EMBED_CHUNK_SIZE = 200;
+const LIST_PREVIEW_EMBED_SELECT = `id, messages!messages_conversation_id_fkey(${MESSAGE_LIST_PREVIEW_COLUMNS})`;
+
+let warnedListPreviewEmbedFallback = false;
+
+const fetchListPreviewRowsEmbeddedChunk = async (
+	admin: SupabaseClient<Database>,
+	resolvedWorkspaceId: string,
+	conversationIds: readonly string[],
+): Promise<Map<string, MessageListPreviewRow[]>> => {
+	// biome-ignore lint/suspicious/noExplicitAny: an embedded select with referenced-table modifiers is not modelled by the generated types.
+	const result = await (admin as any)
+		.from("conversations")
+		.select(LIST_PREVIEW_EMBED_SELECT)
+		.eq("workspace_id", resolvedWorkspaceId)
+		.in("id", [...conversationIds])
+		.eq("messages.workspace_id", resolvedWorkspaceId)
+		.order("created_at", { referencedTable: "messages", ascending: false })
+		.limit(LIST_PREVIEW_MESSAGES_PER_CONVERSATION, {
+			referencedTable: "messages",
+		});
+	const rows = result.data as Array<{
+		readonly id: string;
+		readonly messages?: MessageListPreviewRow[] | null;
+	}> | null;
+	if (
+		result.error ||
+		!Array.isArray(rows) ||
+		!rows.every((row) => Array.isArray(row.messages))
+	) {
+		if (!warnedListPreviewEmbedFallback) {
+			warnedListPreviewEmbedFallback = true;
+			console.warn(
+				`[inbox-preview-embed] embedded preview read failed (${result.error?.code ?? "unexpected shape"}: ${result.error?.message ?? "no messages array"}); using one read per conversation`,
+			);
+		}
+		return fetchListPreviewRowsPerConversation(
+			admin,
+			resolvedWorkspaceId,
+			conversationIds,
+		);
+	}
+	const messagesByConversation = new Map(
+		rows.map((row) => [row.id, row.messages ?? []]),
+	);
+	// Every id gets an entry, like the per-conversation reads (an id outside
+	// the workspace matched no messages there either).
+	return new Map(
+		conversationIds.map((cid) => [
+			cid,
+			// Reverse to restore chronological (ASC) order for rendering.
+			[...(messagesByConversation.get(cid) ?? [])].reverse(),
+		]),
+	);
+};
+
+const fetchListPreviewRowsEmbedded = async (
+	admin: SupabaseClient<Database>,
+	resolvedWorkspaceId: string,
+	conversationIds: readonly string[],
+): Promise<Map<string, MessageListPreviewRow[]>> => {
+	const chunks: string[][] = [];
+	for (
+		let i = 0;
+		i < conversationIds.length;
+		i += LIST_PREVIEW_EMBED_CHUNK_SIZE
+	) {
+		chunks.push(conversationIds.slice(i, i + LIST_PREVIEW_EMBED_CHUNK_SIZE));
+	}
+	const chunkResults = await Promise.all(
+		chunks.map((chunk) =>
+			fetchListPreviewRowsEmbeddedChunk(admin, resolvedWorkspaceId, chunk),
+		),
+	);
+	return new Map(chunkResults.flatMap((chunkRows) => [...chunkRows]));
+};
+
+/** Test hook: the embed fallback warning is logged once per process. */
+export const resetListPreviewEmbedFallbackWarningForTests = () => {
+	warnedListPreviewEmbedFallback = false;
+};
+
+const fetchListPreviewRows = async (
+	admin: SupabaseClient<Database>,
+	resolvedWorkspaceId: string,
+	conversationIds: readonly string[],
+): Promise<{
+	readonly rowsByConversation: Map<string, MessageListPreviewRow[]>;
+	readonly flowEventResponses: FlowEventResponseByMessageId;
+}> => {
+	const rowsByConversation = isInboxPreviewEmbedEnabled()
+		? await fetchListPreviewRowsEmbedded(
+				admin,
+				resolvedWorkspaceId,
+				conversationIds,
+			)
+		: await fetchListPreviewRowsPerConversation(
+				admin,
+				resolvedWorkspaceId,
+				conversationIds,
+			);
+	const missingFlowResponseMessageRows = [
+		...rowsByConversation.values(),
+	].flatMap((rows) => rows.filter(isMessageMissingFlowResponseMetadata));
 
 	const flowEventResponses = await fetchFlowEventResponsesForMessageRows(
 		admin,
@@ -1814,7 +1928,9 @@ const hydrateConversationRows = async (
 
 	// BORD-1097 (API-02): every stage depends only on conversationRows, so
 	// they load together; the critical path is the preview batches plus their
-	// flow-response lookup. INBOX_PARALLEL_HYDRATE=0 restores the serial order.
+	// flow-response lookup (INBOX_PREVIEW_EMBED=1: one embedded read per 200
+	// rows instead of batches of 20). INBOX_PARALLEL_HYDRATE=0 restores the
+	// serial order.
 	const [
 		contactsById,
 		templates,

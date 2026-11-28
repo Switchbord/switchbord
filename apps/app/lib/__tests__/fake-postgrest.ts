@@ -4,7 +4,10 @@
  * stubbed global fetch with a fixed latency, so the request scope counts real
  * calls and real sequential depth. Filtering supports what the inbox read
  * path uses (eq, neq, in, is, gt/gte/lt/lte, not.is); everything else (or,
- * order, embedded filters) is ignored. Synthetic data only.
+ * order, embedded filters) is ignored. One embed is modelled, the
+ * INBOX_PREVIEW_EMBED preview read (`conversations` → `messages(...)` with
+ * `messages.<column>=eq.…`, `messages.order` and `messages.limit`).
+ * Synthetic data only.
  */
 
 export type FakeRow = Record<string, unknown>;
@@ -88,6 +91,47 @@ const RESERVED_PARAMS = new Set([
 	"columns",
 ]);
 
+// `select=id,messages!messages_conversation_id_fkey(...)` on conversations:
+// each row gets its messages, filtered by the `messages.<column>` params,
+// ordered by `messages.order` and cut at `messages.limit`.
+const MESSAGES_EMBED = /(^|,)\s*messages(![\w]+)?\(/;
+
+const attachMessagesEmbed = (
+	rows: FakeRow[],
+	messages: readonly FakeRow[],
+	params: URLSearchParams,
+): FakeRow[] => {
+	const filters = [...params.entries()].filter(
+		([key]) =>
+			key.startsWith("messages.") &&
+			key !== "messages.order" &&
+			key !== "messages.limit",
+	);
+	const [orderColumn, orderDirection] = (
+		params.get("messages.order") ?? ""
+	).split(".");
+	const limit = params.get("messages.limit");
+	return rows.map((row) => {
+		let children = messages.filter(
+			(message) =>
+				message.conversation_id === row.id &&
+				filters.every(([key, raw]) =>
+					matchesFilter(message, key.slice("messages.".length), raw),
+				),
+		);
+		if (orderColumn) {
+			children = [...children].sort((left, right) => {
+				const cmp = String(left[orderColumn] ?? "").localeCompare(
+					String(right[orderColumn] ?? ""),
+				);
+				return orderDirection === "desc" ? -cmp : cmp;
+			});
+		}
+		if (limit !== null) children = children.slice(0, Number(limit));
+		return { ...row, messages: children };
+	});
+};
+
 const json = (body: unknown, init: ResponseInit = {}) =>
 	new Response(JSON.stringify(body), {
 		...init,
@@ -164,6 +208,14 @@ export const createFakePostgrest = (options: {
 				offset,
 				limit === null ? undefined : offset + Number(limit),
 			);
+		}
+
+		if (
+			method === "GET" &&
+			resource === "conversations" &&
+			MESSAGES_EMBED.test(url.searchParams.get("select") ?? "")
+		) {
+			rows = attachMessagesEmbed(rows, tables.messages ?? [], url.searchParams);
 		}
 
 		const countHeader = {
