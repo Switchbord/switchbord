@@ -2,6 +2,17 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.213 — 2026-11-28
+
+### Performance
+
+- The website chat widget polls for new messages every 10 seconds per visible tab, and every 3 seconds while the chat is open. Each poll now waits for fewer database round trips:
+  - The widget and its channel are loaded in one request instead of two.
+  - After the session is found, its conversation and visitor are read at the same time instead of one after the other.
+  - When the widget requires a verified identity, the session is read once per request instead of twice.
+
+  A poll now waits for 4 sequential database requests. Before, it waited for 6, or 9 when the widget requires a verified identity. Session token checks, slug and channel checks and the identity check are unchanged.
+
 ## v0.18.207 — 2026-11-28
 
 ### Changed
