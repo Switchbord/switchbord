@@ -2,9 +2,11 @@
 /**
  * BORD-1097 (I1) / BORD-1088 (T2): request-shape budgets for the inbox.
  *
- * Runs the real /inbox page loader + AppShell loader and the real inbox route
- * handlers against the real @repo/database adapters and supabase-js, with a
- * fake PostgREST behind a stubbed fetch (fixed latency per call). The request
+ * Runs the real /inbox page loader + AppShell loader, other AppShell pages
+ * (settings-auth / journey-auth pages, the /settings layout) and the real
+ * inbox route handlers against the real @repo/database adapters and
+ * supabase-js, with a fake PostgREST behind a stubbed fetch (fixed latency
+ * per call). The request
  * scope counts Supabase calls and the longest chain of time-sequential calls
  * ("waves"). GoTrue (auth()) is mocked as one counted call per invocation.
  *
@@ -16,7 +18,9 @@ import { getSettingsOverview } from "@repo/database";
 import { clearAllTtlReadCaches } from "@repo/database/read-cache";
 import {
 	createRequestScope,
+	getRequestScope,
 	type RequestScope,
+	type RequestScopeSnapshot,
 	runInRequestScope,
 	snapshotRequestScope,
 } from "@repo/database/request-scope";
@@ -30,6 +34,7 @@ import {
 	it,
 	vi,
 } from "vitest";
+import { shouldShowGettingStartedFlow } from "@/lib/onboarding-access";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 import { createFakePostgrest, type FakeRow } from "./fake-postgrest";
 
@@ -69,6 +74,25 @@ vi.mock("@repo/auth/server", async () => {
 	};
 });
 
+// Server Component render model for the page scenarios: React cache() is
+// per render (one store per page scenario) and a passthrough outside a render
+// (route handlers), as in Next.js. Only lib/request-scope.ts uses cache().
+const renderCache = vi.hoisted(() => ({
+	store: null as Map<unknown, unknown> | null,
+}));
+vi.mock("react", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("react")>();
+	const cache =
+		<A extends unknown[], R>(fn: (...args: A) => R) =>
+		(...args: A): R => {
+			const store = renderCache.store;
+			if (!store || args.length > 0) return fn(...args);
+			if (!store.has(fn)) store.set(fn, fn(...args));
+			return store.get(fn) as R;
+		};
+	return { ...actual, cache };
+});
+
 vi.mock("@repo/database", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("@repo/database")>();
 	return {
@@ -92,7 +116,7 @@ vi.mock("@repo/analytics/server", () => ({
 
 // Pure onboarding gate (no I/O): keep the synthetic workspace on /inbox.
 vi.mock("@/lib/onboarding-access", () => ({
-	shouldShowGettingStartedFlow: () => false,
+	shouldShowGettingStartedFlow: vi.fn(() => false),
 }));
 
 // Pass-through spies: count how often the request loads access/settings.
@@ -316,6 +340,42 @@ const loadInbox = async (scenario: string) => {
 		// Run AppShell's loader as the RSC render would, in the same request.
 		await element.type(element.props);
 	});
+};
+
+type ServerElement = {
+	readonly type: (props: unknown) => Promise<unknown>;
+	readonly props: unknown;
+};
+
+/**
+ * One page request as the RSC render runs it, in one simulated render: the
+ * page (or layout) loader, the AppShell element it returns, the shell's async
+ * OnboardingRecoveryAlert child, then `after` (e.g. the page inside a layout).
+ * `atShell` is the page + AppShell shape on its own.
+ */
+const loadPage = async (
+	scenario: string,
+	render: () => Promise<unknown>,
+	after?: () => Promise<unknown>,
+) => {
+	let atShell: RequestScopeSnapshot | undefined;
+	const m = await measure(scenario, async () => {
+		renderCache.store = new Map();
+		try {
+			const element = (await render()) as ServerElement;
+			await element.type(element.props);
+			const scope = getRequestScope();
+			atShell = scope ? snapshotRequestScope(scope) : undefined;
+			const { OnboardingRecoveryAlert } = await import(
+				"@/components/onboarding-recovery-alert"
+			);
+			await OnboardingRecoveryAlert();
+			await after?.();
+		} finally {
+			renderCache.store = null;
+		}
+	});
+	return { ...m, atShell };
 };
 
 // Module graph is large (page, AppShell, adapters): import once up front so
@@ -877,5 +937,201 @@ describe("inbox request shape budgets (BORD-1097)", () => {
 		expect(m.calls).toBeLessThanOrEqual(2);
 		expect(m.backgroundCalls).toBeLessThanOrEqual(5);
 		expect(tableCalls("templates")).toBe(0);
+	});
+});
+
+describe("AppShell page request shape (BORD-1097 follow-up)", () => {
+	const loadCounts = () => ({
+		auth: vi.mocked(auth).mock.calls.length,
+		access: vi.mocked(resolveOperatorWorkspaceAccessForRequest).mock.calls
+			.length,
+		overview: vi.mocked(getSettingsOverview).mock.calls.length,
+	});
+	const runtimeCountCalls = () =>
+		tableCalls("outbox_jobs") +
+		tableCalls("webhook_events") +
+		tableCalls("campaigns");
+
+	afterEach(() => {
+		vi.mocked(shouldShowGettingStartedFlow).mockReturnValue(false);
+	});
+
+	it("/journeys: page + AppShell + recovery alert authenticate once", async () => {
+		const { default: JourneysPage } = await import("@/app/journeys/page");
+		const m = await loadPage("/journeys (page + AppShell + alert)", () =>
+			JourneysPage(),
+		);
+		// BEFORE: page + AppShell 18 calls / 10 waves (getUser ×2, access ×2,
+		// overview ×1); with OnboardingRecoveryAlert 31 calls / 16 waves
+		// (getUser ×3, access ×3, overview ×2).
+		expect(m.atShell?.supabaseCalls).toBeLessThanOrEqual(16);
+		expect(m.atShell?.supabaseWaves).toBeLessThanOrEqual(6);
+		// The alert reuses AppShell's lookups: nothing new.
+		expect(m.calls).toBe(m.atShell?.supabaseCalls);
+		expect(m.waves).toBe(m.atShell?.supabaseWaves);
+		expect(loadCounts()).toEqual({ auth: 1, access: 1, overview: 1 });
+		// Every preloaded read is used by AppShell (none left over).
+		expect(m.backgroundCalls).toBe(0);
+		expect(tableCalls("journeys")).toBe(1);
+	});
+
+	it("/journeys/[id]: requireJourneyAccess shares auth and access with AppShell", async () => {
+		const journeyId = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+		fake.tables.journeys = [
+			{
+				id: journeyId,
+				workspace_id: WORKSPACE_ID,
+				name: "Welcome journey",
+				description: null,
+				trigger: "manual",
+				version: 1,
+				status: "draft",
+				definition: null,
+				last_published_at: null,
+				created_by: USER_ID,
+				created_at: iso(1000),
+				updated_at: iso(1000),
+			},
+		];
+		const { default: JourneyEditorPage } = await import(
+			"@/app/journeys/[id]/page"
+		);
+		const m = await loadPage("/journeys/[id] (page + AppShell)", () =>
+			JourneyEditorPage({ params: Promise.resolve({ id: journeyId }) }),
+		);
+		// BEFORE: getUser ×2, access ×2 for page + AppShell (journey-auth
+		// called both directly). This AppShell is noPadding (no alert in the
+		// real tree); the alert run here only shows it would cost nothing.
+		expect(loadCounts()).toEqual({ auth: 1, access: 1, overview: 1 });
+		expect(m.atShell?.supabaseCalls).toBeLessThanOrEqual(16);
+		expect(m.atShell?.supabaseWaves).toBeLessThanOrEqual(6);
+		expect(m.backgroundCalls).toBe(0);
+	});
+
+	it("/settings layout + AppShell + recovery alert + a settings page load each lookup once", async () => {
+		const { default: SettingsLayoutRoute } = await import(
+			"@/app/settings/layout"
+		);
+		const { default: SettingsGeneralPage } = await import(
+			"@/app/settings/general/page"
+		);
+		const m = await loadPage(
+			"/settings/general (layout + AppShell + alert + page)",
+			() => SettingsLayoutRoute({ children: null }),
+			() => SettingsGeneralPage(),
+		);
+		// BEFORE: layout + AppShell 31 calls / 13 waves (getUser ×2, access ×2,
+		// overview ×2, getRuntimeStatus' 3 count=exact queries); 44 / 19 with
+		// the alert, plus the page's own auth + access.
+		expect(m.atShell?.supabaseCalls).toBeLessThanOrEqual(15);
+		expect(m.atShell?.supabaseWaves).toBeLessThanOrEqual(6);
+		expect(m.calls).toBe(m.atShell?.supabaseCalls);
+		expect(loadCounts()).toEqual({ auth: 1, access: 1, overview: 1 });
+		expect(runtimeCountCalls()).toBe(0);
+		expect(m.backgroundCalls).toBe(0);
+	});
+
+	it("/settings layout with the inbox TTL cache on still reads the overview fresh, once", async () => {
+		vi.stubEnv("INBOX_SETTINGS_CACHE_TTL_MS", "15000");
+		const { default: SettingsLayoutRoute } = await import(
+			"@/app/settings/layout"
+		);
+		const { default: SettingsGeneralPage } = await import(
+			"@/app/settings/general/page"
+		);
+		// Warm the TTL cache the way /inbox does.
+		await loadInbox("/inbox load, TTL cache on (warms settings cache)");
+		vi.mocked(getSettingsOverview).mockClear();
+		await loadPage(
+			"/settings/general, TTL cache on",
+			() => SettingsLayoutRoute({ children: null }),
+			() => SettingsGeneralPage(),
+		);
+		// A settings save must show on the next render: the layout does not
+		// take the overview from the inbox cache, and AppShell, the alert and
+		// the page reuse the layout's fresh read.
+		expect(vi.mocked(getSettingsOverview)).toHaveBeenCalledTimes(1);
+	});
+
+	it("with the inbox TTL cache on, the fresh /settings read replaces the cached overview for later pages", async () => {
+		vi.stubEnv("INBOX_SETTINGS_CACHE_TTL_MS", "15000");
+		const { default: SettingsLayoutRoute } = await import(
+			"@/app/settings/layout"
+		);
+		const { OnboardingRecoveryAlert } = await import(
+			"@/components/onboarding-recovery-alert"
+		);
+		// /inbox caches the pre-save overview for one TTL.
+		await loadInbox("/inbox load, TTL cache on (caches the overview)");
+		// A settings save lands (synthetic rename), then Settings re-renders.
+		const workspaceRow = fake.tables.workspaces?.[0];
+		if (!workspaceRow) throw new Error("fixture has no workspace");
+		workspaceRow.name = "Renamed after a settings save";
+		await loadPage("/settings after a save, TTL cache on", () =>
+			SettingsLayoutRoute({ children: null }),
+		);
+		vi.mocked(getSettingsOverview).mockClear();
+		// Next request on another page: AppShell and OnboardingRecoveryAlert
+		// read the TTL-cached overview.
+		const { getRequestSettingsOverview } = await import("@/lib/request-scope");
+		const overview = await runInRequestScope(
+			createRequestScope("next page after the save"),
+			async () => {
+				await OnboardingRecoveryAlert();
+				return getRequestSettingsOverview(WORKSPACE_ID);
+			},
+		);
+		// BEFORE: the inbox's pre-save overview, for up to one TTL.
+		expect(overview.workspace.name).toBe("Renamed after a settings save");
+		expect(vi.mocked(getSettingsOverview)).not.toHaveBeenCalled();
+	});
+
+	it("/settings/getting-started renders inside the layout's AppShell, not a second one", async () => {
+		vi.mocked(shouldShowGettingStartedFlow).mockReturnValue(true);
+		const { default: SettingsLayoutRoute } = await import(
+			"@/app/settings/layout"
+		);
+		const { default: GettingStartedPage } = await import(
+			"@/app/settings/getting-started/page"
+		);
+		const { AppShell } = await import("@/components/app-shell");
+		let page: ServerElement | undefined;
+		const m = await loadPage(
+			"/settings/getting-started (layout + AppShell + alert + page)",
+			() => SettingsLayoutRoute({ children: null }),
+			async () => {
+				page = (await GettingStartedPage()) as unknown as ServerElement;
+			},
+		);
+		expect(page?.type).not.toBe(AppShell);
+		// BEFORE: a second AppShell plus its own auth, access, overview and
+		// getRuntimeStatus on top of the layout's.
+		expect(loadCounts()).toEqual({ auth: 1, access: 1, overview: 1 });
+		expect(runtimeCountCalls()).toBe(0);
+		expect(m.calls).toBeLessThanOrEqual(15);
+		expect(m.backgroundCalls).toBe(0);
+	});
+
+	it("route handlers: no AppShell preload, and auth stays per call", async () => {
+		const { GET } = await import("@/app/api/tags/route");
+		// Route handlers run outside a render and outside a request scope:
+		// React cache() is a passthrough there, so nothing is shared.
+		const first = await GET();
+		const second = await GET();
+		await new Promise((resolve) => setTimeout(resolve, LATENCY_MS * 10));
+		expect(first.status).toBe(200);
+		expect(second.status).toBe(200);
+		expect(vi.mocked(auth)).toHaveBeenCalledTimes(2);
+		expect(
+			vi.mocked(resolveOperatorWorkspaceAccessForRequest),
+		).toHaveBeenCalledTimes(2);
+		// Only access (memberships) and the route's own read, per request.
+		expect(fake.calls.map((call) => call.table)).toEqual([
+			"workspace_members",
+			"tags",
+			"workspace_members",
+			"tags",
+		]);
+		expect(vi.mocked(getSettingsOverview)).not.toHaveBeenCalled();
 	});
 });

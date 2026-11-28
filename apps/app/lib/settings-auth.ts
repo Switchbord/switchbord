@@ -1,6 +1,9 @@
-import { auth } from "@repo/auth/server";
 import type { WorkspaceMemberRole } from "@repo/domain";
-import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
+import {
+	getRequestAuth,
+	getRequestOperatorAccess,
+	preloadAppShellForPage,
+} from "@/lib/request-scope";
 import {
 	hasWorkspaceFeatureAccess,
 	type WorkspaceFeature,
@@ -20,18 +23,28 @@ const allowedAccessManagementRoles = new Set<WorkspaceMemberRole>([
 const allowedBillingRoles = new Set<WorkspaceMemberRole>(["owner", "billing"]);
 
 type MembershipOptions = { readonly existingMembershipOnly: true };
+/**
+ * `preloadAppShell: false` for a page that renders no AppShell, so it does
+ * not start AppShell's reads (see preloadAppShellForPage).
+ */
+type PageOptions = { readonly preloadAppShell?: false };
 
+/**
+ * Auth and access come from the request memo (BORD-1097), so a page, its
+ * layout and AppShell resolve them once per render. In route handlers the
+ * memo lasts one call (React cache() is a passthrough there), as before.
+ */
 const requireAuthorizedRole = async (
 	allowedRoles: ReadonlySet<WorkspaceMemberRole>,
-	options?: MembershipOptions,
+	options?: Partial<MembershipOptions> & PageOptions,
 ) => {
-	const authState = await auth();
+	const authState = await getRequestAuth();
 
 	if (!authState.userId) {
 		throw new Error("unauthenticated");
 	}
 
-	const access = await resolveOperatorWorkspaceAccessForRequest({
+	const access = await getRequestOperatorAccess({
 		userId: authState.userId,
 		existingMembershipOnly: options?.existingMembershipOnly,
 		email: authState.user?.email,
@@ -49,6 +62,14 @@ const requireAuthorizedRole = async (
 		throw new Error("forbidden");
 	}
 
+	if (options?.preloadAppShell !== false) {
+		preloadAppShellForPage({
+			workspaceId: access.workspace.id,
+			userId: authState.userId,
+			email: authState.user?.email ?? null,
+		});
+	}
+
 	return {
 		role,
 		userId: authState.userId,
@@ -62,7 +83,7 @@ export const requireSettingsAccess = async () => {
 
 export const requireWorkspaceFeatureAccess = async (
 	feature: WorkspaceFeature,
-	options?: MembershipOptions,
+	options?: Partial<MembershipOptions> & PageOptions,
 ) => {
 	const session = await requireAuthorizedRole(allowedSettingsRoles, options);
 	if (!hasWorkspaceFeatureAccess(session.role, feature)) {
@@ -77,8 +98,8 @@ export const requireWorkspaceSettingsAccess = async () =>
 export const requireChannelConfigAccess = async (options?: MembershipOptions) =>
 	requireWorkspaceFeatureAccess("channelConfig", options);
 
-export const requireTemplateManagementAccess = async () =>
-	requireWorkspaceFeatureAccess("templateManagement");
+export const requireTemplateManagementAccess = async (options?: PageOptions) =>
+	requireWorkspaceFeatureAccess("templateManagement", options);
 
 export const requireCampaignLaunchAccess = async () =>
 	requireWorkspaceFeatureAccess("campaignLaunch");

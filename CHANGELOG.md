@@ -2,6 +2,20 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.223 — 2026-11-28
+
+### Performance
+
+- Campaigns, Contacts, Journeys, Templates, Insights, Operations, Agents, Workflows and the other pages with the app sidebar now sign you in and check your workspace access once per page load, not two or three times. The sidebar and the "finish setup" reminder reuse the page's lookups, and its profile, workspace list and settings reads start alongside the page's own data. /journeys goes from 31 database and sign-in calls in 16 sequential steps to 16 calls in 6.
+- Every Settings page loads about a third of what it did: sign-in, access and the settings overview once each (they ran two or three times), and no more queue, webhook and campaign counts that the page never showed. Layout and sidebar go from 44 calls in 19 sequential steps to 15 calls in 6.
+- User settings and Welcome no longer run those counts either, and User settings reads your profile once.
+
+### Fixed
+
+- Getting Started showed a second sidebar and header inside the Settings page. It now renders inside Settings like every other section, with its title and the "Go to inbox" button at the top.
+- The warning about a deprecated `WHATSAPP_PROVIDER_API_VERSION` that conflicts with `WHATSAPP_META_API_VERSION` is now logged once per process, not on every page render, health check and send. The worker picks this up on its next deploy.
+- With the optional `INBOX_SETTINGS_CACHE_TTL_MS` cache on, a settings save no longer shows the old settings on other pages (sidebar, setup reminder, inbox) for up to 30 seconds. Opening Settings refreshes the cached copy.
+
 ## v0.18.222 — 2026-11-28
 
 ### Fixed

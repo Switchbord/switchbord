@@ -1,20 +1,29 @@
-import { auth } from "@repo/auth/server";
-import { getRuntimeStatus, getSettingsOverview } from "@repo/database";
 import { Button } from "@repo/design-system/components/ui/button";
 import type { Route } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { AppShell } from "@/components/app-shell";
 import { shouldShowGettingStartedFlow } from "@/lib/onboarding-access";
-import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
+import {
+	getRequestAuth,
+	getRequestFreshSettingsOverview,
+	getRequestOperatorAccess,
+} from "@/lib/request-scope";
 import { WelcomeWizard } from "../../welcome/welcome-wizard";
 
+/**
+ * Rendered inside the /settings layout, which already provides AppShell (with
+ * Settings › Getting started breadcrumbs). Auth, access and the settings
+ * overview come from the request memo the layout fills (BORD-1097).
+ */
 const GettingStartedPage = async () => {
-	const authState = await auth();
+	const [authState, t] = await Promise.all([
+		getRequestAuth(),
+		getTranslations("gettingStarted"),
+	]);
 	if (!authState.userId) redirect("/sign-in" as Route);
 
-	const access = await resolveOperatorWorkspaceAccessForRequest({
+	const access = await getRequestOperatorAccess({
 		userId: authState.userId,
 		email: authState.user?.email,
 		emailConfirmed: Boolean(authState.user?.email_confirmed_at),
@@ -28,7 +37,9 @@ const GettingStartedPage = async () => {
 		redirect("/pending-access?reason=pending" as Route);
 	}
 
-	const settingsOverview = await getSettingsOverview(access.workspace.id);
+	const settingsOverview = await getRequestFreshSettingsOverview(
+		access.workspace.id,
+	);
 	const shouldShowFlow = shouldShowGettingStartedFlow({
 		role: access.role,
 		onboardingComplete: settingsOverview.onboarding.complete,
@@ -37,9 +48,6 @@ const GettingStartedPage = async () => {
 	if (!shouldShowFlow) {
 		redirect("/inbox" as Route);
 	}
-
-	const t = await getTranslations("gettingStarted");
-	const runtimeStatus = await getRuntimeStatus(access.workspace.id);
 
 	// Webhook URL — always use the API subdomain, never the marketing/web URL.
 	// Include the workspace ID for multi-tenant routing (?w=WORKSPACE_ID).
@@ -50,26 +58,22 @@ const GettingStartedPage = async () => {
 	const demoMode = process.env.SWITCHBORD_DEMO_MODE === "1";
 
 	return (
-		<AppShell
-			breadcrumbs={[
-				{ label: t("breadcrumbs.settings"), href: "/settings" as Route },
-				{ label: t("breadcrumbs.current") },
-			]}
-			actions={
+		<div className="flex w-full min-w-0 flex-col gap-6">
+			<div className="flex flex-wrap items-start justify-between gap-3">
+				<div className="space-y-1">
+					<h1 className="text-xl font-semibold tracking-tight">{t("title")}</h1>
+					<p className="text-sm text-muted-foreground">{t("description")}</p>
+				</div>
 				<Button asChild variant="outline">
 					<Link href={"/inbox" as Route}>{t("actions.goToInbox")}</Link>
 				</Button>
-			}
-			description={t("description")}
-			runtimeStatus={runtimeStatus}
-			title={t("title")}
-		>
+			</div>
 			<WelcomeWizard
 				demoMode={demoMode}
 				webhookUrl={webhookUrl}
 				workspaceId={access.workspace.id}
 			/>
-		</AppShell>
+		</div>
 	);
 };
 

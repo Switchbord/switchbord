@@ -1441,10 +1441,6 @@
 	"gettingStarted": {
 		"title": "Primi passi",
 		"description": "Passa da zero a un messaggio hello_world consegnato in meno di cinque minuti.",
-		"breadcrumbs": {
-			"settings": "Impostazioni",
-			"current": "Primi passi"
-		},
 		"actions": {
 			"goToInbox": "Vai alla inbox"
 		}

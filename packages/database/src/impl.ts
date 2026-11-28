@@ -82,6 +82,7 @@ import {
 	listInboxFlagRules as listInboxFlagRulesRaw,
 	updateInboxFlagRule as updateInboxFlagRuleRaw,
 } from "./adapters/inbox-flags";
+import { resolveEffectiveProviderApiVersion } from "./adapters/shared";
 import {
 	sendTransactionalTemplateInSupabase,
 	type TransactionalTemplateSendInput,
@@ -1152,16 +1153,19 @@ export const getRuntimeStatus = async (
 };
 
 /**
- * BORD-1097 (API-08): build + environment only, no database reads. AppShell
- * renders only these two fields, so /inbox no longer runs getRuntimeStatus'
- * three count=exact queries (outbox_jobs, webhook_events, campaigns).
+ * BORD-1097 (API-08): the env-derived part of RuntimeStatus, no database
+ * reads. AppShell renders build + environment and the settings layout needs
+ * the provider API version, so neither runs getRuntimeStatus' workspace
+ * lookup and three count=exact queries (outbox_jobs, webhook_events,
+ * campaigns). `providerApiVersion` is the same value getRuntimeStatus returns.
  */
 export const getRuntimeIdentity = (): Pick<
 	RuntimeStatus,
-	"buildVersion" | "environment"
+	"buildVersion" | "environment" | "providerApiVersion"
 > => ({
 	buildVersion: resolveBuildVersion(),
 	environment: detectRuntimeEnvironment(),
+	providerApiVersion: resolveEffectiveProviderApiVersion(),
 });
 
 export const getWorkspaceContext = async (

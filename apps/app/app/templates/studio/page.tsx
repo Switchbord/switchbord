@@ -2,7 +2,8 @@ import { TemplateStudio } from "@/components/template-studio";
 import { requireTemplateManagementAccess } from "@/lib/settings-auth";
 
 export default async function TemplateStudioPage() {
-	await requireTemplateManagementAccess();
+	// Full-screen studio without AppShell: nothing to preload for it.
+	await requireTemplateManagementAccess({ preloadAppShell: false });
 
 	return (
 		<div className="flex h-[calc(100vh-4rem)] flex-col">

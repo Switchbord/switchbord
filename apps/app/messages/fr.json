@@ -1441,10 +1441,6 @@
 	"gettingStarted": {
 		"title": "Démarrage",
 		"description": "Passez de zéro à un message hello_world livré en moins de cinq minutes.",
-		"breadcrumbs": {
-			"settings": "Paramètres",
-			"current": "Démarrage"
-		},
 		"actions": {
 			"goToInbox": "Aller à la boîte de réception"
 		}
