@@ -30,6 +30,7 @@ import {
 	type PhoneRoutingClaimCheck,
 	PhoneRoutingConflictError,
 	preparePhoneNumberRoutingClaim,
+	restoreReleasedPhoneRoute,
 	type VerifiedPhoneOwnership,
 	writePhoneNumberRouting,
 } from "./phone-number-routing-claim";
@@ -464,50 +465,75 @@ const throwIfRoutingTriggerConflict = async (
 };
 
 /**
- * The explicit move of a released number: a structured log line for
- * operators, and an audit entry in both workspaces (neither entry names the
- * other workspace).
+ * The explicit move of a released number, in three steps:
+ *  1. as soon as the guarded delete succeeded: the previous owner's audit
+ *     entry and a structured log line (`phone_routing.released`);
+ *  2. the claimant's channel and routing writes (`run`);
+ *  3. on success the claimant's audit entry (`phone_routing.moved`); on any
+ *     failure the released row is put back (restoreReleasedPhoneRoute), so a
+ *     failed move never leaves the number unrouted, and the previous owner's
+ *     audit records that.
+ * Neither workspace's audit entry names the other workspace.
  */
-const recordPhoneRoutingMove = async (
+const claimWithReleasedRoute = async <T>(
 	admin: SupabaseClient<Database>,
-	input: {
-		readonly workspaceId: string;
-		readonly channelId: string;
-		readonly phoneNumberId: string;
-		readonly claim: PhoneRoutingClaimCheck;
-	},
-) => {
-	if (input.claim.kind !== "moved") return;
-	console.warn(
-		JSON.stringify({
-			event: "phone_routing.moved",
-			phone_number_id: input.phoneNumberId,
-			from_workspace_id: input.claim.fromWorkspaceId,
-			from_channel_id: input.claim.fromChannelId,
-			to_workspace_id: input.workspaceId,
-			to_channel_id: input.channelId,
-		}),
-	);
+	claim: PhoneRoutingClaimCheck,
+	input: { readonly workspaceId: string; readonly phoneNumberId: string },
+	run: () => Promise<{ readonly value: T; readonly channelId: string }>,
+): Promise<T> => {
+	if (claim.kind !== "moved") return (await run()).value;
+	const log = (event: string, extra: Record<string, unknown> = {}) =>
+		console.warn(
+			JSON.stringify({
+				event,
+				phone_number_id: input.phoneNumberId,
+				from_workspace_id: claim.fromWorkspaceId,
+				from_channel_id: claim.fromChannelId,
+				to_workspace_id: input.workspaceId,
+				...extra,
+			}),
+		);
+	log("phone_routing.released");
 	await writeAuditLogInSupabase(admin, {
-		workspaceId: input.workspaceId,
-		action: "settings.channel.phone_routing_claimed",
-		resourceType: "channel",
-		resourceId: input.channelId,
-		details: {
-			phoneNumberId: input.phoneNumberId,
-			movedFromReleasedRoute: true,
-		},
-	});
-	await writeAuditLogInSupabase(admin, {
-		workspaceId: input.claim.fromWorkspaceId,
+		workspaceId: claim.fromWorkspaceId,
 		action: "settings.channel.phone_routing_released",
 		resourceType: "channel",
-		resourceId: input.claim.fromChannelId,
+		resourceId: claim.fromChannelId,
 		details: {
 			phoneNumberId: input.phoneNumberId,
 			reason: "claimed_by_verified_waba_owner",
 		},
 	});
+	let result: { readonly value: T; readonly channelId: string };
+	try {
+		result = await run();
+	} catch (error) {
+		const restored = await restoreReleasedPhoneRoute(
+			admin,
+			claim.released,
+		).catch(() => "failed" as const);
+		log("phone_routing.release_reverted", { restored });
+		await writeAuditLogInSupabase(admin, {
+			workspaceId: claim.fromWorkspaceId,
+			action: "settings.channel.phone_routing_release_reverted",
+			resourceType: "channel",
+			resourceId: claim.fromChannelId,
+			details: { phoneNumberId: input.phoneNumberId, restored },
+		});
+		throw error;
+	}
+	log("phone_routing.moved", { to_channel_id: result.channelId });
+	await writeAuditLogInSupabase(admin, {
+		workspaceId: input.workspaceId,
+		action: "settings.channel.phone_routing_claimed",
+		resourceType: "channel",
+		resourceId: result.channelId,
+		details: {
+			phoneNumberId: input.phoneNumberId,
+			movedFromReleasedRoute: true,
+		},
+	});
+	return result.value;
 };
 
 type ChannelIdentitySnapshot = {
@@ -863,56 +889,59 @@ export const createWorkspaceChannel = async (
 	});
 	throwIfRoutingConflict(claim);
 
-	// biome-ignore lint/suspicious/noExplicitAny: channel_type may lag generated types
-	const insert = await (admin as any)
-		.from("channels")
-		.insert({
-			workspace_id: input.workspaceId,
-			provider: "meta_whatsapp_cloud",
-			channel_type: input.channelType ?? "production",
-			display_name: input.displayName,
-			phone_number_id: input.phoneNumberId,
-			waba_id: input.wabaId,
-			phone_number_e164:
-				normalizeChannelE164(input.phoneNumberE164) ?? PLACEHOLDER_CHANNEL_E164,
-			is_active: input.isActive ?? true,
-		})
-		.select("id")
-		.single();
-	await throwIfRoutingTriggerConflict(admin, insert.error, input);
-
-	const channelId = expectData(
-		insert.data,
-		insert.error,
-		"create workspace channel",
-	).id;
-	await ensureWhatsappProviderAccountForChannel(admin, {
-		workspaceId: input.workspaceId,
-		channelId,
-		wabaId: input.wabaId,
-		displayName: input.displayName,
-	});
-	const routing = await writePhoneNumberRouting(admin, {
-		workspaceId: input.workspaceId,
-		channelId,
-		phoneNumberId: input.phoneNumberId,
-		wabaId: input.wabaId,
-		displayPhoneNumber: input.phoneNumberE164,
-		isActive: input.isActive ?? true,
-	});
-	if (routing.kind === "conflict") {
-		await discardCreatedChannel(admin, {
-			workspaceId: input.workspaceId,
-			channelId,
-		});
-		throw new PhoneRoutingConflictError(routing.reason);
-	}
-	await recordPhoneRoutingMove(admin, {
-		workspaceId: input.workspaceId,
-		channelId,
-		phoneNumberId: input.phoneNumberId,
+	const channelId = await claimWithReleasedRoute(
+		admin,
 		claim,
-	});
+		input,
+		async () => {
+			// biome-ignore lint/suspicious/noExplicitAny: channel_type may lag generated types
+			const insert = await (admin as any)
+				.from("channels")
+				.insert({
+					workspace_id: input.workspaceId,
+					provider: "meta_whatsapp_cloud",
+					channel_type: input.channelType ?? "production",
+					display_name: input.displayName,
+					phone_number_id: input.phoneNumberId,
+					waba_id: input.wabaId,
+					phone_number_e164:
+						normalizeChannelE164(input.phoneNumberE164) ??
+						PLACEHOLDER_CHANNEL_E164,
+					is_active: input.isActive ?? true,
+				})
+				.select("id")
+				.single();
+			await throwIfRoutingTriggerConflict(admin, insert.error, input);
+
+			const createdId = expectData(
+				insert.data,
+				insert.error,
+				"create workspace channel",
+			).id;
+			await ensureWhatsappProviderAccountForChannel(admin, {
+				workspaceId: input.workspaceId,
+				channelId: createdId,
+				wabaId: input.wabaId,
+				displayName: input.displayName,
+			});
+			const routing = await writePhoneNumberRouting(admin, {
+				workspaceId: input.workspaceId,
+				channelId: createdId,
+				phoneNumberId: input.phoneNumberId,
+				wabaId: input.wabaId,
+				displayPhoneNumber: input.phoneNumberE164,
+				isActive: input.isActive ?? true,
+			});
+			if (routing.kind === "conflict") {
+				await discardCreatedChannel(admin, {
+					workspaceId: input.workspaceId,
+					channelId: createdId,
+				});
+				throw new PhoneRoutingConflictError(routing.reason);
+			}
+			return { value: createdId, channelId: createdId };
+		},
+	);
 
 	return readWorkspaceChannelRow(admin, {
 		workspaceId: input.workspaceId,
@@ -955,89 +984,94 @@ export const updateWorkspaceChannel = async (
 				verifiedOwnership: input.verifiedPhoneOwnership,
 			});
 	throwIfRoutingConflict(claim);
-	const providerAccount = await ensureWhatsappProviderAccountForChannel(admin, {
-		workspaceId: input.workspaceId,
-		channelId: input.channelId,
-		wabaId: nextWabaId,
-		displayName: input.displayName ?? existing.display_name,
-	});
-
-	const updatePayload: {
-		display_name?: string;
-		phone_number_id?: string;
-		waba_id?: string;
-		phone_number_e164?: string;
-		channel_type?: "test" | "production";
-		is_active?: boolean;
-		provider_account_id?: string | null;
-	} = {
-		...(input.displayName !== undefined
-			? { display_name: input.displayName }
-			: {}),
-		...(input.phoneNumberId !== undefined
-			? { phone_number_id: input.phoneNumberId }
-			: {}),
-		...(input.wabaId !== undefined ? { waba_id: input.wabaId } : {}),
-		...(input.phoneNumberE164 !== undefined
-			? { phone_number_e164: input.phoneNumberE164 }
-			: {}),
-		...(input.channelType !== undefined
-			? { channel_type: input.channelType }
-			: {}),
-		...(input.isActive !== undefined ? { is_active: input.isActive } : {}),
-		provider_account_id: providerAccount.id,
-	};
-
-	// biome-ignore lint/suspicious/noExplicitAny: channel_type may lag generated types
-	const update = await (admin as any)
-		.from("channels")
-		.update(updatePayload)
-		.eq("id", input.channelId)
-		.eq("workspace_id", input.workspaceId);
-
-	if (update.error) {
-		await throwIfRoutingTriggerConflict(admin, update.error, {
-			workspaceId: input.workspaceId,
-			phoneNumberId: nextPhoneNumberId,
-		});
-		throw new Error(`update workspace channel: ${update.error.message}`);
-	}
-
-	if (releasing) {
-		await deactivatePhoneNumberRouting(admin, {
-			workspaceId: input.workspaceId,
-			channelId: input.channelId,
-			phoneNumberId: nextPhoneNumberId,
-		});
-	} else {
-		const routing = await writePhoneNumberRouting(admin, {
-			workspaceId: input.workspaceId,
-			channelId: input.channelId,
-			phoneNumberId: nextPhoneNumberId,
-			wabaId: nextWabaId,
-			displayPhoneNumber: nextPhoneNumberE164,
-			isActive: nextIsActive,
-		});
-		if (routing.kind === "conflict") {
-			await restoreChannelIdentity(admin, {
-				workspaceId: input.workspaceId,
-				channelId: input.channelId,
-				previous: {
-					phone_number_id: existing.phone_number_id,
-					waba_id: existing.waba_id,
-					phone_number_e164: existing.phone_number_e164,
-					is_active: existing.is_active,
+	await claimWithReleasedRoute(
+		admin,
+		claim,
+		{ workspaceId: input.workspaceId, phoneNumberId: nextPhoneNumberId },
+		async () => {
+			const providerAccount = await ensureWhatsappProviderAccountForChannel(
+				admin,
+				{
+					workspaceId: input.workspaceId,
+					channelId: input.channelId,
+					wabaId: nextWabaId,
+					displayName: input.displayName ?? existing.display_name,
 				},
-			});
-			throw new PhoneRoutingConflictError(routing.reason);
-		}
-		await recordPhoneRoutingMove(admin, {
-			workspaceId: input.workspaceId,
-			channelId: input.channelId,
-			phoneNumberId: nextPhoneNumberId,
-			claim,
-		});
-	}
+			);
+
+			const updatePayload: {
+				display_name?: string;
+				phone_number_id?: string;
+				waba_id?: string;
+				phone_number_e164?: string;
+				channel_type?: "test" | "production";
+				is_active?: boolean;
+				provider_account_id?: string | null;
+			} = {
+				...(input.displayName !== undefined
+					? { display_name: input.displayName }
+					: {}),
+				...(input.phoneNumberId !== undefined
+					? { phone_number_id: input.phoneNumberId }
+					: {}),
+				...(input.wabaId !== undefined ? { waba_id: input.wabaId } : {}),
+				...(input.phoneNumberE164 !== undefined
+					? { phone_number_e164: input.phoneNumberE164 }
+					: {}),
+				...(input.channelType !== undefined
+					? { channel_type: input.channelType }
+					: {}),
+				...(input.isActive !== undefined ? { is_active: input.isActive } : {}),
+				provider_account_id: providerAccount.id,
+			};
+
+			// biome-ignore lint/suspicious/noExplicitAny: channel_type may lag generated types
+			const update = await (admin as any)
+				.from("channels")
+				.update(updatePayload)
+				.eq("id", input.channelId)
+				.eq("workspace_id", input.workspaceId);
+
+			if (update.error) {
+				await throwIfRoutingTriggerConflict(admin, update.error, {
+					workspaceId: input.workspaceId,
+					phoneNumberId: nextPhoneNumberId,
+				});
+				throw new Error(`update workspace channel: ${update.error.message}`);
+			}
+
+			if (releasing) {
+				await deactivatePhoneNumberRouting(admin, {
+					workspaceId: input.workspaceId,
+					channelId: input.channelId,
+					phoneNumberId: nextPhoneNumberId,
+				});
+			} else {
+				const routing = await writePhoneNumberRouting(admin, {
+					workspaceId: input.workspaceId,
+					channelId: input.channelId,
+					phoneNumberId: nextPhoneNumberId,
+					wabaId: nextWabaId,
+					displayPhoneNumber: nextPhoneNumberE164,
+					isActive: nextIsActive,
+				});
+				if (routing.kind === "conflict") {
+					await restoreChannelIdentity(admin, {
+						workspaceId: input.workspaceId,
+						channelId: input.channelId,
+						previous: {
+							phone_number_id: existing.phone_number_id,
+							waba_id: existing.waba_id,
+							phone_number_e164: existing.phone_number_e164,
+							is_active: existing.is_active,
+						},
+					});
+					throw new PhoneRoutingConflictError(routing.reason);
+				}
+			}
+			return { value: undefined, channelId: input.channelId };
+		},
+	);
 	if (
 		existing.phone_number_id &&
 		existing.phone_number_id !== nextPhoneNumberId &&
@@ -1464,57 +1498,59 @@ export const updateChannelSettingsInSupabase = async (
 				verifiedOwnership: input.verifiedPhoneOwnership,
 			});
 			throwIfRoutingConflict(claim);
-			const inserted = await admin
-				.from("channels")
-				.insert({
-					workspace_id: workspaceId,
-					provider: "meta_whatsapp_cloud",
-					waba_id: input.wabaId,
-					phone_number_id: input.phoneNumberId,
-					phone_number_e164:
-						normalizeChannelE164(input.phoneNumberE164) ??
-						PLACEHOLDER_CHANNEL_E164,
-					display_name: input.displayName,
-					is_active: input.isActive,
-					...(input.autoReplyMode !== undefined
-						? { auto_reply_mode: input.autoReplyMode }
-						: {}),
-					...(input.autoReplyAgentId !== undefined
-						? { auto_reply_agent_id: input.autoReplyAgentId }
-						: {}),
-				})
-				.select("id")
-				.single();
-			if (inserted.error) {
-				await throwIfRoutingTriggerConflict(admin, inserted.error, {
-					workspaceId,
-					phoneNumberId: input.phoneNumberId,
-				});
-				throw new Error(`create channel: ${inserted.error.message}`);
-			}
-			// biome-ignore lint/style/noNonNullAssertion: insert + single guarantees data
-			const createdChannelId = inserted.data!.id;
-			const routing = await writePhoneNumberRouting(admin, {
-				workspaceId,
-				channelId: createdChannelId,
-				phoneNumberId: input.phoneNumberId,
-				wabaId: input.wabaId,
-				displayPhoneNumber: normalizeChannelE164(input.phoneNumberE164),
-				isActive: input.isActive,
-			});
-			if (routing.kind === "conflict") {
-				await discardCreatedChannel(admin, {
-					workspaceId,
-					channelId: createdChannelId,
-				});
-				throw new PhoneRoutingConflictError(routing.reason);
-			}
-			await recordPhoneRoutingMove(admin, {
-				workspaceId,
-				channelId: createdChannelId,
-				phoneNumberId: input.phoneNumberId,
+			await claimWithReleasedRoute(
+				admin,
 				claim,
-			});
+				{ workspaceId, phoneNumberId: input.phoneNumberId },
+				async () => {
+					const inserted = await admin
+						.from("channels")
+						.insert({
+							workspace_id: workspaceId,
+							provider: "meta_whatsapp_cloud",
+							waba_id: input.wabaId,
+							phone_number_id: input.phoneNumberId,
+							phone_number_e164:
+								normalizeChannelE164(input.phoneNumberE164) ??
+								PLACEHOLDER_CHANNEL_E164,
+							display_name: input.displayName,
+							is_active: input.isActive,
+							...(input.autoReplyMode !== undefined
+								? { auto_reply_mode: input.autoReplyMode }
+								: {}),
+							...(input.autoReplyAgentId !== undefined
+								? { auto_reply_agent_id: input.autoReplyAgentId }
+								: {}),
+						})
+						.select("id")
+						.single();
+					if (inserted.error) {
+						await throwIfRoutingTriggerConflict(admin, inserted.error, {
+							workspaceId,
+							phoneNumberId: input.phoneNumberId,
+						});
+						throw new Error(`create channel: ${inserted.error.message}`);
+					}
+					// biome-ignore lint/style/noNonNullAssertion: insert + single guarantees data
+					const createdChannelId = inserted.data!.id;
+					const routing = await writePhoneNumberRouting(admin, {
+						workspaceId,
+						channelId: createdChannelId,
+						phoneNumberId: input.phoneNumberId,
+						wabaId: input.wabaId,
+						displayPhoneNumber: normalizeChannelE164(input.phoneNumberE164),
+						isActive: input.isActive,
+					});
+					if (routing.kind === "conflict") {
+						await discardCreatedChannel(admin, {
+							workspaceId,
+							channelId: createdChannelId,
+						});
+						throw new PhoneRoutingConflictError(routing.reason);
+					}
+					return { value: undefined, channelId: createdChannelId };
+				},
+			);
 			// Return early — payload is already fully written by the INSERT
 			return getSettingsOverviewFromSupabase(admin, workspaceId);
 		}
@@ -1594,53 +1630,56 @@ export const updateChannelSettingsInSupabase = async (
 			input.mmApiMessageActivitySharing;
 	}
 
-	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
-	const update = await (admin as any)
-		.from("channels")
-		.update(updatePayload)
-		.eq("id", targetChannelId)
-		.eq("workspace_id", workspaceId);
+	const settingsChannelId: string = targetChannelId;
+	await claimWithReleasedRoute(
+		admin,
+		claim,
+		{ workspaceId, phoneNumberId: input.phoneNumberId },
+		async () => {
+			// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
+			const update = await (admin as any)
+				.from("channels")
+				.update(updatePayload)
+				.eq("id", settingsChannelId)
+				.eq("workspace_id", workspaceId);
 
-	if (update.error) {
-		await throwIfRoutingTriggerConflict(admin, update.error, {
-			workspaceId,
-			phoneNumberId: input.phoneNumberId,
-		});
-		throw new Error(`update channel settings: ${update.error.message}`);
-	}
+			if (update.error) {
+				await throwIfRoutingTriggerConflict(admin, update.error, {
+					workspaceId,
+					phoneNumberId: input.phoneNumberId,
+				});
+				throw new Error(`update channel settings: ${update.error.message}`);
+			}
 
-	// Route webhooks for the number to this workspace — only if it owns the
-	// route (guarded write, never an upsert over another workspace's row).
-	if (releasing) {
-		await deactivatePhoneNumberRouting(admin, {
-			workspaceId,
-			channelId: targetChannelId,
-			phoneNumberId: input.phoneNumberId,
-		});
-	} else {
-		const routing = await writePhoneNumberRouting(admin, {
-			workspaceId,
-			channelId: targetChannelId,
-			phoneNumberId: input.phoneNumberId,
-			wabaId: input.wabaId,
-			displayPhoneNumber: e164 ?? previous.phone_number_e164,
-			isActive: input.isActive,
-		});
-		if (routing.kind === "conflict") {
-			await restoreChannelIdentity(admin, {
-				workspaceId,
-				channelId: targetChannelId,
-				previous,
-			});
-			throw new PhoneRoutingConflictError(routing.reason);
-		}
-		await recordPhoneRoutingMove(admin, {
-			workspaceId,
-			channelId: targetChannelId,
-			phoneNumberId: input.phoneNumberId,
-			claim,
-		});
-	}
+			// Route webhooks for the number to this workspace — only if it owns
+			// the route (guarded write, never an upsert over another's row).
+			if (releasing) {
+				await deactivatePhoneNumberRouting(admin, {
+					workspaceId,
+					channelId: settingsChannelId,
+					phoneNumberId: input.phoneNumberId,
+				});
+			} else {
+				const routing = await writePhoneNumberRouting(admin, {
+					workspaceId,
+					channelId: settingsChannelId,
+					phoneNumberId: input.phoneNumberId,
+					wabaId: input.wabaId,
+					displayPhoneNumber: e164 ?? previous.phone_number_e164,
+					isActive: input.isActive,
+				});
+				if (routing.kind === "conflict") {
+					await restoreChannelIdentity(admin, {
+						workspaceId,
+						channelId: settingsChannelId,
+						previous,
+					});
+					throw new PhoneRoutingConflictError(routing.reason);
+				}
+			}
+			return { value: undefined, channelId: settingsChannelId };
+		},
+	);
 	if (
 		previous.phone_number_id &&
 		previous.phone_number_id !== input.phoneNumberId &&

@@ -9,6 +9,9 @@ export const PHONE_ROUTING_CONFLICT_CODES = [
 	"phone_number_claimed",
 	"workspace_channel_routing_conflict",
 ] as const;
+/** Mirrors PHONE_OWNERSHIP_UNVERIFIED_ERROR in @repo/database. */
+export const PHONE_OWNERSHIP_UNVERIFIED_CODE =
+	"phone_number_ownership_unverified";
 
 /**
  * 409 when a channel write was refused because the phone number's webhook
@@ -18,6 +21,11 @@ export const phoneRoutingConflictResponse = (
 	error: unknown,
 ): NextResponse | null => {
 	const message = error instanceof Error ? error.message : undefined;
+	if (message === PHONE_OWNERSHIP_UNVERIFIED_CODE) {
+		// The save needs a Meta ownership proof first (routes normally obtain
+		// it through saveWithOwnershipProof; this is the fallback).
+		return NextResponse.json({ error: message }, { status: 428 });
+	}
 	return message &&
 		(PHONE_ROUTING_CONFLICT_CODES as readonly string[]).includes(message)
 		? NextResponse.json({ error: message }, { status: 409 })

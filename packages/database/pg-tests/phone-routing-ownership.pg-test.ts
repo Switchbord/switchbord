@@ -5,6 +5,7 @@
 // deactivates its channel + verified new owner) still moves it, with the
 // triggers in place. Generated workspaces, synthetic numeric ids only.
 import { randomInt, randomUUID } from "node:crypto";
+import pg from "pg";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import {
 	createWorkspaceChannel,
@@ -233,5 +234,168 @@ describe("phone_number_routing ownership (real Postgres + triggers)", () => {
 		expect((await route(previous.phoneNumberId)).workspace_id).toBe(
 			previous.workspaceId,
 		);
+	});
+});
+
+// F1 (review of #1669): a workspace member's own session (role
+// `authenticated`) must not be able to write the routing tables. Before
+// 20261128000000 the channels `FOR ALL TO authenticated` policy let an `agent`
+// point its channel at a number nobody routes, and the channels → routing
+// trigger then created the route for that number in the member's workspace.
+//
+// Two ways in, both as `authenticated`:
+//  - the real PostgREST with the member's JWT. The harness image's auth.uid()
+//    reads only the legacy request.jwt.claim.sub setting, which PostgREST v14
+//    does not set, so RLS alone would also stop these writes here: the test
+//    asserts the grant-level refusal ("permission denied for table"), which
+//    only the revoke produces, not a row-level-security refusal;
+//  - a SQL session with SET ROLE authenticated and the claim set, where
+//    auth.uid() is the member (as on production Supabase): the member reads
+//    its own workspace's channels and still cannot write them.
+describe("member session cannot write the routing tables (20261128000000)", () => {
+	const adminUrl = (): string => {
+		const url = process.env.PG_TEST_ADMIN_DATABASE_URL?.trim();
+		if (!url) throw new Error("PG_TEST_ADMIN_DATABASE_URL is not set");
+		const host = new URL(url).hostname;
+		if (!["127.0.0.1", "localhost", "::1", "[::1]"].includes(host)) {
+			throw new Error(`refusing a non-local harness URL (host ${host})`);
+		}
+		return url;
+	};
+	const superPool = new pg.Pool({ connectionString: adminUrl(), max: 1 });
+	const users: string[] = [];
+	const GRANT_REFUSAL = /permission denied for table/;
+
+	afterAll(async () => {
+		if (users.length > 0) {
+			await superPool.query(
+				"delete from auth.users where id = any($1::uuid[])",
+				[users],
+			);
+		}
+		await superPool.end();
+	});
+
+	/** A new `agent` member of the tenant. */
+	const member = async (owner: Tenant): Promise<string> => {
+		const userId = randomUUID();
+		users.push(userId);
+		await superPool.query(
+			`insert into auth.users (instance_id, id, aud, role, email, created_at, updated_at)
+			 values ('00000000-0000-0000-0000-000000000000', $1, 'authenticated', 'authenticated', $2, now(), now())`,
+			[userId, `pg-harness-${userId.slice(0, 8)}@example.test`],
+		);
+		await pool.query(
+			"insert into public.workspace_members (workspace_id, user_id, role) values ($1, $2, 'agent')",
+			[owner.workspaceId, userId],
+		);
+		return userId;
+	};
+
+	/** Run statements as `authenticated` with auth.uid() = userId; rolled back. */
+	const asMember = async <T>(
+		userId: string,
+		run: (client: pg.PoolClient) => Promise<T>,
+	): Promise<T> => {
+		const client = await superPool.connect();
+		try {
+			await client.query("begin");
+			await client.query("set local role authenticated");
+			await client.query(
+				"select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claims', $2, true)",
+				[userId, JSON.stringify({ sub: userId, role: "authenticated" })],
+			);
+			return await run(client);
+		} finally {
+			await client.query("rollback").catch(() => undefined);
+			client.release();
+		}
+	};
+
+	const sqlError = async (promise: Promise<unknown>) =>
+		promise.then(
+			() => undefined,
+			(error: unknown) => (error instanceof Error ? error.message : ""),
+		);
+
+	it("PostgREST: the member's JWT gets a grant-level refusal on every routing table write", async () => {
+		const attacker = await tenant();
+		const client = createRestClient("authenticated", {
+			sub: await member(attacker),
+		});
+		const unrouted = metaId("1");
+
+		const update = await client
+			.from("channels")
+			.update({ phone_number_id: unrouted })
+			.eq("id", attacker.channelId)
+			.select("id");
+		expect(update.error?.message).toMatch(GRANT_REFUSAL);
+		const insert = await client.from("channels").insert({
+			workspace_id: attacker.workspaceId,
+			waba_id: metaId("2"),
+			phone_number_id: unrouted,
+			phone_number_e164: "+15550199004",
+		});
+		expect(insert.error?.message).toMatch(GRANT_REFUSAL);
+		const remove = await client
+			.from("channels")
+			.delete()
+			.eq("id", attacker.channelId);
+		expect(remove.error?.message).toMatch(GRANT_REFUSAL);
+		const routing = await client.from("phone_number_routing" as never).insert({
+			phone_number_id: unrouted,
+			workspace_id: attacker.workspaceId,
+			channel_id: attacker.channelId,
+		} as never);
+		expect(routing.error?.message).toMatch(GRANT_REFUSAL);
+		const accounts = await client
+			.from("whatsapp_provider_accounts" as never)
+			.insert({
+				workspace_id: attacker.workspaceId,
+				provider: "meta_whatsapp_cloud",
+				waba_id: metaId("2"),
+			} as never);
+		expect(accounts.error?.message).toMatch(GRANT_REFUSAL);
+
+		expect((await channelPhone(attacker.channelId)).phone_number_id).toBe(
+			attacker.phoneNumberId,
+		);
+		expect(await route(unrouted)).toBeUndefined();
+	});
+
+	it("SQL session as the member: reads its own channels, cannot take an unrouted number", async () => {
+		const owner = await tenant();
+		const other = await tenant();
+		const userId = await member(owner);
+		const unrouted = metaId("1");
+
+		const visible = await asMember(userId, async (client) =>
+			(
+				await client.query<{ id: string }>("select id from public.channels")
+			).rows.map((row) => row.id),
+		);
+		expect(visible).toContain(owner.channelId);
+		expect(visible).not.toContain(other.channelId);
+
+		const update = await asMember(userId, (client) =>
+			sqlError(
+				client.query(
+					"update public.channels set phone_number_id = $1 where id = $2",
+					[unrouted, owner.channelId],
+				),
+			),
+		);
+		expect(update).toMatch(GRANT_REFUSAL);
+		const waba = await asMember(userId, (client) =>
+			sqlError(
+				client.query("update public.channels set waba_id = $1 where id = $2", [
+					other.wabaId,
+					owner.channelId,
+				]),
+			),
+		);
+		expect(waba).toMatch(GRANT_REFUSAL);
+		expect(await route(unrouted)).toBeUndefined();
 	});
 });

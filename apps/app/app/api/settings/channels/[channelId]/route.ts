@@ -9,7 +9,10 @@ import {
 	metaIdVerificationResponse,
 	phoneRoutingConflictResponse,
 } from "@/lib/channel-identity-http";
-import { verifyChannelIdentityChange } from "@/lib/meta-phone-ownership";
+import {
+	saveWithOwnershipProof,
+	verifyChannelIdentityChange,
+} from "@/lib/meta-phone-ownership";
 import { requireChannelConfigAccess } from "@/lib/settings-auth";
 import { workspaceChannelUpdateSchema } from "@/lib/settings-schemas";
 
@@ -37,42 +40,54 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 		const { workspaceId } = await requireChannelConfigAccess();
 		const { channelId } = await context.params;
 		const payload = workspaceChannelUpdateSchema.parse(await request.json());
+		// Workspace-scoped list: another workspace's channel is not found.
+		const existing = (await listChannels(workspaceId)).find(
+			(item) => item.id === channelId,
+		);
+		if (!existing) {
+			return NextResponse.json(
+				{ error: "workspace_channel_not_found" },
+				{ status: 404 },
+			);
+		}
+		const next = {
+			phoneNumberId: payload.phoneNumberId ?? existing.phoneNumberId,
+			wabaId: payload.wabaId ?? existing.wabaId,
+		};
 		let verifiedPhoneOwnership: VerifiedPhoneOwnership | undefined;
 		if (payload.phoneNumberId !== undefined || payload.wabaId !== undefined) {
-			// Workspace-scoped list: another workspace's channel is not found.
-			const existing = (await listChannels(workspaceId)).find(
-				(item) => item.id === channelId,
-			);
-			if (!existing) {
-				return NextResponse.json(
-					{ error: "workspace_channel_not_found" },
-					{ status: 404 },
-				);
-			}
 			const identity = await verifyChannelIdentityChange({
 				workspaceId,
 				current: {
 					phoneNumberId: existing.phoneNumberId,
 					wabaId: existing.wabaId,
 				},
-				next: {
-					phoneNumberId: payload.phoneNumberId ?? existing.phoneNumberId,
-					wabaId: payload.wabaId ?? existing.wabaId,
-				},
+				next,
 			});
 			if (!identity.ok) {
 				return metaIdVerificationResponse(identity);
 			}
 			verifiedPhoneOwnership = identity.verifiedPhoneOwnership;
 		}
-		const channel = await updateChannel({
-			...payload,
+		// Reactivating a channel whose number nobody routes any more needs the
+		// Meta proof too (F4): saveWithOwnershipProof asks for it on demand.
+		const saved = await saveWithOwnershipProof({
 			workspaceId,
-			channelId,
-			...(verifiedPhoneOwnership ? { verifiedPhoneOwnership } : {}),
+			identity: next,
+			proof: verifiedPhoneOwnership,
+			save: (proof) =>
+				updateChannel({
+					...payload,
+					workspaceId,
+					channelId,
+					...(proof ? { verifiedPhoneOwnership: proof } : {}),
+				}),
 		});
+		if (!saved.ok) {
+			return metaIdVerificationResponse(saved);
+		}
 		const channels = await listChannels(workspaceId);
-		return NextResponse.json({ channel, channels });
+		return NextResponse.json({ channel: saved.value, channels });
 	} catch (error) {
 		return mapSettingsError(error, "channel_update_failed");
 	}

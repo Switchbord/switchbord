@@ -442,7 +442,8 @@
 						"meta_verification_failed": "Meta konnte die ID nicht bestätigen. Es wurde nichts gespeichert. Versuche es erneut.",
 						"phone_number_claimed": "Diese Telefonnummer ist mit einem anderen Workspace verbunden. Sie kann hier erst hinzugefügt werden, wenn dieser Workspace seinen Kanal deaktiviert oder löscht.",
 						"workspace_channel_routing_conflict": "Ein anderer Kanal in diesem Workspace verwendet diese Telefonnummer bereits.",
-						"unknown": "Die ID wurde nicht gespeichert ({code})."
+						"unknown": "Die ID wurde nicht gespeichert ({code}).",
+						"phone_number_ownership_unverified": "Meta muss bestätigen, dass dein WhatsApp Business-Konto diese Nummer besitzt, bevor sie hier verbunden werden kann. Prüfe die IDs und versuche es erneut."
 					}
 				}
 			},

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types";
+import { isSingleTenantSelfHosted } from "../deployment-mode";
 
 // ─── phone_number_routing ownership ───
 //
@@ -17,23 +18,33 @@ import type { Database } from "../../types";
 //      deactivated, or now uses another number) AND the caller proved, with
 //      the claiming workspace's own Meta token, that the number belongs to
 //      the claiming channel's WABA (`verifiedOwnership`). The released row is
-//      then deleted with a guard on the values just read and claimed anew.
-//   3. A refused claim is a typed conflict: `phone_number_claimed` (another
-//      workspace owns it) or `workspace_channel_routing_conflict` (another
-//      active channel of the same workspace owns it).
+//      then deleted with a guard on the values just read and claimed anew. If
+//      the claim fails after that, the writer puts the row back
+//      (restoreReleasedPhoneRoute).
+//   3. Hosted (multi-tenant) only: a claim of a number nobody routes yet
+//      needs the same proof. Without it a workspace could take a number that
+//      is not onboarded yet, or reclaim one it once had (reactivating a stale
+//      channel after the number moved and its route was deleted).
+//   4. A refused claim is typed: `phone_number_claimed` (another workspace
+//      owns it), `workspace_channel_routing_conflict` (another active channel
+//      of the same workspace owns it), `phone_number_ownership_unverified`
+//      (rule 3: run the Meta ownership check and save again with the proof).
 //
-// The DB triggers from 20260529000000 / 20260711000100 enforce the same rule
-// 1 when those migrations are applied; this module does not depend on them.
+// The DB triggers from 20260529000000 / 20260711000100 enforce rule 1 when
+// those migrations are applied; this module does not depend on them.
 
 export const PHONE_NUMBER_CLAIMED_ERROR = "phone_number_claimed";
 export const PHONE_ROUTING_CHANNEL_CONFLICT_ERROR =
 	"workspace_channel_routing_conflict";
+export const PHONE_OWNERSHIP_UNVERIFIED_ERROR =
+	"phone_number_ownership_unverified";
 
 export type PhoneRoutingConflictReason =
 	| typeof PHONE_NUMBER_CLAIMED_ERROR
-	| typeof PHONE_ROUTING_CHANNEL_CONFLICT_ERROR;
+	| typeof PHONE_ROUTING_CHANNEL_CONFLICT_ERROR
+	| typeof PHONE_OWNERSHIP_UNVERIFIED_ERROR;
 
-/** Thrown by channel writers; the app maps it to HTTP 409. */
+/** Thrown by channel writers; the app maps conflicts to 409. */
 export class PhoneRoutingConflictError extends Error {
 	readonly code: PhoneRoutingConflictReason;
 
@@ -48,13 +59,13 @@ export const isPhoneRoutingConflictReason = (
 	value: unknown,
 ): value is PhoneRoutingConflictReason =>
 	value === PHONE_NUMBER_CLAIMED_ERROR ||
-	value === PHONE_ROUTING_CHANNEL_CONFLICT_ERROR;
+	value === PHONE_ROUTING_CHANNEL_CONFLICT_ERROR ||
+	value === PHONE_OWNERSHIP_UNVERIFIED_ERROR;
 
 /**
  * Proof, from the app layer, that the claiming workspace's own Meta token
  * lists `phoneNumberId` under `wabaId` (GET /{waba_id}/phone_numbers). Only
- * a proof for the exact number and WABA being saved allows a cross-workspace
- * move of a released route.
+ * a proof for the exact number and WABA being saved counts.
  */
 export type VerifiedPhoneOwnership = {
 	readonly phoneNumberId: string;
@@ -67,7 +78,12 @@ type RoutingRow = {
 	/** NOT NULL, ON DELETE CASCADE: deleting a channel deletes its routes. */
 	readonly channel_id: string;
 	readonly is_active: boolean;
+	readonly waba_id?: string | null;
+	readonly display_phone_number?: string | null;
 };
+
+/** The previous owner's row, as deleted on the release path. */
+export type ReleasedPhoneRoute = RoutingRow;
 
 type OwningChannelRow = {
 	readonly id: string;
@@ -84,6 +100,7 @@ export type PhoneRoutingClaimCheck =
 			readonly kind: "moved";
 			readonly fromWorkspaceId: string;
 			readonly fromChannelId: string;
+			readonly released: ReleasedPhoneRoute;
 	  }
 	| {
 			readonly kind: "conflict";
@@ -99,6 +116,9 @@ export type PhoneRoutingWriteResult =
 	  };
 
 type DbError = { readonly code?: string; readonly message?: string } | null;
+
+const ROUTE_COLUMNS =
+	"phone_number_id, workspace_id, channel_id, is_active, waba_id, display_phone_number";
 
 export const isRoutablePhoneNumberId = (value: string | null | undefined) =>
 	Boolean(value && /^\d+$/.test(value));
@@ -127,7 +147,7 @@ const readRoute = async (
 	phoneNumberId: string,
 ): Promise<RoutingRow | null> => {
 	const result = await routingTable(admin)
-		.select("phone_number_id, workspace_id, channel_id, is_active")
+		.select(ROUTE_COLUMNS)
 		.eq("phone_number_id", phoneNumberId)
 		.maybeSingle();
 	if (result.error) {
@@ -179,6 +199,8 @@ export const classifyPhoneRoutingConflict = async (
  * fires on that write). Read-only, except on the explicit release path, where
  * it deletes the released row of the previous owner with a guard on what it
  * read (a concurrent reactivation makes the delete match nothing → conflict).
+ * A `moved` result carries that row: the caller restores it if its claim
+ * fails afterwards.
  */
 export const preparePhoneNumberRoutingClaim = async (
 	admin: SupabaseClient<Database>,
@@ -193,8 +215,21 @@ export const preparePhoneNumberRoutingClaim = async (
 ): Promise<PhoneRoutingClaimCheck> => {
 	if (!isRoutablePhoneNumberId(input.phoneNumberId)) return { kind: "skipped" };
 
+	const proof = input.verifiedOwnership;
+	const proven =
+		proof !== undefined &&
+		proof.phoneNumberId === input.phoneNumberId &&
+		Boolean(input.wabaId) &&
+		proof.wabaId === input.wabaId;
+
 	const route = await readRoute(admin, input.phoneNumberId);
-	if (!route) return { kind: "available" };
+	if (!route) {
+		// Rule 3: in hosted mode a first claim needs the Meta proof too.
+		if (!proven && !(await isSingleTenantSelfHosted(admin))) {
+			return { kind: "conflict", reason: PHONE_OWNERSHIP_UNVERIFIED_ERROR };
+		}
+		return { kind: "available" };
+	}
 
 	const sameWorkspace = route.workspace_id === input.workspaceId;
 	if (
@@ -216,12 +251,6 @@ export const preparePhoneNumberRoutingClaim = async (
 			: { kind: "conflict", reason: PHONE_ROUTING_CHANNEL_CONFLICT_ERROR };
 	}
 
-	const proof = input.verifiedOwnership;
-	const proven =
-		proof !== undefined &&
-		proof.phoneNumberId === input.phoneNumberId &&
-		Boolean(input.wabaId) &&
-		proof.wabaId === input.wabaId;
 	if (!released || !proven) {
 		return { kind: "conflict", reason: PHONE_NUMBER_CLAIMED_ERROR };
 	}
@@ -232,7 +261,7 @@ export const preparePhoneNumberRoutingClaim = async (
 		.eq("workspace_id", route.workspace_id)
 		.eq("channel_id", route.channel_id)
 		.eq("is_active", route.is_active)
-		.select("phone_number_id");
+		.select(ROUTE_COLUMNS);
 	if (deleted.error) {
 		throw new Error(`release phone number routing: ${deleted.error.message}`);
 	}
@@ -252,7 +281,40 @@ export const preparePhoneNumberRoutingClaim = async (
 		kind: "moved",
 		fromWorkspaceId: route.workspace_id,
 		fromChannelId: route.channel_id,
+		released: (deleted.data[0] as RoutingRow | undefined) ?? route,
 	};
+};
+
+/**
+ * Put a released row back after the claim that deleted it failed, so a failed
+ * move never leaves the number unrouted. An INSERT: if someone else claimed
+ * the number meanwhile, theirs stays. An active row whose channel no longer
+ * matches it (the routing trigger refuses that) is restored inactive.
+ */
+export const restoreReleasedPhoneRoute = async (
+	admin: SupabaseClient<Database>,
+	released: ReleasedPhoneRoute,
+): Promise<"restored" | "restored_inactive" | "taken" | "failed"> => {
+	const insert = (isActive: boolean) =>
+		routingTable(admin)
+			.insert({
+				phone_number_id: released.phone_number_id,
+				workspace_id: released.workspace_id,
+				channel_id: released.channel_id,
+				is_active: isActive,
+				waba_id: released.waba_id ?? null,
+				display_phone_number: released.display_phone_number ?? null,
+			})
+			.select("phone_number_id");
+	const first = await insert(released.is_active);
+	if (!first.error) return "restored";
+	if (isUniqueViolation(first.error)) return "taken";
+	if (released.is_active) {
+		const inactive = await insert(false);
+		if (!inactive.error) return "restored_inactive";
+		if (isUniqueViolation(inactive.error)) return "taken";
+	}
+	return "failed";
 };
 
 /**

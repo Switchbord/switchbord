@@ -5,6 +5,7 @@ import type {
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { keys } from "../../keys";
 import type { Database, Json } from "../../types";
+import { isSingleTenantSelfHosted } from "../deployment-mode";
 import {
 	readDiscoverySecretWithRevision,
 	readStoredWorkspaceSecret,
@@ -400,6 +401,7 @@ type ManagementToken = { accessToken: string; defaultRevision?: string };
 const readManagementToken = async (
 	input: ManagementCredentialInput,
 	forDiscovery = false,
+	admin?: SupabaseClient<Database>,
 ): Promise<ManagementToken | undefined> => {
 	const defaultKind = WHATSAPP_PROVIDER_ACCOUNT_CREDENTIAL_KIND;
 	const slot = input.credentialKind;
@@ -427,10 +429,11 @@ const readManagementToken = async (
 		const token = await read(defaultKind);
 		if (token) return { accessToken: token };
 	}
-	const env = keys();
-	const envToken =
-		env.SELF_HOSTED === "true" && env.WHATSAPP_META_ACCESS_TOKEN?.trim();
-	return envToken ? { accessToken: envToken } : undefined;
+	// The env token stands in for the workspace's own token only on a
+	// single-tenant self-hosted deployment (fail safe: see deployment-mode.ts).
+	const envToken = keys().WHATSAPP_META_ACCESS_TOKEN?.trim();
+	if (!envToken || !(await isSingleTenantSelfHosted(admin))) return undefined;
+	return { accessToken: envToken };
 };
 
 export const readWabaManagementCredential = async (
@@ -458,6 +461,7 @@ const resolveManagementToken = async (
 			credentialKind: account?.credentialSecretKind,
 		},
 		forDiscovery,
+		admin,
 	);
 };
 

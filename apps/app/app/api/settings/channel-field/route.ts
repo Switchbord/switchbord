@@ -9,7 +9,10 @@ import {
 	metaIdVerificationResponse,
 	phoneRoutingConflictResponse,
 } from "@/lib/channel-identity-http";
-import { verifyChannelIdentityChange } from "@/lib/meta-phone-ownership";
+import {
+	saveWithOwnershipProof,
+	verifyChannelIdentityChange,
+} from "@/lib/meta-phone-ownership";
 import { requireChannelConfigAccess } from "@/lib/settings-auth";
 
 const fieldSchema = z.object({
@@ -125,13 +128,26 @@ export const POST = async (request: Request) => {
 			return metaIdVerificationResponse(identity);
 		}
 
-		const overview = await updateChannelSettings({
-			...merged,
-			...(identity.verifiedPhoneOwnership
-				? { verifiedPhoneOwnership: identity.verifiedPhoneOwnership }
-				: {}),
+		// A claim of a number this workspace does not route yet needs the proof
+		// even when the ids did not change (F4): saveWithOwnershipProof runs the
+		// check and retries once when the adapter asks for it.
+		const saved = await saveWithOwnershipProof({
+			workspaceId,
+			identity: {
+				phoneNumberId: merged.phoneNumberId,
+				wabaId: merged.wabaId,
+			},
+			proof: identity.verifiedPhoneOwnership,
+			save: (proof) =>
+				updateChannelSettings({
+					...merged,
+					...(proof ? { verifiedPhoneOwnership: proof } : {}),
+				}),
 		});
-		return NextResponse.json({ overview });
+		if (!saved.ok) {
+			return metaIdVerificationResponse(saved);
+		}
+		return NextResponse.json({ overview: saved.value });
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });

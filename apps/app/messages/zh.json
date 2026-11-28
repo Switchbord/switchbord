@@ -442,7 +442,8 @@
 						"meta_verification_failed": "Meta 无法确认该 ID，未保存任何内容。请重试。",
 						"phone_number_claimed": "此电话号码已连接到另一个工作区。只有在该工作区停用或删除其渠道后，才能在这里添加。",
 						"workspace_channel_routing_conflict": "此工作区中的另一个渠道已在使用此电话号码。",
-						"unknown": "ID 未保存（{code}）。"
+						"unknown": "ID 未保存（{code}）。",
+						"phone_number_ownership_unverified": "Meta 需要先确认你的 WhatsApp Business 账户拥有此号码，才能在这里连接。请检查 ID 后重试。"
 					}
 				}
 			},

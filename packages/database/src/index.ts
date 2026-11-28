@@ -388,6 +388,7 @@ export * from "./adapters/outbox-lease";
 export {
 	isPhoneRoutingConflictReason,
 	PHONE_NUMBER_CLAIMED_ERROR,
+	PHONE_OWNERSHIP_UNVERIFIED_ERROR,
 	PHONE_ROUTING_CHANNEL_CONFLICT_ERROR,
 	PhoneRoutingConflictError,
 	type PhoneRoutingConflictReason,
@@ -575,6 +576,8 @@ export {
 	MESSAGE_CATEGORY_TRANSACTIONAL,
 	type MessageCategory,
 } from "./classifier";
+// Fail-safe single-tenant decision behind every SELF_HOSTED relaxation.
+export { isSingleTenantSelfHosted } from "./deployment-mode";
 export { AuthError, DatabaseError, NotFoundError } from "./errors";
 export * from "./impl";
 // BORD-130: Bulk contact operations

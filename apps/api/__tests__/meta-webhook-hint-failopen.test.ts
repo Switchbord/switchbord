@@ -279,7 +279,7 @@ describe("BORD-1131: ?w= hint never verifies a payload-routed Meta webhook", () 
 		expect(lastRecordedInput()?.workspaceId).toBeUndefined();
 	});
 
-	it("phone not found + ?w= → the hint chooses the secret and storage is pinned to it, so it cannot re-route elsewhere", async () => {
+	it("phone not found + ?w= → the hint chooses the secret, but a phone routed nowhere is refused at ingress (D-7): 503, nothing stored", async () => {
 		mockPhoneLookup("not_found");
 
 		const response = await post(messageBody, {
@@ -287,12 +287,9 @@ describe("BORD-1131: ?w= hint never verifies a payload-routed Meta webhook", () 
 			secret: SIGNING_SECRETS[ATTACKER],
 		});
 
-		expect(response.status).toBe(200);
-		expect(lastRecordedInput()).toMatchObject({
-			workspaceId: ATTACKER,
-			phoneNumberId: "pn-victim",
-			signatureValid: true,
-		});
+		expect(response.status).toBe(503);
+		expect(await response.json()).toMatchObject({ stage: "verify_routing" });
+		expect(recordWebhookEvent).not.toHaveBeenCalled();
 	});
 
 	it("shared/ambiguous WABA + ?w= → storage refuses the routing: retriable 503, nothing queued (unchanged)", async () => {

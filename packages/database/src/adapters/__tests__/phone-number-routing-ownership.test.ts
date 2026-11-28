@@ -43,6 +43,11 @@ vi.mock("../provider-accounts", () => ({
 	})),
 	resolveWabaManagementAccessToken: vi.fn(),
 }));
+// Hosted (multi-tenant) unless a test switches to single-tenant self-hosted.
+const deployment = vi.hoisted(() => ({ singleTenant: false }));
+vi.mock("../../deployment-mode", () => ({
+	isSingleTenantSelfHosted: vi.fn(async () => deployment.singleTenant),
+}));
 
 const ATTACKER = "00000000-0000-4000-8000-00000000000a";
 const VICTIM = "00000000-0000-4000-8000-00000000000b";
@@ -362,7 +367,9 @@ describe("Settings identity save (updateChannelSettings)", () => {
 			},
 		);
 
-		await expectClaimed(saveIdentity(fake, { phoneNumberId: VICTIM_PHONE }));
+		await expectClaimed(
+			saveIdentity(fake, { phoneNumberId: VICTIM_PHONE, verified: true }),
+		);
 		expect(channelOf(fake, "ch-attacker")?.phone_number_id).toBe(
 			ATTACKER_PHONE,
 		);
@@ -401,6 +408,10 @@ describe("Settings identity save (updateChannelSettings)", () => {
 				isActive: true,
 				phoneNumberId: VICTIM_PHONE,
 				wabaId: ATTACKER_WABA,
+				verifiedPhoneOwnership: {
+					phoneNumberId: VICTIM_PHONE,
+					wabaId: ATTACKER_WABA,
+				},
 			}),
 		);
 		expect(routeOf(fake, VICTIM_PHONE)?.workspace_id).toBe(VICTIM);
@@ -584,5 +595,148 @@ describe("routing claim primitives", () => {
 				phoneNumberId: "default-phone",
 			}),
 		).resolves.toEqual({ kind: "skipped" });
+	});
+});
+
+// F4: in hosted mode a claim of a number nobody routes needs the Meta proof
+// too, so a stale channel cannot reclaim a number that left (its route gone)
+// and a workspace cannot take a number that is not onboarded yet.
+describe("first claims need a Meta ownership proof (hosted)", () => {
+	const expectUnverified = async (promise: Promise<unknown>) => {
+		const error = await promise.then(
+			() => {
+				throw new Error("expected phone_number_ownership_unverified");
+			},
+			(rejection: unknown) => rejection,
+		);
+		expect(error).toBeInstanceOf(PhoneRoutingConflictError);
+		expect((error as Error).message).toBe("phone_number_ownership_unverified");
+	};
+
+	beforeEach(() => {
+		deployment.singleTenant = false;
+	});
+
+	it("refuses an unrouted number without a proof and writes nothing", async () => {
+		const fake = seed({ victimRoute: false, victimChannelPhone: "9" });
+
+		await expectUnverified(saveIdentity(fake, { phoneNumberId: VICTIM_PHONE }));
+		expect(routeOf(fake, VICTIM_PHONE)).toBeUndefined();
+		expect(channelOf(fake, "ch-attacker")?.phone_number_id).toBe(
+			ATTACKER_PHONE,
+		);
+	});
+
+	it("refuses reactivating a stale channel whose number's route is gone", async () => {
+		// The number moved on and its route was deleted with the new owner's
+		// channel; the old, inactive channel still carries it.
+		const fake = seed({ victimChannelActive: false, victimRoute: false });
+
+		await expectUnverified(
+			updateWorkspaceChannel(fake.admin, {
+				workspaceId: VICTIM,
+				channelId: "ch-victim",
+				isActive: true,
+			}),
+		);
+		expect(channelOf(fake, "ch-victim")?.is_active).toBe(false);
+		expect(routeOf(fake, VICTIM_PHONE)).toBeUndefined();
+	});
+
+	it("accepts the same reactivation with a proof", async () => {
+		const fake = seed({ victimChannelActive: false, victimRoute: false });
+
+		await updateWorkspaceChannel(fake.admin, {
+			workspaceId: VICTIM,
+			channelId: "ch-victim",
+			isActive: true,
+			verifiedPhoneOwnership: {
+				phoneNumberId: VICTIM_PHONE,
+				wabaId: VICTIM_WABA,
+			},
+		});
+		expect(routeOf(fake, VICTIM_PHONE)).toMatchObject({
+			workspace_id: VICTIM,
+			channel_id: "ch-victim",
+			is_active: true,
+		});
+	});
+
+	it("single-tenant self-hosted: a first claim needs no proof", async () => {
+		deployment.singleTenant = true;
+		const fake = seed({ victimRoute: false, victimChannelPhone: "9" });
+
+		await saveIdentity(fake, { phoneNumberId: VICTIM_PHONE });
+		expect(routeOf(fake, VICTIM_PHONE)?.workspace_id).toBe(ATTACKER);
+	});
+});
+
+// F3: the release delete and the claim are separate writes. The previous
+// owner's audit entry is written as soon as the delete succeeds, and a claim
+// that fails afterwards puts the released row back.
+describe("release path atomicity", () => {
+	const releasedSeed = () =>
+		seed({ victimChannelActive: false, victimRoute: { isActive: false } });
+
+	beforeEach(() => {
+		deployment.singleTenant = false;
+	});
+
+	it("restores the released route when the claimant's channel write fails", async () => {
+		const fake = releasedSeed();
+		fake.failOnce("channels", "update", "connection reset by peer");
+
+		await expect(
+			saveIdentity(fake, { phoneNumberId: VICTIM_PHONE, verified: true }),
+		).rejects.toThrow("connection reset by peer");
+
+		expect(routeOf(fake, VICTIM_PHONE)).toMatchObject({
+			workspace_id: VICTIM,
+			channel_id: "ch-victim",
+			is_active: false,
+		});
+		expect(channelOf(fake, "ch-attacker")?.phone_number_id).toBe(
+			ATTACKER_PHONE,
+		);
+		expect(auditActions(fake)).toEqual([
+			[VICTIM, "settings.channel.phone_routing_released"],
+			[VICTIM, "settings.channel.phone_routing_release_reverted"],
+		]);
+	});
+
+	it("restores it when the claimant's create fails", async () => {
+		const fake = releasedSeed();
+		fake.failOnce("channels", "insert", "connection reset by peer");
+
+		await expect(
+			createWorkspaceChannel(fake.admin, {
+				workspaceId: ATTACKER,
+				displayName: "Moved",
+				phoneNumberId: VICTIM_PHONE,
+				wabaId: ATTACKER_WABA,
+				phoneNumberE164: "+15550100003",
+				verifiedPhoneOwnership: {
+					phoneNumberId: VICTIM_PHONE,
+					wabaId: ATTACKER_WABA,
+				},
+			}),
+		).rejects.toThrow();
+
+		expect(routeOf(fake, VICTIM_PHONE)?.workspace_id).toBe(VICTIM);
+		expect(fake.rows("channels")).toHaveLength(2);
+	});
+
+	it("writes the previous owner's entry before the claim and the claimant's after it", async () => {
+		const fake = releasedSeed();
+
+		await saveIdentity(fake, { phoneNumberId: VICTIM_PHONE, verified: true });
+
+		const actions = auditActions(fake).filter(([, action]) =>
+			String(action).startsWith("settings.channel.phone_routing_"),
+		);
+		expect(actions).toEqual([
+			[VICTIM, "settings.channel.phone_routing_released"],
+			[ATTACKER, "settings.channel.phone_routing_claimed"],
+		]);
 	});
 });

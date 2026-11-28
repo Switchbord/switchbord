@@ -1,5 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ensureChannelForSignal } from "../messages";
+
+const deploymentMode = vi.hoisted(() => ({ singleTenant: true }));
+vi.mock("../../deployment-mode", () => ({
+	isSingleTenantSelfHosted: vi.fn(async () => deploymentMode.singleTenant),
+}));
 
 type Row = Record<string, unknown>;
 
@@ -153,7 +158,13 @@ const buildFakeAdmin = (
 	};
 };
 
-describe("ensureChannelForSignal", () => {
+// Discovery (creating the channel and route of a new number) is single-tenant
+// self-hosted behaviour; the hosted rules are in the describe block below.
+describe("ensureChannelForSignal (single-tenant self-hosted)", () => {
+	beforeEach(() => {
+		deploymentMode.singleTenant = true;
+	});
+
 	it("returns an existing channel without rewriting channel or routing rows", async () => {
 		const { admin, calls, store } = buildFakeAdmin({
 			channels: [
@@ -594,5 +605,95 @@ describe("ensureChannelForSignal", () => {
 				phoneNumberId: "1035860172949802",
 			}),
 		).rejects.toThrow("workspace_channel_routing_conflict");
+	});
+});
+
+// F2: a verified delivery (any workspace can set its own signing secret) can
+// name any phone number and any WABA. In hosted mode the worker must never
+// turn that into a channel or a route, and never store the payload's WABA.
+describe("ensureChannelForSignal (hosted: no discovery)", () => {
+	const PHONE = "1000000000000101";
+	const VICTIM_WABA = "2000000000000101";
+
+	beforeEach(() => {
+		deploymentMode.singleTenant = false;
+	});
+
+	it("refuses a number the workspace has no channel for: no channel, no route", async () => {
+		const { admin, calls, store } = buildFakeAdmin();
+
+		await expect(
+			ensureChannelForSignal(admin, "ws-attacker", {
+				phoneNumberId: PHONE,
+				wabaId: VICTIM_WABA,
+			}),
+		).rejects.toThrow("signal_phone_not_routed");
+		expect(calls.channelsInsert).not.toHaveBeenCalled();
+		expect(calls.routingInsert).not.toHaveBeenCalled();
+		expect(store.channels).toHaveLength(0);
+		expect(store.phone_number_routing).toHaveLength(0);
+	});
+
+	it("uses the workspace's existing channel without claiming an unrouted number", async () => {
+		const { admin, calls, store } = buildFakeAdmin({
+			channels: [{ id: "ch-1", workspace_id: "ws-1", phone_number_id: PHONE }],
+		});
+
+		await expect(
+			ensureChannelForSignal(admin, "ws-1", {
+				phoneNumberId: PHONE,
+				wabaId: VICTIM_WABA,
+			}),
+		).resolves.toBe("ch-1");
+		expect(calls.routingInsert).not.toHaveBeenCalled();
+		expect(store.phone_number_routing).toHaveLength(0);
+	});
+
+	it("still reactivates the workspace's own route, without the payload's WABA", async () => {
+		const { admin, calls, store } = buildFakeAdmin({
+			channels: [{ id: "ch-1", workspace_id: "ws-1", phone_number_id: PHONE }],
+			phone_number_routing: [
+				{
+					phone_number_id: PHONE,
+					workspace_id: "ws-1",
+					channel_id: "ch-1",
+					waba_id: "2000000000000909",
+					is_active: false,
+				},
+			],
+		});
+
+		await expect(
+			ensureChannelForSignal(admin, "ws-1", {
+				phoneNumberId: PHONE,
+				wabaId: VICTIM_WABA,
+			}),
+		).resolves.toBe("ch-1");
+		expect(calls.routingUpdate).toHaveBeenCalledWith(
+			expect.not.objectContaining({ waba_id: expect.anything() }),
+		);
+		expect(store.phone_number_routing[0]).toMatchObject({
+			is_active: true,
+			waba_id: "2000000000000909",
+		});
+	});
+});
+
+describe("ensureChannelForSignal never stores the payload's WABA", () => {
+	it("a self-hosted discovered channel gets the deployment default", async () => {
+		deploymentMode.singleTenant = true;
+		const { admin, calls } = buildFakeAdmin();
+
+		await ensureChannelForSignal(admin, "ws-1", {
+			phoneNumberId: "1000000000000101",
+			wabaId: "2000000000000101",
+		});
+
+		expect(calls.channelsInsert).toHaveBeenCalledWith(
+			expect.not.objectContaining({ waba_id: "2000000000000101" }),
+		);
+		expect(calls.routingInsert).toHaveBeenCalledWith(
+			expect.not.objectContaining({ waba_id: "2000000000000101" }),
+		);
 	});
 });

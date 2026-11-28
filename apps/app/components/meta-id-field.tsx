@@ -75,6 +75,7 @@ const KNOWN_ERRORS = new Set([
 	"placeholder_or_invalid_id",
 	"phone_number_claimed",
 	"workspace_channel_routing_conflict",
+	"phone_number_ownership_unverified",
 ]);
 
 type Verdict =

@@ -183,6 +183,8 @@ vi.mock("@repo/database", () => {
 		listActiveWorkspacesOwningWabas: vi
 			.fn()
 			.mockResolvedValue({ kind: "ok", workspaceIds: [] }),
+		// Fail-safe single-tenant decision (hosted unless a test says otherwise).
+		isSingleTenantSelfHosted: vi.fn().mockResolvedValue(false),
 		listWebhookDeliveries: vi.fn().mockResolvedValue([
 			mockWebhookDelivery(),
 			mockWebhookDelivery({

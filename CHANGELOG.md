@@ -2,9 +2,16 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
-## v0.18.203 — 2026-11-27
+## v0.18.203 — 2026-11-28
 
 ### Security
+
+- Workspace members can no longer write `channels`, `phone_number_routing` or `whatsapp_provider_accounts` from the browser's Supabase session. The `channels` row-level security policy allowed every write to any member, including agents. So a member could point its own channel at a number that no workspace routed yet, and the routing trigger then gave it that number's webhooks. Pointing the channel at another tenant's WhatsApp Business Account also broke that tenant's template and account webhooks. The new migration `20261128000000_routing_tables_server_only_writes` leaves members read access only. It is not applied automatically.
+- A webhook delivery that the API verifies with a workspace's signing secret is refused, with a retriable 503, if any phone number ID in it belongs to another workspace or to no workspace. It is also refused if any WhatsApp Business Account in it is used only by other workspaces. This matches the SQS ingest processor. A batch with several entries can no longer slip another tenant's number past the check.
+- In hosted mode, webhook processing never creates a channel or a route for a phone number the workspace doesn't already have. It also never saves the payload's WhatsApp Business Account ID on a channel or route. This takes effect when the worker is deployed.
+- In hosted mode, claiming a number that no workspace routes yet also needs Meta's ownership confirmation. This includes reactivating a channel after its number moved away. The settings routes run the check when it is needed.
+- A move of a number is undone if the new owner's save fails, so the number never ends up unrouted. The previous owner's audit entry is written as soon as the number is released.
+- `SELF_HOSTED=true` now relaxes these checks, and lets environment credentials stand in for a workspace's own, only while the database holds at most one workspace.
 
 - A workspace admin can no longer take over another workspace's WhatsApp number. Saving a phone number ID in Settings → Channels → WhatsApp → Identity used to overwrite the number's webhook routing with no ownership check. The number's inbound messages were then verified against the wrong workspace's signing secret and rejected, or, for workspaces that share the platform app secret, stored in the wrong workspace. Every routing writer now refuses a number that another workspace owns, and the app answers HTTP 409 `phone_number_claimed`. This covers the identity fields, the channel inventory, the welcome wizard, the Meta phone import and Embedded Signup.
 - Before a phone number ID or WhatsApp Business Account ID is saved, Switchbord checks it with Meta using the workspace's own access token. The phone number must be listed in the channel's WhatsApp Business Account. The platform token is never used for this check. The identity fields run the check before saving and show why an ID was refused, in all seven languages.

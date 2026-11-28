@@ -22,6 +22,13 @@ vi.mock("../vault-store", () => ({
 const envKeys: { WHATSAPP_META_ACCESS_TOKEN?: string; SELF_HOSTED?: string } =
 	{};
 vi.mock("../../keys", () => ({ keys: () => envKeys }));
+// deployment-mode.ts counts workspaces; here the deployment is one tenant
+// unless a test says otherwise.
+const deployment = vi.hoisted(() => ({ workspaces: 1 }));
+vi.mock("../deployment-mode", () => ({
+	isSingleTenantSelfHosted: async () =>
+		envKeys.SELF_HOSTED === "true" && deployment.workspaces <= 1,
+}));
 
 import {
 	readDiscoverySecretWithRevision,
@@ -71,6 +78,7 @@ beforeEach(() => {
 	secretByKind.clear();
 	envKeys.WHATSAPP_META_ACCESS_TOKEN = undefined;
 	envKeys.SELF_HOSTED = undefined;
+	deployment.workspaces = 1;
 });
 
 describe("WABA management credentials", () => {
@@ -116,6 +124,10 @@ describe("WABA management credentials", () => {
 		await expect(resolve()).resolves.toBeUndefined();
 		envKeys.SELF_HOSTED = "true";
 		await expect(resolve()).resolves.toBe("synthetic-env");
+		// Fail safe: SELF_HOSTED=true on a multi-tenant database never makes the
+		// env token every workspace's token.
+		deployment.workspaces = 2;
+		await expect(resolve()).resolves.toBeUndefined();
 	});
 
 	it("never infers a pair from the slot, legacy default, or equal env token", async () => {

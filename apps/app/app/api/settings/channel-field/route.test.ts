@@ -12,6 +12,12 @@ vi.mock("@/lib/settings-auth", () => ({
 
 vi.mock("@/lib/meta-phone-ownership", () => ({
 	verifyChannelIdentityChange: verifyChannelIdentityChangeMock,
+	saveWithOwnershipProof: vi.fn(
+		async (input: {
+			readonly proof?: unknown;
+			readonly save: (proof?: unknown) => Promise<unknown>;
+		}) => ({ ok: true, value: await input.save(input.proof) }),
+	),
 }));
 
 vi.mock("@repo/database", () => ({

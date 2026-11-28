@@ -269,3 +269,51 @@ export const verifyChannelIdentityChange = async (
 	}
 	return { ok: true };
 };
+
+/** Mirrors PHONE_OWNERSHIP_UNVERIFIED_ERROR in @repo/database. */
+export const PHONE_OWNERSHIP_UNVERIFIED = "phone_number_ownership_unverified";
+
+export type OwnershipSaveResult<T> =
+	| { readonly ok: true; readonly value: T }
+	| MetaIdVerificationFailure;
+
+/**
+ * Run a channel save. In hosted mode the adapter refuses any claim of a number
+ * the workspace does not route yet without a Meta proof
+ * (`phone_number_ownership_unverified`): a display-name save on an old channel
+ * that never had a route, or reactivating a channel whose number moved away
+ * and back. Then run the Graph ownership check for the number and WABA being
+ * saved, and retry once with the proof. A failed check saves nothing.
+ */
+export const saveWithOwnershipProof = async <T>(
+	input: {
+		readonly workspaceId: string;
+		readonly identity: ChannelIdentity;
+		readonly proof?: VerifiedPhoneOwnership;
+		readonly save: (proof?: VerifiedPhoneOwnership) => Promise<T>;
+	},
+	fetchFn: typeof fetch = fetch,
+): Promise<OwnershipSaveResult<T>> => {
+	try {
+		return { ok: true, value: await input.save(input.proof) };
+	} catch (error) {
+		if (
+			!(error instanceof Error && error.message === PHONE_OWNERSHIP_UNVERIFIED)
+		) {
+			throw error;
+		}
+	}
+	const owned = await verifyWorkspacePhoneOwnership(
+		{
+			workspaceId: input.workspaceId,
+			wabaId: input.identity.wabaId,
+			phoneNumberId: input.identity.phoneNumberId,
+		},
+		fetchFn,
+	);
+	if (!owned.ok) return owned;
+	return {
+		ok: true,
+		value: await input.save(owned.verifiedPhoneOwnership),
+	};
+};

@@ -29,6 +29,11 @@ vi.mock("../vault-store", () => ({
 vi.mock("./workspaces", () => ({
 	getSettingsOverviewFromSupabase: getOverview,
 }));
+const deployment = vi.hoisted(() => ({ workspaces: 1 }));
+vi.mock("../deployment-mode", () => ({
+	isSingleTenantSelfHosted: async () =>
+		process.env.SELF_HOSTED === "true" && deployment.workspaces <= 1,
+}));
 
 const workspaceId = "workspace-test";
 const phoneId = "1000000000000001";
@@ -136,6 +141,22 @@ describe("Settings Meta token validation", () => {
 		).toBe(false);
 		// The other workspace secrets are still checked and audited.
 		expect(auditInsert).toHaveBeenCalledOnce();
+	});
+
+	it("SELF_HOSTED=true on a multi-tenant database still never uses the env token", async () => {
+		vi.stubEnv("SELF_HOSTED", "true");
+		vi.stubEnv("WHATSAPP_META_ACCESS_TOKEN", "synthetic-self-hosted-token");
+		deployment.workspaces = 2;
+		readStoredWorkspaceSecret.mockResolvedValueOnce(undefined);
+		const { admin } = fakeAdmin(phoneId);
+		const fetchMock = vi.fn(async () => Response.json({}));
+		vi.stubGlobal("fetch", fetchMock);
+
+		await expect(
+			validateWorkspaceSecretsInSupabase(admin, workspaceId),
+		).rejects.toThrow("missing_access_token");
+		expect(fetchMock).not.toHaveBeenCalled();
+		deployment.workspaces = 1;
 	});
 
 	it("uses the env token only on a self-hosted deployment", async () => {

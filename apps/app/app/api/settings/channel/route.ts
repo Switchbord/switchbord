@@ -4,7 +4,10 @@ import {
 	metaIdVerificationResponse,
 	phoneRoutingConflictResponse,
 } from "@/lib/channel-identity-http";
-import { verifyChannelIdentityChange } from "@/lib/meta-phone-ownership";
+import {
+	saveWithOwnershipProof,
+	verifyChannelIdentityChange,
+} from "@/lib/meta-phone-ownership";
 import { requireChannelConfigAccess } from "@/lib/settings-auth";
 import { channelSettingsSchema } from "@/lib/settings-schemas";
 
@@ -26,15 +29,25 @@ export const POST = async (request: Request) => {
 		if (!identity.ok) {
 			return metaIdVerificationResponse(identity);
 		}
-		const overview = await updateChannelSettings({
-			...payload,
+		const saved = await saveWithOwnershipProof({
 			workspaceId,
-			...(identity.verifiedPhoneOwnership
-				? { verifiedPhoneOwnership: identity.verifiedPhoneOwnership }
-				: {}),
+			identity: {
+				phoneNumberId: payload.phoneNumberId,
+				wabaId: payload.wabaId,
+			},
+			proof: identity.verifiedPhoneOwnership,
+			save: (proof) =>
+				updateChannelSettings({
+					...payload,
+					workspaceId,
+					...(proof ? { verifiedPhoneOwnership: proof } : {}),
+				}),
 		});
+		if (!saved.ok) {
+			return metaIdVerificationResponse(saved);
+		}
 
-		return NextResponse.json({ overview });
+		return NextResponse.json({ overview: saved.value });
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });

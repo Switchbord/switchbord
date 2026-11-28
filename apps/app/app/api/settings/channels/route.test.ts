@@ -18,6 +18,12 @@ vi.mock("@repo/database", () => ({
 }));
 vi.mock("@/lib/meta-phone-ownership", () => ({
 	verifyChannelIdentityChange: verify,
+	saveWithOwnershipProof: vi.fn(
+		async (input: {
+			readonly proof?: unknown;
+			readonly save: (proof?: unknown) => Promise<unknown>;
+		}) => ({ ok: true, value: await input.save(input.proof) }),
+	),
 }));
 
 import { PATCH } from "./[channelId]/route";
@@ -127,5 +133,32 @@ describe("PATCH /api/settings/channels/:id", () => {
 
 		expect(response.status).toBe(409);
 		expect(verify).not.toHaveBeenCalled();
+	});
+});
+
+describe("PATCH reactivation of a channel whose number nobody routes (F4)", () => {
+	it("runs the save through saveWithOwnershipProof with the channel's ids", async () => {
+		const { saveWithOwnershipProof } = await import(
+			"@/lib/meta-phone-ownership"
+		);
+		vi.mocked(saveWithOwnershipProof).mockResolvedValueOnce({
+			ok: false,
+			status: 422,
+			error: "phone_number_not_in_waba",
+		});
+
+		const response = await patch({ isActive: true });
+
+		expect(response.status).toBe(422);
+		expect(await response.json()).toEqual({
+			error: "phone_number_not_in_waba",
+		});
+		expect(vi.mocked(saveWithOwnershipProof).mock.calls.at(-1)?.[0]).toEqual(
+			expect.objectContaining({
+				workspaceId: "ws-1",
+				identity: { phoneNumberId: OTHER_PHONE, wabaId: WABA },
+			}),
+		);
+		expect(updateChannel).not.toHaveBeenCalled();
 	});
 });

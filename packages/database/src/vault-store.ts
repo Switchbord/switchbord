@@ -6,6 +6,7 @@ import type {
 import { Pool } from "pg";
 import { keys } from "../keys";
 import { createAdminClient } from "./admin-client";
+import { isSingleTenantSelfHosted } from "./deployment-mode";
 import { getKmsTenantSecretStore, resolveVaultBackend } from "./tenant-secrets";
 
 type ValidationDetails = {
@@ -880,7 +881,7 @@ const doReadWorkspaceSecret = async (
 			return vaultSecret;
 		}
 
-		if (isSelfHosted()) {
+		if (await isSingleTenantSelfHosted()) {
 			const value = input.fallbackValue?.trim() ?? undefined;
 			maybeSetCachedSecret(
 				input.workspaceId,
@@ -927,7 +928,7 @@ const doReadWorkspaceSecret = async (
 			// underlying issue (RPC outage, missing secret) is fixed.
 			throw error;
 		}
-		if (isSelfHosted()) {
+		if (await isSingleTenantSelfHosted()) {
 			const value = input.fallbackValue?.trim() ?? undefined;
 			maybeSetCachedSecret(
 				input.workspaceId,
@@ -1239,7 +1240,7 @@ const doReadWorkspaceSecretFromKms = async (
 		if (error instanceof Error && error.message.startsWith("vault_")) {
 			throw error;
 		}
-		if (isSelfHosted() || input.allowMissing) {
+		if (input.allowMissing || (await isSingleTenantSelfHosted())) {
 			return fallback();
 		}
 		throw new Error(
@@ -1257,7 +1258,7 @@ const doReadWorkspaceSecretFromKms = async (
 		);
 		return secret;
 	}
-	if (isSelfHosted() || input.allowMissing) {
+	if (input.allowMissing || (await isSingleTenantSelfHosted())) {
 		return fallback();
 	}
 	throw new Error(

@@ -13,6 +13,8 @@ vi.mock("@repo/database", () => ({
 }));
 
 import {
+	PHONE_OWNERSHIP_UNVERIFIED,
+	saveWithOwnershipProof,
 	verifyChannelIdentityChange,
 	verifyWorkspacePhoneOwnership,
 	verifyWorkspaceWabaAccess,
@@ -330,5 +332,69 @@ describe("verifyChannelIdentityChange", () => {
 				fetchFn,
 			),
 		).resolves.toMatchObject({ ok: false, error: "waba_not_accessible" });
+	});
+});
+
+// F4: unchanged ids can still need the proof (a reactivated channel whose
+// number nobody routes any more); the adapter asks, the route runs the check.
+describe("saveWithOwnershipProof", () => {
+	const identity = { phoneNumberId: PHONE, wabaId: WABA };
+	const unverified = () => new Error(PHONE_OWNERSHIP_UNVERIFIED);
+
+	it("saves once, with no Graph call, when the adapter needs no proof", async () => {
+		const { fetchFn } = graph({ body: page([PHONE]) });
+		const save = vi.fn(async () => "saved");
+
+		await expect(
+			saveWithOwnershipProof(
+				{ workspaceId: WORKSPACE, identity, save },
+				fetchFn,
+			),
+		).resolves.toEqual({ ok: true, value: "saved" });
+		expect(save).toHaveBeenCalledExactlyOnceWith(undefined);
+		expect(fetchFn).not.toHaveBeenCalled();
+	});
+
+	it("runs the check and retries with the proof when the adapter asks for it", async () => {
+		const { fetchFn } = graph({ body: page([PHONE]) });
+		const save = vi
+			.fn<(proof?: unknown) => Promise<string>>()
+			.mockRejectedValueOnce(unverified())
+			.mockResolvedValueOnce("saved");
+
+		await expect(
+			saveWithOwnershipProof(
+				{ workspaceId: WORKSPACE, identity, save },
+				fetchFn,
+			),
+		).resolves.toEqual({ ok: true, value: "saved" });
+		expect(save).toHaveBeenLastCalledWith({
+			phoneNumberId: PHONE,
+			wabaId: WABA,
+		});
+	});
+
+	it("saves nothing when the number is not in the workspace's WABA", async () => {
+		const { fetchFn } = graph({ body: page([OTHER_PHONE]) });
+		const save = vi.fn(async () => {
+			throw unverified();
+		});
+
+		await expect(
+			saveWithOwnershipProof(
+				{ workspaceId: WORKSPACE, identity, save },
+				fetchFn,
+			),
+		).resolves.toMatchObject({ ok: false, error: "phone_number_not_in_waba" });
+		expect(save).toHaveBeenCalledOnce();
+	});
+
+	it("rethrows any other error", async () => {
+		const save = vi.fn(async () => {
+			throw new Error("phone_number_claimed");
+		});
+		await expect(
+			saveWithOwnershipProof({ workspaceId: WORKSPACE, identity, save }),
+		).rejects.toThrow("phone_number_claimed");
 	});
 });
