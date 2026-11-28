@@ -125,20 +125,22 @@ export const POST = async (request: Request) => {
 
 		// A new phone number ID (or WABA ID) is checked with this workspace's
 		// own Meta token BEFORE it is saved: the number must be in the WABA.
-		const identity =
-			field === "phoneNumberId" || field === "wabaId"
-				? await verifyChannelIdentityChange({
-						workspaceId,
-						current: {
-							phoneNumberId: current.channel.phoneNumberId,
-							wabaId: current.channel.wabaId,
-						},
-						next: {
-							phoneNumberId: merged.phoneNumberId,
-							wabaId: merged.wabaId,
-						},
-					})
-				: ({ ok: true } as const);
+		const changesIdentity = updates.some(
+			(update) => update.field === "phoneNumberId" || update.field === "wabaId",
+		);
+		const identity = changesIdentity
+			? await verifyChannelIdentityChange({
+					workspaceId,
+					current: {
+						phoneNumberId: current.channel.phoneNumberId,
+						wabaId: current.channel.wabaId,
+					},
+					next: {
+						phoneNumberId: merged.phoneNumberId,
+						wabaId: merged.wabaId,
+					},
+				})
+			: ({ ok: true } as const);
 		if (!identity.ok) {
 			return metaIdVerificationResponse(identity);
 		}
