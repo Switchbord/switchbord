@@ -64,12 +64,23 @@ export const extractPayloadRecord = (
 export const toJson = (value: unknown): Json =>
 	JSON.parse(JSON.stringify(value ?? null)) as Json;
 
+// The deprecation warning is a config hint, not a per-call event: this runs
+// on every AppShell render (getRuntimeIdentity), /health probe and send, so
+// it is logged once per process.
+let warnedDeprecatedProviderApiVersion = false;
+
 export const resolveEffectiveProviderApiVersion = (env = keys()) => {
 	const resolved = resolveProviderApiVersion(env);
 	const legacyVersion = env.WHATSAPP_PROVIDER_API_VERSION?.trim();
 	const primaryVersion = env.WHATSAPP_META_API_VERSION?.trim();
 
-	if (legacyVersion && primaryVersion && legacyVersion !== primaryVersion) {
+	if (
+		!warnedDeprecatedProviderApiVersion &&
+		legacyVersion &&
+		primaryVersion &&
+		legacyVersion !== primaryVersion
+	) {
+		warnedDeprecatedProviderApiVersion = true;
 		console.warn(
 			`WHATSAPP_PROVIDER_API_VERSION (${legacyVersion}) is deprecated and ignored because WHATSAPP_META_API_VERSION (${primaryVersion}) is set.`,
 		);

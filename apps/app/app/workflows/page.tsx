@@ -1,4 +1,3 @@
-import { auth } from "@repo/auth/server";
 import { listWorkflowDefinitions } from "@repo/database";
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
@@ -26,7 +25,11 @@ import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { AppShell } from "@/components/app-shell";
 import { formatDate } from "@/lib/format-date";
-import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
+import {
+	getRequestAuth,
+	getRequestOperatorAccess,
+	preloadAppShellForPage,
+} from "@/lib/request-scope";
 
 export const metadata: Metadata = { title: "Workflows" };
 
@@ -65,13 +68,14 @@ type WorkflowDefinitionListItem = {
 	};
 };
 
+// BORD-1097: auth and access come from the request memo, shared with AppShell.
 const resolveWorkflowsAccess = async () => {
-	const authState = await auth();
+	const authState = await getRequestAuth();
 	if (!authState.userId) {
 		redirect("/sign-in" as Route);
 	}
 
-	const access = await resolveOperatorWorkspaceAccessForRequest({
+	const access = await getRequestOperatorAccess({
 		userId: authState.userId,
 		email: authState.user?.email,
 		emailConfirmed: Boolean(authState.user?.email_confirmed_at),
@@ -84,6 +88,12 @@ const resolveWorkflowsAccess = async () => {
 	if (access.status !== "active" || !access.workspace) {
 		redirect("/pending-access?reason=pending" as Route);
 	}
+
+	preloadAppShellForPage({
+		workspaceId: access.workspace.id,
+		userId: authState.userId,
+		email: authState.user?.email ?? null,
+	});
 
 	return {
 		...access,

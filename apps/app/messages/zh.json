@@ -1441,10 +1441,6 @@
 	"gettingStarted": {
 		"title": "入门",
 		"description": "在五分钟内完成从零到送达 hello_world 消息。",
-		"breadcrumbs": {
-			"settings": "设置",
-			"current": "入门"
-		},
 		"actions": {
 			"goToInbox": "前往收件箱"
 		}

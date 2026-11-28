@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const redirectMock = vi.fn((path: string) => {
 	throw new Error(`redirect:${path}`);
@@ -9,6 +9,7 @@ const resolveAccessMock = vi.fn();
 const getSettingsOverviewMock = vi.fn();
 const getRuntimeStatusMock = vi.fn();
 const shouldShowGettingStartedFlowMock = vi.fn();
+const appShellMock = vi.fn();
 
 vi.mock("next/navigation", () => ({
 	redirect: redirectMock,
@@ -17,6 +18,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("next-intl/server", () => ({
 	getTranslations: vi.fn(async () => (key: string) => {
 		const messages: Record<string, string> = {
+			title: "Getting started",
 			"actions.goToInbox": "Go to inbox",
 		};
 		return messages[key] ?? key;
@@ -40,19 +42,13 @@ vi.mock("@/lib/onboarding-access", () => ({
 	shouldShowGettingStartedFlow: shouldShowGettingStartedFlowMock,
 }));
 
+// The page renders inside the /settings layout's AppShell; it must not render
+// (and pay for) a second one.
 vi.mock("@/components/app-shell", () => ({
-	AppShell: ({
-		children,
-		actions,
-	}: {
-		children: React.ReactNode;
-		actions?: React.ReactNode;
-	}) => (
-		<div>
-			<header>{actions}</header>
-			<main>{children}</main>
-		</div>
-	),
+	AppShell: (props: { children: React.ReactNode }) => {
+		appShellMock(props);
+		return <div data-testid="nested-app-shell">{props.children}</div>;
+	},
 }));
 
 vi.mock("../../welcome/welcome-wizard", () => ({
@@ -87,6 +83,16 @@ describe("settings/getting-started page", () => {
 		getSettingsOverviewMock.mockResolvedValue(overview);
 		getRuntimeStatusMock.mockResolvedValue({ connected: true });
 		shouldShowGettingStartedFlowMock.mockReturnValue(true);
+		appShellMock.mockClear();
+		getSettingsOverviewMock.mockClear();
+		getRuntimeStatusMock.mockClear();
+	});
+
+	// Unmount between tests (no vitest globals, so no auto-cleanup): React
+	// work left scheduled after the last test would otherwise run once jsdom
+	// is torn down ("window is not defined").
+	afterEach(() => {
+		cleanup();
 	});
 
 	it("renders an exit action when admins are shown setup because onboarding_complete is false", async () => {
@@ -103,5 +109,27 @@ describe("settings/getting-started page", () => {
 		expect(
 			screen.getByRole("link", { name: "Go to inbox" }).getAttribute("href"),
 		).toBe("/inbox");
+		expect(
+			screen.getByRole("heading", { level: 1, name: "Getting started" }),
+		).toBeDefined();
+	});
+
+	it("renders inside the settings layout's AppShell instead of a second one", async () => {
+		const { default: GettingStartedPage } = await import("./page");
+
+		render(await GettingStartedPage());
+
+		expect(appShellMock).not.toHaveBeenCalled();
+		expect(screen.queryByTestId("nested-app-shell")).toBeNull();
+		// AppShell's runtime status was the only reason to run these counts.
+		expect(getRuntimeStatusMock).not.toHaveBeenCalled();
+		expect(getSettingsOverviewMock).toHaveBeenCalledTimes(1);
+	});
+
+	it("still sends finished workspaces to the inbox", async () => {
+		shouldShowGettingStartedFlowMock.mockReturnValue(false);
+		const { default: GettingStartedPage } = await import("./page");
+
+		await expect(GettingStartedPage()).rejects.toThrow("redirect:/inbox");
 	});
 });

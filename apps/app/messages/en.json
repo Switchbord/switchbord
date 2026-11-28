@@ -1441,10 +1441,6 @@
 	"gettingStarted": {
 		"title": "Getting started",
 		"description": "Get from zero to a delivered hello_world message in under five minutes.",
-		"breadcrumbs": {
-			"settings": "Settings",
-			"current": "Getting started"
-		},
 		"actions": {
 			"goToInbox": "Go to inbox"
 		}

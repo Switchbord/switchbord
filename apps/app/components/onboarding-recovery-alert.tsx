@@ -1,5 +1,3 @@
-import { auth } from "@repo/auth/server";
-import { getSettingsOverview } from "@repo/database";
 import {
 	Alert,
 	AlertDescription,
@@ -9,7 +7,11 @@ import type { Route } from "next";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { shouldShowGettingStartedFlow } from "@/lib/onboarding-access";
-import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
+import {
+	getRequestAuth,
+	getRequestOperatorAccess,
+	getRequestSettingsOverview,
+} from "@/lib/request-scope";
 
 /**
  * BORD-194 — if the current user started the welcome wizard but never
@@ -18,19 +20,22 @@ import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access"
  * "Dismissible" here is page-scoped: rendering this component on each shell
  * mount means it reappears after refresh until `welcome_completed` is in
  * onboarding_events.
+ *
+ * Rendered inside AppShell: auth, access and the settings overview come from
+ * the request memo AppShell has already filled, so this costs no new reads.
  */
 export const OnboardingRecoveryAlert = async () => {
-	const authState = await auth();
+	const authState = await getRequestAuth();
 	if (!authState.userId) return null;
 
-	const access = await resolveOperatorWorkspaceAccessForRequest({
+	const access = await getRequestOperatorAccess({
 		userId: authState.userId,
 		email: authState.user?.email,
 		emailConfirmed: Boolean(authState.user?.email_confirmed_at),
 	});
 	if (access.status !== "active" || !access.workspace) return null;
 
-	const overview = await getSettingsOverview(access.workspace.id).catch(
+	const overview = await getRequestSettingsOverview(access.workspace.id).catch(
 		() => null,
 	);
 	if (!overview) return null;

@@ -6,7 +6,8 @@ import { createDraftJourney } from "@/lib/journey-store";
 const NewJourneyPage = async () => {
 	let session: Awaited<ReturnType<typeof requireJourneyAccess>>;
 	try {
-		session = await requireJourneyAccess();
+		// Redirects straight to the new draft: no AppShell to preload for.
+		session = await requireJourneyAccess({ preloadAppShell: false });
 	} catch {
 		redirect("/journeys" as Route);
 	}

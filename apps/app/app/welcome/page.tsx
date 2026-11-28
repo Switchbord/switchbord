@@ -1,17 +1,14 @@
-import { auth } from "@repo/auth/server";
-import {
-	createAdminClient,
-	getRuntimeStatus,
-	resolveCallerWorkspace,
-} from "@repo/database";
+import { createAdminClient, resolveCallerWorkspace } from "@repo/database";
 import type { Route } from "next";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { AppShell } from "@/components/app-shell";
+import { getRequestAuth } from "@/lib/request-scope";
 import { OnboardingPathChooser } from "./onboarding-path-chooser";
 
 const WelcomePage = async () => {
-	const authState = await auth();
+	// BORD-1097: memoised, so AppShell reuses this auth() call.
+	const authState = await getRequestAuth();
 	if (!authState.userId) redirect("/sign-in" as Route);
 
 	const workspace = await resolveCallerWorkspace(authState.userId).catch(
@@ -55,7 +52,6 @@ const WelcomePage = async () => {
 	}
 
 	const t = await getTranslations("welcome.page");
-	const runtimeStatus = await getRuntimeStatus(workspace.id);
 
 	// Webhook URL — always use the API subdomain, never the marketing/web URL.
 	// Include the workspace ID for multi-tenant routing (?w=WORKSPACE_ID).
@@ -69,7 +65,6 @@ const WelcomePage = async () => {
 		<AppShell
 			breadcrumbs={[{ label: t("breadcrumb") }]}
 			description={t("description")}
-			runtimeStatus={runtimeStatus}
 			title={t("title")}
 		>
 			<OnboardingPathChooser

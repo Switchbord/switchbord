@@ -1,7 +1,7 @@
 /**
  * Server request scope helpers (BORD-1097 I1, BORD-1088 T2).
  *
- * - Per-request memo for the lookups the /inbox page and AppShell both need
+ * - Per-request memo for the lookups pages, layouts and AppShell share
  *   (auth, operator access, settings overview, profile, memberships), so one
  *   request loads each of them once.
  * - Server-Timing for inbox route handlers and one log line for the /inbox
@@ -27,7 +27,10 @@ import {
 	getUserSettingsProfile,
 	getUserWorkspaces,
 } from "@repo/database";
-import { createTtlReadCache } from "@repo/database/read-cache";
+import {
+	createTtlReadCache,
+	resolveReadCacheTtlMs,
+} from "@repo/database/read-cache";
 import {
 	createRequestScope,
 	getRequestScope,
@@ -51,14 +54,23 @@ const memo = <T>(key: string, load: () => Promise<T>): Promise<T> =>
 export const getRequestAuth = () =>
 	memo("auth", () => timeInRequest("auth", () => auth()));
 
+/**
+ * `existingMembershipOnly` is part of the key: without it the resolver may
+ * accept a pending invite, so the two answers must not be shared.
+ * `userMetadata` is passed through but not keyed: it belongs to the same
+ * signed-in user for the whole request and is only read when an invite is
+ * accepted (to fill the member profile).
+ */
 export const getRequestOperatorAccess = (input: {
 	readonly userId: string;
 	readonly email?: string | null;
 	readonly emailConfirmed?: boolean;
+	readonly existingMembershipOnly?: boolean;
 	readonly request?: Request;
+	readonly userMetadata?: Record<string, unknown> | null;
 }) =>
 	memo(
-		`access:${input.userId}:${input.email ?? ""}:${input.emailConfirmed ? 1 : 0}`,
+		`access:${input.userId}:${input.email ?? ""}:${input.emailConfirmed ? 1 : 0}:${input.existingMembershipOnly ? 1 : 0}`,
 		() =>
 			timeInRequest("access", () =>
 				resolveOperatorWorkspaceAccessForRequest(input),
@@ -86,6 +98,38 @@ export const getRequestSettingsOverview = (workspaceId: string) =>
 		),
 	);
 
+/**
+ * The /settings layout and Getting Started read the overview past the TTL
+ * cache above: that cache is for the inbox, and a settings save must show on
+ * the next render. The fresh read takes over the memo entry, so AppShell and
+ * OnboardingRecoveryAlert under the layout reuse it, and it replaces the TTL
+ * cache entry, so later requests on other pages (AppShell, the alert, /inbox)
+ * do not keep serving the pre-save overview for up to one TTL. With the TTL
+ * cache off (the default) this is getRequestSettingsOverview.
+ */
+export const getRequestFreshSettingsOverview = (workspaceId: string) => {
+	if (resolveReadCacheTtlMs(process.env.INBOX_SETTINGS_CACHE_TTL_MS) <= 0) {
+		return getRequestSettingsOverview(workspaceId);
+	}
+	const sharedKey = `settings:${workspaceId}`;
+	return memo(`settings-fresh:${workspaceId}`, () => {
+		const fresh = getSettingsOverview(workspaceId);
+		// Seed the TTL cache with this read. It keeps the cache's own rules: a
+		// rejection, or an overview whose onboarding-method lookup failed, is
+		// evicted rather than cached.
+		settingsOverviewCache.invalidate(workspaceId);
+		void settingsOverviewCache
+			.get(workspaceId, () => fresh)
+			.catch(() => undefined);
+		const requestMemo = resolveMemo();
+		requestMemo.set(sharedKey, fresh);
+		fresh.then(undefined, () => {
+			if (requestMemo.get(sharedKey) === fresh) requestMemo.delete(sharedKey);
+		});
+		return fresh;
+	});
+};
+
 export const getRequestUserWorkspaces = (userId: string) =>
 	memo(`workspaces:${userId}`, () => getUserWorkspaces(userId));
 
@@ -110,6 +154,33 @@ export const preloadAppShellData = (input: {
 }): void => {
 	void getRequestUserSettingsProfile(input).catch(() => undefined);
 	void getRequestUserWorkspaces(input.userId).catch(() => undefined);
+};
+
+/**
+ * True while React renders Server Components (pages and layouts): there
+ * `cache()` returns one value per request. In route handlers it is a
+ * passthrough, so two calls return two different maps.
+ */
+const isInServerRender = (): boolean => {
+	const first = getRenderMemo();
+	return getRenderMemo() === first;
+};
+
+/**
+ * For the shared page access helpers (settings-auth, journey-auth): once a
+ * page knows the workspace, start everything AppShell loads (profile,
+ * memberships, settings overview) so it overlaps the page's own reads.
+ * Does nothing outside a Server Component render: route handlers render no
+ * AppShell and have no render memo, so the reads would only be wasted.
+ */
+export const preloadAppShellForPage = (input: {
+	readonly workspaceId: string;
+	readonly userId: string;
+	readonly email?: string | null;
+}): void => {
+	if (!isInServerRender()) return;
+	preloadAppShellData(input);
+	void getRequestSettingsOverview(input.workspaceId).catch(() => undefined);
 };
 
 export type InboxServerTimingMode = "off" | "header" | "log";

@@ -1441,10 +1441,6 @@
 	"gettingStarted": {
 		"title": "Erste Schritte",
 		"description": "Von null zu einer zugestellten hello_world-Nachricht in unter fünf Minuten.",
-		"breadcrumbs": {
-			"settings": "Einstellungen",
-			"current": "Erste Schritte"
-		},
 		"actions": {
 			"goToInbox": "Zum Posteingang"
 		}
