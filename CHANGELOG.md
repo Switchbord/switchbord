@@ -2,6 +2,17 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.220 — 2026-11-28
+
+### Performance
+
+- The outbound send-guard tests (`message-dispatch-guard.test.ts`) run on fake timers. They no longer sleep 1.15 s, wait for a real 1 s deadline, or wait through the real 0 / 250 / 1,000 ms retry of the accepted-send write. The deadline test checks that the send is aborted at exactly `META_SEND_TIMEOUT_MS` instead of measuring elapsed time. The 1,000 identical runs of the timeout scenario became three cases (1, 2 and 5 worker retries). The file's tests take about 0.15 s instead of 6 to 11 s. `messages.ts` is unchanged.
+- The AWS transport-bound tests (`packages/queue/src/transport-bounds.test.ts`) check timeouts on a fake clock. The real SDK clients and the local HTTP server stay real. These tests used to wait for real timeouts and fail when a busy CI runner overshot a wall-clock bound ("expected 1341.97 to be less than 1300"). Each attempt is now checked to be still pending 1 ms before `requestTimeoutMs` and to time out exactly at it, with an exact attempt count. The `signal` deadline is checked the same way. The file's tests take about 0.7 s instead of about 8 s.
+
+### Fixed
+
+- The webhook-processing suite that had been skipped since 2026-04-17 runs again. It now uses the shared in-memory Supabase fake (`createFakeSupabase`), and the incomplete hand-written fake it needed is gone. It covers account alerts, inbound messages and statuses in one delivery, the audit log row, and that replaying the delivery adds no duplicate alert, message or message event.
+
 ## v0.18.219 — 2026-11-28
 
 ### Fixed
