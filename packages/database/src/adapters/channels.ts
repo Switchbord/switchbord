@@ -714,11 +714,15 @@ export const getWebsiteWidgetChannelBySlug = async (
 	slug: string,
 	workspaceId?: string,
 ): Promise<ChannelSettingsSummary | null> => {
+	// The channel row is embedded through the composite foreign key
+	// (channel_id, workspace_id, provider) -> channels(id, workspace_id,
+	// provider), so the widget and its channel come back in one request. It
+	// selects the same channel row the separate read by id + workspace_id did.
 	// biome-ignore lint/suspicious/noExplicitAny: website_widget_channels is intentionally introduced before generated types refresh.
 	let query = (admin as any)
 		.from("website_widget_channels")
 		.select(
-			"id, workspace_id, channel_id, slug, is_enabled, allowed_origins, theme, settings, forms, identity_mode, identity_required, identity_issuer, identity_audience, identity_token_ttl_seconds, created_at, updated_at",
+			`id, workspace_id, channel_id, slug, is_enabled, allowed_origins, theme, settings, forms, identity_mode, identity_required, identity_issuer, identity_audience, identity_token_ttl_seconds, created_at, updated_at, channel:channels!website_widget_channels_channel_provider_fkey(${CHANNEL_SELECT})`,
 		)
 		.eq("slug", slug);
 	if (workspaceId) {
@@ -729,11 +733,12 @@ export const getWebsiteWidgetChannelBySlug = async (
 		throw new Error(`read website widget by slug: ${widget.error.message}`);
 	}
 	if (!widget.data) return null;
-	const config = widget.data as WebsiteWidgetChannelRow;
-	const channel = await readWorkspaceChannelRow(admin, {
-		workspaceId: config.workspace_id ?? "",
-		channelId: config.channel_id ?? "",
-	});
+	const { channel, ...config } = widget.data as WebsiteWidgetChannelRow & {
+		readonly channel: WorkspaceChannelRow | null;
+	};
+	if (!channel) {
+		throw new Error(WORKSPACE_CHANNEL_NOT_FOUND_ERROR);
+	}
 	if (channel.provider !== "website_widget") return null;
 	return mapWorkspaceChannel(channel, null, config);
 };

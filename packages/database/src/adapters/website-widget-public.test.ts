@@ -1,9 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { broadcastEvent } from "../broadcast";
 import {
+	getWebsiteWidgetChannelBySlug,
+	WORKSPACE_CHANNEL_NOT_FOUND_ERROR,
+} from "./channels";
+import {
 	appendWebsiteWidgetVisitorMessageInSupabase,
 	createWebsiteWidgetSessionInSupabase,
+	hashWebsiteWidgetSessionToken,
+	listWebsiteWidgetMessagesInSupabase,
+	readWebsiteWidgetSessionByTokenInSupabase,
 	updateWebsiteWidgetVisitorIdentityInSupabase,
+	type WebsiteWidgetSessionContext,
 	type WebsiteWidgetVerifiedIdentity,
 } from "./website-widget-public";
 
@@ -618,5 +626,442 @@ describe("website widget visitor message side-effects", () => {
 		const message = await appendMessage(admin, session);
 		expect(message).not.toBeNull();
 		expect(message?.text).toBe("Hello from the widget");
+	});
+});
+
+/**
+ * Records every PostgREST request a fake admin client makes, with the wave
+ * it ran in. A request issued while another is still in flight joins that
+ * wave; a request issued when nothing is in flight starts a new one. Waves
+ * are the sequential round trips a caller waits for.
+ */
+const trackRequests = (admin: { from: (table: string) => unknown }) => {
+	const requests: Array<{ table: string; op: string; wave: number }> = [];
+	let inFlight = 0;
+	let wave = 0;
+	const begin = (table: string, op: string) => {
+		if (inFlight === 0) wave += 1;
+		inFlight += 1;
+		requests.push({ table, op, wave });
+	};
+	const end = () => {
+		inFlight -= 1;
+	};
+	const tracked = {
+		from: (table: string) => {
+			let op = "read";
+			const builder = admin.from(table) as Record<string, unknown>;
+			const proxy: Record<string, unknown> = new Proxy(builder, {
+				get(target, prop, receiver) {
+					const value = Reflect.get(target, prop, receiver);
+					if (typeof value !== "function") return value;
+					if (prop === "insert" || prop === "update" || prop === "upsert") {
+						return (...args: unknown[]) => {
+							op = String(prop);
+							value.apply(target, args);
+							return proxy;
+						};
+					}
+					if (prop === "maybeSingle" || prop === "single") {
+						return () => {
+							begin(table, op);
+							return (value.apply(target, []) as Promise<unknown>).finally(end);
+						};
+					}
+					if (prop === "then") {
+						return (
+							onfulfilled?: (v: unknown) => unknown,
+							onrejected?: (e: unknown) => unknown,
+						) => {
+							begin(table, op);
+							return value.call(
+								target,
+								(result: unknown) => {
+									end();
+									return onfulfilled ? onfulfilled(result) : result;
+								},
+								(error: unknown) => {
+									end();
+									if (onrejected) return onrejected(error);
+									throw error;
+								},
+							);
+						};
+					}
+					return (...args: unknown[]) => {
+						value.apply(target, args);
+						return proxy;
+					};
+				},
+			});
+			return proxy;
+		},
+	};
+	const waves = () => {
+		const grouped: string[][] = [];
+		for (const request of requests) {
+			grouped[request.wave - 1] ??= [];
+			grouped[request.wave - 1]?.push(
+				request.op === "read"
+					? request.table
+					: `${request.op}:${request.table}`,
+			);
+		}
+		return grouped.map((tables) => [...tables].sort());
+	};
+	return { admin: tracked, requests, waves };
+};
+
+describe("website widget poll reads", () => {
+	const scope = { workspaceId: "ws-1", channelId: "channel-1" } as const;
+
+	const seed = async () => {
+		const fake = createFakeAdmin({});
+		const envelope = await createWebsiteWidgetSessionInSupabase(
+			fake.admin as never,
+			{ ...scope, anonymousId: "anon-poll" },
+		);
+		fake.db.messages.push({
+			id: "message-poll-1",
+			workspace_id: "ws-1",
+			conversation_id: envelope.conversationId,
+			channel_id: "channel-1",
+			client_message_id: `widget:${envelope.sessionId}:cmid-poll-1`,
+			direction: "inbound",
+			status: "accepted",
+			body: "Synthetic hello",
+			payload: {},
+			author_label: "Website visitor",
+			created_at: "2026-05-06T00:00:01.000Z",
+			updated_at: "2026-05-06T00:00:01.000Z",
+		});
+		const input = {
+			...scope,
+			sessionId: envelope.sessionId,
+			sessionToken: envelope.sessionToken,
+		};
+		return { ...fake, envelope, input };
+	};
+
+	it("reads the conversation and visitor together, after the session", async () => {
+		const { admin, envelope, input } = await seed();
+		const tracker = trackRequests(admin);
+
+		const session = await readWebsiteWidgetSessionByTokenInSupabase(
+			tracker.admin as never,
+			input,
+		);
+
+		expect(tracker.waves()).toEqual([
+			["website_widget_sessions"],
+			["conversations", "website_widget_visitors"],
+		]);
+		expect(session).toMatchObject({
+			id: envelope.sessionId,
+			workspace_id: "ws-1",
+			channel_id: "channel-1",
+			conversation_id: envelope.conversationId,
+			contact_id: envelope.contactId,
+			identity_state: "anonymous",
+			verified_external_id: null,
+		});
+	});
+
+	it("keeps the old result order when the conversation or visitor read fails", async () => {
+		const { admin, db, envelope, input } = await seed();
+		const failVisitorRead = {
+			from: (table: string) => {
+				if (table !== "website_widget_visitors") return admin.from(table);
+				const failing = {
+					select: () => failing,
+					eq: () => failing,
+					maybeSingle: () =>
+						Promise.resolve({
+							data: null,
+							error: { message: "synthetic visitor failure" },
+						}),
+				};
+				return failing;
+			},
+		};
+
+		await expect(
+			readWebsiteWidgetSessionByTokenInSupabase(
+				failVisitorRead as never,
+				input,
+			),
+		).rejects.toThrow(
+			"load website widget visitor for session: synthetic visitor failure",
+		);
+
+		// A missing conversation still returns null before the visitor result
+		// is looked at, as when the visitor was only read afterwards.
+		db.conversations = db.conversations.filter(
+			(row) => row.id !== envelope.conversationId,
+		);
+		await expect(
+			readWebsiteWidgetSessionByTokenInSupabase(
+				failVisitorRead as never,
+				input,
+			),
+		).resolves.toBeNull();
+	});
+
+	it("lists messages without re-reading a session the caller already resolved", async () => {
+		const { admin, input } = await seed();
+		const session = await readWebsiteWidgetSessionByTokenInSupabase(
+			admin as never,
+			input,
+		);
+
+		const withoutSession = trackRequests(admin);
+		const fresh = await listWebsiteWidgetMessagesInSupabase(
+			withoutSession.admin as never,
+			input,
+		);
+		const withSession = trackRequests(admin);
+		const reused = await listWebsiteWidgetMessagesInSupabase(
+			withSession.admin as never,
+			{ ...input, session },
+		);
+
+		expect(withoutSession.waves()).toEqual([
+			["website_widget_sessions"],
+			["conversations", "website_widget_visitors"],
+			["messages"],
+		]);
+		expect(withSession.waves()).toEqual([["messages"]]);
+		expect(reused).toEqual(fresh);
+		expect(reused).toEqual([
+			expect.objectContaining({
+				id: "message-poll-1",
+				clientMessageId: "cmid-poll-1",
+				text: "Synthetic hello",
+			}),
+		]);
+	});
+
+	it("appends a message without re-reading a session the caller already resolved", async () => {
+		const { admin, input } = await seed();
+		const session = await readWebsiteWidgetSessionByTokenInSupabase(
+			admin as never,
+			input,
+		);
+		const tracker = trackRequests(admin);
+
+		const message = await appendWebsiteWidgetVisitorMessageInSupabase(
+			tracker.admin as never,
+			{ ...input, text: "Synthetic reply", session },
+		);
+
+		expect(message).toMatchObject({
+			sessionId: input.sessionId,
+			text: "Synthetic reply",
+			direction: "inbound",
+		});
+		const readTables = tracker.requests
+			.filter((request) => request.op === "read")
+			.map((request) => request.table);
+		expect(readTables).not.toContain("website_widget_sessions");
+		expect(readTables).not.toContain("website_widget_visitors");
+	});
+
+	it("ignores a passed session that does not match the request and reads it again", async () => {
+		const { admin, input } = await seed();
+		const session = (await readWebsiteWidgetSessionByTokenInSupabase(
+			admin as never,
+			input,
+		)) as WebsiteWidgetSessionContext;
+		expect(session.session_token_hash).toBe(
+			hashWebsiteWidgetSessionToken(input.sessionToken),
+		);
+
+		const mismatches: Array<{
+			readonly label: string;
+			readonly input: typeof input;
+			readonly session: WebsiteWidgetSessionContext;
+		}> = [
+			{
+				label: "other token",
+				input: { ...input, sessionToken: "wws_synthetic_wrong_token" },
+				session,
+			},
+			{
+				label: "other channel",
+				input: { ...input, channelId: "channel-2" },
+				session,
+			},
+			{
+				label: "other workspace",
+				input: { ...input, workspaceId: "ws-2" },
+				session,
+			},
+			{
+				label: "other session id",
+				input: { ...input, sessionId: "33333333-3333-4333-8333-333333333333" },
+				session,
+			},
+		];
+
+		for (const mismatch of mismatches) {
+			const tracker = trackRequests(admin);
+			const listed = await listWebsiteWidgetMessagesInSupabase(
+				tracker.admin as never,
+				{ ...mismatch.input, session: mismatch.session },
+			);
+			expect(
+				tracker.requests[0]?.table,
+				`${mismatch.label}: re-reads the session`,
+			).toBe("website_widget_sessions");
+			// The token read refuses it, exactly as without a passed session.
+			expect(listed, mismatch.label).toBeNull();
+		}
+
+		// A passed session marked closed is not trusted either: it is read again.
+		const closed = trackRequests(admin);
+		await listWebsiteWidgetMessagesInSupabase(closed.admin as never, {
+			...input,
+			session: { ...session, closed_at: "2026-05-06T00:00:02.000Z" },
+		});
+		expect(closed.requests[0]?.table).toBe("website_widget_sessions");
+	});
+});
+
+describe("getWebsiteWidgetChannelBySlug", () => {
+	const widgetRow = {
+		id: "wwc-synthetic-1",
+		workspace_id: "ws-1",
+		channel_id: "channel-1",
+		slug: "synthetic-support",
+		is_enabled: true,
+		allowed_origins: ["https://example.test"],
+		theme: { accent: "#111827" },
+		settings: { welcomeMessage: "Hi" },
+		forms: {},
+		identity_mode: "signed_hmac",
+		identity_required: true,
+		identity_issuer: null,
+		identity_audience: null,
+		identity_token_ttl_seconds: 900,
+		created_at: "2026-05-06T00:00:00.000Z",
+		updated_at: "2026-05-06T00:00:00.000Z",
+	};
+	const channelRow = {
+		id: "channel-1",
+		provider: "website_widget",
+		provider_account_id: null,
+		channel_type: "production",
+		display_name: "Synthetic chat",
+		phone_number_id: null,
+		waba_id: null,
+		phone_number_e164: null,
+		quality_rating: null,
+		throughput_tier: null,
+		is_active: true,
+		created_at: "2026-05-06T00:00:00.000Z",
+		updated_at: "2026-05-06T00:00:00.000Z",
+		auto_reply_mode: null,
+		auto_reply_agent_id: null,
+		marketing_send_mode: null,
+		mm_api_tos_signed: false,
+		mm_api_tos_signed_at: null,
+		mm_api_message_activity_sharing: true,
+	};
+
+	const fakeAdmin = (data: Row | null) => {
+		const calls: Array<{
+			table: string;
+			select?: string;
+			filters: Array<[string, unknown]>;
+		}> = [];
+		const admin = {
+			from: (table: string) => {
+				const call: (typeof calls)[number] = { table, filters: [] };
+				calls.push(call);
+				const builder = {
+					select: (clause: string) => {
+						call.select = clause;
+						return builder;
+					},
+					eq: (column: string, value: unknown) => {
+						call.filters.push([column, value]);
+						return builder;
+					},
+					maybeSingle: () => Promise.resolve({ data, error: null }),
+				};
+				return builder;
+			},
+		};
+		return { admin, calls };
+	};
+
+	it("reads the widget and its channel in one request through the composite foreign key", async () => {
+		const { admin, calls } = fakeAdmin({ ...widgetRow, channel: channelRow });
+
+		const summary = await getWebsiteWidgetChannelBySlug(
+			admin as never,
+			"synthetic-support",
+			"ws-1",
+		);
+
+		expect(calls).toHaveLength(1);
+		expect(calls[0]?.table).toBe("website_widget_channels");
+		expect(calls[0]?.filters).toEqual([
+			["slug", "synthetic-support"],
+			["workspace_id", "ws-1"],
+		]);
+		expect(calls[0]?.select).toContain(
+			"channel:channels!website_widget_channels_channel_provider_fkey(id, provider,",
+		);
+		expect(summary).toMatchObject({
+			id: "channel-1",
+			provider: "website_widget",
+			displayName: "Synthetic chat",
+			isActive: true,
+			websiteWidget: {
+				id: "wwc-synthetic-1",
+				channelId: "channel-1",
+				workspaceId: "ws-1",
+				slug: "synthetic-support",
+				isEnabled: true,
+				allowedOrigins: ["https://example.test"],
+				identityMode: "signed_hmac",
+				identityRequired: true,
+			},
+		});
+		expect(summary?.websiteWidget).not.toHaveProperty("channel");
+	});
+
+	it("keeps the public lookup unscoped and the old not-found results", async () => {
+		const unscoped = fakeAdmin({ ...widgetRow, channel: channelRow });
+		await getWebsiteWidgetChannelBySlug(
+			unscoped.admin as never,
+			"synthetic-support",
+		);
+		expect(unscoped.calls[0]?.filters).toEqual([["slug", "synthetic-support"]]);
+
+		const missingWidget = fakeAdmin(null);
+		await expect(
+			getWebsiteWidgetChannelBySlug(missingWidget.admin as never, "nope"),
+		).resolves.toBeNull();
+
+		const otherProvider = fakeAdmin({
+			...widgetRow,
+			channel: { ...channelRow, provider: "whatsapp" },
+		});
+		await expect(
+			getWebsiteWidgetChannelBySlug(
+				otherProvider.admin as never,
+				"synthetic-support",
+			),
+		).resolves.toBeNull();
+
+		const missingChannel = fakeAdmin({ ...widgetRow, channel: null });
+		await expect(
+			getWebsiteWidgetChannelBySlug(
+				missingChannel.admin as never,
+				"synthetic-support",
+			),
+		).rejects.toThrow(WORKSPACE_CHANNEL_NOT_FOUND_ERROR);
 	});
 });

@@ -95,6 +95,7 @@ import {
 	updateWebsiteWidgetVisitorIdentityInSupabase,
 	type WebsiteWidgetIdentityResult,
 	type WebsiteWidgetInboundMessage,
+	type WebsiteWidgetSessionContext,
 	type WebsiteWidgetSessionEnvelope,
 	type WebsiteWidgetTranscriptMessage,
 	type WebsiteWidgetVerifiedIdentity,
@@ -1539,6 +1540,7 @@ export const setWebsiteWidgetEnabledForWorkspace = async (input: {
 export type {
 	WebsiteWidgetIdentityResult,
 	WebsiteWidgetInboundMessage,
+	WebsiteWidgetSessionContext,
 	WebsiteWidgetSessionEnvelope,
 	WebsiteWidgetTranscriptMessage,
 	WebsiteWidgetVerifiedIdentity,
@@ -1580,6 +1582,8 @@ export const appendWebsiteWidgetVisitorMessageForWorkspace = async (input: {
 	readonly sessionToken: string;
 	readonly text: string;
 	readonly clientMessageId?: string;
+	/** From readWebsiteWidgetSessionByTokenForWorkspace in the same request. */
+	readonly session?: WebsiteWidgetSessionContext | null;
 }): Promise<WebsiteWidgetInboundMessage | null> =>
 	appendWebsiteWidgetVisitorMessageInSupabase(createAdminClient(), input);
 
@@ -1590,6 +1594,8 @@ export const listWebsiteWidgetMessagesForWorkspace = async (input: {
 	readonly sessionToken: string;
 	readonly limit?: number;
 	readonly after?: string;
+	/** From readWebsiteWidgetSessionByTokenForWorkspace in the same request. */
+	readonly session?: WebsiteWidgetSessionContext | null;
 }): Promise<WebsiteWidgetTranscriptMessage[] | null> =>
 	listWebsiteWidgetMessagesInSupabase(createAdminClient(), input);
 

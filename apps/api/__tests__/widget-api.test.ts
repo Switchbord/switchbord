@@ -589,6 +589,114 @@ describe("website widget public API", () => {
 		);
 	});
 
+	it("reads an identity-required session once and hands it to the transcript and append calls", async () => {
+		vi.mocked(db.getWebsiteWidgetChannelBySlugForWorkspace).mockResolvedValue({
+			...widget,
+			websiteWidget: { ...widget.websiteWidget, identityRequired: true },
+		});
+		const verifiedSession = {
+			id: "11111111-1111-4111-8111-111111111111",
+			workspace_id: "ws-1",
+			channel_id: "channel-widget-1",
+			visitor_id: "visitor-row-verified",
+			conversation_id: "conversation-verified",
+			contact_id: "contact-verified",
+			identity_state: "verified" as const,
+		};
+		const readSession = vi.mocked(
+			db.readWebsiteWidgetSessionByTokenForWorkspace,
+		);
+		readSession.mockClear();
+		readSession
+			.mockResolvedValueOnce(verifiedSession as never)
+			.mockResolvedValueOnce(verifiedSession as never)
+			.mockResolvedValueOnce({
+				...verifiedSession,
+				identity_state: "anonymous",
+			} as never);
+		vi.mocked(db.listWebsiteWidgetMessagesForWorkspace).mockClear();
+		vi.mocked(db.appendWebsiteWidgetVisitorMessageForWorkspace).mockClear();
+		const headers = {
+			"x-switchbord-workspace-id": "ws-1",
+			origin: "https://switchbord.ai",
+			"x-switchbord-session-token": "wws_test_token_1234567890",
+		};
+		const messagesUrl =
+			"https://api.switchbord.ai/api/v1/widgets/switchbord-support/messages";
+
+		const getResponse = await getWidgetMessages(
+			request(`${messagesUrl}?sessionId=${verifiedSession.id}`, { headers }),
+			params,
+		);
+		const postResponse = await postWidgetMessage(
+			request(messagesUrl, {
+				method: "POST",
+				headers,
+				body: JSON.stringify({
+					sessionId: verifiedSession.id,
+					text: "Hello",
+					clientMessageId: "client-1",
+				}),
+			}),
+			params,
+		);
+
+		expect(getResponse.status).toBe(200);
+		expect(await getResponse.json()).toEqual({
+			data: [
+				{
+					id: "message-1",
+					clientMessageId: "client-1",
+					direction: "inbound",
+					text: "Hello",
+					status: "accepted",
+					authorLabel: null,
+					createdAt: "2026-05-05T23:31:00.000Z",
+				},
+			],
+			pagination: { limit: 50 },
+		});
+		expect(postResponse.status).toBe(201);
+		expect(
+			((await postResponse.json()) as { data: { id: string } }).data.id,
+		).toBe("message-1");
+		// One session read per request: the identity check's read is reused.
+		expect(readSession).toHaveBeenCalledTimes(2);
+		expect(readSession).toHaveBeenCalledWith({
+			workspaceId: "ws-1",
+			channelId: "channel-widget-1",
+			sessionId: verifiedSession.id,
+			sessionToken: "wws_test_token_1234567890",
+		});
+		expect(db.listWebsiteWidgetMessagesForWorkspace).toHaveBeenCalledWith(
+			expect.objectContaining({
+				sessionId: verifiedSession.id,
+				sessionToken: "wws_test_token_1234567890",
+				session: verifiedSession,
+			}),
+		);
+		expect(
+			db.appendWebsiteWidgetVisitorMessageForWorkspace,
+		).toHaveBeenCalledWith(
+			expect.objectContaining({
+				sessionId: verifiedSession.id,
+				sessionToken: "wws_test_token_1234567890",
+				text: "Hello",
+				session: verifiedSession,
+			}),
+		);
+
+		// An unverified session is still refused before any transcript read.
+		vi.mocked(db.listWebsiteWidgetMessagesForWorkspace).mockClear();
+		const refused = await getWidgetMessages(
+			request(`${messagesUrl}?sessionId=${verifiedSession.id}`, { headers }),
+			params,
+		);
+		expect(refused.status).toBe(403);
+		expect(await refused.json()).toEqual({ error: "identity_required" });
+		expect(db.listWebsiteWidgetMessagesForWorkspace).not.toHaveBeenCalled();
+	});
+
 	it("serves an async embed loader with stable SDK commands and iframe isolation", async () => {
 		const response = await getWidgetEmbed(
 			publicRequest(

@@ -21,15 +21,24 @@ const readSessionToken = (request: Request) => {
 	return request.headers.get("x-switchbord-session-token")?.trim() || null;
 };
 
-const verifyIdentityRequiredSession = async (input: {
+/**
+ * The session when the widget requires a verified identity, or null when
+ * the session is missing or not verified. The caller hands it to the list or
+ * append call, which then does not read the session a second time.
+ */
+const readVerifiedIdentitySession = async (input: {
 	readonly workspaceId: string;
 	readonly channelId: string;
 	readonly sessionId: string;
 	readonly sessionToken: string;
 }) => {
 	const session = await readWebsiteWidgetSessionByTokenForWorkspace(input);
-	return session?.identity_state === "verified";
+	return session?.identity_state === "verified" ? session : null;
 };
+
+type VerifiedIdentitySession = NonNullable<
+	Awaited<ReturnType<typeof readVerifiedIdentitySession>>
+>;
 
 export const POST = async (
 	request: Request,
@@ -48,16 +57,17 @@ export const POST = async (
 	if (!sessionToken) {
 		return widgetJson({ error: "session_required" }, { status: 400 });
 	}
-	if (
-		loaded.widget.websiteWidget?.identityRequired === true &&
-		!(await verifyIdentityRequiredSession({
+	let verifiedSession: VerifiedIdentitySession | null = null;
+	if (loaded.widget.websiteWidget?.identityRequired === true) {
+		verifiedSession = await readVerifiedIdentitySession({
 			workspaceId: loaded.workspaceId,
 			channelId: loaded.widget.id,
 			sessionId: parsed.data.sessionId,
 			sessionToken,
-		}))
-	) {
-		return widgetJson({ error: "identity_required" }, { status: 403 });
+		});
+		if (!verifiedSession) {
+			return widgetJson({ error: "identity_required" }, { status: 403 });
+		}
 	}
 
 	try {
@@ -68,6 +78,7 @@ export const POST = async (
 			sessionToken,
 			text: parsed.data.text,
 			clientMessageId: parsed.data.clientMessageId,
+			...(verifiedSession ? { session: verifiedSession } : {}),
 		});
 		if (!message) {
 			return widgetJson({ error: "session_not_found" }, { status: 404 });
@@ -92,16 +103,17 @@ export const GET = async (
 	if (!sessionId || !sessionToken) {
 		return widgetJson({ error: "session_required" }, { status: 400 });
 	}
-	if (
-		loaded.widget.websiteWidget?.identityRequired === true &&
-		!(await verifyIdentityRequiredSession({
+	let verifiedSession: VerifiedIdentitySession | null = null;
+	if (loaded.widget.websiteWidget?.identityRequired === true) {
+		verifiedSession = await readVerifiedIdentitySession({
 			workspaceId: loaded.workspaceId,
 			channelId: loaded.widget.id,
 			sessionId,
 			sessionToken,
-		}))
-	) {
-		return widgetJson({ error: "identity_required" }, { status: 403 });
+		});
+		if (!verifiedSession) {
+			return widgetJson({ error: "identity_required" }, { status: 403 });
+		}
 	}
 
 	try {
@@ -112,6 +124,7 @@ export const GET = async (
 			sessionToken,
 			limit: Number(searchParams.get("limit") ?? 50),
 			after: searchParams.get("after") ?? undefined,
+			...(verifiedSession ? { session: verifiedSession } : {}),
 		});
 		if (!messages) {
 			return widgetJson({ error: "session_not_found" }, { status: 404 });

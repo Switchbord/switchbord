@@ -79,7 +79,8 @@ type WebsiteWidgetSessionRow = {
 	readonly closed_at: string | null;
 };
 
-type WebsiteWidgetSessionContext = WebsiteWidgetSessionRow & {
+/** A session row as resolved by readWebsiteWidgetSessionByTokenInSupabase. */
+export type WebsiteWidgetSessionContext = WebsiteWidgetSessionRow & {
 	readonly contact_id: string;
 	readonly identity_state?: "anonymous" | "claimed" | "verified";
 	readonly verified_external_id?: string | null;
@@ -574,13 +575,26 @@ export const readWebsiteWidgetSessionByTokenInSupabase = async (
 	const session = result.data as WebsiteWidgetSessionRow | null;
 	if (!session?.conversation_id) return null;
 
-	const conversationResult = await admin
-		.from("conversations")
-		.select("contact_id")
-		.eq("workspace_id", input.workspaceId)
-		.eq("channel_id", input.channelId)
-		.eq("id", session.conversation_id)
-		.maybeSingle();
+	// Both reads depend only on the session row, so they run together. The
+	// results are checked in the old order: a conversation error or a missing
+	// conversation wins over anything the visitor read returned.
+	const [conversationResult, visitorResult] = await Promise.all([
+		admin
+			.from("conversations")
+			.select("contact_id")
+			.eq("workspace_id", input.workspaceId)
+			.eq("channel_id", input.channelId)
+			.eq("id", session.conversation_id)
+			.maybeSingle(),
+		// biome-ignore lint/suspicious/noExplicitAny: test/widget dynamic shape — pre-existing, typed at boundary
+		(admin as unknown as any)
+			.from("website_widget_visitors")
+			.select("identity_state, verified_external_id")
+			.eq("workspace_id", input.workspaceId)
+			.eq("channel_id", input.channelId)
+			.eq("id", session.visitor_id)
+			.maybeSingle(),
+	]);
 	if (conversationResult.error) {
 		throw new Error(
 			`load website widget conversation: ${conversationResult.error.message}`,
@@ -588,14 +602,6 @@ export const readWebsiteWidgetSessionByTokenInSupabase = async (
 	}
 	if (!conversationResult.data) return null;
 
-	// biome-ignore lint/suspicious/noExplicitAny: test/widget dynamic shape — pre-existing, typed at boundary
-	const visitorResult = await (admin as unknown as any)
-		.from("website_widget_visitors")
-		.select("identity_state, verified_external_id")
-		.eq("workspace_id", input.workspaceId)
-		.eq("channel_id", input.channelId)
-		.eq("id", session.visitor_id)
-		.maybeSingle();
 	if (visitorResult.error) {
 		throw new Error(
 			`load website widget visitor for session: ${visitorResult.error.message}`,
@@ -609,6 +615,39 @@ export const readWebsiteWidgetSessionByTokenInSupabase = async (
 		identity_state: visitor?.identity_state ?? "anonymous",
 		verified_external_id: visitor?.verified_external_id ?? null,
 	};
+};
+
+/**
+ * The session for a message list or append. A caller that already read it
+ * in this request (the messages route's identity-required check) passes it
+ * as `session`, so it is not read a second time. It is used only when it is
+ * the row the token read returns for this input: same workspace, channel and
+ * session id, the hash of this request's token, and not closed. Otherwise
+ * the session is read again, so the checks are the same either way.
+ */
+const resolveWebsiteWidgetSession = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly channelId: string;
+		readonly sessionId: string;
+		readonly sessionToken: string;
+		readonly session?: WebsiteWidgetSessionContext | null;
+	},
+): Promise<WebsiteWidgetSessionContext | null> => {
+	const known = input.session;
+	if (
+		known &&
+		known.workspace_id === input.workspaceId &&
+		known.channel_id === input.channelId &&
+		known.id === input.sessionId &&
+		known.closed_at == null &&
+		known.session_token_hash ===
+			hashWebsiteWidgetSessionToken(input.sessionToken)
+	) {
+		return known;
+	}
+	return readWebsiteWidgetSessionByTokenInSupabase(admin, input);
 };
 
 const sessionEnvelopeFromContext = (
@@ -1003,9 +1042,11 @@ export const appendWebsiteWidgetVisitorMessageInSupabase = async (
 		readonly sessionToken: string;
 		readonly text: string;
 		readonly clientMessageId?: string;
+		/** Already resolved in this request; see resolveWebsiteWidgetSession. */
+		readonly session?: WebsiteWidgetSessionContext | null;
 	},
 ): Promise<WebsiteWidgetInboundMessage | null> => {
-	const session = await readWebsiteWidgetSessionByTokenInSupabase(admin, input);
+	const session = await resolveWebsiteWidgetSession(admin, input);
 	if (!session?.conversation_id) return null;
 
 	const scopedClientMessageId = input.clientMessageId
@@ -1128,9 +1169,11 @@ export const listWebsiteWidgetMessagesInSupabase = async (
 		readonly sessionToken: string;
 		readonly limit?: number;
 		readonly after?: string;
+		/** Already resolved in this request; see resolveWebsiteWidgetSession. */
+		readonly session?: WebsiteWidgetSessionContext | null;
 	},
 ): Promise<WebsiteWidgetTranscriptMessage[] | null> => {
-	const session = await readWebsiteWidgetSessionByTokenInSupabase(admin, input);
+	const session = await resolveWebsiteWidgetSession(admin, input);
 	if (!session?.conversation_id) return null;
 
 	let query = admin
