@@ -9,6 +9,9 @@
  *   memo) and optionally reused across requests for INBOX_TEMPLATE_CACHE_TTL_MS
  *   (unset/0 = off, max 30000). Template writes live outside the inbox read
  *   path, so there is no invalidation hook: an edit shows within one TTL.
+ * - `isInboxPreviewEmbedEnabled`: INBOX_PREVIEW_EMBED=1 loads the list's
+ *   latest-message previews with one embedded read per 200 conversations
+ *   instead of one messages read per conversation. Default off.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types";
@@ -26,6 +29,14 @@ export const isInboxParallelHydrateEnabled = (
 		value === "false" ||
 		value === "no"
 	);
+};
+
+/** INBOX_PREVIEW_EMBED: "1" / "true" / "on" turns it on; anything else is off. */
+export const isInboxPreviewEmbedEnabled = (
+	raw: string | undefined = process.env.INBOX_PREVIEW_EMBED,
+): boolean => {
+	const value = raw?.trim().toLowerCase();
+	return value === "1" || value === "true" || value === "on";
 };
 
 /**

@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.215 — 2026-11-28
+
+### Performance
+
+- New opt-in switch `INBOX_PREVIEW_EMBED=1` (off by default): the conversation list loads the latest-message preview of up to 200 conversations with one database request, instead of one request per conversation in rounds of 20. A 250-conversation list refresh goes from 269 requests in 17 rounds to 21 requests in 7 rounds. The previews are the same. If the combined request fails, that part of the list falls back to the old per-conversation requests.
+
 ## v0.18.216 — 2026-11-28
 
 ### Performance

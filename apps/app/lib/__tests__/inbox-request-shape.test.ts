@@ -442,6 +442,144 @@ describe("inbox request shape budgets (BORD-1097)", () => {
 		expect(m.serverTiming).toMatch(/sb-waves;dur=\d+/);
 	});
 
+	// v0.18.215: INBOX_PREVIEW_EMBED=1 loads the previews with one embedded
+	// read per 200 rows instead of one messages read per row.
+	it("conversation list GET with INBOX_PREVIEW_EMBED=1 (same body, one preview read)", async () => {
+		const { GET } = await import("@/app/api/inbox/conversations/route");
+		const perConversation = await measure(
+			"GET /api/inbox/conversations?limit=60 (per-conversation previews)",
+			() => GET(request("/api/inbox/conversations?limit=60")),
+		);
+		const perConversationPreviewReads = tableCalls("messages");
+		fake = createFakePostgrest({
+			latencyMs: LATENCY_MS,
+			tables: buildTables(),
+			authUser,
+		});
+		vi.stubGlobal("fetch", fake.fetch);
+		vi.stubEnv("INBOX_PREVIEW_EMBED", "1");
+		const embedded = await measure(
+			"GET /api/inbox/conversations?limit=60 (INBOX_PREVIEW_EMBED=1)",
+			() => GET(request("/api/inbox/conversations?limit=60")),
+		);
+
+		expect(embedded.status).toBe(200);
+		type Body = {
+			conversations: Array<{ id: string; messages: Array<{ id: string }> }>;
+		};
+		const embeddedBody = (await embedded.response?.json()) as Body;
+		const perConversationBody =
+			(await perConversation.response?.json()) as Body;
+		// This fake ignores top-level `order`, so the per-conversation read of
+		// the one 6-message thread answers its oldest row; the modelled embed
+		// orders like PostgREST. Equivalence of real reads is pinned by the
+		// adapter test and pg-tests/inbox-preview-embed.pg-test.ts.
+		const withoutLongThread = (body: Body) =>
+			body.conversations.filter(
+				(conversation) => conversation.id !== READ_CONVERSATION,
+			);
+		expect(withoutLongThread(embeddedBody)).toEqual(
+			withoutLongThread(perConversationBody),
+		);
+		expect(
+			embeddedBody.conversations
+				.find((conversation) => conversation.id === READ_CONVERSATION)
+				?.messages.map((message) => message.id),
+		).toEqual([messageId(1, 5)]);
+		// Off (default): 85 calls, 8 waves; 68 preview reads + 1 referral read.
+		expect(perConversation.calls).toBeLessThanOrEqual(85);
+		expect(perConversationPreviewReads).toBe(69);
+		// On: the 68 previews are 1 embedded conversations read (the list
+		// read and its two overlays are the other 3); messages only answers the
+		// referral read.
+		expect(tableCalls("messages")).toBe(1);
+		expect(tableCalls("conversations")).toBe(4);
+		expect(embedded.calls).toBeLessThanOrEqual(18);
+		expect(embedded.waves).toBeLessThanOrEqual(6);
+	});
+
+	it("broad refresh GET (limit=250 over 250 conversations) with INBOX_PREVIEW_EMBED=1", async () => {
+		const use250Conversations = () => {
+			const tables = buildTables();
+			for (let index = CONVERSATION_COUNT + 1; index <= 250; index += 1) {
+				tables.contacts?.push({
+					id: contactId(index),
+					workspace_id: WORKSPACE_ID,
+					display_name: `Contact ${index}`,
+					phone_e164: null,
+					created_at: iso(50_000),
+					updated_at: iso(50_000),
+				});
+				tables.conversations?.push({
+					id: conversationId(index),
+					workspace_id: WORKSPACE_ID,
+					contact_id: contactId(index),
+					channel_id: CHANNEL_ID,
+					subject: null,
+					status: "open",
+					queue: "default",
+					unread_count: 0,
+					last_message_at: iso(index),
+					archived_at: null,
+					metadata: {},
+					service_window_state: "open",
+					created_at: iso(10_000),
+					updated_at: iso(index),
+				});
+				tables.messages?.push({
+					id: messageId(index, 0),
+					workspace_id: WORKSPACE_ID,
+					conversation_id: conversationId(index),
+					channel_id: CHANNEL_ID,
+					contact_id: contactId(index),
+					direction: "inbound",
+					status: "delivered",
+					send_mode: "freeform",
+					template_name: null,
+					author_label: "Customer",
+					body: "message 0",
+					payload: {},
+					created_at: iso(index * 10),
+					updated_at: iso(index * 10),
+				});
+			}
+			fake = createFakePostgrest({ latencyMs: LATENCY_MS, tables, authUser });
+			vi.stubGlobal("fetch", fake.fetch);
+		};
+		const { GET } = await import("@/app/api/inbox/conversations/route");
+		use250Conversations();
+		const perConversation = await measure(
+			"GET /api/inbox/conversations?limit=250 (per-conversation previews)",
+			() => GET(request("/api/inbox/conversations?limit=250")),
+		);
+		use250Conversations();
+		vi.stubEnv("INBOX_PREVIEW_EMBED", "1");
+		const embedded = await measure(
+			"GET /api/inbox/conversations?limit=250 (INBOX_PREVIEW_EMBED=1)",
+			() => GET(request("/api/inbox/conversations?limit=250")),
+		);
+
+		expect(embedded.status).toBe(200);
+		// Off: 269 calls, 17 waves (250 preview reads in 13 batches of 20).
+		expect(perConversation.calls).toBeGreaterThanOrEqual(269);
+		expect(perConversation.waves).toBeGreaterThanOrEqual(17);
+		// On: 2 embedded preview reads (200 + 50 ids) in one wave.
+		expect(tableCalls("messages")).toBe(1);
+		expect(embedded.calls).toBeLessThanOrEqual(21);
+		expect(embedded.waves).toBeLessThanOrEqual(7);
+	});
+
+	it("/inbox initial load with INBOX_PREVIEW_EMBED=1", async () => {
+		vi.stubEnv("INBOX_PREVIEW_EMBED", "1");
+		const m = await loadInbox("/inbox initial load (INBOX_PREVIEW_EMBED=1)");
+		// Off (first test above): 88 calls, 6 waves. On: the 70 one-row preview
+		// reads are one embedded read; the depth stays with the page's
+		// auth/access/settings chain.
+		expect(tableCalls("messages")).toBe(1);
+		expect(m.calls).toBeLessThanOrEqual(29);
+		expect(m.waves).toBeLessThanOrEqual(6);
+	});
+
 	// v0.18.205: INBOX_SORT_KEY=inbox_sort_at with a 3,000-conversation
 	// campaign block on top of the recency order (every recipient's
 	// last_message_at advanced to the send, as the current worker does). The
