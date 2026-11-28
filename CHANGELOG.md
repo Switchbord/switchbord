@@ -2,6 +2,25 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.205 — 2026-11-28
+
+### Fixed
+
+- Campaign sends can no longer flood the top of the inbox, once the owner turns this on. It needs two manual migrations, a trigger switch, a backfill and a flag; until then the inbox behaves exactly as before and nothing adds write cost. A new sort key, `conversations.inbox_sort_at`, is advanced by every message except a campaign send. Conversations a campaign reaches keep their place. Conversations a campaign created are listed after all others, as read, until the contact replies, and then move to the top at the reply's arrival time. Replies, inbox composer template sends and agent auto-replies still move a conversation to the top, as before.
+- With the new order, each inbox page is one indexed range read per tier. There are no extra requests, even with tens of thousands of campaign-only conversations.
+- When the new order is on, a message arriving over realtime no longer re-sorts the sidebar on its own. The row moves when the conversation refresh brings its sort key. A campaign send no longer clears an unread customer message.
+- A template sent by an operator whose profile is named "Campaign" is no longer mistaken for a campaign send. The legacy author match only applies to messages from before 2026-05-15.
+
+### Owner rollout (manual)
+
+1. Apply `20261128010000_conversations_inbox_sort_at.sql`. It is one short transaction: it takes the `messages` lock first, then adds the column only if it is missing. It also adds the trigger (switched off), the label/assignee RPC and the backfill function.
+2. Apply `20261128010100_conversations_inbox_sort_at_indexes.sql`. It is non-transactional and runs `CREATE INDEX CONCURRENTLY`, so writes are not blocked. It refuses to run, and fails loudly, if an index is INVALID.
+3. Turn the trigger on: `update public.inbox_sort_settings set trigger_enabled = true, updated_at = now();`
+4. Run the backfill loop from the migration header, with realtime capture off.
+5. Set `INBOX_SORT_KEY=inbox_sort_at` on the app. Set it on the worker too, once the worker runs this release: the inbound path then writes the key itself, and the trigger no longer adds a write there.
+
+To roll back, unset the flag and switch the trigger off. The migration header has the SQL to drop the trigger.
+
 ## v0.18.204 — 2026-11-27
 
 ### Fixed

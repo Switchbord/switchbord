@@ -416,6 +416,150 @@ describe("inbox request shape budgets (BORD-1097)", () => {
 		expect(m.serverTiming).toMatch(/sb-waves;dur=\d+/);
 	});
 
+	// v0.18.205: INBOX_SORT_KEY=inbox_sort_at with a 3,000-conversation
+	// campaign block on top of the recency order (every recipient's
+	// last_message_at advanced to the send, as the current worker does). The
+	// stored sort key keeps each tier a single indexed read: no scans.
+	const CAMPAIGN_BLOCK = 3_000;
+	const useCampaignBlockTables = () => {
+		const tables = buildTables();
+		for (const row of tables.conversations ?? []) {
+			row.inbox_sort_at = row.last_message_at;
+		}
+		for (let index = 0; index < CAMPAIGN_BLOCK; index += 1) {
+			const id = `cccccccc-cccc-4ccc-8ccc-${String(index).padStart(12, "0")}`;
+			const contact = `dddddddd-dddd-4ddd-8ddd-${String(index).padStart(12, "0")}`;
+			tables.contacts?.push({
+				id: contact,
+				workspace_id: WORKSPACE_ID,
+				display_name: `Campaign contact ${index}`,
+				phone_e164: null,
+				created_at: iso(50_000),
+				updated_at: iso(50_000),
+			});
+			tables.conversations?.push({
+				id,
+				workspace_id: WORKSPACE_ID,
+				contact_id: contact,
+				channel_id: CHANNEL_ID,
+				subject: null,
+				status: "open",
+				queue: "default",
+				unread_count: 0,
+				last_message_at: iso(-5),
+				inbox_sort_at: null,
+				archived_at: null,
+				metadata: {},
+				service_window_state: "open",
+				created_at: iso(-5),
+				updated_at: iso(-5),
+			});
+			tables.messages?.push({
+				id: `eeeeeeee-eeee-4eee-8eee-${String(index).padStart(12, "0")}`,
+				workspace_id: WORKSPACE_ID,
+				conversation_id: id,
+				channel_id: CHANNEL_ID,
+				contact_id: contact,
+				direction: "outbound",
+				status: "accepted",
+				send_mode: "template",
+				template_name: "welcome_1",
+				author_label: "Campaign",
+				client_message_id: `campaign-recipient:${id}`,
+				body: "synthetic campaign",
+				payload: {},
+				created_at: iso(-5),
+				updated_at: iso(-5),
+			});
+		}
+		fake = createFakePostgrest({ latencyMs: LATENCY_MS, tables, authUser });
+		vi.stubGlobal("fetch", fake.fetch);
+	};
+
+	it("conversation list GET with INBOX_SORT_KEY and a campaign block keeps the budget above", async () => {
+		useCampaignBlockTables();
+		vi.stubEnv("INBOX_SORT_KEY", "inbox_sort_at");
+		const { GET } = await import("@/app/api/inbox/conversations/route");
+		const m = await measure(
+			"GET /api/inbox/conversations?limit=60 (sort key, 3k campaign block)",
+			() => GET(request("/api/inbox/conversations?limit=60")),
+		);
+		expect(m.status).toBe(200);
+		expect(m.calls).toBeLessThanOrEqual(85);
+		expect(m.waves).toBeLessThanOrEqual(8);
+		const body = (await m.response?.json()) as {
+			conversations: Array<{ id: string; inboxSortAt?: string | null }>;
+		};
+		// The first page is the real conversations; none of the campaign block.
+		expect(body.conversations.length).toBeGreaterThanOrEqual(60);
+		expect(
+			body.conversations.every((row) => typeof row.inboxSortAt === "string"),
+		).toBe(true);
+	});
+
+	it("/inbox load with INBOX_SORT_KEY and a campaign block costs at most the tier hand-over read over the recency order", async () => {
+		useCampaignBlockTables();
+		const recency = await loadInbox(
+			"/inbox load (recency order, 3k campaign block)",
+		);
+		useCampaignBlockTables();
+		vi.stubEnv("INBOX_SORT_KEY", "inbox_sort_at");
+		const sortKey = await loadInbox(
+			"/inbox load (sort key, 3k campaign block)",
+		);
+		// The fixture's 70 real conversations are fewer than the 200-row SSR
+		// page, so the page continues into the second tier: one more read.
+		expect(sortKey.calls).toBeLessThanOrEqual(recency.calls + 1);
+		expect(sortKey.waves).toBeLessThanOrEqual(recency.waves + 1);
+	});
+
+	it("conversation list GET with INBOX_SORT_KEY but no migration falls back to the recency order", async () => {
+		vi.stubEnv("INBOX_SORT_KEY", "inbox_sort_at");
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+		// PostgREST's answer while conversations.inbox_sort_at does not exist.
+		const passThrough = fake.fetch;
+		vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+			const url =
+				typeof input === "string"
+					? input
+					: input instanceof URL
+						? input.href
+						: input.url;
+			if (url.includes("inbox_sort_at")) {
+				return Promise.resolve(
+					new Response(
+						JSON.stringify({
+							code: "42703",
+							details: null,
+							hint: null,
+							message: "column conversations.inbox_sort_at does not exist",
+						}),
+						{ status: 400, headers: { "content-type": "application/json" } },
+					),
+				);
+			}
+			return passThrough(input, init);
+		});
+		const { GET } = await import("@/app/api/inbox/conversations/route");
+		const response = await GET(request("/api/inbox/conversations?limit=60"));
+		expect(response.status).toBe(200);
+		const body = (await response.json()) as {
+			conversations: Array<{ inboxSortAt?: string | null }>;
+			nextCursor: { tier?: string } | null;
+		};
+		expect(body.conversations.length).toBeGreaterThanOrEqual(60);
+		expect(
+			body.conversations.every((row) => row.inboxSortAt === undefined),
+		).toBe(true);
+		expect(body.nextCursor?.tier).toBeUndefined();
+		expect(warn).toHaveBeenCalledWith(
+			expect.stringContaining("INBOX_SORT_KEY=inbox_sort_at is set"),
+		);
+		warn.mockRestore();
+		// The fallback backs the sort key off for a minute in this process:
+		// keep this the last test in the file that turns INBOX_SORT_KEY on.
+	});
+
 	it("envelope refresh GET (?ids=5 ids&envelopeOnly=1)", async () => {
 		const { GET } = await import("@/app/api/inbox/conversations/route");
 		const ids = [3, 4, 5, 6, 7].map(conversationId).join(",");

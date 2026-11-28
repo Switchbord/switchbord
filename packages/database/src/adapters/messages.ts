@@ -39,6 +39,7 @@ import {
 import { reconcileCampaignRecipientStatusInSupabase } from "./campaigns";
 import { WORKSPACE_CHANNEL_ROUTING_CONFLICT_ERROR } from "./channels";
 import { normalizePhoneNumber } from "./contacts";
+import { runWithInboxSortKeyWrite } from "./conversations-inbox-sort";
 import {
 	cancelPendingProactiveDraftsInSupabase,
 	expirePendingConversationDraftsInSupabase,
@@ -699,12 +700,20 @@ export const appendOutboundMessageInSupabase = async (
 		"insert outbound message",
 	);
 
-	const updateConversation = await admin
-		.from("conversations")
-		.update({
-			last_message_at: createdAt,
-		})
-		.eq("id", conversation.id);
+	// v0.18.205: also write inbox_sort_at (flag-gated) as the stored message's
+	// created_at, the value the messages trigger uses, so the two agree.
+	const updateConversation = await runWithInboxSortKeyWrite(
+		(sortKey) =>
+			admin
+				.from("conversations")
+				.update({
+					last_message_at: createdAt,
+					...sortKey,
+					// biome-ignore lint/suspicious/noExplicitAny: inbox_sort_at is newer than the generated types
+				} as any)
+				.eq("id", conversation.id),
+		message.created_at,
+	);
 
 	if (updateConversation.error) {
 		throw new Error(
@@ -924,10 +933,16 @@ export const createDraftOutboundMessageInSupabase = async (
 	);
 
 	// Update conversation timestamp so the draft appears in recent activity
-	const updateConversation = await admin
-		.from("conversations")
-		.update({ last_message_at: createdAt })
-		.eq("id", conversation.id);
+	// (v0.18.205: and inbox_sort_at, flag-gated, as the messages trigger would).
+	const updateConversation = await runWithInboxSortKeyWrite(
+		(sortKey) =>
+			admin
+				.from("conversations")
+				// biome-ignore lint/suspicious/noExplicitAny: inbox_sort_at is newer than the generated types
+				.update({ last_message_at: createdAt, ...sortKey } as any)
+				.eq("id", conversation.id),
+		message.created_at,
+	);
 
 	if (updateConversation.error) {
 		throw new Error(
@@ -1394,21 +1409,31 @@ export const findOrCreateConversation = async (
 	);
 
 	if (existingResult.data) {
-		const updateResult = await admin
-			.from("conversations")
-			.update({
-				status: "open",
-				unread_count: existingResult.data.unread_count + 1,
-				last_message_at: input.timestamp,
-				service_window_state: "open",
-				service_window_closes_at: closesAt,
-				archived_at: null,
-				closed_at: null,
-				// biome-ignore lint/suspicious/noExplicitAny: archive columns are pending generated types
-			} as any)
-			.eq("id", existingResult.data.id)
-			.select("*")
-			.single();
+		const existingId = existingResult.data.id;
+		const existingUnread = existingResult.data.unread_count;
+		// v0.18.205: also advance inbox_sort_at (flag-gated) with the same
+		// timestamp the inbound message is stored with, so the messages
+		// trigger has nothing left to update on this path.
+		const updateResult = await runWithInboxSortKeyWrite(
+			(sortKey) =>
+				admin
+					.from("conversations")
+					.update({
+						status: "open",
+						unread_count: existingUnread + 1,
+						last_message_at: input.timestamp,
+						...sortKey,
+						service_window_state: "open",
+						service_window_closes_at: closesAt,
+						archived_at: null,
+						closed_at: null,
+						// biome-ignore lint/suspicious/noExplicitAny: archive columns are pending generated types
+					} as any)
+					.eq("id", existingId)
+					.select("*")
+					.single(),
+			input.timestamp,
+		);
 
 		return expectData(
 			updateResult.data,
@@ -1417,23 +1442,29 @@ export const findOrCreateConversation = async (
 		);
 	}
 
-	const insertResult = await admin
-		.from("conversations")
-		.insert({
-			workspace_id: input.workspaceId,
-			channel_id: input.channelId,
-			contact_id: input.contactId,
-			subject: "",
-			queue: "general",
-			status: "open",
-			unread_count: 1,
-			tags: [],
-			service_window_state: "open",
-			service_window_closes_at: closesAt,
-			last_message_at: input.timestamp,
-		})
-		.select("*")
-		.single();
+	const insertResult = await runWithInboxSortKeyWrite(
+		(sortKey) =>
+			admin
+				.from("conversations")
+				.insert({
+					workspace_id: input.workspaceId,
+					channel_id: input.channelId,
+					contact_id: input.contactId,
+					subject: "",
+					queue: "general",
+					status: "open",
+					unread_count: 1,
+					tags: [],
+					service_window_state: "open",
+					service_window_closes_at: closesAt,
+					last_message_at: input.timestamp,
+					...sortKey,
+					// biome-ignore lint/suspicious/noExplicitAny: inbox_sort_at is newer than the generated types
+				} as any)
+				.select("*")
+				.single(),
+		input.timestamp,
+	);
 
 	return expectData(
 		insertResult.data,

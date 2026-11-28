@@ -13,7 +13,11 @@ import type {
 	DeliveryStatus,
 	Message,
 } from "@repo/domain";
-import { isRobotPausedAt } from "@repo/domain";
+import {
+	isCampaignSendMessage,
+	isRobotPausedAt,
+	resolveInboxSortKey,
+} from "@repo/domain";
 import { INITIAL_INBOX_PAGE_SIZE } from "@/lib/inbox-page-size";
 import {
 	buildMsnPopupNotification,
@@ -182,8 +186,23 @@ export const pageContainsUnseenConversation = (
 export const NO_TEMPLATE_VALUE = "__none__";
 
 export type InboxConversationCursor = {
+	/** Keyset value of the server order (inbox_sort_at in its main tier). */
 	readonly lastMessageAt: string;
 	readonly id: string;
+	/**
+	 * v0.18.205: the order the cursor belongs to. "main" / "unsorted" are the
+	 * two tiers of the INBOX_SORT_KEY=inbox_sort_at order ("unsorted":
+	 * conversations without inbox activity yet, listed after all others).
+	 * Absent = the recency order. The server restarts the list when a cursor
+	 * does not match the order it serves.
+	 */
+	readonly tier?: "main" | "unsorted";
+};
+
+type FrontierConversation = {
+	readonly id: string;
+	readonly lastMessageAt: string;
+	readonly inboxSortAt?: string | null;
 };
 
 // The keyset frontier is the SMALLEST (last_message_at, id) pair across the
@@ -193,32 +212,46 @@ export type InboxConversationCursor = {
 // not strictly by last_message_at, so the visually-last row is not necessarily
 // the oldest. Ordering matches the server: last_message_at DESC, then id DESC,
 // so "smallest" = oldest timestamp, then lexicographically smallest id.
+//
+// v0.18.205: when rows carry inboxSortAt (INBOX_SORT_KEY=inbox_sort_at) the
+// server's main tier is ordered by it, so the frontier uses it too and is
+// tagged with that order. Rows without inbox activity yet (inboxSortAt null)
+// are paged in a separate tier and never count.
 export const deriveConversationCursorFrontier = (
-	conversations: readonly { id: string; lastMessageAt: string }[],
+	conversations: readonly FrontierConversation[],
 ): InboxConversationCursor | null => {
 	let frontier: InboxConversationCursor | null = null;
 	for (const conversation of conversations) {
-		if (!conversation.lastMessageAt) continue;
-		if (frontier === null) {
-			frontier = {
-				lastMessageAt: conversation.lastMessageAt,
-				id: conversation.id,
-			};
-			continue;
-		}
+		const sortKey = resolveInboxSortKey(conversation);
+		if (sortKey.tier === "unsorted") continue;
+		if (!sortKey.at) continue;
 		if (
-			conversation.lastMessageAt < frontier.lastMessageAt ||
-			(conversation.lastMessageAt === frontier.lastMessageAt &&
-				conversation.id < frontier.id)
+			frontier === null ||
+			sortKey.at < frontier.lastMessageAt ||
+			(sortKey.at === frontier.lastMessageAt && conversation.id < frontier.id)
 		) {
-			frontier = {
-				lastMessageAt: conversation.lastMessageAt,
-				id: conversation.id,
-			};
+			frontier =
+				sortKey.tier === "main"
+					? { lastMessageAt: sortKey.at, id: conversation.id, tier: "main" }
+					: { lastMessageAt: sortKey.at, id: conversation.id };
 		}
 	}
 	return frontier;
 };
+
+/**
+ * v0.18.205: the local fields a 1:1 send changes before the server confirms
+ * it. The send is inbox activity, so the sort key advances with it when the
+ * server orders by inboxSortAt; otherwise only lastMessageAt changes, as
+ * before.
+ */
+export const withLocalInboxActivity = (
+	conversation: Pick<Conversation, "inboxSortAt">,
+	at: string,
+): Pick<Conversation, "lastMessageAt" | "inboxSortAt"> =>
+	conversation.inboxSortAt === undefined
+		? { lastMessageAt: at }
+		: { lastMessageAt: at, inboxSortAt: at };
 
 const toTimestamp = (value: string | null | undefined) => {
 	if (!value) return 0;
@@ -433,6 +466,7 @@ const conversationRowFieldsEqual = (a: Conversation, b: Conversation) => {
 	if (
 		a.id !== b.id ||
 		a.lastMessageAt !== b.lastMessageAt ||
+		a.inboxSortAt !== b.inboxSortAt ||
 		a.unreadCount !== b.unreadCount ||
 		a.assignmentStatus !== b.assignmentStatus ||
 		a.archivedAt !== b.archivedAt ||
@@ -672,19 +706,32 @@ export const applyBroadRefreshPreservation = (
 	});
 	// Re-append paged-in rows that sort strictly below the refreshed page's
 	// keyset frontier, deduped by id and in their original relative order.
+	//
+	// v0.18.205 (INBOX_SORT_KEY=inbox_sort_at): rows without inbox activity
+	// yet are paged in the server's second tier, so a first-page refresh
+	// cannot prove them removed: they are kept. A refreshed page with no
+	// main-tier rows has no frontier at all, so nothing is dropped.
+	const sortKeyOrder = refreshed.some(
+		(conversation) => conversation.inboxSortAt !== undefined,
+	);
 	const frontier = deriveConversationCursorFrontier(refreshed);
-	if (frontier === null) return merged;
+	if (frontier === null && !sortKeyOrder) return merged;
 	const seenIds = new Set(merged.map((c) => c.id));
 	for (const conversation of current) {
 		if (seenIds.has(conversation.id)) continue;
+		const sortKey = resolveInboxSortKey(conversation);
+		if (frontier === null || sortKey.tier === "unsorted") {
+			seenIds.add(conversation.id);
+			merged.push(conversation);
+			continue;
+		}
 		// A row with an empty/missing lastMessageAt cannot be proven to lie
 		// below the frontier (it never participates in keyset ordering), so we
 		// defer to the server-authoritative refresh and drop it.
-		if (!conversation.lastMessageAt) continue;
+		if (!sortKey.at) continue;
 		const belowFrontier =
-			conversation.lastMessageAt < frontier.lastMessageAt ||
-			(conversation.lastMessageAt === frontier.lastMessageAt &&
-				conversation.id < frontier.id);
+			sortKey.at < frontier.lastMessageAt ||
+			(sortKey.at === frontier.lastMessageAt && conversation.id < frontier.id);
 		if (!belowFrontier) continue;
 		seenIds.add(conversation.id);
 		merged.push(conversation);
@@ -758,6 +805,10 @@ export const mergeConversations = (
 		) {
 			robotPausedUntil = conversation.robotPausedUntil;
 		}
+		// v0.18.205: inboxSortAt is taken from the incoming row as is. The server
+		// sends it on every conversation payload while INBOX_SORT_KEY is on, so
+		// a payload without it means the server orders by recency again
+		// (fallback or rollback): the stale key must go with it.
 		const candidate: Conversation = {
 			...next,
 			messages,
@@ -1133,11 +1184,19 @@ export const applyRealtimeMessageToConversations = ({
 					existing.id === message.id ? { ...existing, ...message } : existing,
 				)
 			: mergeMessagesPreservingLocal(conversation.messages, [message]);
+		// v0.18.205: under the inbox_sort_at order a message never re-sorts a
+		// row here: inboxSortAt only changes through conversation rows from the
+		// server (the trigger keeps it). lastMessageAt still advances: it is the
+		// display time. A campaign send does not clear unread either.
+		const keepsUnread =
+			conversation.inboxSortAt !== undefined && isCampaignSendMessage(message);
 		const unreadCount =
 			message.direction === "inbound" &&
 			conversation.id !== selectedConversationId
 				? conversation.unreadCount + (exists ? 0 : 1)
-				: message.direction === "outbound" && clearUnreadForOutbound
+				: message.direction === "outbound" &&
+						clearUnreadForOutbound &&
+						!keepsUnread
 					? 0
 					: conversation.unreadCount;
 		const messageTimestamp = toTimestamp(message.createdAt);
