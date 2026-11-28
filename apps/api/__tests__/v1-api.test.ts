@@ -350,15 +350,153 @@ describe("GET /api/v1/conversations/[conversationId]", () => {
 // Tests — GET /api/v1/messages
 // ---------------------------------------------------------------------------
 
+// The real adapter (listConversationMessagesByOffsetFromSupabase) runs against
+// a small PostgREST stand-in that, like the hosted API, returns at most
+// max_rows (supabase/config.toml) rows per read. Synthetic ids only.
+const MAX_ROWS = 1000;
+const MSG_WS = DATA_READ_KEY.workspaceId;
+const MSG_CONV = "conv-msg-1";
+
+type FakeRow = Record<string, unknown>;
+type FakeCall = {
+	readonly table: string;
+	readonly columns: string;
+	readonly head: boolean;
+	readonly count?: string;
+	readonly filters: ReadonlyArray<readonly [string, unknown]>;
+	readonly orders: ReadonlyArray<readonly [string, boolean]>;
+	readonly range?: readonly [number, number];
+};
+
+const createThreadFake = (tables: Record<string, FakeRow[]>) => {
+	const calls: FakeCall[] = [];
+	const from = (table: string) => {
+		const filters: Array<readonly [string, unknown]> = [];
+		const orders: Array<readonly [string, boolean]> = [];
+		let columns = "*";
+		let count: string | undefined;
+		let head = false;
+		let range: readonly [number, number] | undefined;
+		const run = () => {
+			calls.push({ table, columns, head, count, filters, orders, range });
+			const matching = (tables[table] ?? []).filter((row) =>
+				filters.every(([column, value]) => row[column] === value),
+			);
+			let rows = [...matching].sort((left, right) => {
+				for (const [column, ascending] of orders) {
+					const a = String(left[column]);
+					const b = String(right[column]);
+					if (a !== b) return (a < b ? -1 : 1) * (ascending ? 1 : -1);
+				}
+				return 0;
+			});
+			if (range) rows = rows.slice(range[0], range[1] + 1);
+			rows = rows.slice(0, MAX_ROWS);
+			return {
+				data: head ? null : rows,
+				error: null,
+				count: count ? matching.length : null,
+			};
+		};
+		const query = {
+			select: (
+				selected: string,
+				options?: { count?: string; head?: boolean },
+			) => {
+				columns = selected;
+				count = options?.count;
+				head = options?.head === true;
+				return query;
+			},
+			eq: (column: string, value: unknown) => {
+				filters.push([column, value]);
+				return query;
+			},
+			order: (column: string, options?: { ascending?: boolean }) => {
+				orders.push([column, options?.ascending ?? true]);
+				return query;
+			},
+			range: (fromIndex: number, toIndex: number) => {
+				range = [fromIndex, toIndex];
+				return query;
+			},
+			maybeSingle: async () => {
+				const result = run();
+				return { data: result.data?.[0] ?? null, error: null };
+			},
+			// biome-ignore lint/suspicious/noThenProperty: awaitable like the PostgREST builder.
+			then: (
+				resolve: (value: ReturnType<typeof run>) => unknown,
+				reject?: (reason: unknown) => unknown,
+			) => Promise.resolve().then(run).then(resolve, reject),
+		};
+		return query;
+	};
+	return { admin: { from } as never, calls };
+};
+
+// Every three messages share a created_at, so pages rely on the id tiebreak.
+const threadRows = (
+	count: number,
+	workspaceId = MSG_WS,
+	conversationId = MSG_CONV,
+) =>
+	Array.from({ length: count }, (_, index) => ({
+		id: `msg-${String(index).padStart(5, "0")}`,
+		workspace_id: workspaceId,
+		conversation_id: conversationId,
+		channel_id: "channel-1",
+		contact_id: "contact-1",
+		direction: index % 2 === 0 ? "inbound" : "outbound",
+		status: "delivered",
+		send_mode: "freeform",
+		author_label: index % 2 === 0 ? "Customer" : "Agent",
+		body: `message ${index}`,
+		created_at: new Date(
+			Date.UTC(2026, 10, 1) + Math.floor(index / 3) * 1000,
+		).toISOString(),
+		updated_at: "2026-11-02T00:00:00.000Z",
+		provider_message_id: `wamid.synthetic-${index}`,
+		template_name: null,
+		error_code: null,
+		client_message_id: null,
+		payload: {},
+	}));
+
+const conversationsAdapter = await vi.importActual<
+	typeof import("@repo/database/src/adapters/conversations")
+>("@repo/database/src/adapters/conversations");
+
 describe("GET /api/v1/messages", () => {
-	const conversation = mockConversation({
-		id: "conv-msg-1",
-		messages: [mockMessage(), mockMessage(), mockMessage()],
-	});
+	let fake: ReturnType<typeof createThreadFake>;
+	const seedThread = (messages: FakeRow[]) => {
+		fake = createThreadFake({
+			conversations: [
+				{ id: MSG_CONV, workspace_id: MSG_WS },
+				{ id: "conv-other-ws", workspace_id: "ws-other" },
+			],
+			messages,
+		});
+	};
+	const list = (query: string) =>
+		getMessages(
+			bearerRequest(`http://localhost/api/v1/messages?${query}`, "good-token"),
+		);
+	type Body = {
+		data: Array<{ id: string; body: string; createdAt: string }>;
+		pagination: { limit: number; offset: number; total: number };
+	};
 
 	beforeEach(() => {
-		vi.mocked(db.getConversationById).mockResolvedValue(conversation);
+		seedThread(threadRows(3));
 		vi.mocked(db.validateApiKey).mockResolvedValue(DATA_READ_KEY);
+		vi.mocked(db.listConversationMessagesByOffset).mockImplementation(
+			(conversationId, workspaceId, options) =>
+				conversationsAdapter.listConversationMessagesByOffsetFromSupabase(
+					fake.admin,
+					{ conversationId, workspaceId, ...options },
+				),
+		);
 	});
 
 	test("returns 401 with no auth", async () => {
@@ -378,32 +516,120 @@ describe("GET /api/v1/messages", () => {
 	});
 
 	test("returns 404 when conversation not found", async () => {
-		vi.mocked(db.getConversationById).mockResolvedValue(null);
-		const res = await getMessages(
-			bearerRequest(
-				"http://localhost/api/v1/messages?conversationId=bad-id",
-				"good-token",
-			),
-		);
+		const res = await list("conversationId=bad-id");
 		expect(res.status).toBe(404);
+		expect(await res.json()).toEqual({ error: "conversation_not_found" });
+	});
+
+	test("returns 404 for another workspace's conversation, without reading its messages", async () => {
+		seedThread(threadRows(3, "ws-other", "conv-other-ws"));
+		const res = await list("conversationId=conv-other-ws");
+		expect(res.status).toBe(404);
+		expect(fake.calls.map((call) => call.table)).toEqual(["conversations"]);
 	});
 
 	test("returns 200 with messages and pagination", async () => {
-		const res = await getMessages(
-			bearerRequest(
-				"http://localhost/api/v1/messages?conversationId=conv-msg-1&limit=2&offset=0",
-				"good-token",
-			),
-		);
+		const res = await list("conversationId=conv-msg-1&limit=2&offset=0");
 		expect(res.status).toBe(200);
-		const body = (await res.json()) as {
-			data: unknown[];
-			pagination: { limit: number; offset: number; total: number };
-		};
+		const body = (await res.json()) as Body;
 		expect(body.data).toHaveLength(2);
 		expect(body.pagination.total).toBe(3);
 		expect(body.pagination.limit).toBe(2);
 		expect(body.pagination.offset).toBe(0);
+	});
+
+	test("maps rows exactly like the conversation thread (mapMessageRow)", async () => {
+		const res = await list("conversationId=conv-msg-1&limit=3");
+		const body = (await res.json()) as Body;
+		expect(body.data).toEqual(
+			JSON.parse(
+				JSON.stringify(
+					threadRows(3).map((row) =>
+						conversationsAdapter.mapMessageRow(row as never),
+					),
+				),
+			),
+		);
+	});
+
+	describe("a conversation with more than 1000 messages", () => {
+		const allIds = threadRows(1500).map((row) => row.id);
+
+		beforeEach(() => {
+			seedThread(threadRows(1500));
+		});
+
+		test("total is the exact message count, not the 1000-row read cap", async () => {
+			const res = await list("conversationId=conv-msg-1");
+			const body = (await res.json()) as Body;
+			expect(body.pagination).toEqual({ limit: 50, offset: 0, total: 1500 });
+			expect(body.data.map((message) => message.id)).toEqual(
+				allIds.slice(0, 50),
+			);
+		});
+
+		test("messages past the 1000th are reachable, oldest first", async () => {
+			const res = await list("conversationId=conv-msg-1&limit=100&offset=1450");
+			const body = (await res.json()) as Body;
+			expect(body.pagination).toEqual({
+				limit: 100,
+				offset: 1450,
+				total: 1500,
+			});
+			expect(body.data).toHaveLength(50);
+			expect(body.data[0]).toMatchObject({
+				id: "msg-01450",
+				body: "message 1450",
+			});
+			expect(body.data.at(-1)).toMatchObject({ id: "msg-01499" });
+		});
+
+		test("pages of 200 walk the whole thread with no gap or duplicate", async () => {
+			const ids: string[] = [];
+			for (let offset = 0; offset < 1500; offset += 200) {
+				const res = await list(
+					`conversationId=conv-msg-1&limit=200&offset=${offset}`,
+				);
+				const body = (await res.json()) as Body;
+				expect(body.pagination.total).toBe(1500);
+				ids.push(...body.data.map((message) => message.id));
+			}
+			expect(ids).toEqual(allIds);
+		});
+
+		test("an offset past the end returns no messages and the same total", async () => {
+			const res = await list("conversationId=conv-msg-1&limit=50&offset=2000");
+			expect(res.status).toBe(200);
+			const body = (await res.json()) as Body;
+			expect(body.data).toEqual([]);
+			expect(body.pagination.total).toBe(1500);
+		});
+
+		test("reads one page and a head count, never the whole thread", async () => {
+			await list("conversationId=conv-msg-1&limit=100&offset=1200");
+			expect(fake.calls).toEqual([
+				expect.objectContaining({ table: "conversations", columns: "id" }),
+				expect.objectContaining({
+					table: "messages",
+					head: false,
+					orders: [
+						["created_at", true],
+						["id", true],
+					],
+					range: [1200, 1299],
+				}),
+				expect.objectContaining({
+					table: "messages",
+					columns: "id",
+					head: true,
+					count: "exact",
+					filters: [
+						["workspace_id", MSG_WS],
+						["conversation_id", MSG_CONV],
+					],
+				}),
+			]);
+		});
 	});
 });
 

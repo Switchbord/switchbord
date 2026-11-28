@@ -2631,6 +2631,99 @@ export const listConversationMessagesFromSupabase = async (
 	};
 };
 
+export type ConversationMessagesOffsetPage = {
+	/** Oldest first, mapped like the conversation thread (mapMessageRow). */
+	readonly messages: Message[];
+	/** Every message in the conversation, not just this page. */
+	readonly total: number;
+};
+
+/**
+ * Offset page of a conversation's messages, oldest first, plus the exact
+ * message count (`GET /api/v1/messages`). Reads only the page and a head
+ * count. It used to hydrate the whole conversation and slice its messages
+ * in memory. That read is capped at PostgREST max_rows (1000), so `total`
+ * stopped at 1000 and later messages could not be reached.
+ */
+export const listConversationMessagesByOffsetFromSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly conversationId: string;
+		readonly limit?: number;
+		readonly offset?: number;
+	},
+): Promise<ConversationMessagesOffsetPage | null> => {
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{ workspaceId: input.workspaceId },
+	);
+	// As in listConversationMessagesFromSupabase: a conversation outside the
+	// caller's workspace must not trigger a messages read.
+	const conversationResult = await admin
+		.from("conversations")
+		.select("id")
+		.eq("workspace_id", resolvedWorkspaceId)
+		.eq("id", input.conversationId)
+		.maybeSingle();
+	if (conversationResult.error) {
+		throw new Error(
+			`get conversation for message page: ${conversationResult.error.message}`,
+		);
+	}
+	if (!conversationResult.data) {
+		return null;
+	}
+
+	const limit = normalizeMessageLimit(input.limit);
+	const offset = Number.isFinite(input.offset)
+		? Math.max(0, Math.trunc(input.offset ?? 0))
+		: 0;
+	const [pageResult, countResult] = await Promise.all([
+		messageReadClient(admin)
+			.from("messages")
+			.select(MESSAGE_THREAD_COLUMNS)
+			.eq("workspace_id", resolvedWorkspaceId)
+			.eq("conversation_id", input.conversationId)
+			.order("created_at", { ascending: true })
+			.order("id", { ascending: true })
+			.range(offset, offset + limit - 1),
+		admin
+			.from("messages")
+			.select("id", { count: "exact", head: true })
+			.eq("workspace_id", resolvedWorkspaceId)
+			.eq("conversation_id", input.conversationId),
+	]);
+	const rows = expectData(
+		pageResult.data,
+		pageResult.error,
+		"list conversation messages page",
+	) as MessageThreadRow[];
+	if (countResult.error) {
+		throw new Error(
+			`count conversation messages: ${countResult.error.message}`,
+		);
+	}
+	const needsTemplates = rows.some(
+		(row) => row.direction === "outbound" && row.send_mode === "template",
+	);
+	const [flowEventResponses, templates] = await runIndependentLoads([
+		() =>
+			fetchFlowEventResponsesForMessageRows(admin, resolvedWorkspaceId, rows),
+		() =>
+			needsTemplates
+				? fetchHydrationTemplatesForWorkspace(admin, resolvedWorkspaceId)
+				: Promise.resolve(undefined),
+	]);
+
+	return {
+		messages: rows.map((row) =>
+			mapMessageRow(row, flowEventResponses, templates),
+		),
+		total: countResult.count ?? offset + rows.length,
+	};
+};
+
 const hydrateConversationRow = async (
 	admin: SupabaseClient<Database>,
 	conversation: Row<"conversations">,

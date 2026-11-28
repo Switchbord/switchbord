@@ -2,6 +2,17 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.209 — 2026-11-28
+
+### Fixed
+
+- `GET /api/v1/messages` now pages through a whole conversation. It used to load the conversation with all its messages and page them in memory, but a single database read returns at most 1000 rows, so `pagination.total` stopped at 1000 and newer messages could not be reached. It now reads only the requested page (oldest first, with message id as the tiebreak) and counts every message for `total`. The response shape and order are unchanged.
+
+### Performance
+
+- `GET /api/v1/messages` reads one page and one count instead of hydrating the whole conversation (contact, labels, templates, flags, attribution and every message): 3 database reads instead of 14 or more.
+- The public `/health` check makes one database read instead of four. It no longer runs three exact counts it never returned. The one workspace lookup it keeps is the database check, so it still answers 503 `no_workspace` when the database is unreachable or empty, and 200 with the same body otherwise.
+
 ## v0.18.208 — 2026-11-28
 
 ### Performance

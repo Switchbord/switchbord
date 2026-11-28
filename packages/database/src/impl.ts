@@ -172,6 +172,7 @@ import {
 	listConsentHistoryInSupabase,
 	listContactIdsFromSupabase,
 	listContactsFromSupabase,
+	listConversationMessagesByOffsetFromSupabase,
 	listConversationMessagesFromSupabase,
 	listConversationsByLabelsFromSupabase,
 	listConversationsFromSupabase,
@@ -1114,6 +1115,23 @@ export const listConversationMessages = async (
 	> = {},
 ) => {
 	return listConversationMessagesFromSupabase(createAdminClient(), {
+		...options,
+		conversationId,
+		workspaceId,
+	});
+};
+
+/**
+ * Offset page of a conversation's messages, oldest first, with the exact
+ * message count (GET /api/v1/messages). Null when the conversation is not in
+ * the workspace.
+ */
+export const listConversationMessagesByOffset = async (
+	conversationId: string,
+	workspaceId: string,
+	options: { readonly limit?: number; readonly offset?: number } = {},
+) => {
+	return listConversationMessagesByOffsetFromSupabase(createAdminClient(), {
 		...options,
 		conversationId,
 		workspaceId,
