@@ -275,6 +275,12 @@ export const importWorkspaceMetaPhoneNumber = async (
 			channelDisplayPhone(metaPhoneNumber) ?? `meta:${metaPhoneNumber.id}`,
 		channelType: input.channelType ?? "production",
 		isActive: input.isActive ?? true,
+		// The number came from GET /{waba}/phone_numbers with this workspace's
+		// own token (or the explicit Embedded Signup token): ownership is proven.
+		verifiedPhoneOwnership: {
+			phoneNumberId: metaPhoneNumber.id,
+			wabaId: listed.wabaId,
+		},
 	});
 	const channels = await listWorkspaceChannels(admin, workspaceId);
 	const scopedChannels = channels.filter(

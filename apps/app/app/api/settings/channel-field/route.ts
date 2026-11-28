@@ -5,6 +5,14 @@ import {
 } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import {
+	metaIdVerificationResponse,
+	phoneRoutingConflictResponse,
+} from "@/lib/channel-identity-http";
+import {
+	saveWithOwnershipProof,
+	verifyChannelIdentityChange,
+} from "@/lib/meta-phone-ownership";
 import { requireChannelConfigAccess } from "@/lib/settings-auth";
 
 const fieldSchema = z.object({
@@ -100,8 +108,46 @@ export const POST = async (request: Request) => {
 			(merged as Record<string, unknown>)[field] = value;
 		}
 
-		const overview = await updateChannelSettings(merged);
-		return NextResponse.json({ overview });
+		// A new phone number ID (or WABA ID) is checked with this workspace's
+		// own Meta token BEFORE it is saved: the number must be in the WABA.
+		const identity =
+			field === "phoneNumberId" || field === "wabaId"
+				? await verifyChannelIdentityChange({
+						workspaceId,
+						current: {
+							phoneNumberId: current.channel.phoneNumberId,
+							wabaId: current.channel.wabaId,
+						},
+						next: {
+							phoneNumberId: merged.phoneNumberId,
+							wabaId: merged.wabaId,
+						},
+					})
+				: ({ ok: true } as const);
+		if (!identity.ok) {
+			return metaIdVerificationResponse(identity);
+		}
+
+		// A claim of a number this workspace does not route yet needs the proof
+		// even when the ids did not change (F4): saveWithOwnershipProof runs the
+		// check and retries once when the adapter asks for it.
+		const saved = await saveWithOwnershipProof({
+			workspaceId,
+			identity: {
+				phoneNumberId: merged.phoneNumberId,
+				wabaId: merged.wabaId,
+			},
+			proof: identity.verifiedPhoneOwnership,
+			save: (proof) =>
+				updateChannelSettings({
+					...merged,
+					...(proof ? { verifiedPhoneOwnership: proof } : {}),
+				}),
+		});
+		if (!saved.ok) {
+			return metaIdVerificationResponse(saved);
+		}
+		return NextResponse.json({ overview: saved.value });
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
@@ -109,6 +155,8 @@ export const POST = async (request: Request) => {
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
+		const conflict = phoneRoutingConflictResponse(error);
+		if (conflict) return conflict;
 		return NextResponse.json(
 			{ error: error instanceof Error ? error.message : "field_update_failed" },
 			{ status: 400 },

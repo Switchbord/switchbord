@@ -154,6 +154,30 @@ compiled output.
 
 Set `SELF_HOSTED=true` in `apps/api` to disable cloud-only features.
 
+`SELF_HOSTED=true` is a single-tenant mode. With it, the environment
+credentials (`WHATSAPP_META_ACCESS_TOKEN`, `WEBHOOK_SIGNATURE_SECRET`) stand in
+for a workspace's own Vault credentials, and webhook discovery may create the
+channel for a new phone number. To stay fail safe, these relaxations apply only
+to one tenant:
+
+- If `SELF_HOSTED_WORKSPACE_ID` is set, they apply only to that workspace. This
+  is the recommended setting.
+- Otherwise, they apply only while **at most one workspace has members**. The
+  `default` workspace that the first migration creates has no members, so it is
+  not counted.
+
+When the relaxations don't apply, the deployment behaves as hosted:
+
+- Every workspace must store its own credentials in Vault.
+- A webhook never creates a channel or a route.
+- A phone number is connected only after Meta confirms, with the workspace's
+  own token, that its WhatsApp Business Account owns the number.
+- `deployment_mode.self_hosted_refused` is logged on every decision.
+- Webhook deliveries that can't be verified are answered with `503`. Meta keeps
+  retrying them, so none are lost while you fix the configuration.
+
+A failed count is never cached; a successful one is cached for 5 seconds.
+
 ---
 
 ## Vault configuration

@@ -5,12 +5,15 @@ import {
 	timingSafeEqual,
 } from "node:crypto";
 import {
+	isSingleTenantSelfHosted,
 	listActiveWorkspacesOwningWabas,
+	lookupPinnedPhoneRouting,
 	lookupWorkspaceByPhoneNumberId,
 	lookupWorkspaceByWabaId,
 	OUTBOX_PRIORITY,
 	queueOutboxJob,
 	recordWebhookEvent,
+	resolveDeploymentMode,
 	resolveWorkspaceByVerifyToken,
 	resolveWorkspaceSecret,
 } from "@repo/database";
@@ -293,6 +296,158 @@ export const extractAccountUpdateWabaIds = (payload: unknown): string[] => {
 	} catch {
 		return [];
 	}
+};
+
+/**
+ * ADR D-7 for API ingest (the SQS processor's step 9, with storage's pinned
+ * semantics): a delivery verified with a workspace's secret may only carry
+ * phone numbers of that workspace. Any workspace admin can set its own signing
+ * secret, so without this a verified multi-entry batch (no unambiguous phone,
+ * storage then routes by WABA only) could carry another tenant's number and
+ * the worker would act on it inside the attacker's workspace.
+ */
+export const MAX_ROUTING_IDS = 32;
+
+/**
+ * The delivery's phone_number_ids, the WABA of every entry WITHOUT a phone id
+ * (the only entries routed by WABA), and every entry id (for the size cap).
+ * For an entry made only of account-level changes that carry waba_info
+ * (MM_LITE_TERMS_SIGNED puts a business portfolio id in entry.id), the
+ * waba_info ids are its WABAs, as for routing.
+ */
+export const collectDeliveryRoutingIds = (
+	payload: unknown,
+): {
+	readonly phoneNumberIds: readonly string[];
+	readonly phonelessEntryWabaIds: readonly string[];
+	readonly entryIdCount: number;
+	readonly malformed: boolean;
+} => {
+	const phoneNumberIds = new Set<string>();
+	const phonelessEntryWabaIds = new Set<string>();
+	const entryIds = new Set<string>();
+	let malformed = false;
+	for (const entry of extractWebhookEntries(payload)) {
+		const entryId = typeof entry?.id === "string" ? entry.id : "";
+		if (entryId) entryIds.add(entryId);
+		else malformed = true;
+		const changes = Array.isArray(entry?.changes) ? entry.changes : [];
+		const infoWabaIds: string[] = [];
+		const entryPhones = new Set<string>();
+		let onlyAccountLevel = changes.length > 0;
+		for (const change of changes) {
+			if (!change || typeof change !== "object") continue;
+			const typed = change as MetaWebhookChange;
+			if (!ACCOUNT_LEVEL_FIELDS.has(String(typed.field ?? ""))) {
+				onlyAccountLevel = false;
+			}
+			const infoWaba = typed.value?.waba_info?.waba_id;
+			if (typeof infoWaba === "string" && infoWaba) infoWabaIds.push(infoWaba);
+			const metadata = typed.value?.metadata;
+			if (!metadata || typeof metadata !== "object") continue;
+			const phone = (metadata as { readonly phone_number_id?: unknown })
+				.phone_number_id;
+			if (phone === undefined || phone === null) continue;
+			if (typeof phone === "string" && phone) {
+				entryPhones.add(phone);
+			} else {
+				malformed = true;
+			}
+		}
+		for (const phone of entryPhones) phoneNumberIds.add(phone);
+		if (entryPhones.size > 0) continue;
+		if (onlyAccountLevel && infoWabaIds.length > 0) {
+			for (const id of infoWabaIds) phonelessEntryWabaIds.add(id);
+		} else if (entryId) {
+			phonelessEntryWabaIds.add(entryId);
+		}
+	}
+	return {
+		phoneNumberIds: [...phoneNumberIds],
+		phonelessEntryWabaIds: [...phonelessEntryWabaIds],
+		entryIdCount: entryIds.size,
+		malformed,
+	};
+};
+
+export type DeliveryRoutingVerdict =
+	| { readonly ok: true }
+	| {
+			readonly ok: false;
+			readonly reason:
+				| "malformed_routing_id"
+				| "too_many_routing_ids"
+				| "foreign_routing_id"
+				| "unresolved_routing_id";
+	  };
+
+/**
+ * The SQS processor's refusals, answered here as a retriable 503 (there:
+ * kept → DLQ), with the exact rule pinned storage applies afterwards:
+ *  - every phone number id: its active routing row decides; without one, the
+ *    verified workspace's own active channel for it wins, even if other
+ *    workspaces have one too (numbers the BORD-720 backfill left unrouted);
+ *    another workspace's channel alone → foreign; no channel anywhere →
+ *    unresolved (hosted; single-tenant self-hosted accepts it for discovery);
+ *    a lookup error → unresolved;
+ *  - the WABA of an entry WITHOUT phone ids (template or account-level
+ *    changes, routed by WABA): refused when only other workspaces actively use
+ *    it, a lookup error → unresolved. Entries with phone ids are judged by
+ *    their phones: legacy channels often carry a stale or empty waba_id, and
+ *    the worker never stores the payload's WABA (ensureChannelForSignal).
+ * account_update keeps its stricter verify_waba_owner check.
+ */
+export const verifyDeliveryRouting = async (input: {
+	readonly payload: unknown;
+	readonly workspaceId: string;
+	readonly routedPhoneNumberId?: string;
+	readonly routedWabaId?: string;
+	readonly allowUnresolved: boolean;
+}): Promise<DeliveryRoutingVerdict> => {
+	const { phoneNumberIds, phonelessEntryWabaIds, entryIdCount, malformed } =
+		collectDeliveryRoutingIds(input.payload);
+	if (malformed) return { ok: false, reason: "malformed_routing_id" };
+	if (phoneNumberIds.length + entryIdCount > MAX_ROUTING_IDS) {
+		return { ok: false, reason: "too_many_routing_ids" };
+	}
+
+	const phones = await Promise.all(
+		phoneNumberIds.map((phoneNumberId) =>
+			phoneNumberId === input.routedPhoneNumberId
+				? Promise.resolve({ kind: "owned" } as const)
+				: lookupPinnedPhoneRouting({
+						workspaceId: input.workspaceId,
+						phoneNumberId,
+					}),
+		),
+	);
+	if (phones.some((phone) => phone.kind === "foreign")) {
+		return { ok: false, reason: "foreign_routing_id" };
+	}
+	if (
+		phones.some(
+			(phone) =>
+				phone.kind === "error" ||
+				(phone.kind === "unknown" && !input.allowUnresolved),
+		)
+	) {
+		return { ok: false, reason: "unresolved_routing_id" };
+	}
+
+	for (const wabaId of phonelessEntryWabaIds) {
+		if (wabaId === input.routedWabaId) continue;
+		const owners = await listActiveWorkspacesOwningWabas([wabaId]);
+		if (owners.kind === "error") {
+			return { ok: false, reason: "unresolved_routing_id" };
+		}
+		if (
+			owners.workspaceIds.length > 0 &&
+			!owners.workspaceIds.includes(input.workspaceId)
+		) {
+			return { ok: false, reason: "foreign_routing_id" };
+		}
+	}
+	return { ok: true };
 };
 
 const normalizeHeaders = (headers: Headers): Record<string, string> =>
@@ -671,6 +826,34 @@ const ingestMetaWebhookInner = async (args: IngestInnerArgs) => {
 			return denied;
 		}
 	}
+	// SELF_HOSTED=true that the fail-safe refused (deployment-mode.ts): the env
+	// signing secret no longer stands in, so genuine deliveries fail the HMAC.
+	// Answer 503 (Meta retries for days) and log every time, rather than a 200
+	// "invalid_signature" that silently drops them while the operator fixes it.
+	if (
+		!signatureValid &&
+		(await resolveDeploymentMode(undefined, resolvedWorkspaceId)) ===
+			"self_hosted_refused"
+	) {
+		logWebhookIngestionFailure({
+			source,
+			traceId,
+			requestId,
+			bodyHash,
+			bodyLength: rawBody.length,
+			deliveryId,
+			resolvedWorkspaceId,
+			stage: "self_hosted_refused",
+			error: new Error(
+				"SELF_HOSTED=true is refused (several workspaces have members, or not SELF_HOSTED_WORKSPACE_ID): delivery not verifiable",
+			),
+		});
+		return buildRetryResponse({
+			requestId,
+			traceId,
+			stage: "self_hosted_refused",
+		});
+	}
 	const normalizedHeaders = normalizeHeaders(request.headers);
 
 	let parsedBody: unknown = null;
@@ -810,6 +993,43 @@ const ingestMetaWebhookInner = async (args: IngestInnerArgs) => {
 				requestId,
 				traceId,
 				stage: "verify_waba_owner",
+			});
+		}
+		// D-7: every phone number id and entry WABA id must belong to the
+		// verified workspace (see verifyDeliveryRouting), else nothing is stored.
+		markStage("verify_routing", resolvedWorkspaceId);
+		const routing = await verifyDeliveryRouting({
+			payload: parsedBody,
+			workspaceId: resolvedWorkspaceId,
+			routedPhoneNumberId:
+				routingLookup?.kind === "found" && earlyPhoneNumberId
+					? earlyPhoneNumberId
+					: undefined,
+			routedWabaId:
+				routingLookup?.kind === "found" && !earlyPhoneNumberId
+					? resolvedWabaId
+					: undefined,
+			allowUnresolved: await isSingleTenantSelfHosted(
+				undefined,
+				resolvedWorkspaceId,
+			),
+		});
+		if (!routing.ok) {
+			logWebhookIngestionFailure({
+				source,
+				traceId,
+				requestId,
+				bodyHash,
+				bodyLength: rawBody.length,
+				deliveryId,
+				resolvedWorkspaceId,
+				stage: "verify_routing",
+				error: new Error(`delivery routing refused: ${routing.reason}`),
+			});
+			return buildRetryResponse({
+				requestId,
+				traceId,
+				stage: "verify_routing",
 			});
 		}
 	}

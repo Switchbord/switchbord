@@ -421,6 +421,30 @@
 				"active": {
 					"label": "Canale attivo",
 					"description": "I canali inattivi sono visibili ma non vengono utilizzati per l'invio."
+				},
+				"metaId": {
+					"checking": "Verifica con Meta in corso…",
+					"verified": "Verificato con Meta",
+					"verifiedWith": "Verificato con Meta: {detail}",
+					"whereToFind": "Dove lo trovo?",
+					"hideWhereToFind": "Nascondi dove trovarlo",
+					"openBusinessSuite": "Apri Meta Business Suite",
+					"errors": {
+						"required": "L’ID è obbligatorio.",
+						"placeholder": "Sembra un segnaposto: incolla l’ID reale da Meta Business Suite.",
+						"template": "Rilevato un segnaposto di modello: incolla l’ID numerico reale.",
+						"format": "Deve essere un ID Meta numerico (10–20 cifre).",
+						"placeholder_or_invalid_id": "Deve essere un ID Meta numerico (10–20 cifre).",
+						"missing_access_token": "Salva prima il token di accesso WhatsApp di questo workspace. L’ID viene verificato con il tuo token prima del salvataggio.",
+						"waba_id_required": "Salva prima l’ID dell’account WhatsApp Business, così l’ID del numero di telefono può essere verificato.",
+						"waba_not_accessible": "Il tuo token di accesso non può leggere questo account WhatsApp Business. Controlla l’ID oppure usa un token che vi abbia accesso.",
+						"phone_number_not_in_waba": "Questo ID del numero di telefono non è nel tuo account WhatsApp Business. Copia l’ID di un numero di proprietà del tuo account.",
+						"meta_verification_failed": "Meta non ha potuto confermare l’ID. Non è stato salvato nulla. Riprova.",
+						"phone_number_claimed": "Questo numero di telefono è collegato a un altro workspace. Puoi aggiungerlo qui solo dopo che quel workspace avrà disattivato o eliminato il suo canale.",
+						"workspace_channel_routing_conflict": "Un altro canale di questo workspace usa già questo numero di telefono.",
+						"unknown": "L’ID non è stato salvato ({code}).",
+						"phone_number_ownership_unverified": "Meta deve confermare che il tuo account WhatsApp Business possiede questo numero prima che possa essere collegato qui. Controlla gli ID e riprova."
+					}
 				}
 			},
 			"qr": {
@@ -499,7 +523,8 @@
 					"graph100": "L'ID telefono WhatsApp potrebbe essere errato — verificalo in Meta Business Manager",
 					"permissions": "Errore di permessi — verifica che il tuo System User abbia i permessi corretti",
 					"default": "Controlla la Meta App Dashboard per maggiori dettagli"
-				}
+				},
+				"missingAccessToken": "Questo workspace non ha un proprio token di accesso WhatsApp. Salva il token di accesso del workspace, poi convalida di nuovo."
 			},
 			"connection": {
 				"title": "Stato della connessione",

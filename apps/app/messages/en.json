@@ -421,6 +421,30 @@
 				"active": {
 					"label": "Channel active",
 					"description": "Inactive channels are visible but not used for dispatch."
+				},
+				"metaId": {
+					"checking": "Checking with Meta…",
+					"verified": "Verified with Meta",
+					"verifiedWith": "Verified with Meta: {detail}",
+					"whereToFind": "Where do I find this?",
+					"hideWhereToFind": "Hide where-to-find",
+					"openBusinessSuite": "Open Meta Business Suite",
+					"errors": {
+						"required": "ID is required.",
+						"placeholder": "Looks like a placeholder — paste the real ID from Meta Business Suite.",
+						"template": "Template placeholder detected — paste the real numeric ID.",
+						"format": "Must be a numeric Meta ID (10–20 digits).",
+						"placeholder_or_invalid_id": "Must be a numeric Meta ID (10–20 digits).",
+						"missing_access_token": "Save this workspace’s WhatsApp access token first. The ID is checked with your own token before it is saved.",
+						"waba_id_required": "Save the WhatsApp Business Account ID first, so the phone number ID can be checked against it.",
+						"waba_not_accessible": "Your access token can’t read this WhatsApp Business Account. Check the ID, or use a token that has access to it.",
+						"phone_number_not_in_waba": "This phone number ID isn’t in your WhatsApp Business Account. Copy the ID of a number that your account owns.",
+						"meta_verification_failed": "Meta couldn’t confirm the ID. Nothing was saved. Try again.",
+						"phone_number_claimed": "This phone number is connected to another workspace. It can be added here only after that workspace deactivates or deletes its channel.",
+						"workspace_channel_routing_conflict": "Another channel in this workspace already uses this phone number.",
+						"unknown": "The ID wasn’t saved ({code}).",
+						"phone_number_ownership_unverified": "Meta has to confirm that your WhatsApp Business Account owns this number before it can be connected here. Check the IDs and try again."
+					}
 				}
 			},
 			"qr": {
@@ -499,7 +523,8 @@
 					"graph100": "The WhatsApp phone ID may be incorrect — verify it in Meta Business Manager",
 					"permissions": "Permission error — check your System User has the right permissions",
 					"default": "Check your Meta App Dashboard for details"
-				}
+				},
+				"missingAccessToken": "This workspace has no WhatsApp access token of its own. Save the workspace’s access token, then validate again."
 			},
 			"connection": {
 				"title": "Connection status",

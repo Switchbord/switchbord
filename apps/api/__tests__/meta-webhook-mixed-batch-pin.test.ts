@@ -8,6 +8,8 @@
 // storage then refuses it (retriable 503, nothing queued).
 import { createHmac, randomUUID } from "node:crypto";
 import {
+	listActiveWorkspacesOwningWabas,
+	lookupPinnedPhoneRouting,
 	lookupWorkspaceByPhoneNumberId,
 	lookupWorkspaceByWabaId,
 	queueOutboxJob,
@@ -167,6 +169,20 @@ describe("BORD-1131: a mixed batch signed by the attacker is pinned to the attac
 				? { kind: "found", workspaceId: OWNER[id] }
 				: { kind: "not_found" },
 		);
+		vi.mocked(lookupPinnedPhoneRouting).mockImplementation(
+			async ({ workspaceId, phoneNumberId }) =>
+				OWNER[phoneNumberId]
+					? OWNER[phoneNumberId] === workspaceId
+						? { kind: "owned" }
+						: { kind: "foreign" }
+					: { kind: "unknown" },
+		);
+		vi.mocked(listActiveWorkspacesOwningWabas).mockImplementation(
+			async (ids: readonly string[]) => ({
+				kind: "ok",
+				workspaceIds: [...new Set(ids.map((id) => OWNER[id]).filter(Boolean))],
+			}),
+		);
 		vi.mocked(recordWebhookEvent).mockImplementationOnce(
 			storeLikeTheDatabase as unknown as typeof recordWebhookEvent,
 		);
@@ -178,36 +194,28 @@ describe("BORD-1131: a mixed batch signed by the attacker is pinned to the attac
 	});
 
 	for (const hint of [undefined, ATTACKER]) {
-		it(`attacker's phone + template entry for the victim's WABA (hint=${hint ?? "none"}) → pinned to the attacker; storage refuses: 503, nothing queued`, async () => {
+		it(`attacker's phone + template entry for the victim's WABA (hint=${hint ?? "none"}) → the victim's WABA is refused at ingress (D-7): 503, nothing stored or queued`, async () => {
 			const response = await post(
 				mixedBatch("pn-attacker", "waba-victim"),
 				hint,
 			);
 
-			expect(lastRecordedInput()).toMatchObject({
-				signatureValid: true,
-				phoneNumberId: "pn-attacker",
-				wabaId: "waba-victim",
-				workspaceId: ATTACKER,
-			});
 			expect(response.status).toBe(503);
+			expect(await response.json()).toMatchObject({ stage: "verify_routing" });
+			expect(recordWebhookEvent).not.toHaveBeenCalled();
 			expect(queueOutboxJob).not.toHaveBeenCalled();
 		});
 	}
 
-	it("phone registered nowhere + template entry for the victim's WABA + ?w=attacker → pinned to the attacker; storage refuses: 503, nothing queued", async () => {
+	it("phone registered nowhere + template entry for the victim's WABA + ?w=attacker → refused at ingress (D-7): 503, nothing stored or queued", async () => {
 		const response = await post(
 			mixedBatch("pn-unknown", "waba-victim"),
 			ATTACKER,
 		);
 
-		expect(lastRecordedInput()).toMatchObject({
-			signatureValid: true,
-			phoneNumberId: "pn-unknown",
-			wabaId: "waba-victim",
-			workspaceId: ATTACKER,
-		});
 		expect(response.status).toBe(503);
+		expect(await response.json()).toMatchObject({ stage: "verify_routing" });
+		expect(recordWebhookEvent).not.toHaveBeenCalled();
 		expect(queueOutboxJob).not.toHaveBeenCalled();
 	});
 

@@ -26,6 +26,7 @@ import type { Database, Json, Row } from "../../types";
 // BORD-realtime: Broadcast event helpers for real-time UI updates
 import { broadcastEvent } from "../broadcast";
 import { MESSAGE_STATUS_UPDATED } from "../broadcast-events";
+import { isSingleTenantSelfHosted } from "../deployment-mode";
 import { OUTBOX_PRIORITY } from "../outbox-priorities";
 import {
 	isMessageStatusCasEnabled,
@@ -1028,12 +1029,19 @@ const waitForSignalDiscoveryReread = async (delayMs: number) => {
 	await new Promise((resolve) => setTimeout(resolve, delayMs));
 };
 
+/**
+ * A webhook signal named a phone number this workspace has no channel for
+ * (hosted mode): refused, never discovered (see ensureChannelForSignal).
+ */
+export const SIGNAL_PHONE_NOT_ROUTED_ERROR = "signal_phone_not_routed";
+
 export const ensureChannelForSignal = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
 	input: {
 		readonly phoneNumberId?: string;
 		readonly displayPhoneNumber?: string;
+		/** The payload's entry.id. Ignored: never written to a channel or route. */
 		readonly wabaId?: string;
 		readonly existingChannelId?: string | null;
 	},
@@ -1097,8 +1105,21 @@ export const ensureChannelForSignal = async (
 			env.DEFAULT_CHANNEL_PHONE_E164 ??
 			"+100****0000",
 	);
-	const wabaId = input.wabaId ?? env.DEFAULT_CHANNEL_WABA_ID;
+	// Never the payload's WABA (entry.id): a verified delivery may name any
+	// WABA, and a channel on another tenant's WABA makes that WABA's template
+	// and account webhooks ambiguous for its owner. A discovered channel gets
+	// the deployment default; routing rows keep the WABA they already have.
+	const wabaId = env.DEFAULT_CHANNEL_WABA_ID;
 	let channelId = existingChannel.data?.id;
+	// Hosted (multi-tenant): a webhook never creates the channel or the route
+	// of a number this workspace does not already have. A payload can name any
+	// number, so discovery would be a first claim on numbers nobody routes yet.
+	// Only a single-tenant self-hosted install discovers (deployment-mode.ts).
+	const singleTenant = await isSingleTenantSelfHosted(admin, workspaceId);
+
+	if (!channelId && !singleTenant) {
+		throw new Error(SIGNAL_PHONE_NOT_ROUTED_ERROR);
+	}
 
 	if (!channelId) {
 		const insertResult = await admin
@@ -1211,19 +1232,25 @@ export const ensureChannelForSignal = async (
 				!existingRouting.data.is_active ||
 				existingRouting.data.channel_id !== channelId
 			) {
+				// Guarded by workspace_id: the ownership read above is not atomic
+				// with this write, and a row another workspace claimed meanwhile
+				// must not be taken over (it matches nothing → conflict below).
 				// biome-ignore lint/suspicious/noExplicitAny: phone_number_routing may lag generated types
 				const routingUpdate = await (admin as any)
 					.from("phone_number_routing")
 					.update({
 						workspace_id: workspaceId,
 						channel_id: channelId,
-						waba_id: wabaId,
 						display_phone_number: phoneNumberE164,
 						is_active: true,
 					})
 					.eq("phone_number_id", input.phoneNumberId)
+					.eq("workspace_id", workspaceId)
 					.select("phone_number_id")
 					.maybeSingle();
+				if (!routingUpdate.error && !routingUpdate.data) {
+					throw new Error(WORKSPACE_CHANNEL_ROUTING_CONFLICT_ERROR);
+				}
 				if (routingUpdate.error) {
 					if (!isSignalDiscoveryRaceError(routingUpdate.error)) {
 						throw new Error(
@@ -1269,6 +1296,12 @@ export const ensureChannelForSignal = async (
 					}
 				}
 			}
+		} else if (!singleTenant) {
+			// Hosted: this workspace's channel already has the number but nobody
+			// routes it (legacy rows the BORD-720 backfill skipped). Storing the
+			// signal is fine; claiming the route is a Settings save with a Meta
+			// ownership proof, never a side effect of a webhook.
+			return channelId;
 		} else {
 			// biome-ignore lint/suspicious/noExplicitAny: phone_number_routing may lag generated types
 			const routing = await (admin as any)

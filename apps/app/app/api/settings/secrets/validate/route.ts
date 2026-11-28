@@ -17,6 +17,15 @@ export const POST = async () => {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 
+		// The workspace has no Meta token of its own; the platform token is
+		// never used to validate tenant credentials.
+		if (error instanceof Error && error.message === "missing_access_token") {
+			return NextResponse.json(
+				{ error: "missing_access_token" },
+				{ status: 412 },
+			);
+		}
+
 		return NextResponse.json(
 			{
 				error:

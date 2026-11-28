@@ -19,6 +19,7 @@ import {
 } from "@repo/whatsapp/onboarding";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { phoneRoutingConflictResponse } from "@/lib/channel-identity-http";
 import { registerEmbeddedSignupPhone } from "@/lib/meta-phone-registration";
 import { captureRegistrationFailure } from "@/lib/registration-observability";
 import { requireChannelConfigAccess } from "@/lib/settings-auth";
@@ -332,6 +333,10 @@ export const POST = async (request: Request) => {
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
+		// The number's webhook routing belongs to another workspace that still
+		// uses it: nothing is moved (see phone-number-routing-claim.ts).
+		const conflict = phoneRoutingConflictResponse(error);
+		if (conflict) return conflict;
 		captureRegistrationFailure("exchange", "embedded_signup");
 		return NextResponse.json(
 			{ error: "meta_exchange_failed" },

@@ -3,6 +3,7 @@ import {
 	listMetaPhoneNumbersForWorkspace,
 } from "@repo/database";
 import { NextResponse } from "next/server";
+import { phoneRoutingConflictResponse } from "@/lib/channel-identity-http";
 import { formatRegistrationTarget } from "@/lib/channel-registration-view";
 import {
 	autoRegisterChannel,
@@ -31,6 +32,8 @@ const mapSettingsError = (error: unknown, fallback: string) => {
 	if (error instanceof Error && error.message === "forbidden") {
 		return NextResponse.json({ error: "forbidden" }, { status: 403 });
 	}
+	const conflict = phoneRoutingConflictResponse(error);
+	if (conflict) return conflict;
 	const message = error instanceof Error ? error.message : fallback;
 	if (
 		message === "waba_id_required" ||
