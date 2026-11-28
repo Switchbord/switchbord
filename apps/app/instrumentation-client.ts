@@ -1,5 +1,6 @@
 import { initializeAnalytics } from "@repo/analytics/instrumentation-client";
 import { initializeSentry } from "@repo/observability/client";
+import { startPostHog } from "@/lib/posthog";
 
 // PERF (BORD-FCP): Next.js loads instrumentation-client.ts BEFORE hydration on
 // first load. Running analytics/observability init synchronously here put their
@@ -35,11 +36,10 @@ deferToIdle(() => {
 	} catch {
 		// no-op: observability init must never break the app
 	}
-	try {
-		initializeAnalytics();
-	} catch {
-		// no-op: analytics init must never break the app
-	}
+	// posthog-js is loaded here, on demand. PostHog calls made before it is
+	// ready are queued by @/lib/posthog and replayed after init; a failed load
+	// is swallowed there (analytics init must never break the app).
+	void startPostHog(initializeAnalytics);
 });
 
 export { onRouterTransitionStart } from "@repo/observability/client";

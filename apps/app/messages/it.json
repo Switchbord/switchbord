@@ -101,6 +101,8 @@
 		"webhooksApi": "Webhook e API",
 		"developers": "Sviluppatori",
 		"margaret": "Margaret",
+		"margaretLoadFailed": "Impossibile caricare Margaret. Ricarica la pagina per riprovare.",
+		"margaretReload": "Ricarica",
 		"talkToUs": "Parla con noi",
 		"docs": "Documentazione",
 		"search": "Cerca",

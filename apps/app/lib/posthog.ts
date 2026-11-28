@@ -1,63 +1,96 @@
-import posthog from "posthog-js";
+import type { PostHog } from "posthog-js";
 
 const POSTHOG_KEY = process.env.NEXT_PUBLIC_POSTHOG_KEY;
-const POSTHOG_HOST = process.env.NEXT_PUBLIC_POSTHOG_HOST;
 
-/**
- * Initialize PostHog on the client.
- *
- * Called from both `instrumentation-client.ts` (Next.js 15.3+ lifecycle,
- * fires on every route transition) and `PostHogProvider` (mount fallback).
- * PostHog's init is idempotent — calling it twice is safe.
+/*
+ * PERF: posthog-js (~181 KB raw) is not imported statically. Its init already
+ * waits for an idle slot (instrumentation-client.ts), so the SDK is now loaded
+ * there too, with a dynamic import, and stays out of every route's first-load
+ * JS. Until it is loaded and initialized, the calls below are queued, then
+ * replayed in order. posthog-js itself drops calls made before `init`, so
+ * identify/register calls that ran before the idle init used to be lost.
  */
-export const initPostHog = (): void => {
-	if (!POSTHOG_KEY || typeof window === "undefined") {
+type PostHogCall = (client: PostHog) => void;
+
+// Bounds memory if PostHog never loads (blocked, offline, slow idle slot).
+// The earliest calls are kept: identify and the super-properties come first.
+export const MAX_QUEUED_POSTHOG_CALLS = 200;
+
+let client: PostHog | null = null;
+let loading: Promise<PostHog | null> | null = null;
+// Set when loading finished without a client (not configured, or failed).
+let unavailable = false;
+const queue: PostHogCall[] = [];
+
+const run = (call: PostHogCall): void => {
+	if (!POSTHOG_KEY || typeof window === "undefined" || unavailable) {
 		return;
 	}
-
-	posthog.init(POSTHOG_KEY, {
-		api_host: POSTHOG_HOST || "https://eu.i.posthog.com",
-		// Auto-configure recommended settings for new projects (PostHog 2026-01-30 defaults)
-		defaults: "2026-01-30",
-		// BORD-FCP: session recording (rrweb) and autocapture were deliberately
-		// disabled for performance — recording starts via async remote config
-		// AFTER init, so an accidental call to this function would otherwise
-		// silently re-enable it mid-session. Recording must only ever be
-		// re-enabled deliberately and lazily (see instrumentation-client.ts).
-		disable_session_recording: true,
-		autocapture: false,
-	});
-
-	// PostHog <-> Sentry bridge. Registering these super-props attaches the
-	// PostHog session URL to every Sentry error event, so Sentry issues show a
-	// "View in PostHog" / session-replay link, and PostHog records a
-	// `$sentry_exception` event for sessions that hit a Sentry error. Requires
-	// the Sentry integration to also be enabled in the PostHog dashboard.
-	//
-	// Org slug is constant for this project; the numeric project id is parsed
-	// from the DSN path (https://<key>@<host>/<projectId>) so we don't depend on
-	// a separate NEXT_PUBLIC env var that would have to be kept in sync.
-	const sentryDsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
-	if (sentryDsn) {
-		const projectId = sentryDsn.split("/").pop();
-		posthog.register({
-			$sentry_dsn: sentryDsn,
-			$sentry_organization: "switchbord",
-			...(projectId && /^\d+$/.test(projectId)
-				? { $sentry_project_id: projectId }
-				: {}),
-		});
+	if (client) {
+		call(client);
+		return;
 	}
+	if (queue.length < MAX_QUEUED_POSTHOG_CALLS) {
+		queue.push(call);
+	}
+};
+
+/**
+ * Load and initialize posthog-js once, then replay the queued calls.
+ *
+ * `init` does the dynamic `import("posthog-js")` and `posthog.init(...)` and
+ * returns the client, or null when PostHog is not configured (see
+ * `initializeAnalytics` in @repo/analytics). A failed load is swallowed:
+ * analytics must never break the app. Later calls return the same promise.
+ */
+export const startPostHog = (
+	init: () => Promise<PostHog | null>,
+): Promise<PostHog | null> => {
+	if (!loading) {
+		loading = init()
+			.catch(() => null)
+			.then((loaded) => {
+				client = loaded;
+				unavailable = !loaded;
+				const pending = queue.splice(0);
+				if (loaded) {
+					for (const call of pending) {
+						try {
+							call(loaded);
+						} catch {
+							// One failed replay must not drop the others.
+						}
+					}
+				}
+				return loaded;
+			});
+	}
+	return loading;
+};
+
+/**
+ * The posthog-js calls the app makes, queued until the SDK has loaded. Use this
+ * instead of importing posthog-js, which would put it back in first-load JS.
+ */
+export const posthog = {
+	capture: (...args: Parameters<PostHog["capture"]>): void =>
+		run((ph) => {
+			ph.capture(...args);
+		}),
+	identify: (...args: Parameters<PostHog["identify"]>): void =>
+		run((ph) => ph.identify(...args)),
+	register: (...args: Parameters<PostHog["register"]>): void =>
+		run((ph) => ph.register(...args)),
+	unregister: (...args: Parameters<PostHog["unregister"]>): void =>
+		run((ph) => ph.unregister(...args)),
+	reset: (...args: Parameters<PostHog["reset"]>): void =>
+		run((ph) => ph.reset(...args)),
 };
 
 /**
  * Set workspace_id as a super property so it's included in all subsequent events.
  */
 export const setPostHogWorkspaceId = (workspaceId: string | null): void => {
-	if (!POSTHOG_KEY || typeof window === "undefined") {
-		return;
-	}
-
 	if (workspaceId) {
 		posthog.register({ workspace_id: workspaceId });
 	} else {
@@ -74,10 +107,6 @@ export const identifyPostHogUser = (
 	userId: string,
 	properties?: Record<string, unknown>,
 ): void => {
-	if (!POSTHOG_KEY || typeof window === "undefined") {
-		return;
-	}
-
 	// If email is provided, ensure it's also sent as the PostHog standard $email
 	// property so cohorts, HubSpot sync, and People search all work correctly.
 	const enrichedProperties = properties?.email
@@ -91,10 +120,6 @@ export const identifyPostHogUser = (
  * Reset PostHog identity (e.g., on logout).
  */
 export const resetPostHogUser = (): void => {
-	if (!POSTHOG_KEY || typeof window === "undefined") {
-		return;
-	}
-
 	posthog.reset();
 };
 
@@ -105,11 +130,5 @@ export const capturePostHogEvent = (
 	event: string,
 	properties?: Record<string, unknown>,
 ): void => {
-	if (!POSTHOG_KEY || typeof window === "undefined") {
-		return;
-	}
-
 	posthog.capture(event, properties);
 };
-
-export { posthog };

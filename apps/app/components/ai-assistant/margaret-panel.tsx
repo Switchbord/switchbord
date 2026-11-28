@@ -46,6 +46,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { ModelCombobox } from "@/components/model-combobox";
+import { useMargaretContext } from "@/hooks/use-margaret-context";
 import { ArtefactApprovalFooter } from "./artefact-approval-footer";
 import { renderArtefact } from "./artefact-renderers";
 import {
@@ -64,7 +65,6 @@ const DEFAULT_THINKING: ThinkingLevel = "auto";
 interface MargaretPanelProps {
 	isOpen: boolean;
 	onClose: () => void;
-	pageContext?: PageContext;
 }
 
 interface Thread {
@@ -148,11 +148,11 @@ function describePageContext(ctx: PageContext): string {
 	}
 }
 
-export function MargaretPanel({
-	isOpen,
-	onClose,
-	pageContext,
-}: MargaretPanelProps) {
+export function MargaretPanel({ isOpen, onClose }: MargaretPanelProps) {
+	// BORD-326: the page context published via `usePublishMargaretContext`.
+	// Read here, not in MargaretProvider, so a publish re-renders this panel
+	// and not the OperatorSidebar.
+	const pageContext = useMargaretContext();
 	const [threads, setThreads] = useState<Thread[]>([]);
 	const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
 	const [initialMessages, setInitialMessages] = useState<UIMessage[]>([]);
