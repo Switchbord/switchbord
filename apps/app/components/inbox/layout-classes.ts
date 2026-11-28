@@ -40,8 +40,18 @@ export const INBOX_CONTACT_PANE_CLASS =
 export const INBOX_CONTACT_SCROLL_REGION_CLASS =
 	"min-h-0 flex-1 overflow-hidden";
 
+// Like the desktop region, the mobile thread is a virtualized list: its
+// Virtuoso scroller owns scrolling, and the region is the `relative`
+// positioning box for the floating scroll-to-bottom button.
+// Mobile placement of the floating scroll-to-bottom button (merged over its
+// desktop `right-5 bottom-4`). The message region ends above the composer and
+// the fixed tab bar, so `bottom-3` keeps it clear of both and of the bottom
+// safe area they sit over; the right offset never goes under a landscape notch.
+export const INBOX_MOBILE_SCROLL_TO_BOTTOM_BUTTON_CLASS =
+	"right-[max(0.75rem,env(safe-area-inset-right))] bottom-3";
+
 export const INBOX_MOBILE_MESSAGE_SCROLL_CLASS =
-	"inbox-chat-bg inbox-overlay-scrollbar min-h-0 flex-1 overflow-y-auto shadow-[inset_0_16px_28px_-30px_rgba(15,23,42,0.36)]";
+	"inbox-chat-bg inbox-overlay-scrollbar relative min-h-0 flex-1 overflow-hidden shadow-[inset_0_16px_28px_-30px_rgba(15,23,42,0.36)]";
 
 export const INBOX_MOBILE_COMPOSER_CLASS =
 	"sticky bottom-0 z-10 flex-none border-t border-border/70 bg-card/95 p-3 shadow-[0_-18px_36px_-28px_rgba(15,23,42,0.45),0_-4px_14px_-12px_rgba(15,23,42,0.28)] backdrop-blur supports-[backdrop-filter]:bg-card/85";

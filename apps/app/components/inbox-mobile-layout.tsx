@@ -99,8 +99,12 @@ import {
 	INBOX_MESSAGE_DATE_SEPARATOR_CLASS,
 	INBOX_MOBILE_COMPOSER_CLASS,
 	INBOX_MOBILE_MESSAGE_SCROLL_CLASS,
+	INBOX_MOBILE_SCROLL_TO_BOTTOM_BUTTON_CLASS,
 } from "./inbox/layout-classes";
-import { buildMessageRenderModel } from "./inbox/media-grouping";
+import {
+	buildMessageRenderModel,
+	type MessageRenderItem,
+} from "./inbox/media-grouping";
 import {
 	FlowResponseBubble,
 	MessageBubble,
@@ -117,6 +121,7 @@ import {
 	type PendingSendRequest,
 	sendPendingMessage,
 } from "./inbox/send-queue";
+import { InboxThreadMessageList } from "./inbox/thread-message-list";
 import {
 	type ConversationFlagTone,
 	type ConversationThreadHachureTone,
@@ -486,41 +491,40 @@ const MobileMessageList = ({
 	const lightboxIndex = lightboxMessageId
 		? lightboxItems.findIndex((m) => m.id === lightboxMessageId)
 		: -1;
-	return (
-		<>
-			{renderItems.map((item) => {
-				if (item.kind === "ctwa-attribution-card") {
-					return (
+	const renderItem = useCallback(
+		(item: MessageRenderItem) => {
+			if (item.kind === "ctwa-attribution-card") {
+				return (
+					<div className="px-3 py-0.5">
 						<CtwaAttributionCard
-							key="ctwa-attribution-card"
 							attribution={item.attribution}
 							conversationId={item.conversationId}
 						/>
-					);
-				}
-				if (item.kind === "ctwa-inline-attribution") {
-					return (
-						<div key={`ctwa-inline-${item.messageId}`} className="py-1.5">
-							<CtwaInlineAttributionCard referral={item.referral} />
-						</div>
-					);
-				}
-				if (item.kind === "date-separator") {
-					return (
-						<div
-							key={`date-${item.key}`}
-							className={INBOX_MESSAGE_DATE_SEPARATOR_CLASS}
-						>
+					</div>
+				);
+			}
+			if (item.kind === "ctwa-inline-attribution") {
+				return (
+					<div className="px-3 py-1.5">
+						<CtwaInlineAttributionCard referral={item.referral} />
+					</div>
+				);
+			}
+			if (item.kind === "date-separator") {
+				return (
+					<div className="px-3">
+						<div className={INBOX_MESSAGE_DATE_SEPARATOR_CLASS}>
 							{item.label}
 						</div>
-					);
-				}
-				if (item.kind === "group") {
-					const group = item.group;
-					const last = group.messages[group.messages.length - 1];
-					return (
+					</div>
+				);
+			}
+			if (item.kind === "group") {
+				const group = item.group;
+				const last = group.messages[group.messages.length - 1];
+				return (
+					<div className="px-3 py-0.5">
 						<MessageBubble
-							key={`group-${group.messages[0].id}`}
 							message={last}
 							isRunStart
 							isRunEnd
@@ -531,36 +535,54 @@ const MobileMessageList = ({
 								/>
 							}
 						/>
-					);
-				}
-				const msg = item.message;
-				const { isRunEnd, isRunStart } = item;
-				return (
-					<div key={msg.id} className="space-y-1">
-						<MessageBubble
-							message={msg}
-							isRunStart={isRunStart}
-							isRunEnd={isRunEnd}
-							onOpenLightbox={
-								msg.media?.url &&
-								(msg.media.type === "image" ||
-									msg.media.type === "sticker" ||
-									msg.media.type === "video" ||
-									msg.media.type === "audio")
-									? openLightboxMessage
-									: undefined
-							}
-						/>
-						{flowResponseBubbleEnabled ? (
-							<FlowResponseBubble
-								message={msg}
-								isRunStart={false}
-								isRunEnd={isRunEnd}
-							/>
-						) : null}
 					</div>
 				);
-			})}
+			}
+			const msg = item.message;
+			const { isRunEnd, isRunStart } = item;
+			return (
+				<div className="space-y-1 px-3 py-0.5">
+					<MessageBubble
+						message={msg}
+						isRunStart={isRunStart}
+						isRunEnd={isRunEnd}
+						onOpenLightbox={
+							msg.media?.url &&
+							(msg.media.type === "image" ||
+								msg.media.type === "sticker" ||
+								msg.media.type === "video" ||
+								msg.media.type === "audio")
+								? openLightboxMessage
+								: undefined
+						}
+					/>
+					{flowResponseBubbleEnabled ? (
+						<FlowResponseBubble
+							message={msg}
+							isRunStart={false}
+							isRunEnd={isRunEnd}
+						/>
+					) : null}
+				</div>
+			);
+		},
+		[flowResponseBubbleEnabled, openLightboxMessage],
+	);
+	return (
+		<>
+			{renderItems.length > 0 ? (
+				// Same thread list as desktop, one per conversation: opens on the
+				// latest (or remembered) message, follows new messages at the
+				// bottom, and shows the scroll-to-bottom button when scrolled up.
+				<InboxThreadMessageList
+					key={conversation.id}
+					conversationId={conversation.id}
+					items={renderItems}
+					renderItem={renderItem}
+					edgeSpacerClassName="h-3"
+					scrollButtonClassName={INBOX_MOBILE_SCROLL_TO_BOTTOM_BUTTON_CLASS}
+				/>
+			) : null}
 			<ImageLightbox
 				open={lightboxIndex >= 0}
 				items={lightboxItems}
@@ -1102,12 +1124,10 @@ const ConversationDetailPane = ({
 
 			{/* Messages */}
 			<div className={INBOX_MOBILE_MESSAGE_SCROLL_CLASS}>
-				<div className="space-y-1 p-3">
-					<MobileMessageList
-						conversation={conversation}
-						flowResponseBubbleEnabled={flowResponseBubbleEnabled}
-					/>
-				</div>
+				<MobileMessageList
+					conversation={conversation}
+					flowResponseBubbleEnabled={flowResponseBubbleEnabled}
+				/>
 			</div>
 
 			{/* Compose — stays flex-none, sibling of the scroll region */}

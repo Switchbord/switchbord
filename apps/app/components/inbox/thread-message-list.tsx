@@ -41,6 +41,20 @@ const THREAD_INCREASE_VIEWPORT_BY = { top: 800, bottom: 800 } as const;
  */
 const SMOOTH_SCROLL_GUARD_MS = 1_000;
 
+/**
+ * After mount, scroll events come from Virtuoso moving the list to its start
+ * position (with retries for up to 1.2s), not from the operator. They are
+ * ignored until the operator touches, wheels, clicks or types in the list, or
+ * this long has passed.
+ */
+const INITIAL_SETTLE_MS = 1_500;
+const USER_SCROLL_INTENT_EVENTS = [
+	"wheel",
+	"touchstart",
+	"pointerdown",
+	"keydown",
+] as const;
+
 /** Sub-pixel scroll positions: "at the very bottom" within this many px. */
 const BOTTOM_EDGE_TOLERANCE_PX = 4;
 
@@ -55,6 +69,21 @@ const PENDING_RESTORE_WINDOW_MS = 5_000;
 const computeThreadItemKey = (_index: number, item: MessageRenderItem) =>
 	getThreadItemKey(item);
 
+interface ThreadListContext {
+	readonly edgeSpacerClassName?: string;
+}
+
+/** Top/bottom padding inside the scroller (Virtuoso Header/Footer). */
+const ThreadEdgeSpacer = ({ context }: { context?: ThreadListContext }) =>
+	context?.edgeSpacerClassName ? (
+		<div aria-hidden="true" className={context.edgeSpacerClassName} />
+	) : null;
+
+const THREAD_EDGE_SPACER_COMPONENTS = {
+	Header: ThreadEdgeSpacer,
+	Footer: ThreadEdgeSpacer,
+};
+
 export interface InboxThreadMessageListProps {
 	/**
 	 * The conversation shown. The workspace mounts one list per conversation
@@ -67,6 +96,13 @@ export interface InboxThreadMessageListProps {
 	/** Row to center for a message-search hit, or null. */
 	readonly searchAnchorIndex?: number | null;
 	readonly onSearchAnchorHandled?: () => void;
+	/**
+	 * Padding above the first and below the last row, inside the scroller
+	 * (the mobile thread's `p-3`). Desktop rows carry their own padding.
+	 */
+	readonly edgeSpacerClassName?: string;
+	/** Position overrides for the floating scroll-to-bottom button. */
+	readonly scrollButtonClassName?: string;
 }
 
 /**
@@ -89,6 +125,8 @@ export const InboxThreadMessageList = ({
 	renderItem,
 	searchAnchorIndex = null,
 	onSearchAnchorHandled,
+	edgeSpacerClassName,
+	scrollButtonClassName,
 }: InboxThreadMessageListProps) => {
 	const t = useTranslations("inbox.workspace.scrollToBottom");
 	const virtuosoRef = useRef<VirtuosoHandle | null>(null);
@@ -135,6 +173,7 @@ export const InboxThreadMessageList = ({
 		initial.startsAwayFromBottom && !initial.restored,
 	);
 	const sawScrollRef = useRef(false);
+	const userInteractedRef = useRef(false);
 	// Exactly at the bottom (not just within the "near" threshold).
 	const atBottomEdgeRef = useRef(!initial.startsAwayFromBottom);
 	const lastScrollTopRef = useRef(0);
@@ -202,10 +241,20 @@ export const InboxThreadMessageList = ({
 	const handleScroll = useCallback(() => {
 		const element = scrollerRef.current;
 		if (!element) return;
-		sawScrollRef.current = true;
 		const scrollTop = element.scrollTop;
 		const previousScrollTop = lastScrollTopRef.current;
 		lastScrollTopRef.current = scrollTop;
+		if (
+			!userInteractedRef.current &&
+			Date.now() - initial.mountedAt < INITIAL_SETTLE_MS
+		) {
+			// Virtuoso is still placing the list where it opened. Its first
+			// passes use estimated row heights (one landed 28px from the
+			// "bottom" of a half-measured list), so they say nothing about where
+			// the operator is.
+			return;
+		}
+		sawScrollRef.current = true;
 		const metrics = {
 			scrollTop,
 			scrollHeight: element.scrollHeight,
@@ -230,19 +279,29 @@ export const InboxThreadMessageList = ({
 			leaveBottom(getLatestThreadMessage(itemsRef.current));
 		}
 		captureAnchorSoon();
-	}, [captureAnchorSoon, leaveBottom, pinToBottom]);
+	}, [captureAnchorSoon, initial.mountedAt, leaveBottom, pinToBottom]);
+
+	const markUserInteraction = useCallback(() => {
+		userInteractedRef.current = true;
+	}, []);
 
 	const attachScrollListener = useCallback(
 		(element: HTMLElement) => {
 			detachScrollListenerRef.current?.();
 			element.addEventListener("scroll", handleScroll, { passive: true });
+			for (const type of USER_SCROLL_INTENT_EVENTS) {
+				element.addEventListener(type, markUserInteraction, { passive: true });
+			}
 			lastScrollTopRef.current = element.scrollTop;
 			detachScrollListenerRef.current = () => {
 				element.removeEventListener("scroll", handleScroll);
+				for (const type of USER_SCROLL_INTENT_EVENTS) {
+					element.removeEventListener(type, markUserInteraction);
+				}
 				detachScrollListenerRef.current = null;
 			};
 		},
-		[handleScroll],
+		[handleScroll, markUserInteraction],
 	);
 
 	const handleScrollerRef = useCallback(
@@ -386,11 +445,20 @@ export const InboxThreadMessageList = ({
 
 	const itemContent = useCallback(
 		(_index: number, item: MessageRenderItem) => (
-			<div data-thread-item-key={getThreadItemKey(item)}>
+			// `flow-root` keeps child margins (the date separator's `my-3`)
+			// inside the row, so Virtuoso measures the row's real height. A
+			// collapsed margin escapes the measurement, and every separator then
+			// put "scroll to the latest message" 24px short.
+			<div className="flow-root" data-thread-item-key={getThreadItemKey(item)}>
 				{renderItem(item)}
 			</div>
 		),
 		[renderItem],
+	);
+
+	const listContext = useMemo<ThreadListContext>(
+		() => ({ edgeSpacerClassName }),
+		[edgeSpacerClassName],
 	);
 
 	const list = useMemo(
@@ -408,6 +476,12 @@ export const InboxThreadMessageList = ({
 				itemContent={itemContent}
 				scrollerRef={handleScrollerRef}
 				totalListHeightChanged={handleTotalListHeightChanged}
+				// Never pass `components={undefined}`: Virtuoso reads keys off the
+				// prop and throws on an explicit undefined.
+				{...(edgeSpacerClassName
+					? { components: THREAD_EDGE_SPACER_COMPONENTS }
+					: {})}
+				context={listContext}
 			/>
 		),
 		[
@@ -415,6 +489,8 @@ export const InboxThreadMessageList = ({
 			followOutput,
 			handleScrollerRef,
 			handleTotalListHeightChanged,
+			edgeSpacerClassName,
+			listContext,
 			initial.location,
 			itemContent,
 			items,
@@ -442,6 +518,7 @@ export const InboxThreadMessageList = ({
 			{list}
 			{away ? (
 				<ThreadScrollToBottomButton
+					className={scrollButtonClassName}
 					count={unseenCount}
 					label={
 						unseenCount > 0

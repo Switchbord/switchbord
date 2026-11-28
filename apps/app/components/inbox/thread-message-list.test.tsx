@@ -141,7 +141,8 @@ const scroller = () => screen.getByTestId("virtuoso-scroller");
 const rowCount = () =>
 	(virtuoso.props?.data as readonly unknown[] | undefined)?.length ?? 0;
 
-const scrollTo = (top: number) => {
+/** A programmatic scroll (Virtuoso positioning the list). */
+const scrollProgrammatically = (top: number) => {
 	const element = scroller();
 	act(() => {
 		element.scrollTop = top;
@@ -149,10 +150,16 @@ const scrollTo = (top: number) => {
 	});
 };
 
+/** The operator scrolling: a wheel gesture, then the scroll it causes. */
+const scrollTo = (top: number) => {
+	fireEvent.wheel(scroller());
+	scrollProgrammatically(top);
+};
+
 const bottomScrollTop = () => rowCount() * ROW_HEIGHT - VIEWPORT_HEIGHT;
 
 /** What Virtuoso does after mount: land on the latest message. */
-const settleAtBottom = () => scrollTo(bottomScrollTop());
+const settleAtBottom = () => scrollProgrammatically(bottomScrollTop());
 
 const initialLocation = () => virtuoso.props?.initialTopMostItemIndex;
 const scrollButton = () => screen.queryByTestId("thread-scroll-to-bottom");
@@ -596,6 +603,47 @@ describe("InboxThreadMessageList — rendering", () => {
 		scrollTo(250);
 		scrollTo(bottomScrollTop()); // back → button hides
 		expect(rowRenders).toBe(before);
+	});
+});
+
+describe("InboxThreadMessageList — Virtuoso's own positioning after mount", () => {
+	it("does not let a half-measured first pass near the bottom drop a restored position", () => {
+		// Seen in headless Chrome: while restoring, Virtuoso's first pass laid
+		// out a half-measured list and scrolled 28px from its "bottom".
+		const threadA = thread("a", 20);
+		useInboxThreadScrollStore
+			.getState()
+			.rememberThreadScrollPosition("conv-a", {
+				anchorKey: getThreadItemKey(threadA[6]),
+				anchorOffset: 0,
+				lastSeen: { id: "a-17", createdAt: "2026-11-20T09:17:00.000Z" },
+			});
+		render(<Pane conversationId="conv-a" items={threadA} />);
+		expect(
+			screen.getByTestId("thread-scroll-to-bottom-count").textContent,
+		).toBe("2");
+		scrollProgrammatically(bottomScrollTop() - 20);
+		expect(scrollButton()).not.toBeNull();
+		scrollProgrammatically(600);
+		// When the operator really reaches the bottom, the button goes away.
+		scrollTo(bottomScrollTop());
+		expect(scrollButton()).toBeNull();
+	});
+
+	it("does not treat an upward correction while opening at the bottom as the operator scrolling up", () => {
+		render(<Pane conversationId="conv-a" items={thread("a", 20)} />);
+		settleAtBottom();
+		scrollProgrammatically(bottomScrollTop() - 400);
+		expect(scrollButton()).toBeNull();
+	});
+
+	it("trusts scroll events again once the settle window has passed", () => {
+		const mountedAt = Date.now();
+		render(<Pane conversationId="conv-a" items={thread("a", 20)} />);
+		settleAtBottom();
+		vi.spyOn(Date, "now").mockReturnValue(mountedAt + 5_000);
+		scrollProgrammatically(300);
+		expect(scrollButton()).not.toBeNull();
 	});
 });
 

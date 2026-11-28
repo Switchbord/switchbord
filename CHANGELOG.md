@@ -9,10 +9,12 @@ All notable repository-level releases are tracked here. Dates are derived from t
 - Switching between chats in the inbox no longer jumps to the first message. A chat now opens on its latest message. If you scrolled up in that chat earlier in the session, it reopens on the row you were reading. The old pane saved Virtuoso's first rendered row, including 800px of overscan above the screen, every time the visible rows changed, even at the bottom. For a short chat that row is always the first message. One list was also shared by all chats, so a save during a switch could be filed under the wrong chat. Each chat now gets its own list, and the pane saves the first visible row with its pixel offset, in memory per chat, only while you are scrolled up.
 - Incoming messages no longer pull you down while you read older messages. At the bottom, new messages, and media that finishes loading, keep the view on the latest message. Sending a message still brings you back to the bottom.
 - Older messages that load above the current view keep the visible rows in place.
+- The mobile inbox chat now behaves the same way. Before, it always opened at the first message, and one scroll position was shared by every chat. It now uses the same list as desktop, one per chat, so it opens on the latest message or where you left off, follows new messages at the bottom and stays put while you read older ones.
+- Opening a chat no longer stops 24px short of the latest message for each date separator, because the separator's margin is now included in the row's measured height. While a chat is still being positioned on open, its scroll events no longer change whether you count as "at the bottom".
 
 ### Added
 
-- A round scroll-to-bottom button appears in the chat while you are scrolled up, like on WhatsApp. It shows how many new messages arrived since you left the bottom, scrolls smoothly to the latest message and clears the count. It can be used with the keyboard and has a label in all 7 languages.
+- A round scroll-to-bottom button appears in the chat, on desktop and mobile, while you are scrolled up, like on WhatsApp. It shows how many new messages arrived since you left the bottom, scrolls smoothly to the latest message and clears the count. It can be used with the keyboard and has a label in all 7 languages. On mobile it sits above the message composer and keeps clear of the right safe area.
 
 ## v0.18.202 — 2026-11-27
 

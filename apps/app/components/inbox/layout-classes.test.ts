@@ -7,6 +7,7 @@ import {
 	INBOX_MESSAGES_SCROLL_REGION_CLASS,
 	INBOX_MOBILE_COMPOSER_CLASS,
 	INBOX_MOBILE_MESSAGE_SCROLL_CLASS,
+	INBOX_MOBILE_SCROLL_TO_BOTTOM_BUTTON_CLASS,
 	INBOX_PANE_RESIZER_CLASS,
 	INBOX_THREAD_COLUMN_CLASS,
 	INBOX_VIEWPORT_SHELL_CLASS,
@@ -105,9 +106,10 @@ describe("inbox layout scroll containment classes", () => {
 
 	it("uses the same fixed-composer pattern on mobile", () => {
 		expectClasses(INBOX_MOBILE_MESSAGE_SCROLL_CLASS, [
+			"relative",
 			"min-h-0",
 			"flex-1",
-			"overflow-y-auto",
+			"overflow-hidden",
 			"inbox-overlay-scrollbar",
 		]);
 		expect(INBOX_MOBILE_MESSAGE_SCROLL_CLASS).not.toContain(
@@ -120,6 +122,12 @@ describe("inbox layout scroll containment classes", () => {
 			"sticky",
 			"bottom-0",
 			"flex-none",
+		]);
+		// The scroll-to-bottom button floats inside the message region (above
+		// the composer) and respects the right safe-area inset.
+		expectClasses(INBOX_MOBILE_SCROLL_TO_BOTTOM_BUTTON_CLASS, [
+			"bottom-3",
+			"right-[max(0.75rem,env(safe-area-inset-right))]",
 		]);
 	});
 });
