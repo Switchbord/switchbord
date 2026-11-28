@@ -94,6 +94,7 @@ import {
 import { FilterTabs } from "@/components/ui/filter-tabs";
 import { PageHeader } from "@/components/ui/page-header";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
+import { BULK_CONTACT_IDS_MAX } from "@/lib/contacts-bulk-limits";
 import { formatDateTime } from "@/lib/format-date";
 import { type BulkAction, BulkActionBar } from "./bulk-action-bar";
 import { ContactCustomFields } from "./contact-custom-fields";
@@ -1003,6 +1004,13 @@ export const ContactsWorkspace = ({
 		async (action: BulkAction) => {
 			const ids = [...selectedContactIds];
 			if (ids.length === 0 && action !== "export") return;
+			// The bulk route refuses more ids than this (400).
+			if (ids.length > BULK_CONTACT_IDS_MAX) {
+				alert(
+					`Select at most ${BULK_CONTACT_IDS_MAX} contacts for a bulk action.`,
+				);
+				return;
+			}
 
 			// Tag actions open a dialog — loading state is managed by handleTagPickerConfirm.
 			if (action === "tag-add" || action === "tag-remove") {
@@ -1031,6 +1039,15 @@ export const ContactsWorkspace = ({
 							const result = (await res.json()) as { contactsAdded: number };
 							alert(`Added ${result.contactsAdded} contacts to segment.`);
 							clearSelection();
+						} else {
+							const failure = (await res.json().catch(() => null)) as {
+								contactsAdded?: number;
+							} | null;
+							if (typeof failure?.contactsAdded === "number") {
+								alert(
+									`Adding to the segment failed part-way: ${failure.contactsAdded} of ${ids.length} contacts are in it. Try again to add the rest.`,
+								);
+							}
 						}
 						break;
 					}
@@ -1085,6 +1102,11 @@ export const ContactsWorkspace = ({
 							a.click();
 							document.body.removeChild(a);
 							URL.revokeObjectURL(url);
+							if (res.headers.get("X-Export-Truncated") === "true") {
+								alert(
+									`Only the first ${res.headers.get("X-Export-Row-Count") ?? ""} contacts (by name) were exported.`,
+								);
+							}
 							clearSelection();
 						}
 						break;

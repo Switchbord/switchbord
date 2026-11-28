@@ -265,6 +265,7 @@ export type {
 
 // BORD-130: Bulk contact operations
 import {
+	type BulkContactsExport,
 	bulkAddToSegmentInSupabase,
 	bulkDeleteContactsInSupabase,
 	bulkExportContactsInSupabase,
@@ -313,7 +314,7 @@ export const bulkDeleteContacts = async (
 export const bulkExportContacts = async (
 	workspaceId: string,
 	contactIds?: readonly string[],
-): Promise<string> => {
+): Promise<BulkContactsExport> => {
 	return bulkExportContactsInSupabase(
 		createAdminClient(),
 		workspaceId,
