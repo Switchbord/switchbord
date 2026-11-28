@@ -43,6 +43,14 @@ export type MetaAdsCredentialResult = {
 	readonly errorCode?: string;
 };
 
+/** What the settings panel shows on load. Never contains a token. */
+export type MetaAdsCredentialState = {
+	readonly adAccountId: string | null;
+	readonly maskedHint: string | null;
+	readonly tokenSource: "meta-ads-token" | "meta-access-token" | "none";
+	readonly validationStatus: "valid" | "invalid" | "unknown" | null;
+};
+
 const maskHint = (value: string): string => {
 	const trimmed = value.trim();
 	if (trimmed.length <= 4) {
@@ -239,5 +247,65 @@ export const upsertMetaAdsCredentialInSupabase = async (
 		adAccountId,
 		validationStatus,
 		errorCode,
+	};
+};
+
+/**
+ * The saved Marketing API credential state for the settings panel (no Meta
+ * call): the ad-account id from the first WhatsApp channel that has one (the
+ * same channel the campaign reader uses), and the masked hint + last
+ * validation of the dedicated 'meta-ads-token'. Without a dedicated token,
+ * a saved ad account with a stored WhatsApp token means "reuse".
+ */
+export const readMetaAdsCredentialStateInSupabase = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+): Promise<MetaAdsCredentialState> => {
+	// biome-ignore lint/suspicious/noExplicitAny: meta_ad_account_id lags generated types (added by BORD-849 migration).
+	const lookup = await (admin as any)
+		.from("channels")
+		.select("id, meta_ad_account_id")
+		.eq("workspace_id", workspaceId)
+		.eq("provider", "meta_whatsapp_cloud")
+		.not("meta_ad_account_id", "is", null)
+		.order("is_active", { ascending: false })
+		.order("created_at", { ascending: false })
+		.limit(1)
+		.maybeSingle();
+	if (lookup.error) {
+		throw new Error(`read ad account: ${lookup.error.message}`);
+	}
+	const rawAdAccountId = (
+		lookup.data?.meta_ad_account_id as string | null | undefined
+	)?.trim();
+	const adAccountId =
+		rawAdAccountId && AD_ACCOUNT_PATTERN.test(rawAdAccountId)
+			? rawAdAccountId
+			: null;
+
+	const bindings = await listWorkspaceSecretBindings(workspaceId);
+	const adsBinding = bindings.find((b) => b.kind === "meta-ads-token");
+	if (adsBinding) {
+		return {
+			adAccountId,
+			maskedHint: adsBinding.maskedHint ?? null,
+			tokenSource: "meta-ads-token",
+			validationStatus: adsBinding.validationStatus ?? "unknown",
+		};
+	}
+	const whatsappBinding = bindings.find((b) => b.kind === "meta-access-token");
+	if (adAccountId && whatsappBinding) {
+		return {
+			adAccountId,
+			maskedHint: whatsappBinding.maskedHint ?? null,
+			tokenSource: "meta-access-token",
+			validationStatus: null,
+		};
+	}
+	return {
+		adAccountId,
+		maskedHint: null,
+		tokenSource: "none",
+		validationStatus: null,
 	};
 };

@@ -73,6 +73,10 @@ type SettingsOverviewResult = Awaited<ReturnType<typeof getSettingsOverview>>;
 const settingsOverviewCache = createTtlReadCache<SettingsOverviewResult>({
 	ttlEnvVar: "INBOX_SETTINGS_CACHE_TTL_MS",
 	maxEntries: 500,
+	// An overview built after the onboarding-method read failed carries a
+	// fallback "manual" checklist: never keep it, or /inbox could route on it
+	// for a whole TTL while /settings/getting-started reads the real value.
+	shouldCache: (overview) => overview.onboarding.methodLookupFailed !== true,
 });
 
 export const getRequestSettingsOverview = (workspaceId: string) =>

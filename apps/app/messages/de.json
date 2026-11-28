@@ -388,8 +388,94 @@
 				"description": "Connect your WhatsApp Business API channel.",
 				"gettingStarted": "View the getting-started guide"
 			},
+			"sections": {
+				"credentials": {
+					"description": "Dein Meta-Zugriffstoken, das Verifizierungstoken und das App Secret. Switchbord prüft das Token bei Meta.",
+					"embeddedSignup": "Mit Embedded Signup verbunden: Switchbord hat das Zugriffstoken und das Verifizierungstoken für dich gespeichert, und die Meta-App von Switchbord signiert deine Webhooks, daher ist kein App Secret nötig."
+				},
+				"numbers": {
+					"title": "Nummern und Registrierung",
+					"description": "Die Nummer, von der Switchbord standardmäßig sendet, und alle Nummern dieses Workspaces mit ihrer Registrierung in der Cloud API.",
+					"defaultTitle": "Standardnummer",
+					"defaultDescription": "Die IDs der Nummer, die Switchbord standardmäßig verwendet. Kopiere sie aus dem WhatsApp Manager."
+				},
+				"webhook": {
+					"title": "Webhook und Abonnement",
+					"description": "Meta stellt Nachrichten und Statusupdates nur zu, wenn dein WhatsApp Business Account deine App abonniert hat und die Callback-URL der App auf Switchbord zeigt.",
+					"endpoint": "Callback-URL von Switchbord:"
+				},
+				"marketing": {
+					"title": "Marketing",
+					"description": "Sende Marketing-Templates über die Marketing Messages API und verbinde Meta Ads, um die Kampagnenleistung zu lesen."
+				},
+				"growth": {
+					"title": "Wachstumstools",
+					"description": "Hilf Kunden, einen WhatsApp-Chat mit deiner Standardnummer zu starten.",
+					"needsPhone": "Speichere die angezeigte Telefonnummer unter Nummern und Registrierung, um einen QR-Code und Click-to-Chat-Links zu erstellen."
+				}
+			},
+			"status": {
+				"title": "Verbindungsstatus",
+				"states": {
+					"notConfigured": "Nicht eingerichtet",
+					"checking": "Wird geprüft…",
+					"connected": "Verbunden",
+					"attention": "Handlungsbedarf",
+					"unverified": "Nicht vollständig geprüft"
+				},
+				"hints": {
+					"notConfigured": "Speichere das Zugriffstoken, die WhatsApp-Telefon-ID und die WhatsApp-Business-Account-ID, um die Prüfungen zu starten.",
+					"checking": "Prüfung bei Meta läuft…",
+					"connected": "Meta akzeptiert das Token, die Nummer ist registriert und Webhooks erreichen Switchbord.",
+					"attention": "Mindestens eine Prüfung ist fehlgeschlagen. Öffne sie, um zu sehen, wie du das behebst.",
+					"unverified": "Keine Prüfung ist fehlgeschlagen, aber Meta hat nicht alles gemeldet. Öffne die als unbekannt markierten Prüfungen."
+				},
+				"checks": {
+					"token": "Meta akzeptiert das Zugriffstoken",
+					"waba": "Das Token sieht den WhatsApp Business Account",
+					"registration": "Die Nummer ist in der Cloud API registriert",
+					"subscription": "Der WABA hat deine App abonniert",
+					"callback": "Die Callback-URL zeigt auf Switchbord"
+				},
+				"results": {
+					"ok": "Bestanden",
+					"failed": "Fehlgeschlagen",
+					"unknown": "Unbekannt",
+					"pending": "Wird geprüft"
+				}
+			},
+			"credentialCheck": {
+				"title": "Token-Prüfung bei Meta",
+				"description": "Fragt Meta, ob das gespeicherte Token funktioniert, zu welcher App es gehört und ob es diesen WhatsApp Business Account sieht. Es wird nichts geändert.",
+				"run": "Token prüfen",
+				"checking": "Wird geprüft…",
+				"idle": "Noch nicht geprüft.",
+				"unknown": "Unbekannt",
+				"tokenLabel": "Zugriffstoken:",
+				"tokenValid": "Von Meta akzeptiert",
+				"tokenInvalid": "Von Meta abgelehnt",
+				"tokenInvalidHint": "Meta hat dieses Token abgelehnt (abgelaufen oder widerrufen). Erstelle in der Meta Business Suite ein neues System-User-Token und speichere es oben.",
+				"appLabel": "Gehört zur App:",
+				"unnamedApp": "App ohne Namen",
+				"wabaLabel": "WhatsApp Business Account:",
+				"noWaba": "Noch keine WhatsApp-Business-Account-ID gespeichert",
+				"wabaVisible": "Für dieses Token sichtbar",
+				"wabaVisibleNamed": "Sichtbar: {name}",
+				"wabaNotVisible": "Für dieses Token nicht sichtbar",
+				"wabaNotVisibleHint": "Das Token funktioniert, kann diesen WhatsApp Business Account aber nicht lesen. Weise den System User dem WABA mit Vollzugriff zu oder prüfe die WABA-ID.",
+				"steps": {
+					"app": "App-Abfrage",
+					"waba": "WABA-Abfrage",
+					"phone_numbers": "Nummernliste"
+				},
+				"errors": {
+					"channel_not_found": "Dieser Kanal existiert nicht mehr.",
+					"channel_not_whatsapp": "Dieser Kanal ist kein WhatsApp-Cloud-API-Kanal.",
+					"missing_access_token": "Speichere zuerst ein Meta-Zugriffstoken.",
+					"generic": "Das Token konnte nicht geprüft werden ({errorCode})."
+				}
+			},
 			"identity": {
-				"title": "Channel identity",
 				"displayName": {
 					"label": "Display name",
 					"description": "How this channel appears in the operator app.",
@@ -475,7 +561,7 @@
 				"success": "Kopplung gespeichert. Meta hat sie nicht überprüft."
 			},
 			"providerCredentials": {
-				"title": "Provider credentials",
+				"title": "Zugangsdaten",
 				"warningTitle": "Your System User must be assigned to this WABA",
 				"warningDescription": "in Meta Business Suite before validation will work: Business Settings → Accounts → WhatsApp Accounts → select your WABA → Settings → Assigned system users. Add your System User with <strong>Full control</strong>.",
 				"savedVerified": "Saved · Verified as \"{name}\"",
@@ -504,7 +590,7 @@
 				"showDetails": "Show details",
 				"hideDetails": "Hide details",
 				"validating": "Validating…",
-				"complete": "Validation complete — see credential badges for updated status.",
+				"complete": "Validierung abgeschlossen. Das Ergebnis steht neben jedem Zugangsdatum.",
 				"failed": "Validation failed ({errorCode}). Review credentials and retry.",
 				"revalidate": "Re-validate credentials",
 				"fields": {
@@ -526,27 +612,50 @@
 				},
 				"missingAccessToken": "Dieser Workspace hat kein eigenes WhatsApp-Zugriffstoken. Speichere das Zugriffstoken des Workspace und validiere dann erneut."
 			},
-			"connection": {
-				"title": "Connection status",
-				"connected": "Connected to Meta Graph API",
-				"notConnected": "Not connected — configure WhatsApp phone ID and WhatsApp Business Account ID",
-				"active": "Active",
-				"webhookEndpoint": "Webhook endpoint:",
-				"phoneNumberQuality": "Phone number quality:",
-				"throughputTier": "Throughput tier:",
-				"notRegistered": "Mit Meta verknüpft, aber noch nicht in der WhatsApp Cloud API registriert. Registriere die Nummer oben in der Liste der Telefonnummern."
-			},
 			"badges": {
 				"saved": "Saved",
 				"notSet": "Not set",
 				"verified": "Verified",
-				"done": "Done",
-				"pending": "Pending"
+				"invalid": "Ungültig",
+				"done": "Done"
 			},
-			"onboarding": {
-				"title": "Onboarding checklist",
-				"description": "Complete these steps to get your channel fully operational.",
-				"progress": "{completed}/{total} complete"
+			"checklist": {
+				"title": "Einrichtungs-Checkliste",
+				"description": "Was dieser Workspace braucht, um WhatsApp-Nachrichten zu senden und zu empfangen.",
+				"progress": "{completed}/{total} erledigt",
+				"methodManual": "Manuell verbunden, mit deiner eigenen Meta-App.",
+				"methodEmbeddedSignup": "Mit Embedded Signup verbunden. Die Meta-App von Switchbord signiert deine Webhooks, daher brauchst du kein eigenes App Secret.",
+				"done": "Erledigt",
+				"todo": "Offen",
+				"items": {
+					"workspaceProfile": {
+						"label": "Workspace-Profil",
+						"description": "Name, Sprache und Zeitzone des Workspaces sind festgelegt."
+					},
+					"channelIdentity": {
+						"label": "WhatsApp-Nummer",
+						"description": "Eine WhatsApp-Nummer mit Anzeigenamen ist diesem Workspace zugeordnet."
+					},
+					"metaAccessToken": {
+						"label": "Meta-Zugriffstoken",
+						"description": "Ein Token zum Senden von Nachrichten ist für diesen Workspace gespeichert.",
+						"embeddedDescription": "Von Embedded Signup gespeichert, als du die Nummer verbunden hast."
+					},
+					"webhookSigningSecret": {
+						"label": "App Secret (Webhook-Signatur)",
+						"description": "Das App Secret deiner Meta-App ist gespeichert, damit Switchbord prüfen kann, dass Webhooks von Meta kommen.",
+						"embeddedDescription": "Nicht nötig: Die Meta-App von Switchbord signiert deine Webhooks."
+					},
+					"metaVerifyToken": {
+						"label": "Meta-Verifizierungstoken",
+						"description": "Das Token, das Meta zurücksendet, wenn du die Callback-URL in deiner App speicherst.",
+						"embeddedDescription": "Von Embedded Signup erstellt, als Switchbord deinen WhatsApp Business Account abonniert hat."
+					},
+					"channelConfigured": {
+						"label": "Telefon-ID und WABA-ID",
+						"description": "Eine echte WhatsApp-Telefon-ID und WhatsApp-Business-Account-ID sind gespeichert."
+					}
+				}
 			},
 			"autoReply": {
 				"title": "Auto-reply",
@@ -563,8 +672,11 @@
 				"noAgentSelectedDescription": "Auto-reply mode is set to <mode></mode> but no agent is assigned. Select an agent or set mode to Off.",
 				"saving": "Saving…",
 				"saved": "Auto-reply settings saved.",
-				"backendUnavailable": "Unable to save auto-reply settings. Please retry or contact support if this continues.",
-				"unableToSave": "Unable to save ({errorCode}).",
+				"backendUnavailable": "Es wurde nichts gespeichert. Versuche es erneut oder wende dich an den Support, wenn das Problem bleibt.",
+				"agentNotFound": "Dieser Agent ist inaktiv oder wurde gelöscht. Es wurde nichts gespeichert; deine bisherigen Auto-Reply-Einstellungen gelten weiter.",
+				"savedAgentInactive": "Der gespeicherte Agent ist inaktiv oder wurde gelöscht und antwortet daher nicht. Wähle einen aktiven Agenten und speichere.",
+				"agentsLoadFailed": "Deine Agenten konnten nicht geladen werden ({errorCode}). Beim Speichern bleibt der bereits zugewiesene Agent erhalten.",
+				"unableToSave": "Es wurde nichts gespeichert ({errorCode}). Deine bisherigen Auto-Reply-Einstellungen gelten weiter.",
 				"save": "Save auto-reply settings",
 				"modes": {
 					"off": {
@@ -658,7 +770,6 @@
 				"empty": "No WhatsApp phone numbers are configured yet. Add the first phone number from your WABA to start routing messages.",
 				"unnamed": "Unnamed channel",
 				"notSet": "Not set",
-				"notReported": "Not reported",
 				"actions": {
 					"refresh": "Refresh",
 					"addPhoneNumber": "Add phone number",
@@ -680,6 +791,15 @@
 					"wabaId": "WABA ID",
 					"quality": "Quality",
 					"throughput": "Throughput"
+				},
+				"quality": {
+					"high": "Hoch",
+					"medium": "Mittel",
+					"low": "Niedrig"
+				},
+				"throughput": {
+					"standard": "Standard",
+					"high": "Hoch"
 				},
 				"status": {
 					"refreshing": "Refreshing phone numbers…",
@@ -836,13 +956,15 @@
 				"callbackMatches": "Zeigt auf Switchbord",
 				"callbackMismatch": "Zeigt woandershin",
 				"callbackMissing": "Nicht gesetzt",
+				"callbackOtherWorkspace": "Nennt einen anderen Workspace",
 				"callbackCurrent": "Meta verwendet derzeit:",
+				"callbackNoWorkspaceHint": "Die Zustellung funktioniert. Für schnelleres Routing füge den ?w=-Parameter dieses Workspaces hinzu:",
 				"setupTitle": "Webhook in deiner Meta-App einrichten",
 				"setupStepOpen": "Öffne developers.facebook.com → deine App → WhatsApp → Konfiguration → Webhook → Bearbeiten.",
 				"setupStepUrl": "Callback-URL:",
 				"copy": "Kopieren",
 				"copied": "Kopiert",
-				"setupStepVerifyToken": "Verifizierungstoken: der unter Provider credentials auf dieser Seite gespeicherte Wert „Meta verify token“. Klicke dann auf „Verifizieren und speichern“.",
+				"setupStepVerifyToken": "Verifizierungstoken: dein gespeichertes „Meta verify token“. Klicke dann auf „Überprüfen und speichern“.",
 				"setupStepFields": "Abonniere unter Webhook-Felder mindestens messages, account_update, message_template_status_update und phone_number_quality_update.",
 				"setupStepLive": "Stelle sicher, dass die App im Live-Modus ist: Apps im Entwicklungsmodus erhalten nur Test-Webhooks.",
 				"steps": {
@@ -1288,13 +1410,11 @@
 			"delivery": "Zustellung"
 		},
 		"actions": {
-			"validating": "Validieren",
 			"saveAndContinue": "Speichern und fortfahren",
 			"loadPhones": "Telefonnummern laden",
 			"back": "Zurück",
 			"saving": "Speichern",
 			"useThisNumber": "Diese Nummer verwenden",
-			"validateConfiguration": "Konfiguration validieren",
 			"continue": "Weiter",
 			"sending": "Senden",
 			"sendTestMessage": "Testnachricht senden",
@@ -1307,7 +1427,6 @@
 		"errors": {
 			"tokenTooShort": "Token sieht zu kurz aus.",
 			"saveFailed": "Das Meta-Zugriffstoken konnte nicht gespeichert werden. Versuche es erneut.",
-			"validateFailed": "validate_failed",
 			"enterWabaId": "Bitte gib deine WABA ID ein.",
 			"couldNotLoadPhones": "Telefonnummern konnten nicht geladen werden. Versuche es erneut oder wende dich an den Support, wenn das Problem bestehen bleibt.",
 			"phoneTokenRejected": "Meta hat das Token abgelehnt. Mit „Zurück“ kannst du in Schritt 1 ein aktuelles Workspace-Token speichern. Verwendet das Konto ein eigenes Token, aktualisiere es separat.",
@@ -1324,7 +1443,6 @@
 			"phoneSaveFailed": "phone_save_failed",
 			"couldNotSavePhone": "Telefonauswahl konnte nicht gespeichert werden.",
 			"couldNotGenerateToken": "Token konnte nicht generiert werden.",
-			"validationFailed": "Validierung fehlgeschlagen.",
 			"couldNotSendMessage": "Nachricht konnte nicht gesendet werden.",
 			"channelNotConfigured": "Noch kein Kanal konfiguriert. Schließe Schritt 2 ab, um zuerst eine Telefonnummer auszuwählen.",
 			"metaAccessTokenMissing": "Das Meta-Zugriffstoken wurde nicht gespeichert. Kehre zu Schritt 1 zurück und speichere es.",
@@ -1378,10 +1496,15 @@
 		},
 		"webhook": {
 			"title": "Webhook konfigurieren",
-			"description": "Füge diese Werte in die WhatsApp-Webhook-Konfiguration im Meta App Dashboard ein und klicke auf Validieren.",
+			"description": "Füge diese Werte in die Webhook-Konfiguration deiner Meta-App ein (App Dashboard → WhatsApp → Konfiguration). Switchbord fragt danach bei Meta, ob dein WhatsApp Business Account abonniert ist und wohin der Callback zeigt.",
 			"callbackUrl": "Callback-URL",
 			"verifyToken": "Verifizierungstoken",
-			"configurationGood": "Konfiguration sieht gut aus."
+			"loadingChannel": "Deine WhatsApp-Nummer wird gesucht…",
+			"noChannel": "Es ist noch keine WhatsApp-Nummer mit WhatsApp-Business-Account-ID gespeichert. Gehe zurück und wähle zuerst eine Nummer.",
+			"confirmed": "Meta bestätigt die Zustellung: Der WABA ist abonniert und der Callback zeigt auf Switchbord.",
+			"partlyConfirmed": "Kein Problem gefunden, aber Meta hat nicht alles gemeldet. Du kannst fortfahren und später in den Einstellungen erneut prüfen.",
+			"unreadable": "Switchbord konnte den Webhook-Status nicht von Meta lesen (siehe oben). Du kannst fortfahren und später in den Einstellungen erneut prüfen.",
+			"blocked": "Behebe die Punkte oben und prüfe dann erneut, um fortzufahren."
 		},
 		"recipient": {
 			"title": "Testempfänger wählen",

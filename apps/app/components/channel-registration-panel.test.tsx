@@ -1237,19 +1237,55 @@ describe("Settings channel inventory registration wiring", () => {
 		expect(registrationReads.map(([input]) => String(input))).toEqual([
 			ENDPOINT,
 		]);
-		expect(
-			await screen.findByText(en.settings.channel.connection.notRegistered),
-		).toBeTruthy();
-		expect(
-			screen.queryByText(en.settings.channel.connection.connected),
-		).toBeNull();
+		// An unregistered number is a failed check, so the page never says
+		// "Connected" for it.
+		await waitFor(() =>
+			expect(
+				screen
+					.getByTestId("connection-check-registration")
+					.getAttribute("data-result"),
+			).toBe("failed"),
+		);
+		expect(screen.getByTestId("channel-connection-badge").textContent).toBe(
+			en.settings.channel.status.states.attention,
+		);
 	});
 
-	it("keeps the Connected indicator when Meta reports the number as connected", async () => {
+	it("says Connected only when registration, token and webhook delivery all pass", async () => {
+		const credentialCheck = `/api/settings/channels/${CHANNEL_ID}/credential-check`;
+		const webhook = `/api/settings/channels/${CHANNEL_ID}/webhook-subscription`;
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async (input: RequestInfo | URL) => {
-				if (String(input) === ENDPOINT) return jsonResponse(connectedBody);
+				const url = String(input);
+				if (url === ENDPOINT) return jsonResponse(connectedBody);
+				if (url === credentialCheck) {
+					return jsonResponse({
+						wabaId: WABA_ID,
+						tokenValid: true,
+						app: { id: "3000000000000001", name: "Example App" },
+						wabaVisible: true,
+						waba: { id: WABA_ID, name: "Example WABA" },
+						numbers: [],
+						errors: [],
+					});
+				}
+				if (url === webhook) {
+					return jsonResponse({
+						wabaId: WABA_ID,
+						tokenApp: { id: "3000000000000001", name: "Example App" },
+						subscribedApps: [{ id: "3000000000000001", name: "Example App" }],
+						subscribed: true,
+						expectedCallbackUrl: "https://api.example.test/webhooks/meta",
+						callback: {
+							application: "https://api.example.test/webhooks/meta",
+							whatsappBusinessAccount: null,
+							phoneNumber: null,
+						},
+						callbackMatches: true,
+						errors: [],
+					});
+				}
 				return jsonResponse({ error: "not_mocked_in_test" }, 404);
 			}),
 		);
@@ -1257,11 +1293,10 @@ describe("Settings channel inventory registration wiring", () => {
 		renderSettingsChannels([inventoryChannel()]);
 
 		expect(await badgeText()).toBe(m.badge.connected);
-		expect(
-			screen.getByText(en.settings.channel.connection.connected),
-		).toBeTruthy();
-		expect(
-			screen.queryByText(en.settings.channel.connection.notRegistered),
-		).toBeNull();
+		await waitFor(() =>
+			expect(screen.getByTestId("channel-connection-badge").textContent).toBe(
+				en.settings.channel.status.states.connected,
+			),
+		);
 	});
 });

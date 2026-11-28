@@ -388,8 +388,94 @@
 				"description": "Connect your WhatsApp Business API channel.",
 				"gettingStarted": "View the getting-started guide"
 			},
+			"sections": {
+				"credentials": {
+					"description": "你的 Meta 访问令牌、验证令牌和 App Secret。Switchbord 会向 Meta 检查该令牌。",
+					"embeddedSignup": "已通过 Embedded Signup 连接：Switchbord 已为你保存访问令牌和验证令牌，并由 Switchbord 的 Meta 应用签名你的 webhook，因此不需要 App Secret。"
+				},
+				"numbers": {
+					"title": "号码与注册",
+					"description": "Switchbord 默认用于发送的号码，以及此工作区的所有号码及其 Cloud API 注册状态。",
+					"defaultTitle": "默认号码",
+					"defaultDescription": "Switchbord 默认使用的号码的 ID。请从 WhatsApp Manager 复制。"
+				},
+				"webhook": {
+					"title": "Webhook 与订阅",
+					"description": "只有当你的 WhatsApp Business Account 已订阅你的应用，且应用的回调 URL 指向 Switchbord 时，Meta 才会投递消息和状态更新。",
+					"endpoint": "Switchbord 回调 URL："
+				},
+				"marketing": {
+					"title": "营销",
+					"description": "通过 Marketing Messages API 发送营销模板，并连接 Meta Ads 以读取广告系列效果。"
+				},
+				"growth": {
+					"title": "增长工具",
+					"description": "帮助客户与你的默认号码开始 WhatsApp 聊天。",
+					"needsPhone": "请在“号码与注册”中保存显示号码，以创建二维码和点击聊天链接。"
+				}
+			},
+			"status": {
+				"title": "连接状态",
+				"states": {
+					"notConfigured": "未设置",
+					"checking": "正在检查…",
+					"connected": "已连接",
+					"attention": "需要处理",
+					"unverified": "未完全验证"
+				},
+				"hints": {
+					"notConfigured": "保存访问令牌、WhatsApp 电话号码 ID 和 WhatsApp Business Account ID 以开始检查。",
+					"checking": "正在向 Meta 检查…",
+					"connected": "Meta 接受该令牌，号码已注册，webhook 可以到达 Switchbord。",
+					"attention": "至少有一项检查未通过。打开该项查看如何修复。",
+					"unverified": "没有检查失败，但 Meta 未报告全部信息。请打开标记为未知的检查项。"
+				},
+				"checks": {
+					"token": "Meta 接受访问令牌",
+					"waba": "该令牌可以访问 WhatsApp Business Account",
+					"registration": "号码已在 Cloud API 上注册",
+					"subscription": "WABA 已订阅你的应用",
+					"callback": "回调 URL 指向 Switchbord"
+				},
+				"results": {
+					"ok": "通过",
+					"failed": "未通过",
+					"unknown": "未知",
+					"pending": "检查中"
+				}
+			},
+			"credentialCheck": {
+				"title": "向 Meta 检查令牌",
+				"description": "向 Meta 询问已保存的令牌是否有效、属于哪个应用，以及能否访问此 WhatsApp Business Account。不会更改任何内容。",
+				"run": "检查令牌",
+				"checking": "正在检查…",
+				"idle": "尚未检查。",
+				"unknown": "未知",
+				"tokenLabel": "访问令牌：",
+				"tokenValid": "Meta 已接受",
+				"tokenInvalid": "Meta 已拒绝",
+				"tokenInvalidHint": "Meta 拒绝了此令牌（已过期或已撤销）。请在 Meta Business Suite 中生成新的 System User 令牌并在上方保存。",
+				"appLabel": "所属应用：",
+				"unnamedApp": "未命名应用",
+				"wabaLabel": "WhatsApp Business Account：",
+				"noWaba": "尚未保存 WhatsApp Business Account ID",
+				"wabaVisible": "此令牌可访问",
+				"wabaVisibleNamed": "可访问：{name}",
+				"wabaNotVisible": "此令牌无法访问",
+				"wabaNotVisibleHint": "令牌有效，但无法读取此 WhatsApp Business Account。请为 System User 分配该 WABA 的完全控制权限，或检查 WABA ID。",
+				"steps": {
+					"app": "应用查询",
+					"waba": "WABA 查询",
+					"phone_numbers": "号码列表"
+				},
+				"errors": {
+					"channel_not_found": "此渠道已不存在。",
+					"channel_not_whatsapp": "此渠道不是 WhatsApp Cloud API 渠道。",
+					"missing_access_token": "请先保存 Meta 访问令牌。",
+					"generic": "无法检查令牌（{errorCode}）。"
+				}
+			},
 			"identity": {
-				"title": "Channel identity",
 				"displayName": {
 					"label": "Display name",
 					"description": "How this channel appears in the operator app.",
@@ -475,7 +561,7 @@
 				"success": "配对已保存，未经 Meta 验证。"
 			},
 			"providerCredentials": {
-				"title": "Provider credentials",
+				"title": "凭据",
 				"warningTitle": "Your System User must be assigned to this WABA",
 				"warningDescription": "in Meta Business Suite before validation will work: Business Settings → Accounts → WhatsApp Accounts → select your WABA → Settings → Assigned system users. Add your System User with <strong>Full control</strong>.",
 				"savedVerified": "Saved · Verified as \"{name}\"",
@@ -504,7 +590,7 @@
 				"showDetails": "Show details",
 				"hideDetails": "Hide details",
 				"validating": "Validating…",
-				"complete": "Validation complete — see credential badges for updated status.",
+				"complete": "验证完成。结果显示在每个凭据旁边。",
 				"failed": "Validation failed ({errorCode}). Review credentials and retry.",
 				"revalidate": "Re-validate credentials",
 				"fields": {
@@ -526,27 +612,50 @@
 				},
 				"missingAccessToken": "此工作区没有自己的 WhatsApp 访问令牌。请先保存工作区的访问令牌，然后重新验证。"
 			},
-			"connection": {
-				"title": "Connection status",
-				"connected": "Connected to Meta Graph API",
-				"notConnected": "Not connected — configure WhatsApp phone ID and WhatsApp Business Account ID",
-				"active": "Active",
-				"webhookEndpoint": "Webhook endpoint:",
-				"phoneNumberQuality": "Phone number quality:",
-				"throughputTier": "Throughput tier:",
-				"notRegistered": "已关联 Meta，但尚未在 WhatsApp Cloud API 上注册。请在上方的号码列表中注册。"
-			},
 			"badges": {
 				"saved": "Saved",
 				"notSet": "Not set",
 				"verified": "Verified",
-				"done": "Done",
-				"pending": "Pending"
+				"invalid": "无效",
+				"done": "Done"
 			},
-			"onboarding": {
-				"title": "Onboarding checklist",
-				"description": "Complete these steps to get your channel fully operational.",
-				"progress": "{completed}/{total} complete"
+			"checklist": {
+				"title": "设置清单",
+				"description": "此工作区收发 WhatsApp 消息前需要完成的事项。",
+				"progress": "已完成 {completed}/{total}",
+				"methodManual": "已手动连接，使用你自己的 Meta 应用。",
+				"methodEmbeddedSignup": "已通过 Embedded Signup 连接。Switchbord 的 Meta 应用会签名你的 webhook，因此你不需要自己的 App Secret。",
+				"done": "已完成",
+				"todo": "待办",
+				"items": {
+					"workspaceProfile": {
+						"label": "工作区资料",
+						"description": "已设置工作区名称、语言和时区。"
+					},
+					"channelIdentity": {
+						"label": "WhatsApp 号码",
+						"description": "已为此工作区关联一个带显示名称的 WhatsApp 号码。"
+					},
+					"metaAccessToken": {
+						"label": "Meta 访问令牌",
+						"description": "已为此工作区保存用于发送消息的令牌。",
+						"embeddedDescription": "在你连接号码时由 Embedded Signup 保存。"
+					},
+					"webhookSigningSecret": {
+						"label": "App Secret（webhook 签名）",
+						"description": "已保存你的 Meta 应用的 App Secret，Switchbord 可据此验证 webhook 来自 Meta。",
+						"embeddedDescription": "无需设置：Switchbord 的 Meta 应用会签名你的 webhook。"
+					},
+					"metaVerifyToken": {
+						"label": "Meta 验证令牌",
+						"description": "你在应用中保存回调 URL 时 Meta 返回的令牌。",
+						"embeddedDescription": "在 Switchbord 订阅你的 WhatsApp Business Account 时由 Embedded Signup 创建。"
+					},
+					"channelConfigured": {
+						"label": "电话号码 ID 和 WABA ID",
+						"description": "已保存真实的 WhatsApp 电话号码 ID 和 WhatsApp Business Account ID。"
+					}
+				}
 			},
 			"autoReply": {
 				"title": "Auto-reply",
@@ -563,8 +672,11 @@
 				"noAgentSelectedDescription": "Auto-reply mode is set to <mode></mode> but no agent is assigned. Select an agent or set mode to Off.",
 				"saving": "Saving…",
 				"saved": "Auto-reply settings saved.",
-				"backendUnavailable": "Unable to save auto-reply settings. Please retry or contact support if this continues.",
-				"unableToSave": "Unable to save ({errorCode}).",
+				"backendUnavailable": "未保存任何内容。请重试；如果问题持续，请联系支持团队。",
+				"agentNotFound": "该代理已停用或已删除。未保存任何内容；之前的自动回复设置仍然有效。",
+				"savedAgentInactive": "已保存的代理已停用或已删除，因此不会回复。请选择一个启用的代理并保存。",
+				"agentsLoadFailed": "无法加载你的代理（{errorCode}）。保存时会保留已分配的代理。",
+				"unableToSave": "未保存任何内容（{errorCode}）。之前的自动回复设置仍然有效。",
 				"save": "Save auto-reply settings",
 				"modes": {
 					"off": {
@@ -658,7 +770,6 @@
 				"empty": "No WhatsApp phone numbers are configured yet. Add the first phone number from your WABA to start routing messages.",
 				"unnamed": "Unnamed channel",
 				"notSet": "Not set",
-				"notReported": "Not reported",
 				"actions": {
 					"refresh": "Refresh",
 					"addPhoneNumber": "Add phone number",
@@ -680,6 +791,15 @@
 					"wabaId": "WABA ID",
 					"quality": "Quality",
 					"throughput": "Throughput"
+				},
+				"quality": {
+					"high": "高",
+					"medium": "中",
+					"low": "低"
+				},
+				"throughput": {
+					"standard": "标准",
+					"high": "高"
 				},
 				"status": {
 					"refreshing": "Refreshing phone numbers…",
@@ -836,13 +956,15 @@
 				"callbackMatches": "指向 Switchbord",
 				"callbackMismatch": "指向其他地址",
 				"callbackMissing": "未设置",
+				"callbackOtherWorkspace": "指向另一个工作区",
 				"callbackCurrent": "Meta 当前使用：",
+				"callbackNoWorkspaceHint": "投递正常。为加快路由，请添加此工作区的 ?w= 参数：",
 				"setupTitle": "在你的 Meta 应用中设置 webhook",
 				"setupStepOpen": "打开 developers.facebook.com → 你的应用 → WhatsApp → 配置 → Webhook → 编辑。",
 				"setupStepUrl": "回调 URL：",
 				"copy": "复制",
 				"copied": "已复制",
-				"setupStepVerifyToken": "验证令牌：本页“Provider credentials”中保存的“Meta verify token”。然后点击“验证并保存”。",
+				"setupStepVerifyToken": "验证令牌：你已保存的“Meta verify token”。然后点击“验证并保存”。",
 				"setupStepFields": "在 Webhook 字段中，至少订阅 messages、account_update、message_template_status_update 和 phone_number_quality_update。",
 				"setupStepLive": "确保应用处于上线（Live）模式：开发模式下的应用只会收到测试 webhook。",
 				"steps": {
@@ -1288,13 +1410,11 @@
 			"delivery": "送达"
 		},
 		"actions": {
-			"validating": "Validieren",
 			"saveAndContinue": "保存并继续",
 			"loadPhones": "Telefonnummern laden",
 			"back": "Zurück",
 			"saving": "Speichern",
 			"useThisNumber": "Diese Nummer verwenden",
-			"validateConfiguration": "Konfiguration validieren",
 			"continue": "Weiter",
 			"sending": "Senden",
 			"sendTestMessage": "Testnachricht senden",
@@ -1307,7 +1427,6 @@
 		"errors": {
 			"tokenTooShort": "令牌似乎太短。",
 			"saveFailed": "无法保存 Meta 访问令牌。请重试。",
-			"validateFailed": "validate_failed",
 			"enterWabaId": "Bitte gib deine WABA ID ein.",
 			"couldNotLoadPhones": "无法加载电话号码。请重试；如果问题仍然存在，请联系支持团队。",
 			"phoneTokenRejected": "Meta 拒绝了此令牌。点击“返回”，在第 1 步保存有效的工作区令牌。如果该账户使用专用令牌，请单独更新专用令牌。",
@@ -1324,7 +1443,6 @@
 			"phoneSaveFailed": "phone_save_failed",
 			"couldNotSavePhone": "Telefonauswahl konnte nicht gespeichert werden.",
 			"couldNotGenerateToken": "Token konnte nicht generiert werden.",
-			"validationFailed": "Validierung fehlgeschlagen.",
 			"couldNotSendMessage": "Nachricht konnte nicht gesendet werden.",
 			"channelNotConfigured": "Noch kein Kanal konfiguriert. Schließe Schritt 2 ab, um zuerst eine Telefonnummer auszuwählen.",
 			"metaAccessTokenMissing": "尚未保存 Meta 访问令牌。请返回第 1 步保存令牌。",
@@ -1378,10 +1496,15 @@
 		},
 		"webhook": {
 			"title": "配置 webhook",
-			"description": "将这些值粘贴到 Meta App Dashboard 的 WhatsApp webhook 配置中，然后点击验证。",
+			"description": "将这些值粘贴到你的 Meta 应用的 webhook 配置中（App Dashboard → WhatsApp → 配置）。随后 Switchbord 会向 Meta 询问你的 WhatsApp Business Account 是否已订阅，以及回调指向哪里。",
 			"callbackUrl": "Callback-URL",
 			"verifyToken": "Verifizierungstoken",
-			"configurationGood": "Konfiguration sieht gut aus."
+			"loadingChannel": "正在查找你的 WhatsApp 号码…",
+			"noChannel": "尚未保存带有 WhatsApp Business Account ID 的 WhatsApp 号码。请返回并先选择一个号码。",
+			"confirmed": "Meta 确认可以投递：WABA 已订阅，回调指向 Switchbord。",
+			"partlyConfirmed": "未发现问题，但 Meta 未报告全部信息。你可以继续，稍后在设置中再次检查。",
+			"unreadable": "Switchbord 无法从 Meta 读取 webhook 状态（见上文）。你可以继续，稍后在设置中再次检查。",
+			"blocked": "请先修复上面的问题，然后再次检查以继续。"
 		},
 		"recipient": {
 			"title": "Testempfänger wählen",

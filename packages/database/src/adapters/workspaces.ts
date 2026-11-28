@@ -3,6 +3,7 @@ import type {
 	CustomerDataSettings,
 	DeveloperEndpoint,
 	IntegrationInstall,
+	OnboardingMethod,
 	OnboardingStatus,
 	OperatorAccessState,
 	SettingsOverview,
@@ -10,6 +11,8 @@ import type {
 	WorkspaceMemberRole,
 } from "@repo/domain";
 import {
+	EMBEDDED_SIGNUP_MARKER_ACTIONS,
+	EMBEDDED_SIGNUP_MARKER_SOURCE,
 	WILDIX_CLICK_TO_CALL_INTEGRATION_ID,
 	WILDIX_CLICK_TO_CALL_INTEGRATION_NAME,
 	WILDIX_CLICK_TO_CALL_INTEGRATION_NOTES,
@@ -248,10 +251,16 @@ export const resolveOnboardingStatus = (input: {
 	readonly channel: import("@repo/domain").ChannelSettingsSummary;
 	readonly credentials: readonly import("@repo/domain").CredentialStatus[];
 	readonly workspace: WorkspaceContext;
+	readonly method?: OnboardingMethod;
+	readonly methodLookupFailed?: boolean;
 }): OnboardingStatus => {
 	const credentialMap = new Map(
 		input.credentials.map((credential) => [credential.id, credential]),
 	);
+	const method: OnboardingMethod = input.method ?? "manual";
+	// Embedded Signup numbers live on Switchbord's Meta app, whose App Secret
+	// signs their webhooks: the workspace has no App Secret of its own to save.
+	const embeddedSignup = method === "embedded_signup";
 	const checklist = [
 		{
 			id: "workspace-profile",
@@ -286,10 +295,12 @@ export const resolveOnboardingStatus = (input: {
 		{
 			id: "webhook-signing-secret",
 			label: "Webhook signing secret",
-			description: "Inbound webhook signature validation is configured.",
-			complete: Boolean(
-				credentialMap.get("webhook-signing-secret")?.configured,
-			),
+			description: embeddedSignup
+				? "Webhooks are signed by Switchbord's Meta app (Embedded Signup)."
+				: "Inbound webhook signature validation is configured.",
+			complete:
+				embeddedSignup ||
+				Boolean(credentialMap.get("webhook-signing-secret")?.configured),
 			actionLabel: "Add secret",
 		},
 		{
@@ -340,7 +351,59 @@ export const resolveOnboardingStatus = (input: {
 				? "Open the inbox and run a live send validation."
 				: "Finish the remaining setup items and get a valid Meta token check before routing production traffic.",
 		checklist,
+		method,
+		...(input.methodLookupFailed ? { methodLookupFailed: true } : {}),
 	};
+};
+
+/**
+ * Embedded Signup always stores the access token and never an App Secret, and
+ * the method changes the checklist only when the App Secret is missing. Any
+ * other workspace keeps the manual checklist without a lookup.
+ */
+export const mayBeEmbeddedSignupWorkspace = (
+	credentials: readonly import("@repo/domain").CredentialStatus[],
+): boolean => {
+	const byId = new Map(
+		credentials.map((credential) => [credential.id, credential]),
+	);
+	return (
+		byId.get("meta-access-token")?.configured === true &&
+		byId.get("webhook-signing-secret")?.configured !== true
+	);
+};
+
+/**
+ * How the workspace's default number was connected, from `audit_logs` only.
+ * Members cannot write that table (BORD-1085 revoked client DML), unlike
+ * `onboarding_events`, whose member-writable `embedded_signup_completed`
+ * telemetry is deliberately ignored. The marker is scoped to the default
+ * number, so it stops applying once the workspace sends from another number.
+ * Returns null when the read fails: the caller falls back to "manual" and
+ * flags the overview so it is not cached.
+ */
+export const readOnboardingMethod = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	phoneNumberId: string | null | undefined,
+): Promise<OnboardingMethod | null> => {
+	const phone = phoneNumberId?.trim() ?? "";
+	if (!/^\d{5,30}$/.test(phone)) return "manual";
+	try {
+		// biome-ignore lint/suspicious/noExplicitAny: JSON-path filters are not in the generated query types.
+		const result = await (admin as any)
+			.from("audit_logs")
+			.select("id")
+			.eq("workspace_id", workspaceId)
+			.in("action", EMBEDDED_SIGNUP_MARKER_ACTIONS)
+			.eq("resource_id", phone)
+			.eq("metadata->>source", EMBEDDED_SIGNUP_MARKER_SOURCE)
+			.limit(1);
+		if (result.error || !Array.isArray(result.data)) return null;
+		return result.data.length > 0 ? "embedded_signup" : "manual";
+	} catch {
+		return null;
+	}
 };
 
 export const readSettingsMetadata = async (
@@ -895,10 +958,18 @@ export const getSettingsOverviewFromSupabase = async (
 			readSettingsMetadata(workspaceContext, workspace.metadata),
 			getWorkspaceAccessSettingsFromSupabase(admin, workspace.id),
 		]);
+	// One extra read, and only for the workspaces it can change.
+	const methodRead = mayBeEmbeddedSignupWorkspace(
+		metadata.developer.credentials,
+	)
+		? await readOnboardingMethod(admin, workspace.id, channel.phoneNumberId)
+		: "manual";
 	const onboarding = resolveOnboardingStatus({
 		channel,
 		credentials: metadata.developer.credentials,
 		workspace: workspaceContext,
+		method: methodRead ?? "manual",
+		methodLookupFailed: methodRead === null,
 	});
 
 	return {

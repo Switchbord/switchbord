@@ -171,4 +171,21 @@ describe("TTL read cache (BORD-1097)", () => {
 		await cache.get("b", async () => 2);
 		expect(cache.size).toBe(2);
 	});
+
+	it("does not keep a value shouldCache refuses (a degraded read)", async () => {
+		vi.stubEnv("TEST_CACHE_TTL_MS", "1000");
+		const cache = createTtlReadCache<{ degraded: boolean }>({
+			ttlEnvVar: "TEST_CACHE_TTL_MS",
+			shouldCache: (value) => !value.degraded,
+		});
+		const load = vi
+			.fn<() => Promise<{ degraded: boolean }>>()
+			.mockResolvedValueOnce({ degraded: true })
+			.mockResolvedValue({ degraded: false });
+		expect(await cache.get("ws-1", load)).toEqual({ degraded: true });
+		// The degraded value went to its caller but was not kept.
+		expect(await cache.get("ws-1", load)).toEqual({ degraded: false });
+		expect(await cache.get("ws-1", load)).toEqual({ degraded: false });
+		expect(load).toHaveBeenCalledTimes(2);
+	});
 });

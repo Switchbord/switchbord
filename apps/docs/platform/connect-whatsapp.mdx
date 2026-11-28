@@ -31,7 +31,7 @@ you do not need to open Settings or re-save anything.
 ### Pair the default token for signed web discovery
 
 Only follow these steps to enable signed discovery in the web app. If you have permission to configure
-the workspace channel, open **Settings → Channels → WhatsApp → Provider credentials**:
+the workspace channel, open **Settings → Channels → WhatsApp → Credentials**:
 
 1. Check that the saved **Webhook Signing Secret** is the App Secret of the Meta app that issued the workspace default token. If correct, leave it masked. If none is saved, first save the issuer's App Secret only if it is also the correct inbound webhook key. Never replace another app's key or rotate credentials just to sign a check.
 2. Open **Pair token for phone discovery**. In that dialog, re-enter the actual default **Meta Access Token**, check the box confirming that the displayed signing key belongs to the app that issued the token, then choose **Save and pair**. Saving the ordinary token field or choosing **Re-validate credentials** does not pair them.
@@ -210,7 +210,7 @@ For a new connection, follow the steps below. If you already have a System User 
 </Step>
 
 <Step title="Configure Switchbord — Channel settings">
-  In Switchbord, open **Settings → Channels → WhatsApp → Channel identity**:
+  In Switchbord, open **Settings → Channels → WhatsApp → Numbers & registration → Default number**:
 
   - **WhatsApp phone ID**: paste the numeric Phone Number ID from Step 4
   - **WhatsApp Business Account ID**: paste the numeric WABA ID from Step 3
@@ -218,8 +218,8 @@ For a new connection, follow the steps below. If you already have a System User 
   Save the channel settings.
 </Step>
 
-<Step title="Configure Switchbord — Provider credentials">
-  On the same WhatsApp settings page, find **Provider credentials**:
+<Step title="Configure Switchbord — Credentials">
+  On the same WhatsApp settings page, find **Credentials**:
 
   - **Meta Access Token**: save the workspace default System User token from Step 7.
   - **Webhook Signing Secret**: for a new webhook, save the App Secret of the app that sends its events, not a proof value. For signed web discovery, [pair the default token](#pair-the-default-token-for-signed-web-discovery) with the correct stored secret.
@@ -230,7 +230,7 @@ For a new connection, follow the steps below. If you already have a System User 
   Go to [Meta App Dashboard](https://developers.facebook.com) → **My Apps** → your app →
   **WhatsApp → Configuration → Webhook**.
 
-  - **Callback URL**: use the entire **Webhook endpoint** under **Connection status** in WhatsApp settings. Keep the displayed API origin and any `?w=…` workspace query.
+  - **Callback URL**: use the entire **Switchbord callback URL** under **Webhook & subscription** in WhatsApp settings. Keep the displayed API origin and any `?w=…` workspace query.
   - **Verify Token**: enter the same value saved as **Meta verify token** in Switchbord.
 
   Click **Verify and Save**. Meta sends a challenge to the callback URL. Switchbord returns the challenge
@@ -273,7 +273,7 @@ For a new connection, follow the steps below. If you already have a System User 
 </Step>
 
 <Step title="Confirm outbound delivery">
-  **Re-validate credentials** under **Connection status** is not the signed WABA membership check.
+  **Re-validate credentials** under **Credentials** is not the signed WABA membership check.
   It reads the configured primary Phone Number ID without app secret proof. If Meta requires proof,
   it can record a valid token as `invalid` even after a signed match. It records configured webhook
   secrets as `unknown`. Do not replace the token, disable **Require App Secret** or register the number to clear that result.
