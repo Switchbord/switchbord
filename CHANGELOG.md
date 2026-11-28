@@ -2,6 +2,14 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.215 — 2026-11-28
+
+### Performance
+
+- CI keeps Turbo's local cache between runs of the standard job. Before, every run missed every task, because remote caching is off without `TURBO_TOKEN`. Now test, typecheck and build tasks whose inputs did not change replay their result. The saved cache is pruned to the tasks of the current run, so it does not grow. The production-shaped job stays uncached (BORD-1109).
+- Each docs check now runs exactly once. `mintlify broken-links` ran three times and now runs once, in its strict form inside `docs:hygiene`. `mintlify validate` ran twice and now runs once, as `docs#build` in the build.
+- The secret scan checks out one commit instead of the full history, because it scans only the working tree.
+
 ## v0.18.214 — 2026-11-28
 
 ### Changed

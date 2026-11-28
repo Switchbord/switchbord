@@ -11,7 +11,7 @@
     "lint:markdown": "markdownlint \"**/*.{md,mdx}\"",
 		"openapi:sync": "node ../../scripts/docs-openapi-sync.mjs",
 		"openapi:generate": "node ../../scripts/generate-openapi.mjs",
-    "docs:hygiene": "pnpm lint && pnpm lint:links:strict && pnpm lint:seo && pnpm lint:spelling && pnpm lint:markdown"
+    "docs:hygiene": "pnpm lint:links:strict && pnpm lint:seo && pnpm lint:spelling && pnpm lint:markdown"
   },
   "devDependencies": {
     "cspell": "^10.0.0",
