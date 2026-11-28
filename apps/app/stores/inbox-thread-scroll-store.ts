@@ -10,9 +10,9 @@ import { create } from "zustand";
 // This is a separate store from `useInboxStore` on purpose:
 //   - it is in memory only (no `persist`), so a reload starts every thread
 //     at the latest message again;
-//   - InboxWorkspace reads `useInboxStore()` without a selector, so every
-//     write there re-renders the whole workspace and rewrites the persisted
-//     localStorage blob. Scroll bookkeeping must not do either.
+//   - every write to `useInboxStore` goes through its `persist` middleware
+//     and notifies the workspace's subscriptions. Scroll bookkeeping must not
+//     do either.
 //
 // The thread list reads this store imperatively (`getState()`) when a
 // conversation mounts and writes it when the conversation unmounts, so no

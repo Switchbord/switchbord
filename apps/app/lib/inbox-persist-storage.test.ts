@@ -166,6 +166,101 @@ describe("createGuardedInboxStorage", () => {
 		expect(setItemSpy).toHaveBeenCalledTimes(2);
 	});
 
+	it("frontend audit #7: skips the write when every persisted field is the same reference as in the last write", async () => {
+		const setItemSpy = vi.spyOn(Storage.prototype, "setItem");
+		const storage = createGuardedInboxStorage<{
+			filters: object;
+			draftSeeds: object;
+		}>();
+		const filters = { labelIds: [] };
+		const draftSeeds = {};
+		// zustand builds a new partialized object for every set().
+		await storage.setItem("switchbord-inbox", {
+			state: { filters, draftSeeds },
+			version: 0,
+		});
+		await storage.setItem("switchbord-inbox", {
+			state: { filters, draftSeeds },
+			version: 0,
+		});
+		expect(setItemSpy).toHaveBeenCalledTimes(1);
+		// A field with a new reference is written.
+		await storage.setItem("switchbord-inbox", {
+			state: { filters: { labelIds: ["label-1"] }, draftSeeds },
+			version: 0,
+		});
+		expect(setItemSpy).toHaveBeenCalledTimes(2);
+		// So is a new version.
+		await storage.setItem("switchbord-inbox", {
+			state: { filters: { labelIds: ["label-1"] }, draftSeeds },
+			version: 1,
+		});
+		expect(setItemSpy).toHaveBeenCalledTimes(3);
+	});
+
+	it("frontend audit #7: the first write of a storage instance always goes through", async () => {
+		const setItemSpy = vi.spyOn(Storage.prototype, "setItem");
+		const filters = {};
+		await createGuardedInboxStorage<{ filters: object }>().setItem(
+			"switchbord-inbox",
+			{ state: { filters }, version: 0 },
+		);
+		await createGuardedInboxStorage<{ filters: object }>().setItem(
+			"switchbord-inbox",
+			{ state: { filters }, version: 0 },
+		);
+		expect(setItemSpy).toHaveBeenCalledTimes(2);
+	});
+
+	it("frontend audit #7: a failed write is retried by the next identical set", async () => {
+		const setItemSpy = vi
+			.spyOn(Storage.prototype, "setItem")
+			.mockImplementationOnce(() => {
+				const error = new Error("denied");
+				error.name = "SecurityError";
+				throw error;
+			});
+		const storage = createGuardedInboxStorage<{ filters: object }>();
+		const filters = {};
+		await storage.setItem("switchbord-inbox", {
+			state: { filters },
+			version: 0,
+		});
+		await storage.setItem("switchbord-inbox", {
+			state: { filters },
+			version: 0,
+		});
+		expect(setItemSpy).toHaveBeenCalledTimes(2);
+		expect(
+			parseBlob(window.localStorage.getItem("switchbord-inbox"))?.state,
+		).toEqual({ filters: {} });
+	});
+
+	it("frontend audit #7: after the slim quota fallback, the next set writes the full blob again", async () => {
+		const setItemSpy = vi
+			.spyOn(Storage.prototype, "setItem")
+			.mockImplementationOnce(() => {
+				throw quotaError();
+			});
+		const storage = createGuardedInboxStorage<{
+			filters: object;
+			draftSeeds: object;
+		}>();
+		const value = {
+			state: { filters: {}, draftSeeds: { "conv-1": {} } },
+			version: 0,
+		};
+		await storage.setItem("switchbord-inbox", value);
+		expect(
+			parseBlob(window.localStorage.getItem("switchbord-inbox"))?.state,
+		).not.toHaveProperty("draftSeeds");
+		await storage.setItem("switchbord-inbox", { ...value });
+		expect(setItemSpy).toHaveBeenCalledTimes(3);
+		expect(
+			parseBlob(window.localStorage.getItem("switchbord-inbox"))?.state,
+		).toHaveProperty("draftSeeds");
+	});
+
 	it("soft-delete and draft-seed caps are constants the store wiring enforces", () => {
 		// Guard against accidental removal/large bumps: the caps
 		// are the size guarantee behind the slim-blob math in the

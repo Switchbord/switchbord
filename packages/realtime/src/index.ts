@@ -46,6 +46,7 @@ export {
 	subscribeToWorkspace,
 	subscribeToWorkspaceGeneric,
 	type WorkspaceEventCallbacks,
+	workspaceChannelNames,
 } from "./subscribe";
 // Types
 export type {

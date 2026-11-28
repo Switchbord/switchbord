@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { subscribeToWorkspace } from "./subscribe";
+import { subscribeToWorkspace, workspaceChannelNames } from "./subscribe";
 
 describe("subscribeToWorkspace", () => {
 	beforeEach(() => {
@@ -111,6 +111,11 @@ describe("subscribeToWorkspace", () => {
 		expect(statuses.some((s) => s.status === "CHANNEL_ERROR")).toBe(true);
 		// Status carries the channel name so the host can tell which dropped.
 		expect(statuses[0].channel).toContain("workspace:ws-1");
+		// workspaceChannelNames() names exactly the channels that report.
+		const names = workspaceChannelNames("ws-1");
+		expect([...new Set(statuses.map((s) => s.channel))].sort()).toEqual(
+			[names.conversations, names.messages, names.typing].sort(),
+		);
 	});
 
 	it("forwards connector draft-run started broadcasts to the lifecycle callback", async () => {

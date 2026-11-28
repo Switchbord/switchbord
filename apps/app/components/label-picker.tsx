@@ -10,7 +10,15 @@ import {
 import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
 import { CheckIcon, PlusIcon, SearchIcon, TagIcon, XIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type Dispatch,
+	type SetStateAction,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { LabelBadge } from "./label-badge";
 
 // ── Types ──────────────────────────────────────────────────────────────
@@ -18,18 +26,66 @@ import { LabelBadge } from "./label-badge";
 interface LabelPickerProps {
 	readonly conversationId: string;
 	readonly onLabelsChange?: () => void;
+	// Frontend audit #8: the workspace label list, when the parent already
+	// holds it (InboxWorkspace loads it once on mount). The picker then fetches
+	// only the conversation's labels on a conversation switch, refreshes the
+	// workspace list when it opens, and updates the parent's list through
+	// `onWorkspaceLabelsChange` (a state setter: a created label is merged in
+	// with a functional update). Without it, the picker loads the workspace
+	// list itself, as before.
+	readonly workspaceLabels?: readonly ConversationLabel[];
+	readonly onWorkspaceLabelsChange?: Dispatch<
+		SetStateAction<readonly ConversationLabel[]>
+	>;
 }
+
+/** `current` with `labels` added, or replaced where the id already exists. */
+export const mergeLabelsById = <T extends { readonly id: string }>(
+	current: readonly T[],
+	labels: readonly T[],
+): T[] => {
+	const incoming = new Map(labels.map((label) => [label.id, label]));
+	const merged = current.map((label) => {
+		const next = incoming.get(label.id);
+		if (!next) return label;
+		incoming.delete(label.id);
+		return next;
+	});
+	return [...merged, ...incoming.values()];
+};
+
+const ignoreLabelsChange: Dispatch<
+	SetStateAction<readonly ConversationLabel[]>
+> = () => undefined;
 
 // ── Component ──────────────────────────────────────────────────────────
 
 export const LabelPicker = ({
 	conversationId,
 	onLabelsChange,
+	workspaceLabels: providedWorkspaceLabels,
+	onWorkspaceLabelsChange,
 }: LabelPickerProps) => {
 	const t = useTranslations("inbox.labelPicker");
 	const [isOpen, setIsOpen] = useState(false);
-	const [workspaceLabels, setWorkspaceLabels] = useState<ConversationLabel[]>(
-		[],
+	const [ownWorkspaceLabels, setOwnWorkspaceLabels] = useState<
+		readonly ConversationLabel[]
+	>([]);
+	const hasProvidedWorkspaceLabels = providedWorkspaceLabels !== undefined;
+	const workspaceLabels = providedWorkspaceLabels ?? ownWorkspaceLabels;
+	const onWorkspaceLabelsChangeRef = useRef(onWorkspaceLabelsChange);
+	onWorkspaceLabelsChangeRef.current = onWorkspaceLabelsChange;
+	const setWorkspaceLabels = useCallback<
+		Dispatch<SetStateAction<readonly ConversationLabel[]>>
+	>(
+		(update) => {
+			if (hasProvidedWorkspaceLabels) {
+				(onWorkspaceLabelsChangeRef.current ?? ignoreLabelsChange)(update);
+				return;
+			}
+			setOwnWorkspaceLabels(update);
+		},
+		[hasProvidedWorkspaceLabels],
 	);
 	const [conversationLabels, setConversationLabels] = useState<
 		ConversationLabel[]
@@ -41,56 +97,62 @@ export const LabelPicker = ({
 	const searchInputRef = useRef<HTMLInputElement>(null);
 	const fetchSequenceRef = useRef(0);
 
-	// Fetch workspace labels and conversation labels
-	const fetchLabels = useCallback(async () => {
-		const sequence = fetchSequenceRef.current + 1;
-		fetchSequenceRef.current = sequence;
-		try {
-			const [wsRes, convRes] = await Promise.all([
-				fetch("/api/labels", { cache: "no-store" }),
-				fetch(`/api/conversations/${conversationId}/labels`, {
-					cache: "no-store",
-				}),
-			]);
+	// Fetch the conversation's labels, plus the workspace labels unless the
+	// parent provides them and this is not an explicit refresh (popover open).
+	const fetchLabels = useCallback(
+		async ({ includeWorkspace }: { readonly includeWorkspace: boolean }) => {
+			const sequence = fetchSequenceRef.current + 1;
+			fetchSequenceRef.current = sequence;
+			try {
+				const [wsRes, convRes] = await Promise.all([
+					includeWorkspace
+						? fetch("/api/labels", { cache: "no-store" })
+						: Promise.resolve(null),
+					fetch(`/api/conversations/${conversationId}/labels`, {
+						cache: "no-store",
+					}),
+				]);
 
-			if (fetchSequenceRef.current !== sequence) return;
+				if (fetchSequenceRef.current !== sequence) return;
 
-			if (wsRes.ok) {
-				const wsPayload = (await wsRes.json()) as {
-					labels?: ConversationLabel[];
-				};
+				if (wsRes?.ok) {
+					const wsPayload = (await wsRes.json()) as {
+						labels?: ConversationLabel[];
+					};
+					if (fetchSequenceRef.current === sequence) {
+						setWorkspaceLabels(wsPayload.labels ?? []);
+					}
+				}
+
+				if (convRes.ok) {
+					const convPayload = (await convRes.json()) as {
+						labels?: ConversationLabel[];
+					};
+					if (fetchSequenceRef.current === sequence) {
+						setConversationLabels(convPayload.labels ?? []);
+					}
+				}
+			} catch {
+				// Silently ignore; will retry on next open
+			} finally {
 				if (fetchSequenceRef.current === sequence) {
-					setWorkspaceLabels(wsPayload.labels ?? []);
+					setIsLoading(false);
 				}
 			}
-
-			if (convRes.ok) {
-				const convPayload = (await convRes.json()) as {
-					labels?: ConversationLabel[];
-				};
-				if (fetchSequenceRef.current === sequence) {
-					setConversationLabels(convPayload.labels ?? []);
-				}
-			}
-		} catch {
-			// Silently ignore; will retry on next open
-		} finally {
-			if (fetchSequenceRef.current === sequence) {
-				setIsLoading(false);
-			}
-		}
-	}, [conversationId]);
+		},
+		[conversationId, setWorkspaceLabels],
+	);
 
 	useEffect(() => {
 		setConversationLabels([]);
 		setSearch("");
 		setIsLoading(true);
-		void fetchLabels();
-	}, [fetchLabels]);
+		void fetchLabels({ includeWorkspace: !hasProvidedWorkspaceLabels });
+	}, [fetchLabels, hasProvidedWorkspaceLabels]);
 
 	useEffect(() => {
 		if (!isOpen) return;
-		void fetchLabels();
+		void fetchLabels({ includeWorkspace: true });
 	}, [isOpen, fetchLabels]);
 
 	// Focus search input when popover opens
@@ -199,8 +261,13 @@ export const LabelPicker = ({
 				throw new Error(`link_failed_${linkResponse.status}`);
 			}
 
-			setWorkspaceLabels((prev) => [...prev, newLabel]);
-			setConversationLabels((prev) => [...prev, newLabel]);
+			// An older fetch still in flight (popover open, conversation switch)
+			// read the lists before this label existed: drop its result so it
+			// cannot remove the label again.
+			fetchSequenceRef.current += 1;
+			setIsLoading(false);
+			setWorkspaceLabels((prev) => mergeLabelsById(prev, [newLabel]));
+			setConversationLabels((prev) => mergeLabelsById(prev, [newLabel]));
 			setSearch("");
 			onLabelsChange?.();
 		} catch (error) {
@@ -208,7 +275,14 @@ export const LabelPicker = ({
 		} finally {
 			setIsCreating(false);
 		}
-	}, [search, isCreating, exactMatchExists, conversationId, onLabelsChange]);
+	}, [
+		search,
+		isCreating,
+		exactMatchExists,
+		conversationId,
+		onLabelsChange,
+		setWorkspaceLabels,
+	]);
 
 	return (
 		<div className="flex items-center gap-2">

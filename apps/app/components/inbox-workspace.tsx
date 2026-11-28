@@ -46,6 +46,7 @@ import { isRobotPausedAt } from "@repo/domain";
 import {
 	type InboxRealtimeMessageEnvelope,
 	subscribeToWorkspace as subscribeToWorkspaceBroadcast,
+	workspaceChannelNames,
 } from "@repo/realtime";
 import {
 	ArchiveIcon,
@@ -83,6 +84,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { useConversationCacheEffect } from "@/components/inbox/use-conversation-cache-effect";
 import { useInboxIdleRefresh } from "@/components/inbox/use-inbox-idle-refresh";
 import { cancelGbAgentDraftRun } from "@/hooks/use-gb-agent-draft-stream";
@@ -137,11 +139,12 @@ import {
 	templateSort,
 } from "@/lib/template-organization";
 import { useIsMobile } from "@/lib/use-media-query";
-import { useInboxStore } from "@/stores";
+import { flushPendingInboxDraftWrites, useInboxStore } from "@/stores";
 import {
 	IDLE_RUN,
 	useGbAgentDraftRunsStore,
 } from "@/stores/gb-agent-draft-runs-store";
+import type { InboxFilters } from "@/stores/inbox-store";
 import {
 	extractFilesFromClipboard,
 	gateAttachmentFiles,
@@ -421,6 +424,21 @@ import {
 // symbols from "./inbox-workspace"; keep that contract intact.
 export * from "./inbox-workspace-helpers";
 
+/** The parts of the saved user settings the inbox reads on mount. */
+export interface InboxInitialPreferences {
+	readonly inbox?: InboxFilters;
+	readonly notifications?: {
+		readonly popupEnabled?: boolean;
+		readonly soundEnabled?: boolean;
+		readonly soundVariant?: string;
+		readonly visualEnabled?: boolean;
+	};
+}
+
+// Frontend audit #2: how long the mount catch-up waits for the realtime
+// list channels to report SUBSCRIBED before it runs anyway.
+const MOUNT_CATCH_UP_FALLBACK_MS = 5_000;
+
 export const InboxWorkspace = ({
 	initialConversations,
 	templates,
@@ -434,6 +452,7 @@ export const InboxWorkspace = ({
 	gbTravioClientContextEnabled = false,
 	wildixClickToCallEnabled = false,
 	initialGbAgentAccess,
+	initialPreferences,
 }: {
 	initialConversations: Conversation[];
 	templates: Template[];
@@ -450,6 +469,10 @@ export const InboxWorkspace = ({
 	// provided, the mount-effect refetch of /api/inbox/gb-agent/access is
 	// skipped — the control paints on first commit with no client waterfall.
 	initialGbAgentAccess?: GbAgentInboxAccess;
+	// Frontend audit #8: the operator's saved preferences, read by the page in
+	// the same request as AppShell's profile. When provided, the mount-time
+	// GET /api/user/settings is skipped.
+	initialPreferences?: InboxInitialPreferences;
 }) => {
 	// BORD-626 / BORD-628: useIsMobile() returns false during SSR and resolves
 	// to the real value only after the first useEffect fires on the client.
@@ -652,7 +675,24 @@ export const InboxWorkspace = ({
 		setFilters,
 		softDeletedMessageIds,
 		softDeleteMessage,
-	} = useInboxStore();
+	} = useInboxStore(
+		// Frontend audit #7: only these fields (actions are stable), so a
+		// write to another slice (drafts of other chats, pending assignments,
+		// template picks) no longer re-renders the whole workspace. The open
+		// conversation's draft has its own selector below.
+		useShallow((state) => ({
+			getDraft: state.getDraft,
+			setDraft: state.setDraft,
+			clearDraft: state.clearDraft,
+			setDraftSeed: state.setDraftSeed,
+			clearDraftSeed: state.clearDraftSeed,
+			getDraftSeed: state.getDraftSeed,
+			filters: state.filters,
+			setFilters: state.setFilters,
+			softDeletedMessageIds: state.softDeletedMessageIds,
+			softDeleteMessage: state.softDeleteMessage,
+		})),
+	);
 	// Per-conversation composer draft. MUST be a reactive Zustand selector keyed
 	// on the reactive `selectedId` (not `selectedConversationIdRef.current`):
 	// reading via the imperative `getDraft(ref)` does NOT subscribe to the
@@ -986,6 +1026,9 @@ export const InboxWorkspace = ({
 		const prev = prevSelectedIdRef.current;
 		prevSelectedIdRef.current = selectedId;
 		if (!prev || prev === selectedId) return;
+		// Frontend audit #7: write the draft of the chat just left now instead
+		// of after the debounce.
+		flushPendingInboxDraftWrites();
 		// Discard any staged reply when leaving a conversation — it belongs to
 		// the message thread the operator just left.
 		setStagedReply(null);
@@ -1022,35 +1065,70 @@ export const InboxWorkspace = ({
 			.catch(() => setWorkspaceLabels([]));
 	}, []);
 
+	// Saved preferences win over the filters persisted in this browser. The
+	// persisted filters are rehydrated asynchronously, so apply the saved ones
+	// only after that, or the rehydration would overwrite them.
+	const initialPreferencesRef = useRef(initialPreferences);
 	useEffect(() => {
-		void fetch("/api/user/settings", { cache: "no-store" })
-			.then(async (response) => {
-				if (!response.ok) return;
-				const payload = (await response.json()) as {
-					profile?: {
-						preferences?: {
-							inbox?: typeof filters;
-							notifications?: { popupEnabled?: boolean };
-						};
-					};
-				};
-				const preferences = payload.profile?.preferences;
-				const inbox = preferences?.inbox;
+		let cancelled = false;
+		let stopWaitingForHydration: (() => void) | undefined;
+		const applyAfterHydration = (
+			preferences: InboxInitialPreferences | undefined,
+		) => {
+			const apply = () => {
+				if (cancelled) return;
 				if (preferences) {
 					setPrefs(syncNotificationPrefsFromUserSettings(preferences));
+					if (preferences.inbox) {
+						// Unchanged content keeps the same filters object
+						// (frontend audit #2), so nothing refetches.
+						setFilters(preferences.inbox);
+						lastSavedFiltersRef.current = JSON.stringify(
+							useInboxStore.getState().filters,
+						);
+					}
 				}
-				if (inbox) {
-					setFilters(inbox);
-					lastSavedFiltersRef.current = JSON.stringify(inbox);
-				}
-			})
-			.finally(() => {
 				preferencesLoadedRef.current = true;
-			});
+			};
+			if (useInboxStore.persist.hasHydrated()) {
+				apply();
+				return;
+			}
+			stopWaitingForHydration = useInboxStore.persist.onFinishHydration(() =>
+				apply(),
+			);
+		};
+		// Frontend audit #8: AppShell already reads the profile (preferences
+		// included) in this request, so the page passes them down.
+		if (initialPreferencesRef.current) {
+			applyAfterHydration(initialPreferencesRef.current);
+			return () => {
+				cancelled = true;
+				stopWaitingForHydration?.();
+			};
+		}
+		void fetch("/api/user/settings", { cache: "no-store" })
+			.then(async (response) => {
+				if (!response.ok) return undefined;
+				const payload = (await response.json()) as {
+					profile?: { preferences?: InboxInitialPreferences };
+				};
+				return payload.profile?.preferences;
+			})
+			.catch(() => undefined)
+			.then((preferences) => applyAfterHydration(preferences));
+		return () => {
+			cancelled = true;
+			stopWaitingForHydration?.();
+		};
 	}, [setFilters, setPrefs]);
 
 	useEffect(() => {
 		if (!preferencesLoadedRef.current) return;
+		// Applying the saved preferences in a mount effect leaves this commit
+		// with the filters from before them: skip that stale value, or the
+		// saved preferences would be PATCHed straight back.
+		if (filters !== useInboxStore.getState().filters) return;
 		const serialized = JSON.stringify(filters);
 		if (serialized === lastSavedFiltersRef.current) return;
 		lastSavedFiltersRef.current = serialized;
@@ -2505,14 +2583,18 @@ export const InboxWorkspace = ({
 	useEffect(() => {
 		return () => {
 			isMountedRef.current = false;
+			// Leaving the inbox (client navigation): write pending drafts now.
+			flushPendingInboxDraftWrites();
 		};
 	}, []);
 
-	useEffect(() => {
-		void refreshConversations();
-		setHasMoreConversations(true);
-		setArchivedLoaded(false);
-	}, [refreshConversations]);
+	// Frontend audit #2: the mount-time list catch-up now runs once, from the
+	// realtime effect below (after the list channels joined), instead of on
+	// every `refreshConversations` identity change. Filter changes refetch
+	// through the `serverFilterKey` effect above.
+	const mountCatchUpStateRef = useRef<"pending" | "fallback" | "done">(
+		"pending",
+	);
 
 	// Reflect unread count in the browser tab title so operators who run
 	// Switchbord in a pinned tab can spot new inbound messages without
@@ -2977,9 +3059,39 @@ export const InboxWorkspace = ({
 	// Aggregate/null-id events still trigger one debounced full refresh until all
 	// webhook/worker producers emit conversation-scoped ids.
 	useEffect(() => {
+		// Frontend audit #2: one catch-up for what changed between the SSR read
+		// and the moment realtime events arrive. It runs once both the
+		// :messages and :conversations channels have joined, so nothing in
+		// between is missed. It loads the usual broad page (250 rows): the
+		// sidebar tabs and filters work on loaded rows, so the 60 SSR rows are
+		// not enough. If the channels do not join in time, it runs anyway, and
+		// once more when they join.
+		const runMountCatchUp = (trigger: "subscribed" | "fallback") => {
+			const state = mountCatchUpStateRef.current;
+			if (state === "done") return;
+			if (trigger === "fallback" && state !== "pending") return;
+			mountCatchUpStateRef.current =
+				trigger === "subscribed" ? "done" : "fallback";
+			void refreshConversationsRef.current();
+		};
 		if (!workspaceId) {
+			// No realtime: catch up on mount.
+			runMountCatchUp("subscribed");
 			return;
 		}
+		const mountCatchUpFallback =
+			mountCatchUpStateRef.current === "pending"
+				? setTimeout(
+						() => runMountCatchUp("fallback"),
+						MOUNT_CATCH_UP_FALLBACK_MS,
+					)
+				: null;
+		const channelNames = workspaceChannelNames(workspaceId);
+		const listChannels = new Set([
+			channelNames.messages,
+			channelNames.conversations,
+		]);
+		const joinedListChannels = new Set<string>();
 
 		const supabase = createBrowserSupabaseClient();
 		keepaliveClientRef.current = supabase;
@@ -3364,13 +3476,22 @@ export const InboxWorkspace = ({
 				onTypingStop: () => {
 					// Typing indicators — not yet displayed in inbox UI.
 				},
-				onConnectionStatus: (status) => {
+				onConnectionStatus: (status, channel) => {
 					// Mirror channel subscribe status into the keepalive banner so
 					// a dead/recovering socket is visible instead of silent. The
 					// heartbeat in useRealtimeKeepalive is the periodic safety net;
 					// this gives an immediate signal on transitions.
 					if (status === "SUBSCRIBED") {
 						setRealtimeConnectionStatus("connected");
+						if (listChannels.has(channel)) {
+							joinedListChannels.add(channel);
+						}
+						if (joinedListChannels.size === listChannels.size) {
+							if (mountCatchUpFallback !== null) {
+								clearTimeout(mountCatchUpFallback);
+							}
+							runMountCatchUp("subscribed");
+						}
 					} else if (
 						status === "CHANNEL_ERROR" ||
 						status === "TIMED_OUT" ||
@@ -3396,6 +3517,9 @@ export const InboxWorkspace = ({
 		// event strings.
 
 		return () => {
+			if (mountCatchUpFallback !== null) {
+				clearTimeout(mountCatchUpFallback);
+			}
 			if (refreshDebounceRef.current) {
 				clearTimeout(refreshDebounceRef.current);
 				refreshDebounceRef.current = null;
@@ -5122,6 +5246,8 @@ export const InboxWorkspace = ({
 												/>
 												<LabelPicker
 													conversationId={selectedConversation.id}
+													workspaceLabels={workspaceLabels}
+													onWorkspaceLabelsChange={setWorkspaceLabels}
 													onLabelsChange={() => {
 														void refreshConversations([
 															selectedConversation.id,
@@ -5831,6 +5957,7 @@ export const InboxWorkspace = ({
 												ref={composeRef}
 												rows={4}
 												onFocus={deferComposerAudioWarmup}
+												onBlur={flushPendingInboxDraftWrites}
 												onClick={clearComposerAmber}
 												onChange={(event) => {
 													const nextValue = event.target.value;

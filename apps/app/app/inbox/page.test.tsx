@@ -12,6 +12,11 @@ const listConversationsMock = vi.hoisted(() => vi.fn());
 const listTemplateMenuMock = vi.hoisted(() => vi.fn());
 const inboxWorkspaceMock = vi.hoisted(() => vi.fn());
 const resolveGbAgentInboxAccessMock = vi.hoisted(() => vi.fn());
+const getUserSettingsProfileMock = vi.hoisted(() =>
+	vi.fn<() => Promise<Record<string, unknown>>>(async () => ({
+		displayName: "Operator",
+	})),
+);
 
 vi.mock("@repo/auth/server", () => ({
 	auth: authMock,
@@ -24,7 +29,7 @@ vi.mock("@repo/database", () => ({
 		buildVersion: "test",
 		environment: "development",
 	})),
-	getUserSettingsProfile: vi.fn(async () => ({ displayName: "Operator" })),
+	getUserSettingsProfile: getUserSettingsProfileMock,
 	getUserWorkspaces: vi.fn(async () => []),
 	getSettingsOverview: getSettingsOverviewMock,
 	listConversations: listConversationsMock,
@@ -92,6 +97,8 @@ describe("InboxPage conversation handoff links", () => {
 		listConversationsMock.mockReset();
 		listTemplateMenuMock.mockReset();
 		inboxWorkspaceMock.mockReset();
+		getUserSettingsProfileMock.mockReset();
+		getUserSettingsProfileMock.mockResolvedValue({ displayName: "Operator" });
 
 		authMock.mockResolvedValue({
 			userId: "user-1",
@@ -169,6 +176,52 @@ describe("InboxPage conversation handoff links", () => {
 			expect.objectContaining({
 				initialGbAgentAccess: { anyAllowed: true, humanReview: false },
 			}),
+		);
+	});
+
+	it("hands the saved preferences from the profile read to InboxWorkspace (frontend audit #8)", async () => {
+		const preferences = {
+			inbox: {
+				assignedToMe: true,
+				assigneeIds: [],
+				campaignIds: [],
+				labelIds: ["label-1"],
+				groupsOnly: false,
+				showArchived: false,
+			},
+			notifications: {
+				popupEnabled: true,
+				soundEnabled: false,
+				soundVariant: "pop",
+				visualEnabled: true,
+			},
+		};
+		getUserSettingsProfileMock.mockResolvedValue({
+			displayName: "Operator",
+			preferences,
+		});
+		const { default: InboxPage } = await import("./page");
+
+		render(await InboxPage({ searchParams: Promise.resolve({}) }));
+
+		expect(getUserSettingsProfileMock).toHaveBeenCalledWith({
+			workspaceId: "ws-1",
+			userId: "user-1",
+			email: "operator@example.com",
+		});
+		expect(inboxWorkspaceMock).toHaveBeenCalledWith(
+			expect.objectContaining({ initialPreferences: preferences }),
+		);
+	});
+
+	it("leaves initialPreferences unset when the profile read fails, so the client fetches them", async () => {
+		getUserSettingsProfileMock.mockRejectedValue(new Error("profile down"));
+		const { default: InboxPage } = await import("./page");
+
+		render(await InboxPage({ searchParams: Promise.resolve({}) }));
+
+		expect(inboxWorkspaceMock).toHaveBeenCalledWith(
+			expect.objectContaining({ initialPreferences: undefined }),
 		);
 	});
 

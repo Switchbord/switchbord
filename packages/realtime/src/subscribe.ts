@@ -96,6 +96,16 @@ const conversationsChannel = (workspaceId: string) =>
 const typingChannel = (workspaceId: string) =>
 	`workspace:${workspaceId}:typing`;
 
+/**
+ * Names of the channels `subscribeToWorkspace` opens, as passed to
+ * `onConnectionStatus(status, channel)`.
+ */
+export const workspaceChannelNames = (workspaceId: string) => ({
+	messages: messagesChannel(workspaceId),
+	conversations: conversationsChannel(workspaceId),
+	typing: typingChannel(workspaceId),
+});
+
 // ---------------------------------------------------------------------------
 // Internal: ensure realtime carries an authenticated JWT before subscribing
 // ---------------------------------------------------------------------------

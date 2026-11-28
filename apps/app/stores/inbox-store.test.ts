@@ -24,11 +24,21 @@ vi.mock("@/lib/inbox-drafts-store", () => ({
 
 // Importing AFTER vi.mock so the module picks up the mocked
 // getInboxDraftsStore.
-const { useInboxStore, rehydrateInboxDrafts } = await import("./inbox-store");
+const {
+	DRAFT_WRITE_DEBOUNCE_MS,
+	DRAFT_WRITE_MAX_WAIT_MS,
+	flushPendingInboxDraftWrites,
+	mergeInboxFilters,
+	useInboxStore,
+	rehydrateInboxDrafts,
+} = await import("./inbox-store");
 
 type RehydrateInboxDraftsFn = typeof rehydrateInboxDrafts;
 
 const resetStore = () => {
+	// Drop debounced draft writes left by the previous case before the
+	// mocks are reset, so they cannot land in the next one.
+	flushPendingInboxDraftWrites();
 	// Wipe state between cases. setState with the initial values
 	// keeps subscribers (and any internal refs) intact — using
 	// `useInboxStore = create(...)` again would create a brand-new
@@ -79,27 +89,129 @@ describe("useInboxStore — drafts", () => {
 		expect(useInboxStore.getState().getDraft("conv-1")).toBe("hello");
 	});
 
-	it("setDraft fires a Dexie write", async () => {
-		fakeDraftsStore.setDraft.mockResolvedValueOnce();
-		useInboxStore.getState().setDraft("conv-1", "hello");
-		// Wait a microtask for the promise chain to settle — the
-		// mutator calls .setDraft(...).catch(...) without awaiting.
-		await Promise.resolve();
-		expect(fakeDraftsStore.setDraft).toHaveBeenCalledWith("conv-1", "hello");
+	it("setDraft fires a Dexie write once typing pauses (frontend audit #7)", async () => {
+		vi.useFakeTimers();
+		try {
+			fakeDraftsStore.setDraft.mockResolvedValueOnce();
+			useInboxStore.getState().setDraft("conv-1", "h");
+			useInboxStore.getState().setDraft("conv-1", "he");
+			useInboxStore.getState().setDraft("conv-1", "hello");
+			// In memory right away, in IndexedDB after the debounce.
+			expect(useInboxStore.getState().drafts["conv-1"]).toBe("hello");
+			expect(fakeDraftsStore.setDraft).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(DRAFT_WRITE_DEBOUNCE_MS);
+			expect(fakeDraftsStore.setDraft).toHaveBeenCalledTimes(1);
+			expect(fakeDraftsStore.setDraft).toHaveBeenCalledWith("conv-1", "hello");
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("continuous typing still writes the draft at least every max-wait interval", async () => {
+		vi.useFakeTimers();
+		try {
+			let text = "";
+			// 3 s of keystrokes 100 ms apart: the debounce alone never fires.
+			for (let index = 0; index < 30; index += 1) {
+				text += "x";
+				useInboxStore.getState().setDraft("conv-1", text);
+				await vi.advanceTimersByTimeAsync(100);
+			}
+			expect(fakeDraftsStore.setDraft.mock.calls.length).toBeGreaterThanOrEqual(
+				Math.floor(3_000 / DRAFT_WRITE_MAX_WAIT_MS),
+			);
+			await vi.advanceTimersByTimeAsync(DRAFT_WRITE_DEBOUNCE_MS);
+			expect(fakeDraftsStore.setDraft.mock.calls.at(-1)).toEqual([
+				"conv-1",
+				text,
+			]);
+			expect(fakeDraftsStore.setDraft.mock.calls.length).toBeLessThanOrEqual(3);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("flushPendingInboxDraftWrites writes every pending draft now, once", async () => {
+		vi.useFakeTimers();
+		try {
+			useInboxStore.getState().setDraft("conv-1", "one");
+			useInboxStore.getState().setDraft("conv-2", "two");
+			flushPendingInboxDraftWrites();
+			expect(fakeDraftsStore.setDraft.mock.calls).toEqual([
+				["conv-1", "one"],
+				["conv-2", "two"],
+			]);
+			await vi.advanceTimersByTimeAsync(DRAFT_WRITE_MAX_WAIT_MS);
+			expect(fakeDraftsStore.setDraft).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("pagehide and a hidden tab write the pending draft without waiting", () => {
+		useInboxStore.getState().setDraft("conv-1", "before unload");
+		window.dispatchEvent(new Event("pagehide"));
+		expect(fakeDraftsStore.setDraft).toHaveBeenCalledWith(
+			"conv-1",
+			"before unload",
+		);
+		useInboxStore.getState().setDraft("conv-1", "before hide");
+		const visibility = vi
+			.spyOn(document, "visibilityState", "get")
+			.mockReturnValue("hidden");
+		document.dispatchEvent(new Event("visibilitychange"));
+		visibility.mockRestore();
+		expect(fakeDraftsStore.setDraft).toHaveBeenLastCalledWith(
+			"conv-1",
+			"before hide",
+		);
+	});
+
+	it("clearDraft drops a pending debounced write, so the draft cannot come back", async () => {
+		vi.useFakeTimers();
+		try {
+			useInboxStore.getState().setDraft("conv-1", "sent text");
+			useInboxStore.getState().clearDraft("conv-1");
+			await vi.advanceTimersByTimeAsync(DRAFT_WRITE_MAX_WAIT_MS);
+			expect(fakeDraftsStore.setDraft).not.toHaveBeenCalled();
+			expect(fakeDraftsStore.clearDraft).toHaveBeenCalledWith("conv-1");
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("typing never rewrites the persisted localStorage blob (frontend audit #7)", () => {
+		const setItemSpy = vi.spyOn(Storage.prototype, "setItem");
+		try {
+			for (const text of ["h", "he", "hel", "hell", "hello"]) {
+				useInboxStore.getState().setDraft("conv-1", text);
+			}
+			const inboxWrites = () =>
+				setItemSpy.mock.calls.filter(([key]) => key === "switchbord-inbox")
+					.length;
+			expect(inboxWrites()).toBe(0);
+			// A change to a persisted field is still written.
+			useInboxStore.getState().setFilters({ labelIds: ["label-1"] });
+			expect(inboxWrites()).toBe(1);
+		} finally {
+			setItemSpy.mockRestore();
+		}
 	});
 
 	it("setDraft swallows Dexie write errors", async () => {
 		fakeDraftsStore.setDraft.mockRejectedValueOnce(new Error("quota"));
 		// Should not throw — the in-memory update happens first, then
 		// the rejected Dexie promise is swallowed by the .catch.
-		expect(() =>
-			useInboxStore.getState().setDraft("conv-1", "hello"),
-		).not.toThrow();
+		expect(() => {
+			useInboxStore.getState().setDraft("conv-1", "hello");
+			flushPendingInboxDraftWrites();
+		}).not.toThrow();
 		// Drain microtasks so the .catch handler has a chance to
 		// observe the rejection (otherwise the unhandled-rejection
 		// warning pollutes test output).
 		await Promise.resolve();
 		await Promise.resolve();
+		expect(fakeDraftsStore.setDraft).toHaveBeenCalledTimes(1);
 		expect(useInboxStore.getState().drafts["conv-1"]).toBe("hello");
 	});
 
@@ -119,6 +231,52 @@ describe("useInboxStore — drafts", () => {
 		useInboxStore.getState().clearDraft("conv-1");
 		await Promise.resolve();
 		expect(fakeDraftsStore.clearDraft).toHaveBeenCalledWith("conv-1");
+	});
+});
+
+describe("useInboxStore — filters (frontend audit #2)", () => {
+	it("setFilters keeps the same filters object when the content is unchanged", () => {
+		const before = useInboxStore.getState().filters;
+		useInboxStore.getState().setFilters({
+			assignedToMe: false,
+			assigneeIds: [],
+			campaignIds: [],
+			labelIds: [],
+			groupsOnly: false,
+			showArchived: false,
+		});
+		expect(useInboxStore.getState().filters).toBe(before);
+	});
+
+	it("setFilters replaces the object when a value changes", () => {
+		const before = useInboxStore.getState().filters;
+		useInboxStore.getState().setFilters({ labelIds: ["label-1"] });
+		const after = useInboxStore.getState().filters;
+		expect(after).not.toBe(before);
+		expect(after.labelIds).toEqual(["label-1"]);
+		useInboxStore.getState().setFilters({ labelIds: ["label-1"] });
+		expect(useInboxStore.getState().filters).toBe(after);
+	});
+
+	it("mergeInboxFilters compares arrays by content and order", () => {
+		const current = {
+			assignedToMe: false,
+			assigneeIds: ["a", "b"],
+			campaignIds: [],
+			labelIds: [],
+			groupsOnly: false,
+			showArchived: false,
+		};
+		expect(mergeInboxFilters(current, { assigneeIds: ["a", "b"] })).toBe(
+			current,
+		);
+		expect(mergeInboxFilters(current, { assigneeIds: ["b", "a"] })).toEqual({
+			...current,
+			assigneeIds: ["b", "a"],
+		});
+		expect(mergeInboxFilters(current, { groupsOnly: true }).groupsOnly).toBe(
+			true,
+		);
 	});
 });
 
