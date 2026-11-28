@@ -47,7 +47,9 @@ const resolveWorkspaceLogoUrl = (
 				readonly logoUrl?: string | null;
 				readonly logo_url?: string | null;
 				readonly logo_thumb_url?: string | null;
-				readonly metadata?: { readonly logoUrl?: string | null } | null;
+				// Legacy workspaces.metadata.logoUrl, selected as a JSON path by
+				// getUserWorkspacesFromSupabase.
+				readonly metadata_logo_url?: string | null;
 		  })
 		| null
 		| undefined;
@@ -55,7 +57,7 @@ const resolveWorkspaceLogoUrl = (
 		loose?.logoUrl ??
 		loose?.logo_url ??
 		loose?.logo_thumb_url ??
-		loose?.metadata?.logoUrl ??
+		loose?.metadata_logo_url ??
 		null
 	);
 };

@@ -10,6 +10,10 @@
  *
  * There is no cross-instance invalidation: on Vercel every function instance
  * keeps its own copy, so a write is visible everywhere within one TTL.
+ *
+ * A cache can instead take a fixed `ttlMs` set in code (always on, not
+ * clamped) for data that is not workspace-scoped and changes very rarely, such
+ * as a Supabase Auth user's email keyed by user id.
  */
 
 export const MAX_READ_CACHE_TTL_MS = 30_000;
@@ -45,27 +49,42 @@ export const clearAllTtlReadCaches = (): void => {
 	}
 };
 
-export const createTtlReadCache = <T>(options: {
-	/** Env var holding the TTL in ms; unset/0 disables the cache. */
-	readonly ttlEnvVar: string;
-	readonly maxEntries?: number;
-	readonly now?: () => number;
-	/**
-	 * A resolved value this returns false for is evicted like a rejection:
-	 * callers of that load still get it, the next read loads again.
-	 */
-	readonly shouldCache?: (value: T) => boolean;
-}): TtlReadCache<T> => {
+type TtlReadCacheTtl =
+	| {
+			/** Env var holding the TTL in ms; unset/0 disables the cache. */
+			readonly ttlEnvVar: string;
+			readonly ttlMs?: never;
+	  }
+	| {
+			/** Fixed TTL in ms, set in code: always on, not clamped. */
+			readonly ttlMs: number;
+			readonly ttlEnvVar?: never;
+	  };
+
+export const createTtlReadCache = <T>(
+	options: TtlReadCacheTtl & {
+		readonly maxEntries?: number;
+		readonly now?: () => number;
+		/**
+		 * A resolved value this returns false for is evicted like a rejection:
+		 * callers of that load still get it, the next read loads again.
+		 */
+		readonly shouldCache?: (value: T) => boolean;
+	},
+): TtlReadCache<T> => {
 	const entries = new Map<
 		string,
 		{ readonly expiresAt: number; readonly promise: Promise<T> }
 	>();
 	const maxEntries = options.maxEntries ?? 500;
-	const now = options.now ?? Date.now;
+	const now = options.now ?? (() => Date.now());
 
 	const cache: TtlReadCache<T> = {
 		get(key, load) {
-			const ttlMs = resolveReadCacheTtlMs(process.env[options.ttlEnvVar]);
+			const ttlMs =
+				options.ttlEnvVar !== undefined
+					? resolveReadCacheTtlMs(process.env[options.ttlEnvVar])
+					: options.ttlMs;
 			if (ttlMs <= 0) {
 				if (entries.size > 0) {
 					entries.clear();

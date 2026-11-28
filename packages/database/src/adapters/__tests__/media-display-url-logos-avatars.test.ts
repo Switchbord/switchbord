@@ -32,7 +32,7 @@ const membershipRow = (workspace: Record<string, unknown> = {}) => ({
 		timezone: "UTC",
 		logo_url: LOGO_URL,
 		logo_thumb_url: THUMB_URL,
-		metadata: {},
+		metadata_logo_url: null,
 		...workspace,
 	},
 });
@@ -119,7 +119,7 @@ describe("workspace context logo URLs (BORD-1128)", () => {
 	it("flag on: the switcher list maps the metadata logoUrl", async () => {
 		vi.stubEnv("STORAGE_PRIVATE_MEDIA", "true");
 		const [entry] = await listUserWorkspaces(
-			fakeAdmin([membershipRow({ metadata: { logoUrl: LOGO_URL } })]),
+			fakeAdmin([membershipRow({ metadata_logo_url: LOGO_URL })]),
 			"user-1",
 		);
 		expect(entry?.logoUrl).toBe(`/api/media/workspace-logos/${WS}/logo.webp`);
