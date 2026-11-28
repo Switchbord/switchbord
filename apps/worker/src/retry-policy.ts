@@ -13,7 +13,10 @@
  *
  * Error classes are read from the error object only; the send handlers own the
  * Meta code mapping (BORD-1093) and tag errors with `metaRateLimitCode`
- * (optional `retryAfterMs`) or `nonRetryable: true`.
+ * (optional `retryAfterMs`) or `nonRetryable: true`. A `metaErrorClass:
+ * "backoff"` error with `retryAfterMs` (quality throttles, MM API template
+ * still syncing) retries no sooner than that hint: the delay is
+ * max(30 s·2ⁿ backoff, retryAfterMs), still bounded by attempts and deadline.
  */
 import type { WorkerRuntimeConfig } from "./worker-config";
 
@@ -24,7 +27,11 @@ export type JobFailureClass =
 			readonly delayMs: number;
 	  }
 	| { readonly kind: "non_retryable"; readonly reason: string }
-	| { readonly kind: "retryable" };
+	| {
+			readonly kind: "retryable";
+			/** Meta's retry hint for backoff-class errors: never retry sooner. */
+			readonly minDelayMs?: number;
+	  };
 
 export type DeadLetterReason =
 	| "max_attempts"
@@ -131,6 +138,13 @@ export const classifyJobError = (error: unknown): JobFailureClass => {
 		if (record.nonRetryable === true) {
 			return { kind: "non_retryable", reason: "marked_non_retryable" };
 		}
+		if (
+			record.metaErrorClass === "backoff" &&
+			typeof record.retryAfterMs === "number" &&
+			record.retryAfterMs > 0
+		) {
+			return { kind: "retryable", minDelayMs: record.retryAfterMs };
+		}
 	}
 	if (
 		error instanceof Error &&
@@ -187,7 +201,10 @@ export const decideFailure = (input: {
 	if (input.attemptCount >= input.maxAttempts) {
 		return { outcome: "dead_letter", reason: "max_attempts" };
 	}
-	const delayMs = retryBackoffMs(input.attemptCount);
+	const delayMs = Math.max(
+		retryBackoffMs(input.attemptCount),
+		failure.minDelayMs ?? 0,
+	);
 	if (nowMs + delayMs > deadlineMs) {
 		return { outcome: "dead_letter", reason: "retry_deadline" };
 	}

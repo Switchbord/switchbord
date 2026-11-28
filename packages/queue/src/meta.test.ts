@@ -4,6 +4,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+	accountLevelInfoWabaId,
+	extractAccountLevelWabaId,
 	extractTemplateLifecycleWabaId,
 	extractUnambiguousPhoneNumberId,
 	isWellFormedMetaSignature,
@@ -21,8 +23,9 @@ afterEach(() => {
 });
 
 // ─── Verbatim copy of the private helpers in apps/api/lib/meta-webhook.ts ────
-// (lines 131-233 at 5e9e6249). Do not edit: the parity tests below assert that
-// @repo/queue/meta returns exactly what these return on the same fixtures.
+// (lines 131-264 at bcc47de7, #1667). Do not edit: the parity tests below
+// assert that @repo/queue/meta returns exactly what these return on the same
+// fixtures.
 const toBuffer = (value: string) => Buffer.from(value, "utf8");
 
 type MetaWebhookChange = {
@@ -100,6 +103,52 @@ const apiExtractTemplateLifecycleWabaId = (
 	return undefined;
 };
 
+const ACCOUNT_LEVEL_FIELDS = new Set([
+	"account_update",
+	"account_alerts",
+	"account_review_update",
+	"business_capability_update",
+	"phone_number_name_update",
+	"phone_number_quality_update",
+]);
+
+const accountLevelChangeWabaIds = (
+	payload: unknown,
+): (string | undefined)[] => {
+	const ids: (string | undefined)[] = [];
+	for (const entry of extractWebhookEntries(payload)) {
+		const changes = Array.isArray(entry.changes) ? entry.changes : [];
+		for (const change of changes) {
+			if (!change || typeof change !== "object" || Array.isArray(change)) {
+				continue;
+			}
+			if (!ACCOUNT_LEVEL_FIELDS.has(String(change.field ?? ""))) continue;
+			const fromInfo = change.value?.waba_info?.waba_id;
+			const id =
+				typeof fromInfo === "string" && fromInfo
+					? fromInfo
+					: typeof entry.id === "string"
+						? entry.id
+						: undefined;
+			ids.push(id);
+		}
+	}
+	return ids;
+};
+
+const apiExtractAccountLevelWabaId = (payload: unknown): string | undefined => {
+	try {
+		const ids = accountLevelChangeWabaIds(payload);
+		if (ids.length === 0 || ids.some((id) => !id || !/^\d+$/.test(id))) {
+			return undefined;
+		}
+		const unique = uniqueStrings(ids);
+		return unique.length === 1 ? unique[0] : undefined;
+	} catch {
+		return undefined;
+	}
+};
+
 const apiIsMetaSignatureValid = (
 	rawBody: string,
 	signatureHeader: string | null,
@@ -124,6 +173,22 @@ const apiIsMetaSignatureValid = (
 const PHONE_A = "100000000000001";
 const PHONE_B = "100000000000002";
 const WABA = "200000000000001";
+const WABA_B = "200000000000002";
+const BUSINESS = "300000000000001";
+
+/** account_update MM_LITE_TERMS_SIGNED: entry.id is the business id. */
+const termsSignedEntry = (wabaId: unknown = WABA, business = BUSINESS) => ({
+	id: business,
+	changes: [
+		{
+			field: "account_update",
+			value: {
+				event: "MM_LITE_TERMS_SIGNED",
+				waba_info: { waba_id: wabaId, owner_business_id: business },
+			},
+		},
+	],
+});
 
 const messageChange = (phone?: unknown, field: unknown = "messages") => ({
 	field,
@@ -262,6 +327,87 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
 	],
 	["payload with throwing getters", hostile],
 	["entry with throwing getters", envelope(hostile)],
+	// Account-level fields (#1667).
+	["MM_LITE_TERMS_SIGNED (business entry.id)", envelope(termsSignedEntry())],
+	[
+		"account_update without waba_info (entry.id is the WABA)",
+		envelope({
+			id: WABA,
+			changes: [
+				{ field: "account_update", value: { event: "ACCOUNT_VIOLATION" } },
+			],
+		}),
+	],
+	...[
+		"account_alerts",
+		"account_review_update",
+		"business_capability_update",
+		"phone_number_name_update",
+		"phone_number_quality_update",
+	].map(
+		(field) =>
+			[
+				`account-level field ${field}`,
+				envelope({ id: WABA, changes: [{ field, value: {} }] }),
+			] as const,
+	),
+	[
+		"two account-level WABAs (ambiguous)",
+		envelope(termsSignedEntry(WABA), termsSignedEntry(WABA_B)),
+	],
+	[
+		"same WABA twice (waba_info and entry.id)",
+		envelope(termsSignedEntry(WABA), {
+			id: WABA,
+			changes: [{ field: "account_alerts", value: {} }],
+		}),
+	],
+	[
+		"non-numeric entry.id",
+		envelope({ id: "waba-1", changes: [{ field: "account_alerts" }] }),
+	],
+	["non-numeric waba_info", envelope(termsSignedEntry("waba-1"))],
+	[
+		"numeric waba_info (non-string) falls back to the business entry.id",
+		envelope(termsSignedEntry(200000000000001)),
+	],
+	["empty waba_info", envelope(termsSignedEntry(""))],
+	[
+		"waba_info null",
+		envelope({
+			id: WABA,
+			changes: [{ field: "account_update", value: { waba_info: null } }],
+		}),
+	],
+	[
+		"account-level next to a messages change",
+		envelope(
+			{ id: WABA, changes: [messageChange(PHONE_A)] },
+			termsSignedEntry(WABA),
+		),
+	],
+	[
+		"account-level change with a non-string entry.id",
+		envelope({ id: 7, changes: [{ field: "account_alerts" }] }),
+	],
+	[
+		"waba_info on a non-account-level field (ignored)",
+		envelope({
+			id: WABA,
+			changes: [
+				{ field: "messages", value: { waba_info: { waba_id: WABA_B } } },
+			],
+		}),
+	],
+	[
+		"waba_info on account_alerts (any account-level field, as in the api)",
+		envelope({
+			id: WABA,
+			changes: [
+				{ field: "account_alerts", value: { waba_info: { waba_id: WABA_B } } },
+			],
+		}),
+	],
 ];
 
 describe("parity with apps/api/lib/meta-webhook.ts private helpers", () => {
@@ -279,13 +425,26 @@ describe("parity with apps/api/lib/meta-webhook.ts private helpers", () => {
 		);
 	});
 
-	it("fixtures exercise both outcomes of both helpers", () => {
+	it.each(FIXTURES)("extractAccountLevelWabaId: %s", (_label, payload) => {
+		expect(extractAccountLevelWabaId(payload)).toEqual(
+			apiExtractAccountLevelWabaId(payload),
+		);
+	});
+
+	it("fixtures exercise both outcomes of every helper", () => {
 		const phones = FIXTURES.map(([, p]) => extractUnambiguousPhoneNumberId(p));
 		const wabas = FIXTURES.map(([, p]) => extractTemplateLifecycleWabaId(p));
+		const accounts = FIXTURES.map(([, p]) => extractAccountLevelWabaId(p));
 		expect(phones).toContain(PHONE_A);
 		expect(phones).toContain(undefined);
 		expect(wabas).toContain(WABA);
 		expect(wabas).toContain(undefined);
+		expect(accounts).toContain(WABA);
+		expect(accounts).toContain(undefined);
+		// MM_LITE_TERMS_SIGNED as Meta sends it: waba_info wins over the business
+		// entry.id. (A non-string waba_id falls back to entry.id, as in the api;
+		// a business id matches no channel, so that fails closed.)
+		expect(extractAccountLevelWabaId(envelope(termsSignedEntry()))).toBe(WABA);
 	});
 
 	it("same results on the parsed JSON body (what the ingress sees)", () => {
@@ -303,7 +462,91 @@ describe("parity with apps/api/lib/meta-webhook.ts private helpers", () => {
 			expect(extractTemplateLifecycleWabaId(json)).toEqual(
 				apiExtractTemplateLifecycleWabaId(json),
 			);
+			expect(extractAccountLevelWabaId(json)).toEqual(
+				apiExtractAccountLevelWabaId(json),
+			);
 		}
+	});
+});
+
+describe("parity: accountLevelInfoWabaId is the api's accountLevelChangeWabaIds pick", () => {
+	// The api's per-change rule, rebuilt from accountLevelInfoWabaId: the
+	// waba_info pick when it returns one, else entry.id. Over the shared
+	// fixtures it must yield exactly the api's id sequence (or both throw).
+	const viaQueue = (payload: unknown): (string | undefined)[] => {
+		const ids: (string | undefined)[] = [];
+		for (const entry of extractWebhookEntries(payload)) {
+			const changes = Array.isArray(entry.changes) ? entry.changes : [];
+			for (const change of changes) {
+				if (!change || typeof change !== "object" || Array.isArray(change)) {
+					continue;
+				}
+				if (!ACCOUNT_LEVEL_FIELDS.has(String(change.field ?? ""))) {
+					// Non-account-level changes never name a routing WABA.
+					expect(accountLevelInfoWabaId(change)).toBeUndefined();
+					continue;
+				}
+				ids.push(
+					accountLevelInfoWabaId(change) ??
+						(typeof entry.id === "string" ? entry.id : undefined),
+				);
+			}
+		}
+		return ids;
+	};
+	const outcome = (fn: () => (string | undefined)[]) => {
+		try {
+			return { ids: fn() };
+		} catch {
+			return { threw: true };
+		}
+	};
+
+	it.each(FIXTURES)("%s", (_label, payload) => {
+		expect(outcome(() => viaQueue(payload))).toEqual(
+			outcome(() => accountLevelChangeWabaIds(payload)),
+		);
+	});
+
+	it("the fixtures exercise the waba_info pick, the entry.id fallback and no id", () => {
+		const all = FIXTURES.flatMap(([, payload]) => {
+			const result = outcome(() => accountLevelChangeWabaIds(payload));
+			return "ids" in result ? (result.ids ?? []) : [];
+		});
+		expect(all).toContain(WABA);
+		expect(all).toContain(WABA_B);
+		expect(all).toContain(BUSINESS);
+		expect(all).toContain(undefined);
+	});
+});
+
+describe("accountLevelInfoWabaId (worker D-7 tenant check)", () => {
+	it("returns waba_info.waba_id of an account-level change, so a business entry.id is not looked up", () => {
+		expect(accountLevelInfoWabaId(termsSignedEntry().changes[0])).toBe(WABA);
+		expect(
+			accountLevelInfoWabaId({
+				field: "account_alerts",
+				value: { waba_info: { waba_id: WABA_B } },
+			}),
+		).toBe(WABA_B);
+	});
+
+	it.each([
+		[
+			"no waba_info (routes by entry.id)",
+			{ field: "account_update", value: {} },
+		],
+		["empty waba_id", termsSignedEntry("").changes[0]],
+		["non-string waba_id", termsSignedEntry(42).changes[0]],
+		[
+			"not an account-level field",
+			{ field: "messages", value: { waba_info: { waba_id: WABA } } },
+		],
+		["null", null],
+		["array", ["account_update"]],
+		["throwing getters", hostile],
+	])("is undefined for %s", (_label, change) => {
+		expect(accountLevelInfoWabaId(change)).toBeUndefined();
 	});
 });
 
@@ -445,6 +688,9 @@ describe("drift guard: apps/api/lib/meta-webhook.ts helpers", () => {
 		"extractUnambiguousPhoneNumberId",
 		"TEMPLATE_LIFECYCLE_FIELDS",
 		"extractTemplateLifecycleWabaId",
+		"ACCOUNT_LEVEL_FIELDS",
+		"accountLevelChangeWabaIds",
+		"extractAccountLevelWabaId",
 	];
 
 	/** `const|type <name> = …;` up to its closing `;`, without `export`, whitespace collapsed. */

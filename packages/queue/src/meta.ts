@@ -4,11 +4,12 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
  * Meta webhook helpers for the ingress Lambda and the worker ingest consumer
  * (ADR Q §3.1). Pure: node:crypto only.
  *
- * extractUnambiguousPhoneNumberId and extractTemplateLifecycleWabaId keep the
- * exact semantics of the private helpers in apps/api/lib/meta-webhook.ts
- * (145-208 at 5e9e6249). That file is not changed (it retires at R2);
- * meta.test.ts runs both on the same fixtures and asserts equal results, and
- * a drift guard there fails when the api's source text of a helper changes.
+ * extractUnambiguousPhoneNumberId, extractTemplateLifecycleWabaId and
+ * extractAccountLevelWabaId keep the exact semantics of the helpers in
+ * apps/api/lib/meta-webhook.ts (145-264 at bcc47de7, #1667). That file is not
+ * changed (it retires at R2); meta.test.ts runs both on the same fixtures and
+ * asserts equal results, and a drift guard there fails when the api's source
+ * text of a helper changes.
  */
 
 const SIGNATURE_PREFIX = "sha256=";
@@ -133,4 +134,79 @@ export const extractTemplateLifecycleWabaId = (
 		return undefined;
 	}
 	return undefined;
+};
+
+// Account-level fields (#1667) carry neither metadata.phone_number_id nor a
+// template lifecycle change. Meta puts their WABA id in entry.id, and in
+// value.waba_info.waba_id where present: on account_update
+// MM_LITE_TERMS_SIGNED, entry.id is a business portfolio id, so waba_info wins.
+// Only one numeric WABA across the whole delivery routes; callers apply it
+// only when the delivery has no phone number id (a messages batch keeps
+// routing by its phone).
+export const ACCOUNT_LEVEL_FIELDS = new Set([
+	"account_update",
+	"account_alerts",
+	"account_review_update",
+	"business_capability_update",
+	"phone_number_name_update",
+	"phone_number_quality_update",
+]);
+
+const accountLevelChangeWabaIds = (
+	payload: unknown,
+): (string | undefined)[] => {
+	const ids: (string | undefined)[] = [];
+	for (const entry of extractWebhookEntries(payload)) {
+		const changes = Array.isArray(entry.changes) ? entry.changes : [];
+		for (const change of changes) {
+			if (!change || typeof change !== "object" || Array.isArray(change)) {
+				continue;
+			}
+			if (!ACCOUNT_LEVEL_FIELDS.has(String(change.field ?? ""))) continue;
+			const fromInfo = change.value?.waba_info?.waba_id;
+			const id =
+				typeof fromInfo === "string" && fromInfo
+					? fromInfo
+					: typeof entry.id === "string"
+						? entry.id
+						: undefined;
+			ids.push(id);
+		}
+	}
+	return ids;
+};
+
+export const extractAccountLevelWabaId = (
+	payload: unknown,
+): string | undefined => {
+	try {
+		const ids = accountLevelChangeWabaIds(payload);
+		if (ids.length === 0 || ids.some((id) => !id || !/^\d+$/.test(id))) {
+			return undefined;
+		}
+		const unique = uniqueStrings(ids);
+		return unique.length === 1 ? unique[0] : undefined;
+	} catch {
+		return undefined;
+	}
+};
+
+/**
+ * The WABA id an account-level change names in `value.waba_info.waba_id`
+ * (the `fromInfo` pick of accountLevelChangeWabaIds), or undefined when the
+ * change routes by its entry.id instead. The worker ingest's tenant check
+ * (D-7) uses it so a business portfolio entry.id is never looked up as a WABA.
+ */
+export const accountLevelInfoWabaId = (change: unknown): string | undefined => {
+	try {
+		if (!change || typeof change !== "object" || Array.isArray(change)) {
+			return undefined;
+		}
+		const { field, value } = change as MetaWebhookChange;
+		if (!ACCOUNT_LEVEL_FIELDS.has(String(field ?? ""))) return undefined;
+		const fromInfo = value?.waba_info?.waba_id;
+		return typeof fromInfo === "string" && fromInfo ? fromInfo : undefined;
+	} catch {
+		return undefined;
+	}
 };

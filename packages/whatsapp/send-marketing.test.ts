@@ -249,3 +249,58 @@ describe("sendMarketingMessage", () => {
 		expect(init.signal).toBeUndefined();
 	});
 });
+
+describe("product_policy and message_status (MM API)", () => {
+	it("omits product_policy unless given (Meta's default is CLOUD_API_FALLBACK)", () => {
+		const payload = buildSendMarketingPayload({
+			to: "+1",
+			templateName: "t",
+			languageCode: "en",
+		});
+		expect("product_policy" in payload).toBe(false);
+	});
+
+	it.each([
+		"CLOUD_API_FALLBACK",
+		"STRICT",
+	] as const)("sends product_policy %s at the top level", (productPolicy) => {
+		const payload = buildSendMarketingPayload({
+			to: "+1",
+			templateName: "t",
+			languageCode: "it",
+			productPolicy,
+		});
+		expect(payload.product_policy).toBe(productPolicy);
+		expect(payload.template).toEqual({ name: "t", language: { code: "it" } });
+	});
+
+	it("returns Meta's message_status, defaulting to accepted", async () => {
+		const reply = (messages: unknown[]) =>
+			vi.fn(
+				async () => new Response(JSON.stringify({ messages }), { status: 200 }),
+			) as unknown as typeof fetch;
+		const send = (fetchImpl: typeof fetch) =>
+			sendMarketingMessage({
+				phoneNumberId: "1",
+				to: "+1",
+				templateName: "t",
+				languageCode: "en",
+				token: "T",
+				fetchImpl,
+			});
+		await expect(
+			send(
+				reply([
+					{ id: "wamid.HELD", message_status: "held_for_quality_assessment" },
+				]),
+			),
+		).resolves.toMatchObject({
+			providerMessageId: "wamid.HELD",
+			providerStatus: "held_for_quality_assessment",
+		});
+		await expect(send(reply([{ id: "wamid.OK" }]))).resolves.toMatchObject({
+			providerMessageId: "wamid.OK",
+			providerStatus: "accepted",
+		});
+	});
+});

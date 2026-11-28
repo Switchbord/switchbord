@@ -23,7 +23,9 @@
  *     the HMAC on the bytes is the api's isMetaSignatureValid(rawBody) and
  *     sha256(bytes) is the api's bodyHash.
  *  6. Workspace, as the api resolves it (`w` hint, overridden by the
- *     unambiguous phone number id, else by the template lifecycle WABA id),
+ *     unambiguous phone number id, else by the template lifecycle WABA id,
+ *     else — only without a phone id — by the account-level WABA id, #1667:
+ *     account_update's value.waba_info.waba_id, entry.id for the others),
  *     with BORD-1131's lookupWorkspaceBy* (found / not_found / error, one
  *     memoised result per id and message), failing closed (ADR D-6): a lookup
  *     `error` is `transient_error` (keep) in every mode, as the api answers 503;
@@ -47,7 +49,10 @@
  *     Pinning them would need packages/database to store `channel_id` null.
  *  9. Tenant routing (ADR D-7): EVERY id the envelope carries — each
  *     entry[].id (WABA; this includes the template lifecycle WABA the adapter
- *     routes by) and each changes[].value.metadata.phone_number_id (this
+ *     routes by), each account-level value.waba_info.waba_id (an entry whose
+ *     every change is an account_update naming one is checked by those, not
+ *     by its entry.id: a business portfolio id on MM_LITE_TERMS_SIGNED) and each
+ *     changes[].value.metadata.phone_number_id (this
  *     includes the phone id the adapter routes by) — must resolve to the
  *     verified workspace: another workspace → `routing_conflict` (kept, logged
  *     as `ingest.signature_mismatch`); a lookup `error` or `not_found` →
@@ -92,6 +97,8 @@ import {
 	type WebhookSource,
 } from "@repo/queue";
 import {
+	accountLevelInfoWabaId,
+	extractAccountLevelWabaId,
 	extractTemplateLifecycleWabaId,
 	extractUnambiguousPhoneNumberId,
 	isWellFormedMetaSignature,
@@ -284,8 +291,14 @@ type RoutingIds = {
 };
 
 /**
- * Every id a Meta envelope routes by (ADR D-7): each entry[].id (the WABA) and
- * each changes[].value.metadata.phone_number_id, deduplicated.
+ * Every id a Meta envelope routes by (ADR D-7), deduplicated: each
+ * changes[].value.metadata.phone_number_id, each entry[].id (the WABA), and
+ * the value.waba_info.waba_id of an account-level change (#1667, the api's
+ * pick for any account-level field). entry.id is skipped only for an entry
+ * whose every change is an account_update naming its WABA in waba_info: on
+ * MM_LITE_TERMS_SIGNED, entry.id is a business portfolio id, which no channel
+ * carries (it would never resolve). Meta documents entry.id as the WABA for
+ * the other account-level fields, so it is still checked for them.
  */
 const collectRoutingIds = (envelope: {
 	readonly entry: readonly {
@@ -297,10 +310,24 @@ const collectRoutingIds = (envelope: {
 	const wabaIds = new Set<string>();
 	let malformed = false;
 	for (const entry of envelope.entry) {
-		if (typeof entry.id === "string" && entry.id !== "") {
-			wabaIds.add(entry.id);
-		} else {
-			malformed = true;
+		let routesByEntryId = entry.changes.length === 0;
+		for (const change of entry.changes) {
+			const infoWabaId = accountLevelInfoWabaId(change);
+			if (infoWabaId !== undefined) wabaIds.add(infoWabaId);
+			if (
+				infoWabaId === undefined ||
+				String((change as { readonly field?: unknown }).field ?? "") !==
+					"account_update"
+			) {
+				routesByEntryId = true;
+			}
+		}
+		if (routesByEntryId) {
+			if (typeof entry.id === "string" && entry.id !== "") {
+				wabaIds.add(entry.id);
+			} else {
+				malformed = true;
+			}
 		}
 		for (const change of entry.changes) {
 			const value = change.value;
@@ -455,7 +482,14 @@ export const createIngestProcessor = (deps: IngestProcessorDeps) => {
 			}
 			if (isJson) {
 				const earlyPhoneNumberId = extractUnambiguousPhoneNumberId(quickParse);
-				resolvedWabaId = extractTemplateLifecycleWabaId(quickParse);
+				// meta-webhook.ts (#1667): account-level WABAs route only
+				// deliveries without a phone id (a messages batch keeps routing
+				// by its phone); account_update reads value.waba_info.waba_id.
+				resolvedWabaId =
+					extractTemplateLifecycleWabaId(quickParse) ??
+					(earlyPhoneNumberId
+						? undefined
+						: extractAccountLevelWabaId(quickParse));
 				const routed = earlyPhoneNumberId
 					? await lookupWorkspace("phone", earlyPhoneNumberId)
 					: resolvedWabaId
@@ -576,11 +610,13 @@ export const createIngestProcessor = (deps: IngestProcessorDeps) => {
 				});
 			}
 
-			// meta-webhook.ts:669-672.
+			// meta-webhook.ts:761-767 (#1667).
 			const summary = summarizeWebhookEnvelope(payload.data);
 			const phoneNumberId = extractUnambiguousPhoneNumberId(payload.data);
 			const wabaId =
-				resolvedWabaId ?? extractTemplateLifecycleWabaId(payload.data);
+				resolvedWabaId ??
+				extractTemplateLifecycleWabaId(payload.data) ??
+				(phoneNumberId ? undefined : extractAccountLevelWabaId(payload.data));
 			const topic = SAFE_TOPIC.test(summary.topic) ? summary.topic : "other";
 
 			// Step 9 (D-7): every entry WABA id and change phone number id must

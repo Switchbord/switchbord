@@ -44,6 +44,14 @@ const TABLE: ReadonlyArray<
 	[200, "permanent"],
 	[368, "permanent"],
 	[131031, "permanent"],
+	// Marketing Messages API
+	[131055, "permanent"],
+	[132018, "permanent"],
+	[131062, "permanent"],
+	[131063, "permanent"],
+	[134100, "permanent"],
+	[134101, "backoff"],
+	[134102, "permanent"],
 ];
 
 describe("classifyMetaSendError", () => {
@@ -62,6 +70,57 @@ describe("classifyMetaSendError", () => {
 			retryAfterMs: null,
 			label: "business_eligibility_payment",
 		});
+	});
+
+	it("MM API: 134102 (HTTP 500 with a code) is a permanent rejection, not ambiguous", () => {
+		expect(
+			classifyMetaSendError({ code: 134102, httpStatus: 500 }),
+		).toMatchObject({
+			errorClass: "permanent",
+			retryable: false,
+			label: "mm_template_unavailable_not_onboarded",
+		});
+		expect(isAmbiguousMetaHttpFailure({ code: 134102, httpStatus: 500 })).toBe(
+			false,
+		);
+	});
+
+	it("MM API: 134101 (template still syncing) waits ~10 minutes before a retry", () => {
+		expect(
+			classifyMetaSendError({ code: 134101, httpStatus: 400 }),
+		).toMatchObject({
+			errorClass: "backoff",
+			retryable: true,
+			retryAfterMs: 10 * 60_000,
+			label: "mm_template_syncing",
+		});
+	});
+
+	it("MM API: 131009 means 'ad sync incomplete, wait 10 minutes' on /marketing_messages only", () => {
+		expect(
+			classifyMetaSendError({ code: 131009, httpStatus: 400, api: "mm" }),
+		).toMatchObject({
+			errorClass: "backoff",
+			retryable: true,
+			retryAfterMs: 10 * 60_000,
+			label: "mm_ad_sync_incomplete",
+		});
+		for (const api of ["cloud", undefined] as const) {
+			expect(
+				classifyMetaSendError({ code: 131009, httpStatus: 400, api }),
+			).toMatchObject({
+				errorClass: "permanent",
+				label: "parameter_value_invalid",
+			});
+		}
+	});
+
+	it("MM API: other codes classify the same on both endpoints", () => {
+		for (const [code] of TABLE) {
+			expect(classifyMetaSendError({ code, api: "mm" })).toEqual(
+				classifyMetaSendError({ code, api: "cloud" }),
+			);
+		}
 	});
 
 	it("gives 131049 no fast retry", () => {

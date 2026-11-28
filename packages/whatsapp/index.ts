@@ -26,6 +26,19 @@ export {
 	updateMetaFlow,
 	uploadMetaFlowJson,
 } from "./flows";
+// Marketing template routing: Cloud API vs MM API + product_policy
+export type {
+	MarketingProductPolicy,
+	MarketingSendMode,
+	MarketingSendRoute,
+} from "./marketing-send-route";
+export {
+	isMarketingTemplateCategory,
+	MARKETING_SEND_MODES,
+	MM_API_STRICT_NOT_ENABLED,
+	normalizeMarketingSendMode,
+	resolveMarketingSendRoute,
+} from "./marketing-send-route";
 // Media download helper (BORD-342)
 export type { DownloadedMetaMedia } from "./media";
 export {
@@ -131,6 +144,7 @@ export {
 	extractMetaGraphError,
 	isAmbiguousMetaHttpFailure,
 	isPreSendNetworkError,
+	META_MM_SEND_ERROR_OVERRIDES,
 	META_SEND_ERROR_TABLE,
 	resolveMetaSendTimeoutMs,
 } from "./send-errors";

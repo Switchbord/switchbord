@@ -430,6 +430,40 @@ export const accountUpdateBody = (
 		],
 	});
 
+/** A synthetic business portfolio id: digits, never any channel's WABA id. */
+export const syntheticBusinessId = (): string =>
+	`6${randomInt(10 ** 13, 10 ** 14 - 1)}`;
+
+/**
+ * account_update MM_LITE_TERMS_SIGNED as Meta sends it: entry.id is the
+ * business portfolio id, the WABA is in value.waba_info.waba_id.
+ */
+export const mmTermsSignedBody = (input: {
+	readonly businessId: string;
+	readonly wabaId: string;
+}): string =>
+	JSON.stringify({
+		object: "whatsapp_business_account",
+		entry: [
+			{
+				id: input.businessId,
+				time: 1763287200,
+				changes: [
+					{
+						field: "account_update",
+						value: {
+							event: "MM_LITE_TERMS_SIGNED",
+							waba_info: {
+								waba_id: input.wabaId,
+								owner_business_id: input.businessId,
+							},
+						},
+					},
+				],
+			},
+		],
+	});
+
 export const signBytes = (body: Uint8Array | string, secret: string) =>
 	`sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
 
