@@ -226,12 +226,50 @@ class ReviewPlanTest(unittest.TestCase):
 
     def test_oidc_provider_outside_allowlist_fails(self):
         creates = vercel_media_creates()
-        creates[0]["change"]["after"]["url"] = "https://token.actions.githubusercontent.com"
+        creates[0]["change"]["after"]["url"] = "https://gitlab.com"
         self.assert_fail(plan(noop_changes() + creates), "--allow-noop", expect="is not allowlisted")
         creates = vercel_media_creates()
         creates[0]["change"]["after"]["client_id_list"] = ["sts.amazonaws.com"]
         self.assert_fail(plan(noop_changes() + creates), "--allow-noop",
                          expect="OIDC client id 'sts.amazonaws.com' is not allowlisted")
+
+    # GitHub Actions OIDC for worker image deploys (github_worker_deploy.tf).
+    def test_github_worker_deploy_creates_pass(self):
+        self.assert_pass(plan(noop_changes() + github_worker_deploy_creates()), "--allow-noop")
+
+    def test_github_trust_other_ref_or_event_fails(self):
+        for sub in ("repo:Switchbord/switchbord:pull_request",
+                    "repo:Switchbord/switchbord:ref:refs/heads/dev",
+                    "repo:Switchbord/switchbord:environment:production",
+                    "repo:someone-else/switchbord:ref:refs/heads/main"):
+            self.assert_fail(plan(noop_changes() + github_worker_deploy_creates(github_trust(subs=[sub]))),
+                             "--allow-noop", expect=f"allows subject {sub!r}")
+
+    def test_github_trust_wildcard_sub_fails(self):
+        trust = github_trust(sub_operator="StringLike", subs=["repo:Switchbord/switchbord:*"])
+        self.assert_fail(plan(noop_changes() + github_worker_deploy_creates(trust)), "--allow-noop",
+                         expect="matches token.actions.githubusercontent.com:sub with StringLike")
+
+    def test_github_trust_foreign_audience_fails(self):
+        trust = github_trust(aud="https://github.com/Switchbord")
+        self.assert_fail(plan(noop_changes() + github_worker_deploy_creates(trust)), "--allow-noop",
+                         expect="allows audience 'https://github.com/Switchbord'")
+
+    def test_star_resource_for_register_task_definition_fails(self):
+        creates = github_worker_deploy_creates()
+        policy = json.loads(creates[2]["change"]["after"]["policy"])
+        policy["Statement"].append({"Sid": "AnyFamily", "Effect": "Allow", "Action": "ecs:RegisterTaskDefinition", "Resource": "*"})
+        creates[2]["change"]["after"]["policy"] = json.dumps(policy)
+        self.assert_fail(plan(noop_changes() + creates), "--allow-noop",
+                         expect="statement AnyFamily allows Resource '*' for ['ecs:RegisterTaskDefinition']")
+
+    def test_star_resource_beyond_task_definitions_fails(self):
+        creates = github_worker_deploy_creates()
+        policy = json.loads(creates[2]["change"]["after"]["policy"])
+        policy["Statement"].append({"Sid": "TooBroad", "Effect": "Allow", "Action": "ecs:UpdateService", "Resource": "*"})
+        creates[2]["change"]["after"]["policy"] = json.dumps(policy)
+        self.assert_fail(plan(noop_changes() + creates), "--allow-noop",
+                         expect="statement TooBroad allows Resource '*' for ['ecs:UpdateService']")
 
     def test_vercel_media_delete_needs_flag(self):
         deletes = [change(c["address"], c["type"], ["delete"], None) for c in vercel_media_creates()]
@@ -396,6 +434,58 @@ def vercel_media_creates(trust=None):
             "tags": {"Name": "sb12-vercel-media"}}),
         change("aws_iam_role_policy.vercel_media[0]", "aws_iam_role_policy", ["create"], {
             "name": "sb12-vercel-media", "role": "sb12-vercel-media", "policy": VERCEL_MEDIA_POLICY}),
+    ]
+
+
+GITHUB_HOST = "token.actions.githubusercontent.com"
+GITHUB_SUBS = ["repo:Switchbord/switchbord:ref:refs/heads/main"]
+GITHUB_DEPLOY_POLICY = json.dumps({"Version": "2012-10-17", "Statement": [
+    {"Sid": "EcrAuth", "Effect": "Allow", "Action": "ecr:GetAuthorizationToken", "Resource": "*"},
+    {"Sid": "EcrWorkerRepository", "Effect": "Allow",
+     "Action": ["ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:CompleteLayerUpload", "ecr:DescribeImages",
+                "ecr:GetDownloadUrlForLayer", "ecr:InitiateLayerUpload", "ecr:PutImage", "ecr:UploadLayerPart"],
+     "Resource": f"arn:aws:ecr:{REGION}:{ACCOUNT}:repository/sb12-worker"},
+    {"Sid": "DescribeTaskDefinitions", "Effect": "Allow", "Action": "ecs:DescribeTaskDefinition", "Resource": "*"},
+    {"Sid": "RegisterWorkerTaskDefinitions", "Effect": "Allow", "Action": "ecs:RegisterTaskDefinition",
+     "Resource": f"arn:aws:ecs:{REGION}:{ACCOUNT}:task-definition/sb12-worker:*"},
+    {"Sid": "TagWorkerTaskDefinitionsOnRegister", "Effect": "Allow", "Action": "ecs:TagResource",
+     "Resource": f"arn:aws:ecs:{REGION}:{ACCOUNT}:task-definition/sb12-worker:*",
+     "Condition": {"StringEquals": {"ecs:CreateAction": "RegisterTaskDefinition"}}},
+    {"Sid": "DescribeWorkerService", "Effect": "Allow", "Action": "ecs:DescribeServices",
+     "Resource": f"arn:aws:ecs:{REGION}:{ACCOUNT}:service/sb12/sb12-worker"},
+    {"Sid": "UpdateWorkerService", "Effect": "Allow", "Action": "ecs:UpdateService",
+     "Resource": f"arn:aws:ecs:{REGION}:{ACCOUNT}:service/sb12/sb12-worker",
+     "Condition": {"ArnLike": {"ecs:task-definition": f"arn:aws:ecs:{REGION}:{ACCOUNT}:task-definition/sb12-worker:*"},
+                   "BoolIfExists": {"ecs:enable-execute-command": "false"}}},
+    {"Sid": "PassWorkerRoles", "Effect": "Allow", "Action": "iam:PassRole",
+     "Resource": [f"arn:aws:iam::{ACCOUNT}:role/sb12-worker-exec", f"arn:aws:iam::{ACCOUNT}:role/sb12-worker-task"],
+     "Condition": {"StringEquals": {"iam:PassedToService": "ecs-tasks.amazonaws.com"}}},
+]})
+
+
+def github_trust(aud: "str | None" = "sts.amazonaws.com", subs: "list[str] | None" = GITHUB_SUBS,
+                 sub_operator="StringEquals", federated=f"arn:aws:iam::{ACCOUNT}:oidc-provider/{GITHUB_HOST}"):
+    """Trust policy as aws_iam_policy_document renders it (a single value is a string)."""
+    conditions = {}
+    if aud is not None:
+        conditions.setdefault("StringEquals", {})[f"{GITHUB_HOST}:aud"] = aud
+    if subs is not None:
+        conditions.setdefault(sub_operator, {})[f"{GITHUB_HOST}:sub"] = subs[0] if len(subs) == 1 else subs
+    return json.dumps({"Version": "2012-10-17", "Statement": [{
+        "Sid": "GitHubMainWebIdentity", "Effect": "Allow", "Action": "sts:AssumeRoleWithWebIdentity",
+        "Principal": {"Federated": federated}, "Condition": conditions}]})
+
+
+def github_worker_deploy_creates(trust=None):
+    return [
+        change("aws_iam_openid_connect_provider.github", "aws_iam_openid_connect_provider", ["create"], {
+            "url": f"https://{GITHUB_HOST}", "client_id_list": ["sts.amazonaws.com"],
+            "tags": {"Name": "sb12-github-oidc"}}),
+        change("aws_iam_role.github_worker_deploy", "aws_iam_role", ["create"], {
+            "name": "sb12-github-worker-deploy", "assume_role_policy": trust or github_trust(),
+            "max_session_duration": 3600, "tags": {"Name": "sb12-github-worker-deploy"}}),
+        change("aws_iam_role_policy.github_worker_deploy", "aws_iam_role_policy", ["create"], {
+            "name": "sb12-github-worker-deploy", "role": "sb12-github-worker-deploy", "policy": GITHUB_DEPLOY_POLICY}),
     ]
 
 

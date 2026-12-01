@@ -23,6 +23,7 @@ infra/aws/
   scripts/readback.py            post-apply AWS CLI read-back against the spec
   scripts/price_inventory.py     monthly cost estimate from AWS public offer files
   scripts/build-and-push-worker.sh   build Dockerfile.worker at one commit and push it to ECR (A3)
+  scripts/deploy-worker-image.sh     roll the worker service to one ECR image (CI and by hand)
   scripts/review_worker_plan.py  fail-closed review of plans that touch the worker service (A3)
   scripts/readback_worker.py     post-apply read-back of the worker service (A3)
   foundation/                    the foundation root module (S3 backend)
@@ -185,6 +186,40 @@ AWS_PROFILE=switchbord-lab infra/aws/scripts/build-and-push-worker.sh <git-sha> 
 - The commit must be on a remote branch (`--allow-unpushed` overrides). `--no-push` builds only.
 - ECR tags are immutable, so an existing tag is reported and not rebuilt.
 
+### Deploys from CI (every push to main)
+
+`.github/workflows/worker-image.yml` runs on every push to `main` that changes an input of `Dockerfile.worker`. The paths filter lists them: `apps/worker`, the ten workspace packages the Dockerfile copies, the lockfile and workspace manifest, and `tsconfig.json`. The root `package.json` is left out: every release bumps its version, and its dependencies show up in the lockfile. Actions are pinned to commit SHAs. It can also be run by hand on `main` (Actions → Worker image → Run workflow). Each run:
+
+1. Assumes `sb12-github-worker-deploy` through GitHub OIDC (`foundation/github_worker_deploy.tf`). There are no stored AWS keys. Only runs on `refs/heads/main` of `Switchbord/switchbord` can assume the role. It can:
+   - push to `sb12-worker` in ECR;
+   - register `sb12-worker` revisions;
+   - point the `sb12-worker` service at a `sb12-worker` revision (never enabling ECS Exec);
+   - pass the two worker roles to ECS.
+
+   It cannot create, delete or `run-task` anything. IAM cannot stop it from changing the service's desired count or percentages; the script refuses to run unless they are at most 1 and 0 %/100 %, and it changes only the task definition.
+2. Skips the run if the service already runs a newer commit, e.g. on a re-run of an old workflow run.
+3. Builds `Dockerfile.worker` for `linux/amd64` and pushes `sb12-worker:<commit sha>`, unless that tag already exists (tags are immutable).
+4. Runs `scripts/deploy-worker-image.sh <image>`:
+   - It clones the revision the service runs now, changing the image only. If a newer registered revision that is not running differs in more than the image, it logs a warning naming the fields and never deploys that revision.
+   - It refuses unless the service still pins ECS/ROLLING, min 0 % / max 100 % and the circuit breaker.
+   - It registers the revision, updates the service and waits for the rollout to complete. The job fails if ECS rolls back.
+
+Deploys run one at a time, and the newest queued commit wins. The old task drains its in-flight jobs on SIGTERM before the new one starts.
+
+By hand, with the same guarantees: `infra/aws/scripts/build-and-push-worker.sh <sha>`, then `AWS_PROFILE=switchbord-lab infra/aws/scripts/deploy-worker-image.sh <uri>`.
+
+**Terraform after a CI deploy.** CI moves the service to revisions Terraform did not register. Before any plan of this root, pin `worker_image` (in `worker.auto.tfvars`) to the image the service runs:
+
+```sh
+aws ecs describe-task-definition --task-definition "$(aws ecs describe-services --cluster sb12 \
+  --services sb12-worker --query 'services[0].taskDefinition' --output text)" \
+  --query 'taskDefinition.containerDefinitions[0].image' --output text
+```
+
+- With a stale pin, the plan moves the service back to the old image. `review_plan.py` fails that unexpected `aws_ecs_service.worker` update, so it never applies silently.
+- With the current pin, Terraform registers an identical revision and moves the service to it: one worker restart.
+- A `worker_env` or secret-key change made through Terraform is rolled out by that apply: Terraform registers the revision and moves the service to it. Later CI deploys copy it, because they clone the running revision.
+
 ### Start, deploy, stop
 
 Fill `sb12/worker/env` first (section 4) with every key in `worker_secret_keys`. Before the first start, confirm that no other copy of the worker runs anywhere (Railway deleted or scaled to 0). ECS max 100 % only prevents overlap inside this service. Never `aws ecs run-task` the `sb12-worker` family. Then, from `infra/aws/foundation`:
@@ -209,7 +244,7 @@ python3 ../scripts/readback_worker.py $E/worker-start-outputs.json $E/worker-sta
 - **Health check.** `worker_desired_count = 1` without `worker_health_check` fails the plan (precondition) and the review. Without a health check, the circuit breaker counts a task that reached RUNNING as healthy.
 - **First start.** If the first revision fails to start, the circuit breaker rolls back to the revision that was live before (today the af4517b image, absent from ECR). The service then stays at 0 running: fail-safe, but no recovery. After any ECS rollback the next plan shows service drift and the review fails it. The read-back also fails, on `svc.task_definition`. Stop (below), fix the image, then deploy again.
 - **Storage flip.** Change `STORAGE_PRIVATE_MEDIA` (and `STORAGE_LEGACY_PUBLIC_URLS`, if app and api set it) in the same rollout as app and api; see the PR #1605 switch sequence. The worker needs an image built from main at `ce97a8d5` or later, which knows `aws_s3`.
-- **Deploy a new image:** the same flow with the new `IMAGE`. The plan registers a new revision and updates the service. ECS stops the old task, then starts the new one. The circuit breaker rolls back a revision whose tasks fail to start.
+- **Deploy a new image:** CI does this on every push to main (above). Through Terraform, use the same flow with the new `IMAGE`. The plan registers a new revision and updates the service. ECS stops the old task, then starts the new one. The circuit breaker rolls back a revision whose tasks fail to start.
 - **Stop (rollback):** the same flow with `-var worker_desired_count=0`. Review with `--expect-desired 0`, then read back with `--expect-desired 0`. The read-back ignores tasks that ECS still lists as STOPPED.
 - **Emergency stop, outside Terraform:** `aws ecs update-service --cluster sb12 --service sb12-worker --desired-count 0`. Then re-plan with `worker_desired_count=0` so the state matches.
 - **Previous image:** re-plan with the previous `worker_image`, or run `aws ecs update-service --cluster sb12 --service sb12-worker --task-definition sb12-worker:<n>` and then re-plan.

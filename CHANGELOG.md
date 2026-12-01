@@ -2,6 +2,14 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.228 — 2026-12-01
+
+### Infrastructure
+
+- The worker on AWS (ECS `sb12-worker`) now deploys itself. Every push to main that changes the worker or a package it uses builds its image, pushes it to ECR and rolls the ECS service to it. The old worker finishes its in-flight jobs before the new one starts, and ECS rolls back a version that fails its health check (`.github/workflows/worker-image.yml`, `infra/aws/scripts/deploy-worker-image.sh`).
+- GitHub Actions reaches AWS through OIDC with a narrow role, `sb12-github-worker-deploy`: only runs on main of this repository, worker image and worker service only, no stored keys. `infra/aws/foundation/github_worker_deploy.tf` codifies it, and its import blocks adopt the role and provider created on 2026-12-01. The plan gate (`review_plan.py`) allowlists exactly that issuer and subject.
+- The ECS worker moved from the 2026-11-17 build (about v0.18.156) to v0.18.227. It is the first deploy made with the new script.
+
 ## v0.18.227 — 2026-11-28
 
 ### Fixed

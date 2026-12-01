@@ -17,14 +17,15 @@ Reads `terraform show -json PLAN` output and refuses (exit 1) unless:
     Organizations, public RDS), no secret-bearing attributes, no ingress from 0.0.0.0/0 or
     ::/0, and managed-policy attachments only from ALLOWED_POLICY_ARNS;
   * every IAM/bucket policy that is known at plan time has no wildcard Allow actions and
-    uses Resource "*" only for ecr:GetAuthorizationToken. An empty policy ("" or "{}", as the
+    uses Resource "*" only for WILDCARD_RESOURCE_ACTIONS (ecr:GetAuthorizationToken,
+    ecs:DescribeTaskDefinition: no resource-level permissions in IAM). An empty policy ("" or "{}", as the
     provider stores "no resource policy") counts as absent. Policies whose JSON is only
     known after apply are listed for the post-apply read-back;
   * web-identity federation is exact (BORD-1109): an OIDC provider must be allowlisted in
     ALLOWED_OIDC_PROVIDERS with allowlisted client ids only, and every trust statement that allows
     sts:AssumeRoleWithWebIdentity must federate an allowlisted provider of this account and pin
     both `<issuer>:aud` (an allowlisted audience) and `<issuer>:sub` (allowlisted subjects only,
-    ALLOWED_OIDC_SUBJECTS: Production) with StringEquals. Any other operator on those claims
+    ALLOWED_OIDC_SUBJECTS: Vercel Production, GitHub main) with StringEquals. Any other operator on those claims
     (StringLike, ...IfExists, ForAnyValue:...), a `*`/`?` in a value or a `$` (policy variable,
     e.g. `${<issuer>:sub}`, which equals every token's own claim) fails;
   * Lambda ingress is scoped (BORD-1110, ADR q §11). API Gateway v2 integrations and routes and
@@ -108,7 +109,10 @@ SERVICE_PRINCIPAL = re.compile(r"^[a-z0-9][a-z0-9.-]*\.amazonaws\.com$")
 POLICY_KEYS = ("policy", "assume_role_policy")
 EMPTY_POLICIES = (None, "", "{}")
 SECRET_KEYS = ("master_password", "master_password_wo", "secret_string", "secret_binary", "password")
-WILDCARD_RESOURCE_ACTIONS = {"ecr:GetAuthorizationToken"}
+# Actions with no resource-level permissions in IAM: Resource "*" is the only form they take
+# (AWS service reference). ecs:DescribeTaskDefinition is read-only, for sb12-github-worker-deploy
+# (github_worker_deploy.tf).
+WILDCARD_RESOURCE_ACTIONS = {"ecr:GetAuthorizationToken", "ecs:DescribeTaskDefinition"}
 ALLOWED_POLICY_ARNS = {"arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"}
 OPEN_CIDRS = {"0.0.0.0/0", "::/0"}
 RESTORE_HOST_ADDRESSES = {
@@ -118,17 +122,24 @@ RESTORE_HOST_ADDRESSES = {
     "aws_iam_role_policy.restore[0]",
     "aws_iam_role_policy_attachment.restore_ssm[0]",
 }
-# Web-identity issuers this root may trust (issuer host/path -> allowed audiences). Vercel team
-# issuer of the "switchbord" team (vercel_media_access.tf). Extend in code, through review.
-ALLOWED_OIDC_PROVIDERS = {"oidc.vercel.com/switchbord": {"https://vercel.com/switchbord"}}
-# Exact subjects each issuer may be trusted for: Production of switchbord-api and switchbord-app
-# only (vercel_media_access.tf). Preview, development, custom environments and other projects
-# fail the gate. Extend in code, through review, together with the .tf.
+# Web-identity issuers this root may trust (issuer host/path -> allowed audiences): the Vercel
+# team issuer of the "switchbord" team (vercel_media_access.tf) and GitHub Actions
+# (github_worker_deploy.tf). Extend in code, through review.
+ALLOWED_OIDC_PROVIDERS = {
+    "oidc.vercel.com/switchbord": {"https://vercel.com/switchbord"},
+    "token.actions.githubusercontent.com": {"sts.amazonaws.com"},
+}
+# Exact subjects each issuer may be trusted for. Vercel: Production of switchbord-api and
+# switchbord-app only (vercel_media_access.tf). Preview, development, custom environments and
+# other projects fail the gate. GitHub: runs on main of Switchbord/switchbord only
+# (github_worker_deploy.tf). Pull requests, other branches, tags, environments and other
+# repositories fail the gate. Extend in code, through review, together with the .tf.
 ALLOWED_OIDC_SUBJECTS = {
     "oidc.vercel.com/switchbord": {
         "owner:switchbord:project:switchbord-api:environment:production",
         "owner:switchbord:project:switchbord-app:environment:production",
     },
+    "token.actions.githubusercontent.com": {"repo:Switchbord/switchbord:ref:refs/heads/main"},
 }
 OIDC_PROVIDER_ARN_PREFIX = f"arn:aws:iam::{EXPECTED_ACCOUNT}:oidc-provider/"
 WEB_IDENTITY_ACTION = "sts:assumerolewithwebidentity"
