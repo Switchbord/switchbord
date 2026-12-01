@@ -7,9 +7,13 @@ name: Worker image
 # AWS access is GitHub OIDC -> sb12-github-worker-deploy (infra/aws/foundation/github_worker_deploy.tf),
 # which only runs on main of this repository can assume. There are no stored AWS keys.
 #
-# The paths below are the COPY sources of Dockerfile.worker. Keep them in sync when the worker
-# gains a workspace dependency. Run it by hand (Actions -> Worker image -> Run workflow, on
-# main) to redeploy main's head, e.g. after a Terraform worker_env change.
+# The paths below are the COPY sources of Dockerfile.worker, except the root package.json.
+# Every release bumps its version, and its overrides and dependencies show up in
+# pnpm-lock.yaml. Keep the list in sync when the worker gains a workspace dependency. Run the
+# workflow by hand (Actions -> Worker image -> Run workflow, on main) to rebuild and redeploy
+# main's head.
+#
+# Actions are pinned to commit SHAs: this job holds AWS credentials that can deploy production.
 
 on:
   push:
@@ -18,7 +22,6 @@ on:
     paths:
       - Dockerfile.worker
       - .dockerignore
-      - package.json
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
       - tsconfig.json
@@ -47,6 +50,11 @@ concurrency:
   group: worker-image-deploy
   cancel-in-progress: false
 
+defaults:
+  run:
+    # bash -eo pipefail: a failing command anywhere in a pipeline fails the step.
+    shell: bash
+
 env:
   AWS_REGION: eu-south-1
   REGISTRY: 311011099108.dkr.ecr.eu-south-1.amazonaws.com
@@ -61,40 +69,59 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          # Full history: the guard below asks git whether the running image's commit is newer.
+          fetch-depth: 0
           persist-credentials: false
 
       - name: AWS credentials (GitHub OIDC)
-        uses: aws-actions/configure-aws-credentials@v6
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ env.ROLE_ARN }}
           role-session-name: worker-image-${{ github.run_id }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Image tag
+      - name: Plan
         id: image
         run: |
           echo "uri=${REGISTRY}/${REPOSITORY}:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+          # Never move the worker backwards. For example, a re-run of an old workflow run while
+          # a newer commit is live is skipped.
+          running_td="$(aws ecs describe-services --cluster sb12 --services sb12-worker \
+            --query 'services[0].taskDefinition' --output text)"
+          running_image="$(aws ecs describe-task-definition --task-definition "$running_td" \
+            --query 'taskDefinition.containerDefinitions[0].image' --output text)"
+          running_sha="${running_image##*:}"
+          echo "Running: ${running_td##*/} (${running_sha})"
+          if [[ "$running_sha" != "$GITHUB_SHA" ]] && git cat-file -e "${running_sha}^{commit}" 2>/dev/null \
+            && git merge-base --is-ancestor "$GITHUB_SHA" "$running_sha"; then
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::The worker already runs ${running_sha}, which is newer than ${GITHUB_SHA}; nothing to do."
+            exit 0
+          fi
+          echo "deploy=true" >> "$GITHUB_OUTPUT"
+
           # ECR tags are immutable: a commit that already has an image is not rebuilt.
           if aws ecr describe-images --repository-name "$REPOSITORY" --image-ids "imageTag=${GITHUB_SHA}" >/dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "build=false" >> "$GITHUB_OUTPUT"
             echo "sb12-worker:${GITHUB_SHA} is already in ECR; skipping the build."
           else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "build=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: ECR login
-        if: steps.image.outputs.exists == 'false'
-        uses: aws-actions/amazon-ecr-login@v2
+        if: steps.image.outputs.build == 'true'
+        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
 
       - name: Set up Buildx
-        if: steps.image.outputs.exists == 'false'
-        uses: docker/setup-buildx-action@v4
+        if: steps.image.outputs.build == 'true'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Build and push
-        if: steps.image.outputs.exists == 'false'
-        uses: docker/build-push-action@v7
+        if: steps.image.outputs.build == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: Dockerfile.worker
@@ -111,9 +138,13 @@ jobs:
 
       - name: Roll sb12-worker
         id: deploy
+        if: steps.image.outputs.deploy == 'true'
+        env:
+          IMAGE: ${{ steps.image.outputs.uri }}
         run: |
-          revision="$(infra/aws/scripts/deploy-worker-image.sh "${{ steps.image.outputs.uri }}" | tail -n 1)"
-          echo "revision=${revision}" >> "$GITHUB_OUTPUT"
+          # No pipe: the script's own exit status fails this step on a refusal, rollback or timeout.
+          out="$(infra/aws/scripts/deploy-worker-image.sh "$IMAGE")"
+          echo "revision=${out##*$'\n'}" >> "$GITHUB_OUTPUT"
 
       - name: Summary
         if: always()
@@ -121,7 +152,7 @@ jobs:
           {
             echo "### Worker image"
             echo "- Commit: \`${GITHUB_SHA}\`"
-            echo "- Image: \`${{ steps.image.outputs.uri }}\` (built this run: ${{ steps.image.outputs.exists == 'false' }})"
+            echo "- Image: \`${{ steps.image.outputs.uri }}\` (built this run: ${{ steps.image.outputs.build == 'true' }})"
             echo "- Task definition: \`${{ steps.deploy.outputs.revision || 'not deployed' }}\`"
             echo "- Deploy step: ${{ steps.deploy.outcome }}"
           } >> "$GITHUB_STEP_SUMMARY"

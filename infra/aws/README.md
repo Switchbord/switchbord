@@ -188,12 +188,19 @@ AWS_PROFILE=switchbord-lab infra/aws/scripts/build-and-push-worker.sh <git-sha> 
 
 ### Deploys from CI (every push to main)
 
-`.github/workflows/worker-image.yml` runs on every push to `main` that changes an input of `Dockerfile.worker`. The paths filter lists them: `apps/worker`, the ten workspace packages the Dockerfile copies, the root manifests and the lockfile. It can also be run by hand on `main` (Actions → Worker image → Run workflow). Each run:
+`.github/workflows/worker-image.yml` runs on every push to `main` that changes an input of `Dockerfile.worker`. The paths filter lists them: `apps/worker`, the ten workspace packages the Dockerfile copies, the lockfile and workspace manifest, and `tsconfig.json`. The root `package.json` is left out: every release bumps its version, and its dependencies show up in the lockfile. Actions are pinned to commit SHAs. It can also be run by hand on `main` (Actions → Worker image → Run workflow). Each run:
 
-1. Assumes `sb12-github-worker-deploy` through GitHub OIDC (`foundation/github_worker_deploy.tf`). There are no stored AWS keys. Only runs on `refs/heads/main` of `Switchbord/switchbord` can assume the role. It can push to `sb12-worker` in ECR, register task definitions, describe and update the `sb12-worker` service, and pass the two worker roles to ECS. It cannot create, delete or `run-task` anything.
-2. Builds `Dockerfile.worker` for `linux/amd64` and pushes `sb12-worker:<commit sha>`, unless that tag already exists (tags are immutable).
-3. Runs `scripts/deploy-worker-image.sh <image>`:
-   - It clones the newest ACTIVE revision of the `sb12-worker` family, changing the image only. It refuses if any other container field would change.
+1. Assumes `sb12-github-worker-deploy` through GitHub OIDC (`foundation/github_worker_deploy.tf`). There are no stored AWS keys. Only runs on `refs/heads/main` of `Switchbord/switchbord` can assume the role. It can:
+   - push to `sb12-worker` in ECR;
+   - register `sb12-worker` revisions;
+   - point the `sb12-worker` service at a `sb12-worker` revision (never enabling ECS Exec);
+   - pass the two worker roles to ECS.
+
+   It cannot create, delete or `run-task` anything. IAM cannot stop it from changing the service's desired count or percentages; the script refuses to run unless they are at most 1 and 0 %/100 %, and it changes only the task definition.
+2. Skips the run if the service already runs a newer commit, e.g. on a re-run of an old workflow run.
+3. Builds `Dockerfile.worker` for `linux/amd64` and pushes `sb12-worker:<commit sha>`, unless that tag already exists (tags are immutable).
+4. Runs `scripts/deploy-worker-image.sh <image>`:
+   - It clones the revision the service runs now, changing the image only. If a newer registered revision that is not running differs in more than the image, it logs a warning naming the fields and never deploys that revision.
    - It refuses unless the service still pins ECS/ROLLING, min 0 % / max 100 % and the circuit breaker.
    - It registers the revision, updates the service and waits for the rollout to complete. The job fails if ECS rolls back.
 
@@ -211,7 +218,7 @@ aws ecs describe-task-definition --task-definition "$(aws ecs describe-services 
 
 - With a stale pin, the plan moves the service back to the old image. `review_plan.py` fails that unexpected `aws_ecs_service.worker` update, so it never applies silently.
 - With the current pin, Terraform registers an identical revision and moves the service to it: one worker restart.
-- A `worker_env` or secret-key change made through Terraform reaches the running worker on the next CI deploy, because the deploy script clones the newest revision. Run the workflow by hand to roll it out at once.
+- A `worker_env` or secret-key change made through Terraform is rolled out by that apply: Terraform registers the revision and moves the service to it. Later CI deploys copy it, because they clone the running revision.
 
 ### Start, deploy, stop
 

@@ -255,6 +255,14 @@ class ReviewPlanTest(unittest.TestCase):
         self.assert_fail(plan(noop_changes() + github_worker_deploy_creates(trust)), "--allow-noop",
                          expect="allows audience 'https://github.com/Switchbord'")
 
+    def test_star_resource_for_register_task_definition_fails(self):
+        creates = github_worker_deploy_creates()
+        policy = json.loads(creates[2]["change"]["after"]["policy"])
+        policy["Statement"].append({"Sid": "AnyFamily", "Effect": "Allow", "Action": "ecs:RegisterTaskDefinition", "Resource": "*"})
+        creates[2]["change"]["after"]["policy"] = json.dumps(policy)
+        self.assert_fail(plan(noop_changes() + creates), "--allow-noop",
+                         expect="statement AnyFamily allows Resource '*' for ['ecs:RegisterTaskDefinition']")
+
     def test_star_resource_beyond_task_definitions_fails(self):
         creates = github_worker_deploy_creates()
         policy = json.loads(creates[2]["change"]["after"]["policy"])
@@ -437,13 +445,18 @@ GITHUB_DEPLOY_POLICY = json.dumps({"Version": "2012-10-17", "Statement": [
      "Action": ["ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:CompleteLayerUpload", "ecr:DescribeImages",
                 "ecr:GetDownloadUrlForLayer", "ecr:InitiateLayerUpload", "ecr:PutImage", "ecr:UploadLayerPart"],
      "Resource": f"arn:aws:ecr:{REGION}:{ACCOUNT}:repository/sb12-worker"},
-    {"Sid": "TaskDefinitions", "Effect": "Allow",
-     "Action": ["ecs:DescribeTaskDefinition", "ecs:RegisterTaskDefinition"], "Resource": "*"},
+    {"Sid": "DescribeTaskDefinitions", "Effect": "Allow", "Action": "ecs:DescribeTaskDefinition", "Resource": "*"},
+    {"Sid": "RegisterWorkerTaskDefinitions", "Effect": "Allow", "Action": "ecs:RegisterTaskDefinition",
+     "Resource": f"arn:aws:ecs:{REGION}:{ACCOUNT}:task-definition/sb12-worker:*"},
     {"Sid": "TagWorkerTaskDefinitionsOnRegister", "Effect": "Allow", "Action": "ecs:TagResource",
      "Resource": f"arn:aws:ecs:{REGION}:{ACCOUNT}:task-definition/sb12-worker:*",
      "Condition": {"StringEquals": {"ecs:CreateAction": "RegisterTaskDefinition"}}},
-    {"Sid": "WorkerService", "Effect": "Allow", "Action": ["ecs:DescribeServices", "ecs:UpdateService"],
+    {"Sid": "DescribeWorkerService", "Effect": "Allow", "Action": "ecs:DescribeServices",
      "Resource": f"arn:aws:ecs:{REGION}:{ACCOUNT}:service/sb12/sb12-worker"},
+    {"Sid": "UpdateWorkerService", "Effect": "Allow", "Action": "ecs:UpdateService",
+     "Resource": f"arn:aws:ecs:{REGION}:{ACCOUNT}:service/sb12/sb12-worker",
+     "Condition": {"ArnLike": {"ecs:task-definition": f"arn:aws:ecs:{REGION}:{ACCOUNT}:task-definition/sb12-worker:*"},
+                   "BoolIfExists": {"ecs:enable-execute-command": "false"}}},
     {"Sid": "PassWorkerRoles", "Effect": "Allow", "Action": "iam:PassRole",
      "Resource": [f"arn:aws:iam::{ACCOUNT}:role/sb12-worker-exec", f"arn:aws:iam::{ACCOUNT}:role/sb12-worker-task"],
      "Condition": {"StringEquals": {"iam:PassedToService": "ecs-tasks.amazonaws.com"}}},

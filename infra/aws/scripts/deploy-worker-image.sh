@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Roll the sb12-worker ECS service to one image (lab account, eu-south-1).
 #
-# Clones the newest ACTIVE revision of the sb12-worker task definition family, changes
-# only the worker container's image, registers that as a new revision, points the
-# service at it and waits until ECS reports the rollout COMPLETED. If the deployment
-# circuit breaker rolls back, the script exits non-zero.
+# Clones the revision the service runs now, changes only the worker container's image,
+# registers that as a new revision, points the service at it and waits until ECS reports
+# the rollout COMPLETED. If the deployment circuit breaker rolls back, the script exits
+# non-zero.
 # Used by .github/workflows/worker-image.yml on every relevant push to main, and by hand.
 #
 # Usage: infra/aws/scripts/deploy-worker-image.sh <image-uri>
@@ -14,13 +14,15 @@
 #      AWS_REGION (must be eu-south-1), DEPLOY_TIMEOUT_SECONDS (default 1200).
 #
 # Guarantees:
-#   * Only the image changes. The new revision keeps roles, environment, secrets, health
-#     check, logging, stopTimeout, cpu/memory and platform of the newest revision.
-#     Container definitions that differ in anything but `image` are refused.
-#     "Newest revision" means a Terraform `worker_env` change rolls out on the next deploy.
+#   * Only the image changes. The new revision copies everything else from the running
+#     revision: roles, environment, secrets, health check, logging, stopTimeout, cpu/memory
+#     and platform. A newer registered revision that is not running is never deployed,
+#     e.g. one ECS rolled back from. If it differs in more than the image, the script logs
+#     the fields. Terraform rolls out its own revisions (worker_env changes) when it applies.
 #   * No overlap. The script refuses to deploy unless the service still pins the ECS
-#     controller, the ROLLING strategy and min 0 % / max 100 %, so the old task stops
-#     before the new one starts. The worker drains in-flight jobs on SIGTERM.
+#     controller, the ROLLING strategy, min 0 % / max 100 % and at most one task. The old
+#     task stops before the new one starts, and the worker drains in-flight jobs on SIGTERM.
+#     The update changes only the task definition. Count and percentages stay as they are.
 #   * The tag must already exist in ECR before the service is touched.
 #   * Idempotent. If the service already runs this image, with the rollout complete,
 #     nothing changes.
@@ -111,9 +113,10 @@ DIGEST="$(aws_cli ecr describe-images --repository-name "$REPOSITORY" --image-id
 [[ "$DIGEST" == sha256:* ]] || die "tag ${TAG} is not in ECR ${REPOSITORY}; build and push it first"
 log "image ${TAG} is in ECR (${DIGEST})"
 
-# 3. Clone the newest revision of the family with only the image changed.
-aws_cli ecs describe-task-definition --task-definition "$FAMILY" --include TAGS --output json >"$WORK_DIR/latest.json"
-TEMPLATE_TD="$(python3 - "$WORK_DIR/latest.json" "$IMAGE" "$WORK_DIR/register.json" <<'PY'
+# 3. Clone the running revision with only the image changed.
+aws_cli ecs describe-task-definition --task-definition "$CURRENT_TD" --include TAGS --output json >"$WORK_DIR/running.json"
+aws_cli ecs describe-task-definition --task-definition "$FAMILY" --output json >"$WORK_DIR/newest.json"
+TEMPLATE_TD="$(python3 - "$WORK_DIR/running.json" "$IMAGE" "$WORK_DIR/register.json" "$WORK_DIR/newest.json" <<'PY'
 import copy, json, sys
 doc = json.load(open(sys.argv[1]))
 image, out = sys.argv[2], sys.argv[3]
@@ -123,10 +126,24 @@ if len(containers) != 1:
     sys.exit(f"expected one container in {td['taskDefinitionArn']}, found {len(containers)}")
 new_containers = copy.deepcopy(containers)
 new_containers[0]["image"] = image
-for before, after in zip(containers, new_containers):
-    changed = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))
-    if changed not in ([], ["image"]):
-        sys.exit(f"refusing: container fields other than image would change: {changed}")
+
+# Report (never deploy) a newer registered revision that differs from the running one in
+# more than the image: an un-rolled-out Terraform change, or a revision ECS rolled back from.
+newest = json.load(open(sys.argv[4]))["taskDefinition"]
+if newest["revision"] != td["revision"]:
+    def shape(t):
+        c = dict(t["containerDefinitions"][0]); c.pop("image", None)
+        top = {k: v for k, v in t.items() if k not in (
+            "containerDefinitions", "taskDefinitionArn", "revision", "status", "registeredAt",
+            "registeredBy", "deregisteredAt", "requiresAttributes", "compatibilities")}
+        return c, top
+    (nc, nt), (rc, rt) = shape(newest), shape(td)
+    fields = sorted({f"container.{k}" for k in set(nc) | set(rc) if nc.get(k) != rc.get(k)}
+                    | {k for k in set(nt) | set(rt) if nt.get(k) != rt.get(k)})
+    if fields:
+        print(f"[deploy-worker-image] WARNING: newest revision {newest['family']}:{newest['revision']} is not "
+              f"running and differs from the running {td['family']}:{td['revision']} in {fields}; "
+              "it is not deployed (this deploy copies the running revision)", file=sys.stderr)
 keep = (
     "family", "taskRoleArn", "executionRoleArn", "networkMode", "volumes", "placementConstraints",
     "requiresCompatibilities", "cpu", "memory", "pidMode", "ipcMode", "proxyConfiguration",
@@ -134,9 +151,9 @@ keep = (
 )
 register = {k: td[k] for k in keep if k in td}
 register["containerDefinitions"] = new_containers
-tags = doc.get("tags") or []
-if tags:
-    register["tags"] = tags
+# Same tags as the running revision, except that this revision is not Terraform's.
+tags = [t for t in (doc.get("tags") or []) if t.get("key") != "ManagedBy"]
+register["tags"] = tags + [{"key": "ManagedBy", "value": "deploy-worker-image"}]
 json.dump(register, open(out, "w"))
 print(td["taskDefinitionArn"])
 PY
@@ -173,11 +190,16 @@ PY
 	log "$state"
 	case "$state" in
 	COMPLETED*)
-		log "rollout complete: ${SERVICE} runs ${NEW_TD##*/} (${TAG})"
+		if [[ "$DESIRED" -eq 0 ]]; then
+			log "service points at ${NEW_TD##*/} (${TAG}), but desired count is 0: no task runs it until the service is scaled up"
+		else
+			log "rollout complete: ${SERVICE} runs ${NEW_TD##*/} (${TAG})"
+		fi
 		printf '%s\n' "$NEW_TD"
 		exit 0
 		;;
-	FAILED* | GONE*) die "rollout of ${NEW_TD##*/} did not complete (${state}); ECS rolled back. Check /sb12/worker logs." ;;
+	FAILED*) die "rollout of ${NEW_TD##*/} failed (${state}); the circuit breaker rolls back. Check /sb12/worker logs." ;;
+	GONE*) die "deployment of ${NEW_TD##*/} was replaced (${state}): a rollback or another deploy. Check the service events." ;;
 	esac
 done
 die "timed out after ${TIMEOUT}s waiting for ${NEW_TD##*/}; the deployment may still be in progress"

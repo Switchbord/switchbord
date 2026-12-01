@@ -17,14 +17,15 @@ Reads `terraform show -json PLAN` output and refuses (exit 1) unless:
     Organizations, public RDS), no secret-bearing attributes, no ingress from 0.0.0.0/0 or
     ::/0, and managed-policy attachments only from ALLOWED_POLICY_ARNS;
   * every IAM/bucket policy that is known at plan time has no wildcard Allow actions and
-    uses Resource "*" only for ecr:GetAuthorizationToken. An empty policy ("" or "{}", as the
+    uses Resource "*" only for WILDCARD_RESOURCE_ACTIONS (ecr:GetAuthorizationToken,
+    ecs:DescribeTaskDefinition: no resource-level permissions in IAM). An empty policy ("" or "{}", as the
     provider stores "no resource policy") counts as absent. Policies whose JSON is only
     known after apply are listed for the post-apply read-back;
   * web-identity federation is exact (BORD-1109): an OIDC provider must be allowlisted in
     ALLOWED_OIDC_PROVIDERS with allowlisted client ids only, and every trust statement that allows
     sts:AssumeRoleWithWebIdentity must federate an allowlisted provider of this account and pin
     both `<issuer>:aud` (an allowlisted audience) and `<issuer>:sub` (allowlisted subjects only,
-    ALLOWED_OIDC_SUBJECTS: Production) with StringEquals. Any other operator on those claims
+    ALLOWED_OIDC_SUBJECTS: Vercel Production, GitHub main) with StringEquals. Any other operator on those claims
     (StringLike, ...IfExists, ForAnyValue:...), a `*`/`?` in a value or a `$` (policy variable,
     e.g. `${<issuer>:sub}`, which equals every token's own claim) fails;
   * Lambda ingress is scoped (BORD-1110, ADR q §11). API Gateway v2 integrations and routes and
@@ -108,11 +109,10 @@ SERVICE_PRINCIPAL = re.compile(r"^[a-z0-9][a-z0-9.-]*\.amazonaws\.com$")
 POLICY_KEYS = ("policy", "assume_role_policy")
 EMPTY_POLICIES = (None, "", "{}")
 SECRET_KEYS = ("master_password", "master_password_wo", "secret_string", "secret_binary", "password")
-# Actions with no resource-level permissions in IAM: Resource "*" is the only form they take.
-# The two ECS task-definition actions are for sb12-github-worker-deploy (github_worker_deploy.tf).
-# A registered revision runs only with roles the caller may pass, and that role's PassRole is
-# pinned to the two worker roles.
-WILDCARD_RESOURCE_ACTIONS = {"ecr:GetAuthorizationToken", "ecs:DescribeTaskDefinition", "ecs:RegisterTaskDefinition"}
+# Actions with no resource-level permissions in IAM: Resource "*" is the only form they take
+# (AWS service reference). ecs:DescribeTaskDefinition is read-only, for sb12-github-worker-deploy
+# (github_worker_deploy.tf).
+WILDCARD_RESOURCE_ACTIONS = {"ecr:GetAuthorizationToken", "ecs:DescribeTaskDefinition"}
 ALLOWED_POLICY_ARNS = {"arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"}
 OPEN_CIDRS = {"0.0.0.0/0", "::/0"}
 RESTORE_HOST_ADDRESSES = {

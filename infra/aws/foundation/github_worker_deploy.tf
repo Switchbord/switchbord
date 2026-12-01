@@ -92,12 +92,16 @@ resource "aws_iam_role" "github_worker_deploy" {
   depends_on = [aws_iam_openid_connect_provider.github]
 }
 
-# What deploy-worker-image.sh and the image build need, and nothing else:
+# What deploy-worker-image.sh and the image build need, and nothing else (resource types and
+# condition keys per the AWS service reference, servicereference .../v1/ecs/ecs.json, 2026-12-01):
 # - ECR push/pull on sb12-worker only. GetAuthorizationToken has no resource-level permissions.
-# - Task definitions: Describe and Register have no resource-level permissions. Registering
-#   with tags needs TagResource, limited here to the sb12-worker family at create time.
-# - The sb12-worker service only: describe and update. No CreateService, DeleteService or
-#   RunTask, so the role can neither start a second copy nor remove the service.
+# - DescribeTaskDefinition has no resource-level permissions. RegisterTaskDefinition and
+#   TagResource-at-register are limited to the sb12-worker family.
+# - UpdateService on the sb12-worker service only, to a sb12-worker revision, and never
+#   enabling ECS Exec. No CreateService, DeleteService or RunTask.
+#   UpdateService can still set the desired count or the deployment percentages, because IAM
+#   has no condition key for either. deploy-worker-image.sh refuses to run unless they are
+#   1 (or 0) and 0 %/100 %, and it changes only the task definition.
 # - PassRole for the two worker roles, to ECS tasks only. Registering a revision with these
 #   roles requires it.
 data "aws_iam_policy_document" "github_worker_deploy" {
@@ -125,10 +129,17 @@ data "aws_iam_policy_document" "github_worker_deploy" {
   }
 
   statement {
-    sid       = "TaskDefinitions"
+    sid       = "DescribeTaskDefinitions"
     effect    = "Allow"
-    actions   = ["ecs:DescribeTaskDefinition", "ecs:RegisterTaskDefinition"]
+    actions   = ["ecs:DescribeTaskDefinition"]
     resources = ["*"]
+  }
+
+  statement {
+    sid       = "RegisterWorkerTaskDefinitions"
+    effect    = "Allow"
+    actions   = ["ecs:RegisterTaskDefinition"]
+    resources = [local.worker_task_definition_arns]
   }
 
   statement {
@@ -145,10 +156,29 @@ data "aws_iam_policy_document" "github_worker_deploy" {
   }
 
   statement {
-    sid       = "WorkerService"
+    sid       = "DescribeWorkerService"
     effect    = "Allow"
-    actions   = ["ecs:DescribeServices", "ecs:UpdateService"]
+    actions   = ["ecs:DescribeServices"]
     resources = [local.worker_service_arn]
+  }
+
+  statement {
+    sid       = "UpdateWorkerService"
+    effect    = "Allow"
+    actions   = ["ecs:UpdateService"]
+    resources = [local.worker_service_arn]
+
+    condition {
+      test     = "ArnLike"
+      variable = "ecs:task-definition"
+      values   = [local.worker_task_definition_arns]
+    }
+
+    condition {
+      test     = "BoolIfExists"
+      variable = "ecs:enable-execute-command"
+      values   = ["false"]
+    }
   }
 
   statement {
