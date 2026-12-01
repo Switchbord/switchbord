@@ -1440,3 +1440,32 @@ describe("inbox client fetches (frontend audit #2, #7, #8)", {
 		dexieWrite.mockRestore();
 	});
 });
+
+describe("InboxWorkspace mark as unread", { timeout: 60_000 }, () => {
+	it("closing the chat after Mark as unread does not mark it read again", async () => {
+		const { conversations } = await mountInbox({ count: 20 });
+		const open = conversations[0]?.id;
+		expect(open).toBeDefined();
+		const before = fetchCalls.length;
+
+		const trigger = screen.getAllByRole("button", {
+			name: messages.inbox.actions.ariaLabel,
+		})[0];
+		expect(trigger).toBeDefined();
+		act(() => {
+			fireEvent.keyDown(trigger as HTMLElement, { key: "Enter" });
+		});
+		act(() => {
+			fireEvent.click(screen.getByRole("menuitem", { name: "Mark as unread" }));
+		});
+		await flush(1_000);
+
+		const calls = fetchCalls.slice(before);
+		expect(calls).toContain(`/api/inbox/conversations/${open}/actions`);
+		// Mark as unread closes the chat; leaving a chat normally marks it read, which used to
+		// undo the unread mark at once.
+		expect(calls.filter((url) => url.includes(`markReadId=${open}`))).toEqual(
+			[],
+		);
+	});
+});

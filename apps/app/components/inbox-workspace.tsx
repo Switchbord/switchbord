@@ -644,6 +644,8 @@ export const InboxWorkspace = ({
 	// Tracks the previously selected conversation id so we can fire
 	// mark-read when the operator moves away from a conversation.
 	const prevSelectedIdRef = useRef<string>(selectedId);
+	// Set by handleMarkUnread: leaving that chat must not mark it read again.
+	const skipMarkReadOnLeaveRef = useRef<string | null>(null);
 	// Slice 4 (B2): tracks the server-side draft id whose content was seeded into
 	// each conversation's composer. Only when accept is invoked for that same
 	// conversation+draft AND the composer text differs do we forward finalContent;
@@ -1032,6 +1034,10 @@ export const InboxWorkspace = ({
 		// Discard any staged reply when leaving a conversation — it belongs to
 		// the message thread the operator just left.
 		setStagedReply(null);
+		if (skipMarkReadOnLeaveRef.current === prev) {
+			skipMarkReadOnLeaveRef.current = null;
+			return;
+		}
 		// Fire-and-forget: mark the conversation we just left as read.
 		void fetch(
 			`/api/inbox/conversations?ids=${prev}&markReadId=${prev}&envelopeOnly=1`,
@@ -1829,6 +1835,8 @@ export const InboxWorkspace = ({
 		);
 		// 2. Deselect the conversation (close the right pane) so the operator
 		//    returns to the sidebar list where the newly-unread thread bubbles to top.
+		//    Leaving it must not fire the mark-read-on-leave request.
+		skipMarkReadOnLeaveRef.current = selectedConversation?.id ?? null;
 		selectConversation("");
 	}, [selectConversation, selectedConversation?.id]);
 
