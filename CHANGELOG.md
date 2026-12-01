@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.229 — 2026-12-01
+
+### Fixed
+
+- **Mark as unread** in the inbox works again. It closes the chat, as before, but closing a chat also marked it read, which undid the unread mark at once. Operators were clicking it several times in a row. Closing the chat after Mark as unread no longer marks it read.
+
 ## v0.18.228 — 2026-12-01
 
 ### Infrastructure
