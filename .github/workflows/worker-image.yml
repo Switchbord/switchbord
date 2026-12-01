@@ -1,0 +1,127 @@
+name: Worker image
+
+# Every push to main that changes an input of Dockerfile.worker builds the worker image, pushes
+# it to ECR as sb12-worker:<commit sha> and rolls the sb12-worker ECS service to it
+# (infra/aws/scripts/deploy-worker-image.sh). The service stops the old task before it starts
+# the new one, and its circuit breaker rolls back a revision whose task fails its health check.
+# AWS access is GitHub OIDC -> sb12-github-worker-deploy (infra/aws/foundation/github_worker_deploy.tf),
+# which only runs on main of this repository can assume. There are no stored AWS keys.
+#
+# The paths below are the COPY sources of Dockerfile.worker. Keep them in sync when the worker
+# gains a workspace dependency. Run it by hand (Actions -> Worker image -> Run workflow, on
+# main) to redeploy main's head, e.g. after a Terraform worker_env change.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - Dockerfile.worker
+      - .dockerignore
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - tsconfig.json
+      - apps/worker/**
+      - packages/ai/**
+      - packages/database/**
+      - packages/domain/**
+      - packages/email/**
+      - packages/observability/**
+      - packages/queue/**
+      - packages/realtime/**
+      - packages/storage/**
+      - packages/typescript-config/**
+      - packages/whatsapp/**
+      - infra/aws/scripts/deploy-worker-image.sh
+      - .github/workflows/worker-image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+# One rollout at a time. A newer queued run replaces an older queued one, so the newest
+# commit wins. A rollout in progress is never cancelled.
+concurrency:
+  group: worker-image-deploy
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: eu-south-1
+  REGISTRY: 311011099108.dkr.ecr.eu-south-1.amazonaws.com
+  REPOSITORY: sb12-worker
+  ROLE_ARN: arn:aws:iam::311011099108:role/sb12-github-worker-deploy
+
+jobs:
+  build-and-deploy:
+    name: Build and deploy the worker
+    if: github.repository == 'Switchbord/switchbord' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: AWS credentials (GitHub OIDC)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ env.ROLE_ARN }}
+          role-session-name: worker-image-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Image tag
+        id: image
+        run: |
+          echo "uri=${REGISTRY}/${REPOSITORY}:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+          # ECR tags are immutable: a commit that already has an image is not rebuilt.
+          if aws ecr describe-images --repository-name "$REPOSITORY" --image-ids "imageTag=${GITHUB_SHA}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "sb12-worker:${GITHUB_SHA} is already in ECR; skipping the build."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: ECR login
+        if: steps.image.outputs.exists == 'false'
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set up Buildx
+        if: steps.image.outputs.exists == 'false'
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build and push
+        if: steps.image.outputs.exists == 'false'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile.worker
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          sbom: false
+          tags: ${{ steps.image.outputs.uri }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=https://github.com/Switchbord/switchbord
+          cache-from: type=gha,scope=worker-image
+          cache-to: type=gha,scope=worker-image,mode=max
+
+      - name: Roll sb12-worker
+        id: deploy
+        run: |
+          revision="$(infra/aws/scripts/deploy-worker-image.sh "${{ steps.image.outputs.uri }}" | tail -n 1)"
+          echo "revision=${revision}" >> "$GITHUB_OUTPUT"
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Worker image"
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo "- Image: \`${{ steps.image.outputs.uri }}\` (built this run: ${{ steps.image.outputs.exists == 'false' }})"
+            echo "- Task definition: \`${{ steps.deploy.outputs.revision || 'not deployed' }}\`"
+            echo "- Deploy step: ${{ steps.deploy.outcome }}"
+          } >> "$GITHUB_STEP_SUMMARY"

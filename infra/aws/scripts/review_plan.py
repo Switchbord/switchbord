@@ -108,7 +108,11 @@ SERVICE_PRINCIPAL = re.compile(r"^[a-z0-9][a-z0-9.-]*\.amazonaws\.com$")
 POLICY_KEYS = ("policy", "assume_role_policy")
 EMPTY_POLICIES = (None, "", "{}")
 SECRET_KEYS = ("master_password", "master_password_wo", "secret_string", "secret_binary", "password")
-WILDCARD_RESOURCE_ACTIONS = {"ecr:GetAuthorizationToken"}
+# Actions with no resource-level permissions in IAM: Resource "*" is the only form they take.
+# The two ECS task-definition actions are for sb12-github-worker-deploy (github_worker_deploy.tf).
+# A registered revision runs only with roles the caller may pass, and that role's PassRole is
+# pinned to the two worker roles.
+WILDCARD_RESOURCE_ACTIONS = {"ecr:GetAuthorizationToken", "ecs:DescribeTaskDefinition", "ecs:RegisterTaskDefinition"}
 ALLOWED_POLICY_ARNS = {"arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"}
 OPEN_CIDRS = {"0.0.0.0/0", "::/0"}
 RESTORE_HOST_ADDRESSES = {
@@ -118,17 +122,24 @@ RESTORE_HOST_ADDRESSES = {
     "aws_iam_role_policy.restore[0]",
     "aws_iam_role_policy_attachment.restore_ssm[0]",
 }
-# Web-identity issuers this root may trust (issuer host/path -> allowed audiences). Vercel team
-# issuer of the "switchbord" team (vercel_media_access.tf). Extend in code, through review.
-ALLOWED_OIDC_PROVIDERS = {"oidc.vercel.com/switchbord": {"https://vercel.com/switchbord"}}
-# Exact subjects each issuer may be trusted for: Production of switchbord-api and switchbord-app
-# only (vercel_media_access.tf). Preview, development, custom environments and other projects
-# fail the gate. Extend in code, through review, together with the .tf.
+# Web-identity issuers this root may trust (issuer host/path -> allowed audiences): the Vercel
+# team issuer of the "switchbord" team (vercel_media_access.tf) and GitHub Actions
+# (github_worker_deploy.tf). Extend in code, through review.
+ALLOWED_OIDC_PROVIDERS = {
+    "oidc.vercel.com/switchbord": {"https://vercel.com/switchbord"},
+    "token.actions.githubusercontent.com": {"sts.amazonaws.com"},
+}
+# Exact subjects each issuer may be trusted for. Vercel: Production of switchbord-api and
+# switchbord-app only (vercel_media_access.tf). Preview, development, custom environments and
+# other projects fail the gate. GitHub: runs on main of Switchbord/switchbord only
+# (github_worker_deploy.tf). Pull requests, other branches, tags, environments and other
+# repositories fail the gate. Extend in code, through review, together with the .tf.
 ALLOWED_OIDC_SUBJECTS = {
     "oidc.vercel.com/switchbord": {
         "owner:switchbord:project:switchbord-api:environment:production",
         "owner:switchbord:project:switchbord-app:environment:production",
     },
+    "token.actions.githubusercontent.com": {"repo:Switchbord/switchbord:ref:refs/heads/main"},
 }
 OIDC_PROVIDER_ARN_PREFIX = f"arn:aws:iam::{EXPECTED_ACCOUNT}:oidc-provider/"
 WEB_IDENTITY_ACTION = "sts:assumerolewithwebidentity"
