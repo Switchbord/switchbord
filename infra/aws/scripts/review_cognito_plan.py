@@ -48,6 +48,9 @@ Usage: python3 review_cognito_plan.py PLAN.json --expect-zip-sha256 HEX [--mode 
            [--zip FILE] [--allow-other-zip-path] [--allow-ses-identity] [--allow-developer-email]
            [--summary-out FILE]
 Tests: python3 infra/aws/scripts/test_review_cognito_plan.py
+
+BORD-1138: --mode targeted-create takes a local saved .tfplan (not JSON), requires
+the exact R1 target set and result, and binds --zip to the plan filename. See COGNITO-R1.md.
 """
 
 import argparse
@@ -73,7 +76,8 @@ TRIGGERS_ROLE = "aws_iam_role.cognito_triggers"
 TRIGGERS_POLICY = "aws_iam_role_policy.cognito_triggers"
 ADMIN_ROLE = "aws_iam_role.vercel_cognito_admin"
 ADMIN_POLICY = "aws_iam_role_policy.vercel_cognito_admin"
-SES_IDENTITY = "aws_sesv2_email_identity.cognito[0]"
+SES_TARGET = "aws_sesv2_email_identity.cognito"
+SES_IDENTITY = f"{SES_TARGET}[0]"
 TRIGGERS_DOC = "data.aws_iam_policy_document.cognito_triggers"
 ADMIN_DOC = "data.aws_iam_policy_document.vercel_cognito_admin"
 COGNITO_ADDRESSES = {POOL, CLIENT, FUNCTION, PERMISSION, LOG_GROUP, SECRET, TRIGGERS_ROLE, TRIGGERS_POLICY, ADMIN_ROLE, ADMIN_POLICY}
@@ -323,8 +327,8 @@ def statements_from_document(doc_change, doc_config):
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("plan_json")
-    parser.add_argument("--mode", choices=("create", "noop"), default="create")
+    parser.add_argument("plan_json", metavar="PLAN", help="Plan JSON, or a local saved .tfplan for targeted-create")
+    parser.add_argument("--mode", choices=("create", "noop", "targeted-create"), default="create")
     parser.add_argument("--expect-zip-sha256", required=True, type=str.lower, help="sha256 (hex) of the trigger zip")
     parser.add_argument("--zip", help="The trigger zip that apply uploads: its sha256 must equal the pin and the plan's "
                         "source_code_hash. Run with it right before apply.")
@@ -337,9 +341,20 @@ def main(argv=None) -> int:
     if not re.fullmatch(r"[0-9a-f]{64}", args.expect_zip_sha256):
         parser.error("--expect-zip-sha256 must be 64 hex characters")
 
+    if args.mode == "targeted-create":
+        from review_cognito_r1 import R1PlanError, targeted_review
+
+        try:
+            return targeted_review(args, review)
+        except R1PlanError as error:
+            print(f"PROBLEM: {error}", file=sys.stderr)
+            return 1
     with open(args.plan_json) as handle:
         raw = handle.read()
-    plan = json.loads(raw)
+    return review(args, raw, json.loads(raw))
+
+
+def review(args, raw, plan, *, targeted=False):
     secrets = plan_secrets(plan)  # redacted from every line this gate prints
     mask_plan(plan)
     problems: list[str] = []
@@ -380,7 +395,7 @@ def main(argv=None) -> int:
     variables = {k: (v or {}).get("value") for k, v in plan.get("variables", {}).items()}
     declared_variables = plan.get("configuration", {}).get("root_module", {}).get("variables", {})
     has_changes = any(a != ["no-op"] for a in actions.values()) or any(o.get("actions") != ["no-op"] for o in outputs.values())
-    if plan.get("errored") or plan.get("complete") is False or (has_changes and plan.get("applyable") is False):
+    if not targeted and (plan.get("errored") or plan.get("complete") is False or (has_changes and plan.get("applyable") is False)):
         problems.append("plan errored, is incomplete, or is not applyable")
     expect(plan.get("terraform_version") == TERRAFORM_VERSION,
            f"terraform_version {plan.get('terraform_version')!r}, expected {TERRAFORM_VERSION}")
@@ -679,6 +694,8 @@ def main(argv=None) -> int:
         "problems": problems,
         "verdict": "PASS" if not problems else "FAIL",
     }
+    if targeted:
+        return {**summary, "base_gate_failed": not ran_cleanly}
     if args.summary_out:
         with open(args.summary_out, "w") as handle:
             handle.write(redact(json.dumps(summary, indent=2, sort_keys=True), secrets))
@@ -690,4 +707,9 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception:
+        # Error diagnostics can include raw plan values, including credentials.
+        print("PROBLEM: could not read or review the saved plan (invalid artifact, local toolchain or output)", file=sys.stderr)
+        sys.exit(1)
