@@ -25,6 +25,10 @@ import {
 	evaluateCampaignLaunchGuard,
 	getLatestCampaignSafetyAuditFromSupabase,
 } from "./campaign-safety-audits";
+import {
+	hasCampaignDispatchHistoryInSupabase,
+	settleCampaignDispatchInSupabase,
+} from "./campaign-settlement";
 import { recordConsentEventInSupabase } from "./consent";
 import {
 	appendOutboundMessageInSupabase,
@@ -91,6 +95,7 @@ type CampaignTemplateBindingForDispatch = {
 };
 
 type CampaignLaunchPreflightResult = {
+	readonly campaign: Row<"campaigns">;
 	readonly queuedRecipientCount: number;
 	readonly dispatchScheduledAt?: string;
 };
@@ -2528,7 +2533,7 @@ export const updateCampaignSettingsInSupabase = async (
 ): Promise<Campaign> => {
 	const existing = await admin
 		.from("campaigns")
-		.select("metadata")
+		.select("metadata, updated_at")
 		.eq("id", input.campaignId)
 		.eq("workspace_id", input.workspaceId)
 		.maybeSingle();
@@ -2579,15 +2584,21 @@ export const updateCampaignSettingsInSupabase = async (
 		.update(updatePayload)
 		.eq("id", input.campaignId)
 		.eq("workspace_id", input.workspaceId)
+		.eq("updated_at", existing.data.updated_at)
 		.select("*")
-		.single();
+		.maybeSingle();
 	if (error) throw new Error(`updateCampaignSettings: ${error.message}`);
+	// Do not replay an old automation choice across a concurrent operator stop.
+	if (!data) throw new Error("campaign_settings_conflict");
 	return mapCampaignRowToDomain(data);
 };
 
 const markCampaignLaunchFailed = async (
 	admin: SupabaseClient<Database>,
-	campaign: Pick<Row<"campaigns">, "id" | "metadata" | "workspace_id">,
+	campaign: Pick<
+		Row<"campaigns">,
+		"id" | "metadata" | "workspace_id" | "updated_at"
+	>,
 	reason: string,
 ): Promise<void> => {
 	const updateResult = await admin
@@ -2603,7 +2614,9 @@ const markCampaignLaunchFailed = async (
 			} as unknown as Json,
 		})
 		.eq("id", campaign.id)
-		.eq("workspace_id", campaign.workspace_id);
+		.eq("workspace_id", campaign.workspace_id)
+		.eq("status", "draft")
+		.eq("updated_at", campaign.updated_at);
 	if (updateResult.error) {
 		throw new Error(
 			`launchCampaign: mark campaign failed after preflight failure: ${updateResult.error.message}; original failure: ${reason}`,
@@ -2694,6 +2707,10 @@ const preflightCampaignLaunch = async (
 			`launchCampaign: campaign ${campaignId} has status '${campaign.status}', expected ${launchableStatuses.map((status) => `'${status}'`).join(", ")}`,
 		);
 	}
+	if (asJsonRecord(campaign.metadata).audienceStagePending != null) {
+		throw new Error("launchCampaign: audience staging incomplete");
+	}
+	let checked = campaign;
 
 	try {
 		const parsedMetadata = campaignMetadataV1Schema.safeParse(
@@ -2710,11 +2727,15 @@ const preflightCampaignLaunch = async (
 			await resolveLaunchTemplate(admin, campaign);
 		}
 
-		await materializeCampaignRecipientsInSupabase(
-			admin,
-			campaignId,
-			workspaceId,
-		);
+		if (campaign.status === "draft") {
+			const staged = await stageDraftRecipients(
+				admin,
+				campaign.id,
+				campaign.workspace_id,
+				campaign.updated_at,
+			);
+			checked = staged.campaign;
+		}
 
 		const { count: queuedRecipientCount, error: queuedError } = await admin
 			.from("campaign_recipients")
@@ -2736,10 +2757,10 @@ const preflightCampaignLaunch = async (
 		}
 
 		const invalidCount = isFuturaCampaign
-			? ((isJsonRecord(campaign.metadata) &&
-				isJsonRecord(campaign.metadata.materialization) &&
-				typeof campaign.metadata.materialization.invalidCount === "number"
-					? campaign.metadata.materialization.invalidCount
+			? ((isJsonRecord(checked.metadata) &&
+				isJsonRecord(checked.metadata.materialization) &&
+				typeof checked.metadata.materialization.invalidCount === "number"
+					? checked.metadata.materialization.invalidCount
 					: 0) as number)
 			: 0;
 		if (invalidCount > 0) {
@@ -2856,6 +2877,7 @@ const preflightCampaignLaunch = async (
 		}
 
 		return {
+			campaign: checked,
 			queuedRecipientCount: queuedCount,
 			dispatchScheduledAt: campaign.send_start_at ?? undefined,
 		};
@@ -2866,7 +2888,7 @@ const preflightCampaignLaunch = async (
 			options.expectedQueuedRecipientCount !== undefined &&
 			reason.includes("does not match acknowledgedRecipientCount");
 		if (!isCountAcknowledgementMismatch) {
-			await markCampaignLaunchFailed(admin, campaign, reason);
+			await markCampaignLaunchFailed(admin, checked, reason);
 		}
 		throw error;
 	}
@@ -2884,15 +2906,25 @@ export const launchCampaignInSupabase = async (
 		workspaceId,
 		options,
 	);
-	const launchableStatuses: readonly Row<"campaigns">["status"][] =
-		options.source === "system" ? ["draft", "scheduled", "running"] : ["draft"];
-	const { data, error } = await admin
-		.from("campaigns")
-		.update({ status: "running" })
-		.eq("id", campaignId)
-		.eq("workspace_id", workspaceId)
-		.in("status", launchableStatuses)
-		.select("*")
+	const { campaign } = preflight;
+	const retry = campaign.status === "running";
+	if (retry && (await hasCampaignDispatchHistoryInSupabase(admin, campaign))) {
+		return mapCampaignRowToDomain(campaign, {
+			queuedCount: preflight.queuedRecipientCount,
+		});
+	}
+
+	// Recheck a running retry without bumping its revision. Concurrent retries
+	// converge on the same insert-ignore key below.
+	const campaigns = admin.from("campaigns");
+	const launch = retry
+		? campaigns.select("*")
+		: campaigns.update({ status: "running" }).select("*");
+	const { data, error } = await launch
+		.eq("id", campaign.id)
+		.eq("workspace_id", campaign.workspace_id)
+		.eq("status", campaign.status)
+		.eq("updated_at", campaign.updated_at)
 		.single();
 	if (error) throw new Error(`launchCampaign: ${error.message}`);
 	if (!data) {
@@ -2907,18 +2939,18 @@ export const launchCampaignInSupabase = async (
 			channelId: data.channel_id,
 			jobType: "campaign.dispatch",
 			priority: 35,
-			dedupeKey: CAMPAIGN_DISPATCH_DEDUPE_KEY(campaignId),
+			dedupeKey: CAMPAIGN_DISPATCH_DEDUPE_KEY(data.id),
 			scheduledAt: preflight.dispatchScheduledAt,
 			payload: {
-				campaignId,
+				campaignId: data.id,
 				queuedRecipientCount: preflight.queuedRecipientCount,
 			} as unknown as Json,
 		},
-		workspaceId,
+		data.workspace_id,
 	);
 
 	return (
-		(await getCampaignByIdFromSupabase(admin, campaignId, workspaceId)) ??
+		(await getCampaignByIdFromSupabase(admin, data.id, data.workspace_id)) ??
 		mapCampaignRowToDomain(data)
 	);
 };
@@ -2928,13 +2960,21 @@ export const pauseCampaignInSupabase = async (
 	campaignId: string,
 	workspaceId: string,
 ): Promise<Campaign> => {
-	const query = admin
+	const { data, error } = await admin
 		.from("campaigns")
 		.update({ status: "paused" })
 		.eq("id", campaignId)
-		.eq("workspace_id", workspaceId);
-	const { data, error } = await query.select("*").single();
+		.eq("workspace_id", workspaceId)
+		// Check on the write itself: a draft claim can win after a separate read.
+		.is("metadata->>audienceStagePending", null)
+		.select("*")
+		.maybeSingle();
 	if (error) throw new Error(`pauseCampaign: ${error.message}`);
+	if (!data) {
+		throw new Error(
+			"pauseCampaign: campaign not found or audience staging incomplete",
+		);
+	}
 	return mapCampaignRowToDomain(data);
 };
 
@@ -2955,7 +2995,7 @@ export const scheduleCampaignInSupabase = async (
 	// Verify campaign exists and is in a schedulable state
 	const { data: existing, error: loadError } = await admin
 		.from("campaigns")
-		.select("id, status")
+		.select("id, status, metadata, updated_at")
 		.eq("id", campaignId)
 		.eq("workspace_id", workspaceId)
 		.maybeSingle();
@@ -2973,12 +3013,17 @@ export const scheduleCampaignInSupabase = async (
 			`scheduleCampaign: campaign ${campaignId} has status '${existing.status}', expected 'draft' or 'scheduled'`,
 		);
 	}
+	if (asJsonRecord(existing.metadata).audienceStagePending != null) {
+		throw new Error("scheduleCampaign: audience staging incomplete");
+	}
 
 	const { data, error } = await admin
 		.from("campaigns")
 		.update({ status: "scheduled", send_start_at: sendAt })
 		.eq("id", campaignId)
 		.eq("workspace_id", workspaceId)
+		.eq("status", existing.status)
+		.eq("updated_at", existing.updated_at)
 		.select("*")
 		.single();
 
@@ -3084,27 +3129,6 @@ async function queueCampaignOutboxJobIdempotentlyInSupabase(
 	}
 	if (doorbell) await ringOutboxDoorbellsForRows(result.data);
 }
-
-const countClaimedCampaignRecipientsWithoutMessage = async (
-	admin: SupabaseClient<Database>,
-	campaignId: string,
-	workspaceId: string,
-): Promise<number> => {
-	const { count, error } = await admin
-		.from("campaign_recipients")
-		.select("id", { count: "exact", head: true })
-		.eq("campaign_id", campaignId)
-		.eq("workspace_id", workspaceId)
-		.eq("status", "accepted")
-		.is("message_id", null);
-	if (error) {
-		throw new Error(
-			`dispatchCampaign: count accepted recipients without messages: ${error.message}`,
-		);
-	}
-
-	return count ?? 0;
-};
 
 const TEMPLATE_WABA_MISMATCH_ERROR_CODE = "template_waba_mismatch";
 
@@ -3410,16 +3434,17 @@ const loadCampaignMaterializationContacts = async (
 	admin: SupabaseClient<Database>,
 	campaignId: string,
 	workspaceId: string,
+	stage?: { readonly expectedRevision?: string },
 ): Promise<{
 	readonly campaign: Pick<
 		Row<"campaigns">,
-		"id" | "metadata" | "template_id" | "workspace_id"
+		"id" | "metadata" | "template_id" | "workspace_id" | "updated_at"
 	>;
 	readonly contacts: MaterializationContact[];
 }> => {
 	const { data: campaign, error: campaignError } = await admin
 		.from("campaigns")
-		.select("id, workspace_id, metadata, template_id")
+		.select("id, workspace_id, metadata, template_id, status, updated_at")
 		.eq("id", campaignId)
 		.eq("workspace_id", workspaceId)
 		.maybeSingle();
@@ -3431,6 +3456,17 @@ const loadCampaignMaterializationContacts = async (
 	if (!campaign) {
 		throw new Error(
 			`materializeCampaignRecipients: campaign ${campaignId} not found in workspace ${workspaceId}`,
+		);
+	}
+	if (
+		stage &&
+		(campaign.status !== "draft" ||
+			asJsonRecord(campaign.metadata).audienceStagePending != null ||
+			(stage.expectedRevision !== undefined &&
+				stage.expectedRevision !== campaign.updated_at))
+	) {
+		throw new Error(
+			"materializeCampaignRecipients: expected an unchanged draft",
 		);
 	}
 
@@ -3612,7 +3648,15 @@ export const materializeCampaignRecipientsInSupabase = async (
 	admin: SupabaseClient<Database>,
 	campaignId: string,
 	workspaceId: string,
-): Promise<CampaignRecipientMaterializationResult> => {
+): Promise<CampaignRecipientMaterializationResult> =>
+	(await stageDraftRecipients(admin, campaignId, workspaceId)).result;
+
+const stageDraftRecipients = async (
+	admin: SupabaseClient<Database>,
+	campaignId: string,
+	workspaceId: string,
+	expectedRevision?: string,
+) => {
 	const resolvedWorkspaceId = workspaceId;
 
 	const { campaign, contacts: audienceContacts } =
@@ -3620,6 +3664,7 @@ export const materializeCampaignRecipientsInSupabase = async (
 			admin,
 			campaignId,
 			resolvedWorkspaceId,
+			{ expectedRevision },
 		);
 	const contactsById = new Map<string, MaterializationContact>();
 	for (const contact of audienceContacts) {
@@ -3663,6 +3708,31 @@ export const materializeCampaignRecipientsInSupabase = async (
 			workspace_id: resolvedWorkspaceId,
 		}));
 
+	// Claim this exact draft before inserting. A competing launch or schedule
+	// must either win this CAS (no inserts) or see the pending stage and stop.
+	// A partial stage stays blocked: never attest a changed audience.
+	const saveDraftMetadata = async (metadata: Json, revision: string) => {
+		const { data, error } = await admin
+			.from("campaigns")
+			.update({ metadata })
+			.eq("workspace_id", campaign.workspace_id)
+			.eq("id", campaign.id)
+			.eq("status", "draft")
+			.eq("updated_at", revision)
+			.select("*")
+			.single();
+		if (error || data?.id !== campaign.id || !data.updated_at) {
+			throw new Error(
+				"materializeCampaignRecipients: draft changed or staging failed",
+			);
+		}
+		return data;
+	};
+	const original = asJsonRecord(campaign.metadata);
+	const claimed = await saveDraftMetadata(
+		{ ...original, audienceStagePending: true },
+		campaign.updated_at,
+	);
 	let materializedCount = 0;
 	if (rowsToInsert.length > 0) {
 		const { data: insertedRows, error: insertError } = await admin
@@ -3691,26 +3761,11 @@ export const materializeCampaignRecipientsInSupabase = async (
 		materializedAt,
 	};
 
-	const currentMetadata = isJsonRecord(campaign.metadata)
-		? campaign.metadata
-		: {};
-	const updateResult = await admin
-		.from("campaigns")
-		.update({
-			metadata: {
-				...currentMetadata,
-				materialization: result,
-			} as unknown as Json,
-		})
-		.eq("id", campaignId)
-		.eq("workspace_id", resolvedWorkspaceId);
-	if (updateResult.error) {
-		throw new Error(
-			`materializeCampaignRecipients: update campaign metadata: ${updateResult.error.message}`,
-		);
-	}
-
-	return result;
+	const staged = await saveDraftMetadata(
+		{ ...original, materialization: result },
+		claimed.updated_at,
+	);
+	return { result, campaign: staged };
 };
 
 // BORD-856: read launchConversationLabels from campaign metadata and resolve
@@ -3820,7 +3875,7 @@ const linkLaunchLabelsToConversation = async (
 
 export const dispatchCampaignInSupabase = async (
 	admin: SupabaseClient<Database>,
-	campaignId: string,
+	requestedCampaignId: string,
 	workspaceId?: string,
 ): Promise<{
 	readonly dispatched: number;
@@ -3829,7 +3884,10 @@ export const dispatchCampaignInSupabase = async (
 	readonly total: number;
 }> => {
 	// 1. Load campaign
-	let campaignQuery = admin.from("campaigns").select("*").eq("id", campaignId);
+	let campaignQuery = admin
+		.from("campaigns")
+		.select("*")
+		.eq("id", requestedCampaignId);
 	if (workspaceId) {
 		campaignQuery = campaignQuery.eq("workspace_id", workspaceId);
 	}
@@ -3842,10 +3900,13 @@ export const dispatchCampaignInSupabase = async (
 	if (!campaign) {
 		throw new Error(
 			workspaceId
-				? `dispatchCampaign: campaign ${campaignId} not found in workspace ${workspaceId}`
-				: `dispatchCampaign: campaign ${campaignId} not found`,
+				? `dispatchCampaign: campaign ${requestedCampaignId} not found in workspace ${workspaceId}`
+				: `dispatchCampaign: campaign ${requestedCampaignId} not found`,
 		);
 	}
+	// Both dedupe keys and JSON comparisons (including the cancellation
+	// trigger) are text-sensitive. Never propagate the caller's UUID spelling.
+	const campaignId = campaign.id;
 	if (campaign.status !== "running") {
 		if (campaign.status === "paused" || campaign.status === "cancelled") {
 			return { dispatched: 0, failed: 0, skipped: 0, total: 0 };
@@ -3902,26 +3963,7 @@ export const dispatchCampaignInSupabase = async (
 
 	const total = recipients.length;
 	if (total === 0) {
-		const remainingClaimed = await countClaimedCampaignRecipientsWithoutMessage(
-			admin,
-			campaignId,
-			campaign.workspace_id,
-		);
-		if (remainingClaimed > 0) {
-			return { dispatched: 0, failed: 0, skipped: 0, total: 0 };
-		}
-
-		// No queued or claimed-without-message recipients — mark campaign as completed.
-		const completeResult = await admin
-			.from("campaigns")
-			.update({ status: "completed" })
-			.eq("id", campaignId)
-			.eq("workspace_id", campaign.workspace_id);
-		if (completeResult.error) {
-			throw new Error(
-				`dispatchCampaign: mark campaign completed: ${completeResult.error.message}`,
-			);
-		}
+		await settleCampaignDispatchInSupabase(admin, campaign);
 		return { dispatched: 0, failed: 0, skipped: 0, total: 0 };
 	}
 
@@ -4201,22 +4243,8 @@ export const dispatchCampaignInSupabase = async (
 		}
 	}
 
-	// 5. Check if queued recipients remain.
-	const { count: remainingQueuedCount, error: remainingQueuedError } =
-		await admin
-			.from("campaign_recipients")
-			.select("id", { count: "exact", head: true })
-			.eq("campaign_id", campaignId)
-			.eq("workspace_id", campaign.workspace_id)
-			.eq("status", "queued");
-	if (remainingQueuedError) {
-		throw new Error(
-			`dispatchCampaign: count remaining queued recipients: ${remainingQueuedError.message}`,
-		);
-	}
-
-	const remainingQueued = remainingQueuedCount ?? 0;
-	if (remainingQueued > 0) {
+	// 5. Only the producer queues another batch. Settlement never sends.
+	if ((await settleCampaignDispatchInSupabase(admin, campaign)) === "queued") {
 		const lastClaimedRecipientId = recipients[recipients.length - 1]?.id;
 		await queueOutboxJobInSupabase(
 			admin,
@@ -4236,18 +4264,6 @@ export const dispatchCampaignInSupabase = async (
 				} as unknown as Json,
 			},
 			campaign.workspace_id,
-		);
-		return { dispatched, failed, skipped, total };
-	}
-
-	const completeResult = await admin
-		.from("campaigns")
-		.update({ status: "completed" })
-		.eq("id", campaignId)
-		.eq("workspace_id", campaign.workspace_id);
-	if (completeResult.error) {
-		throw new Error(
-			`dispatchCampaign: mark campaign completed: ${completeResult.error.message}`,
 		);
 	}
 

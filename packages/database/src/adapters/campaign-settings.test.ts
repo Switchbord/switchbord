@@ -30,6 +30,7 @@ const createFakeAdmin = (db: FakeDb) => {
 		}
 
 		maybeSingle() {
+			this.applyUpdate();
 			return Promise.resolve({ data: this.rows()[0] ?? null, error: null });
 		}
 
@@ -79,6 +80,7 @@ describe("updateCampaignSettingsInSupabase", () => {
 					name: "Summer",
 					audience: "all",
 					status: "draft",
+					updated_at: "2026-01-03T11:23:00Z",
 					send_start_at: null,
 					auto_archive_after_hours: 48,
 					metadata: {
@@ -126,6 +128,7 @@ describe("updateCampaignSettingsInSupabase", () => {
 					name: "Summer",
 					audience: "all",
 					status: "draft",
+					updated_at: "2026-01-03T11:23:00Z",
 					send_start_at: null,
 					auto_archive_after_hours: null,
 					metadata: {

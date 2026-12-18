@@ -33,8 +33,8 @@ import {
 	getDueScheduledCampaigns as getDueScheduledCampaignsRaw,
 	markCampaignFailed as markCampaignFailedRaw,
 	markCampaignProcessing as markCampaignProcessingRaw,
-	markCampaignSent as markCampaignSentRaw,
 } from "./adapters/campaign-scheduler";
+import { settleDrainingCampaignsInSupabase } from "./adapters/campaign-settlement";
 import type {
 	ConversationCursor,
 	ListConversationsOptions,
@@ -2839,14 +2839,20 @@ export const markCampaignProcessing = async (
 ): Promise<boolean> =>
 	markCampaignProcessingRaw(createAdminClient(), campaignId);
 
-export const markCampaignSent = async (campaignId: string): Promise<void> =>
-	markCampaignSentRaw(createAdminClient(), campaignId);
+export const settleDrainingCampaigns = async (): Promise<void> =>
+	settleDrainingCampaignsInSupabase(createAdminClient());
 
 export const markCampaignFailed = async (
 	campaignId: string,
 	errorMessage: string,
+	workspaceId: string,
 ): Promise<void> =>
-	markCampaignFailedRaw(createAdminClient(), campaignId, errorMessage);
+	markCampaignFailedRaw(
+		createAdminClient(),
+		campaignId,
+		errorMessage,
+		workspaceId,
+	);
 
 // BORD-138: Saved replies — canned responses for quick insertion
 import {

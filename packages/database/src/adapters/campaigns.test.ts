@@ -8,6 +8,7 @@ import {
 	launchCampaignInSupabase,
 	mapCampaignRowToDomain,
 	materializeCampaignRecipientsInSupabase,
+	pauseCampaignInSupabase,
 	previewCampaignMaterializationInSupabase,
 } from "./campaigns";
 
@@ -84,6 +85,10 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 		...seed,
 	};
 	const idCounters: Record<string, number> = {};
+	const hooks: {
+		afterCampaignUpdate?: (row: Row) => Promise<void>;
+		beforeOutboxUpsert?: () => void;
+	} = {};
 
 	const nextId = (table: string) => {
 		idCounters[table] = (idCounters[table] ?? 0) + 1;
@@ -107,6 +112,14 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 		}
 
 		eq(column: string, value: unknown) {
+			// UUID columns accept an uppercase spelling; JSON and dedupe keys do not.
+			if (
+				(column === "id" || column === "campaign_id") &&
+				typeof value === "string" &&
+				/^[a-f\d-]{36}$/i.test(value)
+			) {
+				value = value.toLowerCase();
+			}
 			// Support PostgREST JSON accessor "metadata->>batchKey" used by the
 			// campaign safety guard/runner (BORD-699/700).
 			if (column.includes("->>")) {
@@ -122,6 +135,30 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 				return this;
 			}
 			this.filters.push((row) => row[column] === value);
+			return this;
+		}
+
+		filter(column: string, operator: string, pattern: string) {
+			if (column !== "payload->>campaignId" || operator !== "imatch")
+				throw new Error(`unexpected filter: ${column} ${operator}`);
+			const match = new RegExp(pattern, "i");
+			this.filters.push((row) =>
+				match.test(String((row.payload as Row)?.campaignId)),
+			);
+			return this;
+		}
+
+		or(conditions: string) {
+			const tests = conditions.split(",").map((condition) => {
+				const [column, op, value] = condition.split(".");
+				if (op === "neq") return (row: Row) => row[column] !== value;
+				if (op === "gt")
+					return (row: Row) => Number(row[column]) > Number(value);
+				if (condition.endsWith(".not.is.null"))
+					return (row: Row) => row[column] != null;
+				throw new Error(`unexpected condition: ${condition}`);
+			});
+			this.filters.push((row) => tests.some((test) => test(row)));
 			return this;
 		}
 
@@ -211,6 +248,7 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 			rows: Row | Row[],
 			options?: { onConflict?: string; ignoreDuplicates?: boolean },
 		) {
+			if (this.table === "outbox_jobs") hooks.beforeOutboxUpsert?.();
 			const inserted: Row[] = [];
 			for (const row of Array.isArray(rows) ? rows : [rows]) {
 				let duplicate = false;
@@ -343,6 +381,15 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 			return this;
 		}
 
+		is(column: string, value: null) {
+			const [base, key] = column.split("->>");
+			this.filters.push((row) => {
+				const field = key ? (row[base] as Row)?.[key] : row[base];
+				return (field ?? null) === value;
+			});
+			return this;
+		}
+
 		in(column: string, values: readonly unknown[]) {
 			const valueSet = new Set(values);
 			this.filters.push((row) => valueSet.has(row[column]));
@@ -353,8 +400,15 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 			return this;
 		}
 
-		single() {
-			return Promise.resolve({ data: this.apply()[0] ?? null, error: null });
+		async single() {
+			const data = this.apply()[0] ?? null;
+			if (this.table === "campaigns" && data)
+				await hooks.afterCampaignUpdate?.(data);
+			return { data, error: null };
+		}
+
+		maybeSingle() {
+			return this.single();
 		}
 
 		// biome-ignore lint/suspicious/noThenProperty: fake Supabase mutation builders are awaitable in adapter tests.
@@ -376,6 +430,7 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 
 	return {
 		db,
+		hooks,
 		admin: {
 			from(table: keyof FakeDb) {
 				if (!(table in db)) {
@@ -1185,7 +1240,7 @@ describe("campaign adapters", () => {
 
 	it("materializes a tagged Futura audience as queued campaign recipients", async () => {
 		const { admin, db } = createFakeAdmin({
-			campaigns: [campaignRow()],
+			campaigns: [campaignRow({ status: "draft" })],
 			contacts: [contactRow("contact-1"), contactRow("contact-2")],
 			tags: [{ id: "tag-futura", workspace_id: "ws-1", label: "Futura" }],
 			contact_tag_links: [
@@ -1237,9 +1292,41 @@ describe("campaign adapters", () => {
 		).toEqual(expect.any(String));
 	});
 
+	it("fences pause between the draft claim and recipient insertion", async () => {
+		const { admin, db, hooks } = createFakeAdmin({
+			campaigns: [campaignRow({ status: "draft" })],
+			contacts: [contactRow("contact-1")],
+			tags: [{ id: "tag-futura", workspace_id: "ws-1", label: "Futura" }],
+			contact_tag_links: [{ contact_id: "contact-1", tag_id: "tag-futura" }],
+		});
+		const pause = () =>
+			pauseCampaignInSupabase(admin as never, "campaign-1", "ws-1");
+		hooks.afterCampaignUpdate = async (claimed) => {
+			delete hooks.afterCampaignUpdate;
+			expect(claimed.metadata).toMatchObject({ audienceStagePending: true });
+			expect(db.campaign_recipients).toEqual([]);
+			await expect(pause()).rejects.toThrow("audience staging incomplete");
+		};
+		await materializeCampaignRecipientsInSupabase(
+			admin as never,
+			"campaign-1",
+			"ws-1",
+		);
+		expect(hooks.afterCampaignUpdate).toBeUndefined();
+		expect(db.campaigns[0]).toMatchObject({
+			status: "draft",
+			metadata: { materialization: { materializedCount: 1 } },
+		});
+		expect(db.campaigns[0].metadata).not.toHaveProperty("audienceStagePending");
+		expect(db.campaign_recipients).toMatchObject([{ status: "queued" }]);
+		expect(db.outbox_jobs).toEqual([]);
+		db.campaigns[0].status = "running";
+		await expect(pause()).resolves.toMatchObject({ status: "paused" });
+	});
+
 	it("is idempotent and reports duplicate campaign recipients on a second run", async () => {
 		const { admin, db } = createFakeAdmin({
-			campaigns: [campaignRow()],
+			campaigns: [campaignRow({ status: "draft" })],
 			contacts: [contactRow("contact-1"), contactRow("contact-2")],
 			tags: [{ id: "tag-futura", workspace_id: "ws-1", label: "Futura" }],
 			contact_tag_links: [
@@ -1310,7 +1397,7 @@ describe("campaign adapters", () => {
 
 	it("previews materialized queued recipients after duplicate materialization", async () => {
 		const { admin } = createFakeAdmin({
-			campaigns: [campaignRow()],
+			campaigns: [campaignRow({ status: "draft" })],
 			templates: [baseTemplate],
 			contacts: [contactRow("contact-1"), contactRow("contact-2")],
 			tags: [{ id: "tag-futura", workspace_id: "ws-1", label: "Futura" }],
@@ -1343,7 +1430,7 @@ describe("campaign adapters", () => {
 
 	it("skips consent opted-out and legacy unsubscribed contacts", async () => {
 		const { admin, db } = createFakeAdmin({
-			campaigns: [campaignRow()],
+			campaigns: [campaignRow({ status: "draft" })],
 			contacts: [
 				contactRow("contact-ok"),
 				contactRow("contact-opted-out", { consent_state: "opted_out" }),
@@ -1381,6 +1468,7 @@ describe("campaign adapters", () => {
 		const { admin, db } = createFakeAdmin({
 			campaigns: [
 				campaignRow({
+					status: "draft",
 					metadata: { audienceDefinition: { kind: "all" } },
 				}),
 			],
@@ -1406,7 +1494,7 @@ describe("campaign adapters", () => {
 
 	it("records zero counts for an empty audience without dispatching messages", async () => {
 		const { admin, db } = createFakeAdmin({
-			campaigns: [campaignRow()],
+			campaigns: [campaignRow({ status: "draft" })],
 			contacts: [contactRow("contact-1")],
 			tags: [{ id: "tag-other", workspace_id: "ws-1", label: "Other" }],
 			contact_tag_links: [{ contact_id: "contact-1", tag_id: "tag-other" }],
@@ -1424,7 +1512,7 @@ describe("campaign adapters", () => {
 			duplicateCount: 0,
 		});
 		expect(db.campaign_recipients).toEqual([]);
-		expect(db.campaigns[0].status).toBe("running");
+		expect(db.campaigns[0].status).toBe("draft");
 	});
 
 	it("launches a Futura campaign by materializing recipients and queueing one dispatch job", async () => {
@@ -1486,6 +1574,97 @@ describe("campaign adapters", () => {
 		expect(
 			db.outbox_jobs.filter((job) => job.job_type === "campaign.dispatch"),
 		).toHaveLength(1);
+	});
+
+	const campaignId = "aabbccdd-1234-5678-90ab-001122334455";
+	it("system retries restore one canonical producer after an initial enqueue failure", async () => {
+		const { admin, db, hooks } = createFakeAdmin({
+			campaigns: [campaignRow({ id: campaignId, status: "draft" })],
+			templates: [baseTemplate],
+			contacts: [contactRow("contact-1")],
+			tags: [{ id: "tag-futura", workspace_id: "ws-1", label: "Futura" }],
+			contact_tag_links: [{ contact_id: "contact-1", tag_id: "tag-futura" }],
+		});
+		hooks.beforeOutboxUpsert = () => {
+			delete hooks.beforeOutboxUpsert;
+			throw new Error("synthetic producer insert failure");
+		};
+		await expect(
+			launchCampaignInSupabase(admin as never, campaignId, "ws-1"),
+		).rejects.toThrow("synthetic producer insert failure");
+		expect(db.campaigns[0].status).toBe("running");
+		expect(db.campaign_recipients).toMatchObject([{ status: "queued" }]);
+		expect(db.outbox_jobs).toEqual([]);
+		db.outbox_jobs.push({
+			workspace_id: "other",
+			job_type: "campaign.dispatch",
+			payload: { campaignId },
+		});
+		const retry = (id: string) =>
+			launchCampaignInSupabase(admin as never, id, "ws-1", {
+				source: "system",
+			});
+		await Promise.all([retry(campaignId.toUpperCase()), retry(campaignId)]);
+		expect(
+			db.outbox_jobs.filter((job) => job.workspace_id === "ws-1"),
+		).toMatchObject([
+			{
+				job_type: "campaign.dispatch",
+				status: "pending",
+				dedupe_key: `campaign.dispatch:${campaignId}`,
+				payload: { campaignId, queuedRecipientCount: 1 },
+			},
+		]);
+		expect(db.campaign_recipients).toHaveLength(1);
+		expect(db.messages).toEqual([]);
+	});
+
+	it.each([
+		["pending", campaignId.toUpperCase()],
+		["completed", `{${campaignId.toUpperCase()}}`],
+		["dead_letter", campaignId.replaceAll("-", "")],
+		["cancelled", "aabb-ccdd-1234-5678-90ab-0011-2233-4455"],
+	])("system retries never replace a %s producer with a historical UUID spelling", async (status, id) => {
+		const producer = {
+			workspace_id: "ws-1",
+			job_type: "campaign.dispatch",
+			status,
+			dedupe_key: `campaign.dispatch:${id}`,
+			payload: { campaignId: id },
+		};
+		const { admin, db } = createFakeAdmin({
+			campaigns: [campaignRow({ id: campaignId })],
+			templates: [baseTemplate],
+			campaign_recipients: [
+				{ ...createRecipient("r1", "contact-1"), campaign_id: campaignId },
+			],
+			outbox_jobs: [producer],
+		});
+		await launchCampaignInSupabase(admin as never, campaignId, "ws-1", {
+			source: "system",
+		});
+		expect(db.outbox_jobs).toEqual([{ ...producer, status }]);
+		expect(db.messages).toEqual([]);
+	});
+
+	it.each([
+		{ status: "accepted", message_id: null },
+		{ status: "queued", message_id: "message-1" },
+		{ status: "queued", attempt_count: 1 },
+	])("system retries do not restart a partially dispatched audience: %o", async (prior) => {
+		const { admin, db } = createFakeAdmin({
+			campaigns: [campaignRow()],
+			templates: [baseTemplate],
+			campaign_recipients: [
+				createRecipient("r1", "contact-1"),
+				{ ...createRecipient("r2", "contact-2"), ...prior },
+			],
+		});
+		await launchCampaignInSupabase(admin as never, "campaign-1", "ws-1", {
+			source: "system",
+		});
+		expect(db.outbox_jobs).toEqual([]);
+		expect(db.messages).toEqual([]);
 	});
 
 	it("BORD-700: blocks launch when requireSafetyPreflight is set and no audit exists", async () => {

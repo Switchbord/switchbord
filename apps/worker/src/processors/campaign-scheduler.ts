@@ -4,7 +4,7 @@ import {
 	getDueScheduledCampaigns,
 	markCampaignFailed,
 	markCampaignProcessing,
-	markCampaignSent,
+	settleDrainingCampaigns,
 } from "@repo/database";
 import { createLogger } from "@repo/observability";
 
@@ -23,7 +23,7 @@ export interface CampaignProcessResult {
  * Fetches all due campaigns across all workspaces and processes each one:
  *   1. Mark as processing (atomically — prevents double-processing)
  *   2. Execute broadcast via the existing dispatch engine
- *   3. Mark as sent (completed) or failed
+ *   3. Leave completion to the dispatch drain, including later batches
  *
  * Can be called from a cron job or interval timer.
  */
@@ -31,6 +31,14 @@ export const processScheduledCampaigns = async (): Promise<
 	readonly CampaignProcessResult[]
 > => {
 	const results: CampaignProcessResult[] = [];
+
+	// This is independent of due launches. A final message can settle on a
+	// different worker, or via the expired-lease sweep, between scheduler ticks.
+	try {
+		await settleDrainingCampaigns();
+	} catch (error) {
+		logger.error("Failed to check draining campaigns", { err: error });
+	}
 
 	let dueCampaigns: readonly DueCampaignRow[];
 
@@ -118,27 +126,13 @@ const processOneCampaign = async (
 	try {
 		const dispatchResult = await dispatchCampaign(campaignId, workspaceId);
 
-		logger.info("Campaign dispatch complete", {
+		logger.info("Campaign dispatch batch processed", {
 			campaignId,
 			dispatched: dispatchResult.dispatched,
 			failed: dispatchResult.failed,
 			skipped: dispatchResult.skipped,
 			total: dispatchResult.total,
 		});
-
-		// Step 3a: Mark as sent (completed)
-		try {
-			await markCampaignSent(campaignId);
-		} catch (markError) {
-			// Non-fatal: the broadcast was already sent successfully
-			logger.warn(
-				"Failed to mark campaign as completed after successful dispatch",
-				{
-					campaignId,
-					err: markError,
-				},
-			);
-		}
 
 		return {
 			campaignId,
@@ -155,9 +149,9 @@ const processOneCampaign = async (
 			err: error,
 		});
 
-		// Step 3b: Mark as failed
+		// A dispatch exception may follow a partial enqueue. Drain those jobs too.
 		try {
-			await markCampaignFailed(campaignId, errorMessage);
+			await markCampaignFailed(campaignId, errorMessage, workspaceId);
 		} catch (markError) {
 			logger.warn("Failed to mark campaign as failed", {
 				campaignId,
