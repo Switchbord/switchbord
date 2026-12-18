@@ -505,6 +505,9 @@ const conversationRowFieldsEqual = (a: Conversation, b: Conversation) => {
 		a.gbAgentDraft?.id !== b.gbAgentDraft?.id ||
 		a.gbAgentDraft?.status !== b.gbAgentDraft?.status ||
 		a.gbAgentDraft?.proposedAt !== b.gbAgentDraft?.proposedAt ||
+		a.replyTriage?.needsReply !== b.replyTriage?.needsReply ||
+		a.replyTriage?.messageId !== b.replyTriage?.messageId ||
+		a.replyTriage?.reason !== b.replyTriage?.reason ||
 		a.campaign?.id !== b.campaign?.id ||
 		a.campaign?.name !== b.campaign?.name ||
 		a.attribution?.sourceType !== b.attribution?.sourceType ||
@@ -682,6 +685,8 @@ export const applyBroadRefreshPreservation = (
 			existing?.contactContextRows != null;
 		const preserveActiveFlags =
 			c.activeFlags === undefined && existing?.activeFlags !== undefined;
+		const preserveReplyTriage =
+			c.replyTriage === undefined && existing?.replyTriage !== undefined;
 		// BORD-1001: sticky Pause Robot on the BROAD refresh path too. This
 		// mirrors the mergeConversations guard (see its comment): when local is
 		// actively paused and the incoming broad-list row is less-paused
@@ -700,6 +705,7 @@ export const applyBroadRefreshPreservation = (
 			!preserveClientContext &&
 			!preserveContactContextRows &&
 			!preserveActiveFlags &&
+			!preserveReplyTriage &&
 			!preserveRobotPause
 		) {
 			return c;
@@ -714,6 +720,7 @@ export const applyBroadRefreshPreservation = (
 				? { contactContextRows: existing?.contactContextRows }
 				: {}),
 			...(preserveActiveFlags ? { activeFlags: existing?.activeFlags } : {}),
+			...(preserveReplyTriage ? { replyTriage: existing?.replyTriage } : {}),
 			...(preserveRobotPause
 				? { robotPausedUntil: existing?.robotPausedUntil ?? null }
 				: {}),
@@ -804,6 +811,12 @@ export const mergeConversations = (
 			next.activeFlags === undefined
 				? conversation.activeFlags
 				: next.activeFlags;
+		// Same rule for the needs-a-reply triage: undefined = the payload did
+		// not carry it (keep), null = no answer stored (authoritative).
+		const replyTriage =
+			next.replyTriage === undefined
+				? conversation.replyTriage
+				: next.replyTriage;
 		// BORD-998: sticky Pause Robot. Undefined means the payload did not know
 		// about the field (keep current). Additionally, when local is actively
 		// paused and the incoming envelope is less-paused (null/expired), prefer
@@ -830,6 +843,7 @@ export const mergeConversations = (
 			clientContext,
 			contactContextRows,
 			activeFlags,
+			replyTriage,
 			robotPausedUntil,
 		};
 		// BORD-522: keep the existing object reference when the merged row is

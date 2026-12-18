@@ -185,19 +185,19 @@ describe("listConversationEnvelopesByIdsFromSupabase", () => {
 				IDS.map((id) => getConversationByIdFromSupabase(before.admin, id, WS)),
 			),
 		);
-		// 13 reads per id (+ the request-memoised templates read) …
-		expect(perId.calls).toBe(66);
+		// 14 reads per id (+ the request-memoised templates read) …
+		expect(perId.calls).toBe(71);
 		// … including 5 unbounded full-thread selects with payload.
 		expect(
 			before.calls.filter(
 				(call) => call.table === "messages" && call.limit === null,
 			),
 		).toHaveLength(5);
-		// 12 reads shared by all ids (conversations, contacts + tags, templates,
+		// 13 reads shared by all ids (conversations, contacts + tags, templates,
 		// referrals, assignees, attributions, labels, reviews, drafts, flags,
-		// channels) + the 5 one-row previews; no travel-context or contact-field
-		// reads.
-		expect(envelope.calls).toBe(17);
+		// channels, reply triage) + the 5 one-row previews; no travel-context or
+		// contact-field reads.
+		expect(envelope.calls).toBe(18);
 		expect(envelope.waves).toBeLessThanOrEqual(perId.waves);
 	});
 

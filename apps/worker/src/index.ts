@@ -15,6 +15,10 @@ import {
 import { createLogger } from "@repo/observability";
 import { createWorkerHealth, startHealthServer } from "./health";
 import { runAutoArchiveSweep } from "./jobs/auto-archive-sweep";
+import {
+	createReplyTriageSweep,
+	resolveReplyTriageSweepIntervalMs,
+} from "./jobs/reply-triage-sweep";
 import { runStaleOutboxLeaseSweep } from "./jobs/stale-lease-sweep";
 import { processScheduledCampaigns } from "./processors/campaign-scheduler";
 import { createGracefulShutdown } from "./shutdown";
@@ -86,6 +90,13 @@ every(
 			maxAgeMinutes: LEGACY_LEASE_MAX_AGE_MINUTES,
 		}),
 	"Outbox lease sweep",
+);
+// AI "needs a reply" triage (Settings → Inbox). Idle (one small settings
+// read per tick) until a workspace turns it on or while its migration is missing.
+every(
+	resolveReplyTriageSweepIntervalMs(),
+	createReplyTriageSweep({ admin: adminForSweep }),
+	"Reply triage sweep",
 );
 // BORD-1102 (ADR RT §4.4): AppSync realtime relay safety sweep (+ hourly
 // prune), only when REALTIME_BACKEND is `appsync` or `both`.

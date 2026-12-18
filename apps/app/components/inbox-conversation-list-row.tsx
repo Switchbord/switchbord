@@ -19,6 +19,8 @@ import {
 	isMutedAt,
 } from "./inbox/conversation-actions-menu";
 import { GbAgentDraftStatusIndicator } from "./inbox/gb-agent-draft-status-indicator";
+import { NeedsReplyBadge } from "./inbox/needs-reply-badge";
+import { resolveNeedsReplyIndicator } from "./inbox/reply-triage-indicator";
 import {
 	type ConversationFlagTone,
 	type ConversationThreadHachureTone,
@@ -42,6 +44,7 @@ export interface ConversationListRowProps {
 	readonly mutedIndefinitelyLabel: string;
 	readonly robotPausedLabel: string;
 	readonly robotPausedIndefinitelyLabel: string;
+	readonly needsReplyLabel: string;
 	readonly metaAdLabel: string;
 	readonly gbAgentDraftNeedsHumanLabel: string;
 	readonly gbAgentDraftReadyLabel: string;
@@ -233,6 +236,7 @@ const ConversationListRowComponent = ({
 	mutedIndefinitelyLabel,
 	robotPausedLabel,
 	robotPausedIndefinitelyLabel,
+	needsReplyLabel,
 	metaAdLabel,
 	gbAgentDraftNeedsHumanLabel,
 	gbAgentDraftReadyLabel,
@@ -279,6 +283,7 @@ const ConversationListRowComponent = ({
 			? robotPausedIndefinitelyLabel
 			: robotPausedLabel
 		: undefined;
+	const needsReply = resolveNeedsReplyIndicator(conversation);
 	const hasMetaAttribution = isMetaAttributionSource(
 		conversation.attribution?.sourceType,
 	);
@@ -333,6 +338,13 @@ const ConversationListRowComponent = ({
 					>
 						{displayName}
 					</span>
+					{needsReply.show ? (
+						<NeedsReplyBadge
+							label={needsReplyLabel}
+							reason={needsReply.reason}
+							onClick={() => onSelect(conversation.id)}
+						/>
+					) : null}
 					{hasMetaAttribution ? (
 						<span
 							aria-label={metaAdLabel}
@@ -533,6 +545,7 @@ const propsEqual = (
 	prev.mutedIndefinitelyLabel === next.mutedIndefinitelyLabel &&
 	prev.robotPausedLabel === next.robotPausedLabel &&
 	prev.robotPausedIndefinitelyLabel === next.robotPausedIndefinitelyLabel &&
+	prev.needsReplyLabel === next.needsReplyLabel &&
 	prev.metaAdLabel === next.metaAdLabel &&
 	prev.assignedToLabel === next.assignedToLabel &&
 	prev.unreadCountLabel === next.unreadCountLabel &&

@@ -48,6 +48,10 @@ import {
 	type MessageThreadRow,
 	messageReadClient,
 } from "./message-projections";
+import {
+	fetchReplyTriageByConversation,
+	toConversationReplyTriage,
+} from "./reply-triage";
 import { countRows, expectData, extractPayloadRecord } from "./shared";
 import { resolveWorkspaceContext } from "./workspaces";
 
@@ -1949,6 +1953,7 @@ const hydrateConversationRows = async (
 		activeFlagsByConversation,
 		channelsById,
 		campaignMap,
+		replyTriageByConversation,
 	] = await runIndependentLoads([
 		() =>
 			fetchContactsByIds(
@@ -2005,6 +2010,12 @@ const hydrateConversationRows = async (
 				conversationRows.map((conversation) => conversation.channel_id),
 			),
 		() => fetchListCampaignSummaries(admin, resolvedWorkspaceId, campaignIds),
+		() =>
+			fetchReplyTriageByConversation(
+				admin,
+				resolvedWorkspaceId,
+				conversationIds,
+			),
 	]);
 
 	const messagesByConversation = new Map<string, Message[]>();
@@ -2077,6 +2088,9 @@ const hydrateConversationRows = async (
 					behavior: flag.behavior,
 					activatedAt: flag.activatedAt,
 				}),
+			),
+			replyTriage: toConversationReplyTriage(
+				replyTriageByConversation.get(conversation.id),
 			),
 			// clientContext intentionally omitted on the list path so the inbox
 			// cache does not persist PII (kids ages, prices) and the merge
@@ -2876,6 +2890,7 @@ const hydrateConversationRow = async (
 		contactContextRowsByContact,
 		channelsById,
 		parallelAttributionEnrichmentRow,
+		replyTriageByConversation,
 	] = await Promise.all([
 		fetchAssigneesForConversationRows(admin, conversation.workspace_id, [
 			conversation,
@@ -2928,6 +2943,9 @@ const hydrateConversationRow = async (
 					conversation.id,
 				)
 			: Promise.resolve(undefined),
+		fetchReplyTriageByConversation(admin, conversation.workspace_id, [
+			conversation.id,
+		]),
 	]);
 
 	const assignees = assigneesByConversation.get(conversation.id) ?? [];
@@ -3027,6 +3045,9 @@ const hydrateConversationRow = async (
 				behavior: flag.behavior,
 				activatedAt: flag.activatedAt,
 			}),
+		),
+		replyTriage: toConversationReplyTriage(
+			replyTriageByConversation.get(conversation.id),
 		),
 		clientContext: clientContext ?? null,
 		contactContextRows:

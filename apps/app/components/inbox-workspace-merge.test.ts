@@ -1692,3 +1692,40 @@ describe("dropMessagesBefore", () => {
 		expect(dropMessagesBefore(rows, "2026-12-01T09:00:00Z")).toBe(rows);
 	});
 });
+
+describe("needs-a-reply triage in conversation merges", () => {
+	const base = makeConversation({
+		id: "conv-triage",
+		lastMessageAt: "2026-12-18T10:00:00Z",
+	});
+	const flagged = {
+		...base,
+		replyTriage: {
+			needsReply: true,
+			messageId: "m-1",
+			messageCreatedAt: "2026-12-18T10:00:00Z",
+			reason: "Asks for a price",
+			classifiedAt: "2026-12-18T10:00:10Z",
+		},
+	};
+
+	it("takes a new answer from the server as a changed row", () => {
+		const merged = mergeConversations([base], [flagged]);
+		expect(merged[0]).not.toBe(base);
+		expect(merged[0]?.replyTriage?.needsReply).toBe(true);
+	});
+
+	it("keeps the known answer when a payload does not carry the field", () => {
+		const withoutField = { ...flagged, replyTriage: undefined };
+		const merged = mergeConversations([flagged], [withoutField]);
+		expect(merged[0]?.replyTriage?.needsReply).toBe(true);
+	});
+
+	it("clears the answer when the server says there is none", () => {
+		const merged = mergeConversations(
+			[flagged],
+			[{ ...flagged, replyTriage: null }],
+		);
+		expect(merged[0]?.replyTriage).toBeNull();
+	});
+});

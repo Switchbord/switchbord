@@ -422,6 +422,22 @@ export interface ConversationFlag {
 	readonly activatedAt: string;
 }
 
+/**
+ * AI "needs a reply" triage (Settings → Inbox). The worker stores the answer
+ * for the conversation's latest message; the inbox shows a "!" while
+ * `needsReply` is true and `messageId` is still the latest message.
+ */
+export interface ConversationReplyTriage {
+	readonly needsReply: boolean;
+	/** The latest message when this was decided. */
+	readonly messageId: string;
+	/** Its createdAt: a message newer than this hides the ! until re-checked. */
+	readonly messageCreatedAt: string;
+	/** Short explanation from the model, if any. */
+	readonly reason?: string | null;
+	readonly classifiedAt: string;
+}
+
 export interface Conversation {
 	readonly id: string;
 	readonly contact: Contact;
@@ -448,6 +464,7 @@ export interface Conversation {
 	readonly review?: ConversationReviewState | null;
 	readonly gbAgentDraft?: ConversationGbAgentDraftSummary | null;
 	readonly activeFlags?: readonly ConversationFlag[];
+	readonly replyTriage?: ConversationReplyTriage | null;
 	readonly clientContext?: ConversationClientContext | null;
 	readonly contactContextRows?: readonly ContactContextRow[] | null;
 	readonly isGroup?: boolean;

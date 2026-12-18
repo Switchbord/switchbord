@@ -63,7 +63,9 @@ import {
 } from "./inbox/conversation-actions-menu";
 import { CtwaAttributionCard } from "./inbox/ctwa-attribution-card";
 import { CtwaInlineAttributionCard } from "./inbox/ctwa-inline-attribution";
+import { NeedsReplyBadge } from "./inbox/needs-reply-badge";
 import { PauseRobotControl } from "./inbox/pause-robot-control";
+import { resolveNeedsReplyIndicator } from "./inbox/reply-triage-indicator";
 import { useComposerAutoPause } from "./inbox/use-composer-auto-pause";
 
 // BORD-FCP phase 1: keep the emoji-data table and lightbox out of the eager
@@ -294,6 +296,7 @@ const ConversationListPane = ({
 		);
 		const muted = isMutedAt(conversation.mutedUntil);
 		const robotPaused = isRobotPausedAt(conversation.robotPausedUntil);
+		const needsReply = resolveNeedsReplyIndicator(conversation);
 		const flagTone = conversation.activeFlags?.[0]?.color as
 			| ConversationFlagTone
 			| undefined;
@@ -323,6 +326,12 @@ const ConversationListPane = ({
 						>
 							{conversation.contact.name}
 						</span>
+						{needsReply.show ? (
+							<NeedsReplyBadge
+								label={t("needsReply")}
+								reason={needsReply.reason}
+							/>
+						) : null}
 						{muted ? (
 							<span
 								className="shrink-0 text-muted-foreground/70"

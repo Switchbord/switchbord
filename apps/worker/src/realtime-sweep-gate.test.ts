@@ -109,7 +109,8 @@ vi.mock("./worker-config", () => ({
 }));
 
 /** Campaign scheduler, auto-archive sweep, outbox lease sweep (faked config). */
-const TODAY = [60_000, 900_000, 120_000];
+// Campaign scheduler, auto-archive, outbox lease sweep, reply triage sweep.
+const TODAY = [60_000, 900_000, 120_000, 5_000];
 const REALTIME_ENV = [
 	"REALTIME_BACKEND",
 	"REALTIME_SWEEP_INTERVAL_MS",
