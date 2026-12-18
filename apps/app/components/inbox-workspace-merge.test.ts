@@ -10,6 +10,7 @@ import {
 	shouldRefreshSelectedConversation,
 	shouldRequestSelectedConversationDetail,
 } from "./inbox-workspace";
+import { dropMessagesBefore } from "./inbox-workspace-helpers";
 
 const makeConversation = (
 	overrides: Partial<Conversation> & { id: string; lastMessageAt: string },
@@ -1664,5 +1665,30 @@ describe("applyBroadRefreshPreservation retains keyset-paged-in conversations (B
 			refreshedPage(),
 		);
 		expect(result.map((c) => c.id)).toEqual(["top-row", "frontier-row"]);
+	});
+});
+
+describe("dropMessagesBefore", () => {
+	const row = (id: string, createdAt: string) =>
+		({ id, createdAt }) as unknown as Parameters<
+			typeof dropMessagesBefore
+		>[0][number];
+
+	it("drops thread rows older than the window but keeps unsent local rows", () => {
+		const rows = [
+			row("old", "2026-12-01T09:00:00Z"),
+			row("local-1", "2026-12-01T08:00:00Z"),
+			row("kept", "2026-12-01T10:00:00Z"),
+		];
+		expect(
+			dropMessagesBefore(rows, "2026-12-01T10:00:00+00:00").map(
+				(message) => message.id,
+			),
+		).toEqual(["local-1", "kept"]);
+	});
+
+	it("returns the same array when nothing is dropped", () => {
+		const rows = [row("kept", "2026-12-01T10:00:00Z")];
+		expect(dropMessagesBefore(rows, "2026-12-01T09:00:00Z")).toBe(rows);
 	});
 });

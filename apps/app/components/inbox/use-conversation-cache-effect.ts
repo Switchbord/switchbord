@@ -36,6 +36,10 @@ const DIVERGENCE_THROTTLE_MS = 60_000;
 // authoritative. Tab focus / online events always force a reconcile,
 // regardless of freshness.
 const SELECTION_FRESHNESS_MS = 5_000;
+// A selection sync that fails (5xx, offline, cache write error) is retried
+// after these delays while the conversation stays selected. Until one lands,
+// the pane shows cached history plus what realtime added, and nothing between.
+const SYNC_RETRY_DELAYS_MS: readonly number[] = [2_000, 8_000];
 const DEFAULT_THREAD_HISTORY_LIMIT = 200;
 
 type MessageHistoryPayload = {
@@ -61,9 +65,13 @@ export interface UseConversationCacheEffectInput {
 	readonly refreshConversations: (
 		ids: readonly string[],
 	) => Promise<unknown> | unknown;
+	// `dropBefore`: drop thread rows created before this time first (the
+	// cache replaced its history with the latest window; see
+	// SyncConversationMessagesResult.droppedBefore).
 	readonly applyOptimisticMessages: (
 		conversationId: string,
 		messages: readonly Message[],
+		options?: { readonly dropBefore?: string },
 	) => void;
 	readonly store?: InboxCacheStore;
 	readonly fetchImpl?: typeof fetch;
@@ -76,6 +84,8 @@ export interface UseConversationCacheEffectInput {
 	// stable function reference); tests pass () => 0 or a controlled
 	// counter.
 	readonly getLifecycleGeneration?: () => number;
+	// Test seam: delays before retrying a failed selection sync.
+	readonly syncRetryDelaysMs?: readonly number[];
 }
 
 const messagesPropertyBucket = (count: number): string => {
@@ -161,16 +171,19 @@ export const useConversationCacheEffect = (
 		store: storeOverride,
 		fetchImpl,
 		getLifecycleGeneration,
+		syncRetryDelaysMs = SYNC_RETRY_DELAYS_MS,
 	} = input;
 
 	// Refs hold the latest callbacks so we don't re-run the effect on
 	// every parent render — only on selection / scope changes.
 	const refreshRef = useRef(refreshConversations);
 	const applyRef = useRef(applyOptimisticMessages);
+	const retryDelaysRef = useRef(syncRetryDelaysMs);
 	useEffect(() => {
 		refreshRef.current = refreshConversations;
 		applyRef.current = applyOptimisticMessages;
-	}, [refreshConversations, applyOptimisticMessages]);
+		retryDelaysRef.current = syncRetryDelaysMs;
+	}, [refreshConversations, applyOptimisticMessages, syncRetryDelaysMs]);
 
 	const store = useMemo<InboxCacheStore | null>(() => {
 		if (storeOverride) return storeOverride;
@@ -228,8 +241,9 @@ export const useConversationCacheEffect = (
 		if (tokenIdAtCall !== null && tokenIdAtCall !== expectedConversationId) {
 			return;
 		}
+		let result: Awaited<ReturnType<typeof syncConversationMessages>>;
 		try {
-			await syncConversationMessages({
+			result = await syncConversationMessages({
 				...activeScope,
 				store,
 				fetchImpl,
@@ -248,6 +262,11 @@ export const useConversationCacheEffect = (
 			(tokenNow.id !== expectedConversationId || tokenNow.token !== tokenAtCall)
 		) {
 			return;
+		}
+		if (result.droppedBefore) {
+			applyRef.current(expectedConversationId, [], {
+				dropBefore: result.droppedBefore,
+			});
 		}
 	}, [store, fetchImpl]);
 
@@ -309,6 +328,8 @@ export const useConversationCacheEffect = (
 				: true);
 
 		const scope = { workspaceId, cacheOwnerId, conversationId };
+		let disposed = false;
+		const retryTimers: ReturnType<typeof setTimeout>[] = [];
 
 		const runCachePath = async (): Promise<readonly Message[] | null> => {
 			if (!flags.enabled && !flags.metrics) return [];
@@ -400,6 +421,14 @@ export const useConversationCacheEffect = (
 					message_count_bucket: messagesPropertyBucket(
 						result.newMessages.length,
 					),
+				});
+			}
+			if (result.droppedBefore) {
+				// The cache swapped history it could not connect for the latest
+				// window. Thread state still holds those older rows (it only
+				// grows), and they would render above a gap: drop them too.
+				applyRef.current(scope.conversationId, [], {
+					dropBefore: result.droppedBefore,
 				});
 			}
 			if (
@@ -641,6 +670,36 @@ export const useConversationCacheEffect = (
 					syncResult = null;
 				}
 				if (!isCurrent()) return;
+				if (!syncResult || syncResult.status === "network-error") {
+					const retryFailedSync = (attempt: number) => {
+						const delayMs = retryDelaysRef.current[attempt];
+						if (delayMs === undefined || disposed) return;
+						retryTimers.push(
+							setTimeout(() => {
+								if (disposed || !isCurrent()) return;
+								void (async () => {
+									let retry: Awaited<ReturnType<typeof runSync>> | null = null;
+									try {
+										retry = await runSync(cachedMessages, "delta");
+									} catch {
+										retry = null;
+									}
+									if (disposed || !isCurrent()) return;
+									if (!retry || retry.status === "network-error") {
+										retryFailedSync(attempt + 1);
+										return;
+									}
+									try {
+										await runSync(cachedMessages, "status-reconcile");
+									} catch {
+										// The next selection, message or focus syncs again.
+									}
+								})();
+							}, delayMs),
+						);
+					};
+					retryFailedSync(0);
+				}
 
 				// Status-reconcile is a background pass: it only picks up
 				// status mutations (sent → delivered → read → failed) on
@@ -693,6 +752,10 @@ export const useConversationCacheEffect = (
 				await runShadowMode(cachedSnapshot);
 			}
 		})();
+		return () => {
+			disposed = true;
+			for (const timer of retryTimers) clearTimeout(timer);
+		};
 	}, [
 		conversationId,
 		workspaceId,

@@ -73,18 +73,27 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 
 		or(expression: string) {
 			const match = expression.match(
-				/^created_at\.([lg]t)\.([^,]+),and\(created_at\.eq\.([^,]+),id\.([lg]t)\.([^)]*)\)$/,
+				/^(created_at|updated_at)\.([lg]t)\.([^,]+),and\((created_at|updated_at)\.eq\.([^,]+),id\.([lg]t)\.([^)]*)\)$/,
 			);
 			if (!match) {
 				throw new Error(`unsupported or expression: ${expression}`);
 			}
-			const [, createdOp, createdAt, equalCreatedAt, idOp, id] = match;
-			if (createdAt !== equalCreatedAt) {
+			const [
+				,
+				timeColumn,
+				createdOp,
+				createdAt,
+				equalColumn,
+				equalCreatedAt,
+				idOp,
+				id,
+			] = match;
+			if (createdAt !== equalCreatedAt || timeColumn !== equalColumn) {
 				throw new Error(`mismatched cursor expression: ${expression}`);
 			}
 			this.filters.push({
 				column: "__cursor",
-				value: { createdAt, createdOp, id, idOp },
+				value: { timeColumn, createdAt, createdOp, id, idOp },
 			});
 			return this;
 		}
@@ -127,12 +136,13 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 					}
 					if (filter.column === "__cursor") {
 						const cursor = filter.value as {
+							readonly timeColumn: "created_at" | "updated_at";
 							readonly createdAt: string;
 							readonly createdOp: "gt" | "lt";
 							readonly id: string;
 							readonly idOp: "gt" | "lt";
 						};
-						const createdAt = String(row.created_at ?? "");
+						const createdAt = String(row[cursor.timeColumn] ?? "");
 						const id = String(row.id ?? "");
 						const createdMatches =
 							cursor.createdOp === "gt"
@@ -640,6 +650,7 @@ describe("listConversationMessagesFromSupabase", () => {
 		]);
 		expect(page?.pageInfo).toEqual({
 			hasMoreBefore: true,
+			hasMoreAfter: false,
 			latestWatermark: {
 				createdAt: "2026-04-28T10:02:00.000Z",
 				id: "msg-4",
@@ -669,6 +680,59 @@ describe("listConversationMessagesFromSupabase", () => {
 			"msg-3",
 			"msg-4",
 		]);
+		expect(page?.pageInfo.hasMoreBefore).toBe(false);
+		expect(page?.pageInfo.hasMoreAfter).toBe(false);
+	});
+
+	it("flags a full after-watermark page so the client does not stop at a hole", async () => {
+		const { admin } = seed();
+
+		const page = await listConversationMessagesFromSupabase(admin, {
+			workspaceId: "ws-1",
+			conversationId: "conv-1",
+			limit: 2,
+			after: {
+				createdAt: "2026-04-28T10:00:00.000Z",
+				id: "msg-1",
+			},
+		});
+
+		expect(page?.messages.map((message) => message.id)).toEqual([
+			"msg-2",
+			"msg-3",
+		]);
+		expect(page?.pageInfo.hasMoreAfter).toBe(true);
+		expect(page?.pageInfo.hasMoreBefore).toBe(false);
+	});
+
+	it("flags a full updatedAfter page", async () => {
+		const { admin } = createFakeAdmin({
+			channels: [{ id: "channel-1", workspace_id: "ws-1" }],
+			conversations: [{ id: "conv-1", workspace_id: "ws-1" }],
+			messages: ["a", "b", "c"].map((suffix, index) =>
+				createMessageRow({
+					id: `msg-${suffix}`,
+					created_at: "2026-04-28T10:00:00.000Z",
+					updated_at: `2026-04-28T11:0${index}:00.000Z`,
+				}),
+			),
+		});
+
+		const page = await listConversationMessagesFromSupabase(admin, {
+			workspaceId: "ws-1",
+			conversationId: "conv-1",
+			limit: 2,
+			updatedAfter: {
+				updatedAt: "2026-04-28T10:30:00.000Z",
+				id: "msg-0",
+			},
+		});
+
+		expect(page?.messages.map((message) => message.id)).toEqual([
+			"msg-a",
+			"msg-b",
+		]);
+		expect(page?.pageInfo.hasMoreAfter).toBe(true);
 		expect(page?.pageInfo.hasMoreBefore).toBe(false);
 	});
 

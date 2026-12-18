@@ -5,7 +5,9 @@ import {
 	createMemoryInboxCacheStore,
 	getConversationMessagesFromCache,
 	getLatestMessageWatermark,
+	getLatestUpdatedWatermark,
 	pruneWorkspaceCache,
+	setLatestUpdatedWatermark,
 	upsertConversations,
 	upsertMessages,
 } from "./index";
@@ -538,6 +540,70 @@ describe("inbox local cache primitives", () => {
 			"message-2",
 			"message-3",
 		]);
+	});
+
+	it("keeps an active conversation's older messages: age expires whole conversations", async () => {
+		const store = createMemoryInboxCacheStore();
+		const scope = {
+			store,
+			workspaceId: "workspace-a",
+			cacheOwnerId: "owner-a",
+			conversationId: "conversation-active",
+		};
+		await upsertMessages({
+			...scope,
+			messages: [
+				message({ id: "message-march", createdAt: "2026-03-01T10:00:00Z" }),
+				message({ id: "message-april", createdAt: "2026-04-29T10:00:00Z" }),
+			],
+		});
+
+		await pruneWorkspaceCache({
+			store,
+			workspaceId: "workspace-a",
+			cacheOwnerId: "owner-a",
+			now: "2026-04-30T10:00:00Z",
+			maxAgeMs: 30 * 24 * 60 * 60 * 1000,
+		});
+
+		const cached = await getConversationMessagesFromCache(scope);
+		expect(cached.map((item) => item.messageId)).toEqual([
+			"message-march",
+			"message-april",
+		]);
+	});
+
+	it("drops an inactive conversation with its sync cursors, so its next open reloads the latest window", async () => {
+		const store = createMemoryInboxCacheStore();
+		const scope = {
+			store,
+			workspaceId: "workspace-a",
+			cacheOwnerId: "owner-a",
+			conversationId: "conversation-idle",
+		};
+		await upsertMessages({
+			...scope,
+			messages: [
+				message({ id: "message-1", createdAt: "2026-03-01T10:00:00Z" }),
+			],
+		});
+		await setLatestUpdatedWatermark({
+			...scope,
+			watermark: { updatedAt: "2026-03-01T10:00:00Z", messageId: "message-1" },
+		});
+
+		const result = await pruneWorkspaceCache({
+			store,
+			workspaceId: "workspace-a",
+			cacheOwnerId: "owner-a",
+			now: "2026-04-30T10:00:00Z",
+			maxAgeMs: 30 * 24 * 60 * 60 * 1000,
+		});
+
+		expect(result.deletedMessages).toBe(1);
+		expect(result.deletedSyncStates).toBe(1);
+		await expect(getConversationMessagesFromCache(scope)).resolves.toEqual([]);
+		await expect(getLatestUpdatedWatermark(scope)).resolves.toBeNull();
 	});
 
 	it("clears only the selected workspace and owner scope", async () => {

@@ -383,6 +383,7 @@ import {
 	DEFAULT_INBOX_PAGE_SIZE,
 	deriveConversationCursorFrontier,
 	deriveInboxTitleUnreadCount,
+	dropMessagesBefore,
 	formatCurrency,
 	getConversationIdFromMessageRecord,
 	getInboxVisibleConversations,
@@ -2738,15 +2739,22 @@ export const InboxWorkspace = ({
 	// freshness check (#971) so list-preview-only rows still trigger a
 	// fetch and full-thread rows hydrated within 5s skip the round-trip.
 	const applyOptimisticMessages = useCallback(
-		(conversationId: string, messages: readonly Message[]) => {
+		(
+			conversationId: string,
+			messages: readonly Message[],
+			options?: { readonly dropBefore?: string },
+		) => {
 			setLocalConversations((current) => {
 				let mutated = false;
 				const next = current.map((conversation) => {
 					if (conversation.id !== conversationId) return conversation;
-					const merged = mergeMessagesPreservingLocal(
-						conversation.messages,
-						messages,
-					);
+					const base = options?.dropBefore
+						? dropMessagesBefore(conversation.messages, options.dropBefore)
+						: conversation.messages;
+					if (messages.length === 0 && base === conversation.messages) {
+						return conversation;
+					}
+					const merged = mergeMessagesPreservingLocal(base, messages);
 					if (merged === conversation.messages) return conversation;
 					mutated = true;
 					return { ...conversation, messages: merged };

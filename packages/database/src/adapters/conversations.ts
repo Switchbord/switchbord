@@ -245,7 +245,12 @@ export type MessageUpdatedAtCursor = {
 export type ConversationMessagesPage = {
 	readonly messages: Message[];
 	readonly pageInfo: {
+		// Latest-window and `before` pages: older messages exist past this page.
 		readonly hasMoreBefore: boolean;
+		// `after` and `updatedAfter` pages: more rows past this page's last row.
+		// The inbox cache keeps reading (or reloads the latest window) instead of
+		// stopping at one page and leaving a hole in the thread.
+		readonly hasMoreAfter: boolean;
 		readonly latestWatermark: MessageDeltaCursor | null;
 		readonly latestUpdatedWatermark: MessageUpdatedAtCursor | null;
 	};
@@ -2709,8 +2714,10 @@ export const listConversationMessagesFromSupabase = async (
 				? fetchHydrationTemplatesForWorkspace(admin, resolvedWorkspaceId)
 				: Promise.resolve(undefined),
 	]);
-	const hasMoreBefore =
-		input.after || input.updatedAfter ? false : rows.length > limit;
+	const isForwardPage = Boolean(input.after || input.updatedAfter);
+	const hasMore = rows.length > limit;
+	const hasMoreBefore = isForwardPage ? false : hasMore;
+	const hasMoreAfter = isForwardPage ? hasMore : false;
 	const pageRows = rows.slice(0, limit);
 	const ascendingRows =
 		input.after || input.updatedAfter
@@ -2738,6 +2745,7 @@ export const listConversationMessagesFromSupabase = async (
 		),
 		pageInfo: {
 			hasMoreBefore,
+			hasMoreAfter,
 			latestWatermark: latestRow
 				? { createdAt: latestRow.created_at, id: latestRow.id }
 				: null,
