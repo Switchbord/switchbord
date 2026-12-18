@@ -973,3 +973,89 @@ describe("DexieInboxCacheStore", () => {
 		sub.unsubscribe();
 	});
 });
+
+describe("DexieInboxCacheStore v4 upgrade", () => {
+	it("clears cached threads and sync cursors written by v3, keeps operators", async () => {
+		const dbName = `bord-gap-upgrade-${Date.now()}`;
+		const Dexie = (await import("dexie")).default;
+		const v3 = new Dexie(dbName);
+		v3.version(3).stores({
+			conversations: [
+				"&[cacheOwnerId+workspaceId+conversationId]",
+				"[cacheOwnerId+workspaceId+lastMessageAt]",
+				"scopeKey",
+				"key",
+			].join(", "),
+			messages: [
+				"&[cacheOwnerId+workspaceId+conversationId+id]",
+				"[cacheOwnerId+workspaceId+conversationId+createdAt+id]",
+				"[cacheOwnerId+workspaceId+conversationId+clientMessageId]",
+				"[cacheOwnerId+workspaceId+updatedAt]",
+				"scopeKey",
+				"key",
+			].join(", "),
+			sync_state: [
+				"&[cacheOwnerId+workspaceId+conversationId+stream]",
+				"scopeKey",
+				"key",
+			].join(", "),
+			operators: [
+				"&[cacheOwnerId+workspaceId+operatorId]",
+				"[cacheOwnerId+workspaceId+name]",
+				"scopeKey",
+				"key",
+			].join(", "),
+			cache_metadata: [
+				"&[cacheOwnerId+workspaceId+kind]",
+				"scopeKey",
+				"key",
+			].join(", "),
+		});
+		await v3.open();
+		const scope = {
+			workspaceId: WORKSPACE_A,
+			cacheOwnerId: OWNER_A,
+			conversationId: CONVERSATION_1,
+		};
+		const record = buildMessage({
+			id: "msg-old",
+			createdAt: "2026-06-03T10:00:00.000Z",
+		});
+		await v3.table("messages").put({
+			...record,
+			id: record.messageId,
+			updatedAt: record.createdAt,
+		});
+		await v3.table("sync_state").put({
+			...scope,
+			key: conversationKey(scope),
+			scopeKey: scopeKey(scope),
+			conversationKey: conversationKey(scope),
+			stream: "default",
+			latestMessageUpdatedAt: "2026-06-03T10:00:00.000Z",
+			latestMessageUpdatedId: "msg-old",
+			lastSyncedAt: "2026-06-03T10:00:00.000Z",
+		});
+		await v3.table("operators").put({
+			key: `${WORKSPACE_A}\u001f${OWNER_A}\u001fop-1`,
+			scopeKey: scopeKey(scope),
+			workspaceId: WORKSPACE_A,
+			cacheOwnerId: OWNER_A,
+			operatorId: "op-1",
+			name: "Operator",
+		});
+		v3.close();
+
+		const store = new DexieInboxCacheStore({ dbName });
+		expect(await store.getConversationMessages(scope)).toEqual([]);
+		expect(await store.getSyncStateByConversation(scope)).toBeNull();
+		expect(
+			(
+				await store.getOperators({
+					workspaceId: WORKSPACE_A,
+					cacheOwnerId: OWNER_A,
+				})
+			).map((operator) => operator.operatorId),
+		).toEqual(["op-1"]);
+	});
+});

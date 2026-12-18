@@ -14,7 +14,7 @@ import {
 	setLatestUpdatedWatermark,
 	upsertMessages,
 } from "./messages";
-import type { InboxCacheStore } from "./types";
+import type { InboxCacheMessageRecord, InboxCacheStore } from "./types";
 
 export type SyncConversationMessagesMode =
 	| "delta"
@@ -46,12 +46,18 @@ export interface SyncConversationMessagesResult {
 	readonly newMessages: readonly Message[];
 	readonly cacheWriteMs: number;
 	readonly status: SyncStatus;
+	// Set when the cache dropped its rows older than this created_at: the
+	// latest window replaced a cache it could not connect to. Thread state
+	// holding older rows must drop them too, or they render above a gap.
+	readonly droppedBefore?: string;
 }
 
 interface MessagesPagePayload {
 	readonly messages?: readonly Message[];
 	readonly pageInfo?: {
 		readonly hasMoreBefore?: boolean;
+		// `after` / `updatedAfter` pages: rows exist past this page.
+		readonly hasMoreAfter?: boolean;
 		readonly latestWatermark?: {
 			readonly createdAt: string;
 			readonly id: string;
@@ -67,6 +73,73 @@ interface MessagesPagePayload {
 }
 
 const DEFAULT_LIMIT = 200;
+// Pages one delta or status-reconcile pass reads before it reloads the latest
+// window instead (a conversation that changed a lot while closed).
+const MAX_SYNC_PAGES = 5;
+// A pass waits at most this long for the previous pass on the same
+// conversation (a hung request must not block syncing for good).
+const SYNC_QUEUE_WAIT_CAP_MS = 20_000;
+
+// The cached thread must be one contiguous run of the conversation: the
+// pane renders every cached row in order, so a missing range shows up as a
+// jump in time. Each pass below keeps that true:
+//   - nothing cached, or the cache is more than MAX_SYNC_PAGES behind: load
+//     the latest window (`loadHeadWindow`) and drop cached rows older than it;
+//   - delta: rows created after the newest cached row, page by page;
+//   - status-reconcile: rows updated after the stored updatedAfter cursor,
+//     restricted to the cached window. That pass also brings in rows the
+//     delta cannot see: inbound rows carry WhatsApp's send time as
+//     created_at, so a message the worker stores late sorts before rows
+//     already cached.
+
+const ISO_TIMESTAMP =
+	/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:?\d{2})?$/;
+
+// Microseconds since the epoch. Postgres trims trailing zeros from the
+// fraction ("…:00.5+00:00", "…:00+00:00"), so neither string order nor
+// Date.parse (milliseconds) is exact.
+export const timestampToMicros = (value: string): number => {
+	const match = ISO_TIMESTAMP.exec(value.trim());
+	if (!match) {
+		const parsed = Date.parse(value);
+		return Number.isFinite(parsed) ? parsed * 1000 : Number.NEGATIVE_INFINITY;
+	}
+	const [, wholeSeconds, fraction = "", zone = "Z"] = match;
+	const parsed = Date.parse(`${wholeSeconds}${zone}`);
+	if (!Number.isFinite(parsed)) return Number.NEGATIVE_INFINITY;
+	return parsed * 1000 + Number(fraction.padEnd(6, "0").slice(0, 6));
+};
+
+const compareRowPosition = (
+	left: { readonly createdAt: string; readonly id: string },
+	right: { readonly createdAt: string; readonly id: string },
+): number => {
+	const byTime =
+		timestampToMicros(left.createdAt) - timestampToMicros(right.createdAt);
+	if (byTime !== 0 && !Number.isNaN(byTime)) return byTime < 0 ? -1 : 1;
+	if (left.id === right.id) return 0;
+	return left.id < right.id ? -1 : 1;
+};
+
+const compareUpdatedCursor = (
+	left: { readonly updatedAt: string; readonly messageId: string },
+	right: { readonly updatedAt: string; readonly messageId: string },
+): number =>
+	compareRowPosition(
+		{ createdAt: left.updatedAt, id: left.messageId },
+		{ createdAt: right.updatedAt, id: right.messageId },
+	);
+
+const oldestCachedRow = (
+	records: readonly InboxCacheMessageRecord[],
+): { readonly createdAt: string; readonly id: string } | null => {
+	let oldest: { createdAt: string; id: string } | null = null;
+	for (const record of records) {
+		const position = { createdAt: record.createdAt, id: record.messageId };
+		if (!oldest || compareRowPosition(position, oldest) < 0) oldest = position;
+	}
+	return oldest;
+};
 
 const buildSyncUrl = (
 	conversationId: string,
@@ -125,6 +198,114 @@ const fetchMessagesPage = async (
 	}
 };
 
+// Makes the newest `limit` rows of the conversation the cached window. When
+// older rows exist on the server, cached rows older than this page are
+// dropped: they may not connect to it (a jump in time), and the
+// status-reconcile cursor taken from this page does not cover them. The
+// page's newest updated_at becomes that cursor, since every row in the
+// window is current as of this read.
+const loadHeadWindow = async (
+	ctx: PassContext,
+): Promise<SyncConversationMessagesResult> => {
+	const payload = await fetchMessagesPage(
+		buildSyncUrl(ctx.conversationId, { kind: "none" }, ctx.limit),
+		ctx.fetchImpl,
+	);
+	if ("error" in payload) {
+		return { newMessages: [], cacheWriteMs: 0, status: "network-error" };
+	}
+	const messages = payload.messages ?? [];
+	const scope = {
+		workspaceId: ctx.workspaceId,
+		cacheOwnerId: ctx.cacheOwnerId,
+		conversationId: ctx.conversationId,
+	};
+
+	let newestCached: { createdAt: string; id: string } | null = null;
+	try {
+		const latest = await getLatestMessageWatermark({
+			store: ctx.store,
+			...scope,
+		});
+		newestCached = latest
+			? { createdAt: latest.createdAt, id: latest.messageId }
+			: null;
+	} catch {
+		newestCached = null;
+	}
+
+	const writeStart = nowMs();
+	let droppedBefore: string | undefined;
+	try {
+		const headStart = messages[0];
+		if (newestCached && headStart && payload.pageInfo?.hasMoreBefore === true) {
+			const cached = await ctx.store.getConversationMessages(scope);
+			const older = cached.filter(
+				(record) =>
+					compareRowPosition(
+						{ createdAt: record.createdAt, id: record.messageId },
+						headStart,
+					) < 0,
+			);
+			if (older.length > 0) {
+				await ctx.store.deleteMessages(older.map((record) => record.key));
+				droppedBefore = headStart.createdAt;
+			}
+		}
+		if (messages.length > 0) {
+			await upsertMessages({
+				store: ctx.store,
+				...scope,
+				messages: messages as unknown as readonly Record<string, unknown>[],
+			});
+		}
+		const latestUpdated = payload.pageInfo?.latestUpdatedWatermark ?? null;
+		if (latestUpdated) {
+			// Never move the cursor back. A stored cursor is from an earlier
+			// read, and every row this read returned is written above, so the
+			// later of the two is safe; going back would re-read the same pages
+			// on every pass when the rows past it are outside the window.
+			const stored = await getLatestUpdatedWatermark({
+				store: ctx.store,
+				...scope,
+			});
+			const fromPage = {
+				updatedAt: latestUpdated.updatedAt,
+				messageId: latestUpdated.id,
+			};
+			if (!stored || compareUpdatedCursor(fromPage, stored) > 0) {
+				await setLatestUpdatedWatermark({
+					store: ctx.store,
+					...scope,
+					watermark: fromPage,
+				});
+			}
+		}
+	} catch {
+		// Defensive: a Dexie quota or schema-bump error must not propagate
+		// into the React selection effect. The next sync attempt retries.
+		return {
+			newMessages: messages,
+			cacheWriteMs: nowMs() - writeStart,
+			status: "network-error",
+		};
+	}
+
+	if (messages.length === 0) {
+		return {
+			newMessages: [],
+			cacheWriteMs: 0,
+			status: newestCached ? "not-modified" : "no-watermark",
+		};
+	}
+	return {
+		newMessages: messages,
+		cacheWriteMs: nowMs() - writeStart,
+		status: "ok",
+		...(droppedBefore ? { droppedBefore } : {}),
+	};
+};
+
 const runDeltaPass = async (
 	ctx: PassContext,
 	explicitSince: { createdAt: string; id: string } | null,
@@ -142,72 +323,96 @@ const runDeltaPass = async (
 				watermark = { createdAt: cached.createdAt, id: cached.messageId };
 			}
 		} catch {
-			// Treat read errors as a cache miss; fall through to no-watermark
-			// fetch below so we still serve the network result.
+			// Treat read errors as a cache miss: load the latest window.
 			watermark = null;
 		}
 	}
 
-	const url = buildSyncUrl(
-		ctx.conversationId,
-		watermark ? { kind: "delta", after: watermark } : { kind: "none" },
-		ctx.limit,
-	);
-	const payload = await fetchMessagesPage(url, ctx.fetchImpl);
-	if ("error" in payload) {
-		// 4xx/5xx and JSON failures are swallowed: the React state still
-		// has the network-served conversation envelope from
-		// refreshConversations, and the next sync attempt will retry.
-		return { newMessages: [], cacheWriteMs: 0, status: "network-error" };
+	if (!watermark) {
+		return loadHeadWindow(ctx);
 	}
 
-	const messages = payload.messages ?? [];
-	if (messages.length === 0) {
-		return {
-			newMessages: [],
-			cacheWriteMs: 0,
-			status: watermark ? "not-modified" : "no-watermark",
-		};
+	// Page forward from the newest cached row: each page connects to the
+	// rows before it, so the cached thread stays one run. Past MAX_SYNC_PAGES
+	// reload the latest window instead.
+	let cursor = watermark;
+	const collected: Message[] = [];
+	let cacheWriteMs = 0;
+	for (let page = 1; ; page += 1) {
+		const payload = await fetchMessagesPage(
+			buildSyncUrl(
+				ctx.conversationId,
+				{ kind: "delta", after: cursor },
+				ctx.limit,
+			),
+			ctx.fetchImpl,
+		);
+		if ("error" in payload) {
+			// 4xx/5xx and JSON failures are swallowed: the React state still
+			// has the network-served conversation envelope from
+			// refreshConversations, and the next sync attempt will retry.
+			return { newMessages: collected, cacheWriteMs, status: "network-error" };
+		}
+		const hasMoreAfter = payload.pageInfo?.hasMoreAfter === true;
+		if (hasMoreAfter && page >= MAX_SYNC_PAGES) {
+			const head = await loadHeadWindow(ctx);
+			if (head.status === "network-error") {
+				return { ...head, newMessages: [...collected, ...head.newMessages] };
+			}
+			return combineResults(
+				{ newMessages: collected, cacheWriteMs, status: "ok" },
+				head,
+			);
+		}
+
+		const messages = payload.messages ?? [];
+		if (messages.length > 0) {
+			const writeStart = nowMs();
+			try {
+				await upsertMessages({
+					store: ctx.store,
+					workspaceId: ctx.workspaceId,
+					cacheOwnerId: ctx.cacheOwnerId,
+					conversationId: ctx.conversationId,
+					messages: messages as unknown as readonly Record<string, unknown>[],
+				});
+			} catch {
+				// Defensive: a Dexie quota or schema-bump error must not
+				// propagate into the React selection effect. The next sync
+				// attempt retries.
+				return {
+					newMessages: [...collected, ...messages],
+					cacheWriteMs: cacheWriteMs + (nowMs() - writeStart),
+					status: "network-error",
+				};
+			}
+			cacheWriteMs += nowMs() - writeStart;
+			collected.push(...messages);
+			const last = messages[messages.length - 1];
+			if (last) cursor = { createdAt: last.createdAt, id: last.id };
+		}
+		if (!hasMoreAfter || messages.length === 0) break;
 	}
 
-	const writeStart = nowMs();
-	try {
-		await upsertMessages({
-			store: ctx.store,
-			workspaceId: ctx.workspaceId,
-			cacheOwnerId: ctx.cacheOwnerId,
-			conversationId: ctx.conversationId,
-			messages: messages as unknown as readonly Record<string, unknown>[],
-		});
-	} catch {
-		// Defensive: a Dexie quota or schema-bump error must not propagate
-		// into the React selection effect. The next sync attempt retries.
-		return {
-			newMessages: messages,
-			cacheWriteMs: nowMs() - writeStart,
-			status: "network-error",
-		};
+	if (collected.length === 0) {
+		return { newMessages: [], cacheWriteMs: 0, status: "not-modified" };
 	}
-	return {
-		newMessages: messages,
-		cacheWriteMs: nowMs() - writeStart,
-		status: "ok",
-	};
+	return { newMessages: collected, cacheWriteMs, status: "ok" };
 };
 
 const runStatusReconcilePass = async (
 	ctx: PassContext,
 ): Promise<SyncConversationMessagesResult> => {
-	// Prefer the persisted updatedAfter watermark from sync_state. If
-	// that's missing (e.g. first ever status-reconcile pass), fall back
-	// to the createdAt watermark so we don't re-scan the entire history.
+	const scope = {
+		workspaceId: ctx.workspaceId,
+		cacheOwnerId: ctx.cacheOwnerId,
+		conversationId: ctx.conversationId,
+	};
 	let updatedCursor: { updatedAt: string; id: string } | null = null;
 	try {
 		const persisted = await getLatestUpdatedWatermark({
 			store: ctx.store,
-			workspaceId: ctx.workspaceId,
-			cacheOwnerId: ctx.cacheOwnerId,
-			conversationId: ctx.conversationId,
+			...scope,
 		});
 		if (persisted) {
 			updatedCursor = {
@@ -218,99 +423,107 @@ const runStatusReconcilePass = async (
 	} catch {
 		updatedCursor = null;
 	}
+	let cached: InboxCacheMessageRecord[] = [];
+	try {
+		cached = await ctx.store.getConversationMessages(scope);
+	} catch {
+		cached = [];
+	}
 
-	if (!updatedCursor) {
-		try {
-			const created = await getLatestMessageWatermark({
-				store: ctx.store,
-				workspaceId: ctx.workspaceId,
-				cacheOwnerId: ctx.cacheOwnerId,
-				conversationId: ctx.conversationId,
-			});
-			if (created) {
-				// Bootstrap: use createdAt as the first updatedAfter cursor.
-				// Server semantics: rows where updated_at > X OR (= X AND id > Y).
-				updatedCursor = {
-					updatedAt: created.createdAt,
-					id: created.messageId,
+	if (!updatedCursor || cached.length === 0) {
+		// No cursor taken from a server read for this cache, or nothing
+		// cached. The cursor used to be guessed from the newest created_at,
+		// which skipped any row updated before that time but not cached: an
+		// inbound message the worker stored late, under its earlier WhatsApp
+		// timestamp. Reload the latest window and take its cursor instead.
+		return loadHeadWindow(ctx);
+	}
+
+	// Rows older than the cached window are not shown in this thread. Writing
+	// one (a late read receipt, a backfill, a GDPR erase on an old message)
+	// would make it render alone above the window, with a jump in time below
+	// it. A cache smaller than one page came from a head page that held the
+	// whole conversation, so it has no lower bound.
+	const lowerBound = cached.length < ctx.limit ? null : oldestCachedRow(cached);
+
+	let cursor = updatedCursor;
+	const collected: Message[] = [];
+	let cacheWriteMs = 0;
+	for (let page = 1; ; page += 1) {
+		const payload = await fetchMessagesPage(
+			buildSyncUrl(
+				ctx.conversationId,
+				{ kind: "status", updatedAfter: cursor },
+				ctx.limit,
+			),
+			ctx.fetchImpl,
+		);
+		if ("error" in payload) {
+			// Status-reconcile failures are *defensively* swallowed: the
+			// delta pass may have already succeeded for this call and the
+			// React state is still backed by refreshConversations.
+			return { newMessages: collected, cacheWriteMs, status: "network-error" };
+		}
+
+		const messages = payload.messages ?? [];
+		const inWindow = lowerBound
+			? messages.filter(
+					(message) =>
+						timestampToMicros(message.createdAt) >=
+						timestampToMicros(lowerBound.createdAt),
+				)
+			: messages;
+		if (inWindow.length > 0) {
+			const writeStart = nowMs();
+			try {
+				await upsertMessages({
+					store: ctx.store,
+					...scope,
+					messages: inWindow as unknown as readonly Record<string, unknown>[],
+				});
+			} catch {
+				return {
+					newMessages: [...collected, ...inWindow],
+					cacheWriteMs: cacheWriteMs + (nowMs() - writeStart),
+					status: "network-error",
 				};
 			}
-		} catch {
-			updatedCursor = null;
+			cacheWriteMs += nowMs() - writeStart;
+			collected.push(...inWindow);
+		}
+
+		const latestUpdated = payload.pageInfo?.latestUpdatedWatermark ?? null;
+		if (latestUpdated) {
+			try {
+				await setLatestUpdatedWatermark({
+					store: ctx.store,
+					...scope,
+					watermark: {
+						updatedAt: latestUpdated.updatedAt,
+						messageId: latestUpdated.id,
+					},
+				});
+			} catch {
+				// Persisting the watermark is best-effort; the next pass
+				// re-reads from the previous watermark.
+			}
+			cursor = { updatedAt: latestUpdated.updatedAt, id: latestUpdated.id };
+		}
+
+		if (payload.pageInfo?.hasMoreAfter !== true || !latestUpdated) break;
+		if (page >= MAX_SYNC_PAGES) {
+			const head = await loadHeadWindow(ctx);
+			return combineResults(
+				{ newMessages: collected, cacheWriteMs, status: "ok" },
+				head,
+			);
 		}
 	}
 
-	const url = buildSyncUrl(
-		ctx.conversationId,
-		updatedCursor
-			? { kind: "status", updatedAfter: updatedCursor }
-			: { kind: "none" },
-		ctx.limit,
-	);
-
-	const payload = await fetchMessagesPage(url, ctx.fetchImpl);
-	if ("error" in payload) {
-		// Status-reconcile failures are *defensively* swallowed: the
-		// delta pass may have already succeeded for this call and the
-		// React state is still backed by refreshConversations.
-		return { newMessages: [], cacheWriteMs: 0, status: "network-error" };
+	if (collected.length === 0) {
+		return { newMessages: [], cacheWriteMs: 0, status: "not-modified" };
 	}
-
-	const messages = payload.messages ?? [];
-	const latestUpdated = payload.pageInfo?.latestUpdatedWatermark ?? null;
-
-	let cacheWriteMs = 0;
-	if (messages.length > 0) {
-		const writeStart = nowMs();
-		try {
-			await upsertMessages({
-				store: ctx.store,
-				workspaceId: ctx.workspaceId,
-				cacheOwnerId: ctx.cacheOwnerId,
-				conversationId: ctx.conversationId,
-				messages: messages as unknown as readonly Record<string, unknown>[],
-			});
-			cacheWriteMs = nowMs() - writeStart;
-		} catch {
-			return {
-				newMessages: messages,
-				cacheWriteMs: nowMs() - writeStart,
-				status: "network-error",
-			};
-		}
-	}
-
-	if (latestUpdated) {
-		try {
-			await setLatestUpdatedWatermark({
-				store: ctx.store,
-				workspaceId: ctx.workspaceId,
-				cacheOwnerId: ctx.cacheOwnerId,
-				conversationId: ctx.conversationId,
-				watermark: {
-					updatedAt: latestUpdated.updatedAt,
-					messageId: latestUpdated.id,
-				},
-			});
-		} catch {
-			// Persisting the watermark is best-effort; the next pass will
-			// re-derive from cached rows or the previous watermark.
-		}
-	}
-
-	if (messages.length === 0) {
-		return {
-			newMessages: [],
-			cacheWriteMs: 0,
-			status: updatedCursor ? "not-modified" : "no-watermark",
-		};
-	}
-
-	return {
-		newMessages: messages,
-		cacheWriteMs,
-		status: "ok",
-	};
+	return { newMessages: collected, cacheWriteMs, status: "ok" };
 };
 
 const combineResults = (
@@ -322,10 +535,12 @@ const combineResults = (
 	const byId = new Map<string, Message>();
 	for (const message of a.newMessages) byId.set(message.id, message);
 	for (const message of b.newMessages) byId.set(message.id, message);
+	const droppedBefore = b.droppedBefore ?? a.droppedBefore;
 	return {
 		newMessages: Array.from(byId.values()),
 		cacheWriteMs: a.cacheWriteMs + b.cacheWriteMs,
 		status: pickStatus(a.status, b.status),
+		...(droppedBefore ? { droppedBefore } : {}),
 	};
 };
 
@@ -369,16 +584,62 @@ export const syncConversationMessages = async (
 		limit,
 	};
 
-	if (mode === "delta") {
-		return runDeltaPass(ctx, input.since ?? null);
-	}
-	if (mode === "status-reconcile") {
-		return runStatusReconcilePass(ctx);
-	}
+	return runExclusive(store, conversationKeyOf(ctx), async () => {
+		if (mode === "delta") {
+			return runDeltaPass(ctx, input.since ?? null);
+		}
+		if (mode === "status-reconcile") {
+			return runStatusReconcilePass(ctx);
+		}
 
-	const delta = await runDeltaPass(ctx, input.since ?? null);
-	const reconcile = await runStatusReconcilePass(ctx);
-	return combineResults(delta, reconcile);
+		const delta = await runDeltaPass(ctx, input.since ?? null);
+		const reconcile = await runStatusReconcilePass(ctx);
+		return combineResults(delta, reconcile);
+	});
+};
+
+// Passes on one conversation run one at a time (selection delta, the
+// detached reconcile, focus reconcile, retries, the realtime bridge). A
+// reconcile reads the cached window before it writes; a latest-window reload
+// running alongside could delete that window first, and the reconcile would
+// then save a lone old row above a gap.
+const syncQueues = new WeakMap<InboxCacheStore, Map<string, Promise<void>>>();
+
+const conversationKeyOf = (ctx: PassContext) =>
+	[ctx.workspaceId, ctx.cacheOwnerId, ctx.conversationId].join("\u001f");
+
+const runExclusive = async <T>(
+	store: InboxCacheStore,
+	key: string,
+	task: () => Promise<T>,
+): Promise<T> => {
+	let queues = syncQueues.get(store);
+	if (!queues) {
+		queues = new Map();
+		syncQueues.set(store, queues);
+	}
+	const previous = queues.get(key) ?? Promise.resolve();
+	let release = () => {};
+	const done = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	const tail = previous.then(() => done);
+	queues.set(key, tail);
+
+	let capTimer: ReturnType<typeof setTimeout> | undefined;
+	await Promise.race([
+		previous,
+		new Promise<void>((resolve) => {
+			capTimer = setTimeout(resolve, SYNC_QUEUE_WAIT_CAP_MS);
+		}),
+	]);
+	clearTimeout(capTimer);
+	try {
+		return await task();
+	} finally {
+		release();
+		if (queues.get(key) === tail) queues.delete(key);
+	}
 };
 
 // ── divergence hash ─────────────────────────────────────────────────────

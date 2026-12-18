@@ -21,7 +21,7 @@ import { INBOX_CACHE_VERSION } from "./types";
 
 export { INBOX_CACHE_DB_NAME } from "../inbox-local-state";
 // BORD-512/BORD-513 P1: single Dexie-owned schema version. The Dexie
-// version chain (v1 → v2 → v3) handles in-place index rebuilds; bumping
+// version chain (v1 → v2 → v3 → v4) handles in-place upgrades; bumping
 // INBOX_CACHE_VERSION adds the next entry to the chain. The previous
 // homegrown clear-on-bump comparator (INBOX_CACHE_SCHEMA_VERSION) is
 // retired — clears now only fire on a real Dexie open failure.
@@ -201,7 +201,7 @@ class InboxCacheDexie extends Dexie {
 		//                  [cacheOwnerId+lastAccessedAt]
 		// This is a stores-only Dexie upgrade — no .upgrade() callback,
 		// no row mutation. Driven entirely by Dexie's version chain.
-		this.version(INBOX_CACHE_VERSION).stores({
+		const v3Stores = {
 			conversations: [
 				"&[cacheOwnerId+workspaceId+conversationId]",
 				"[cacheOwnerId+workspaceId+lastMessageAt]",
@@ -232,7 +232,21 @@ class InboxCacheDexie extends Dexie {
 				"scopeKey",
 				"key",
 			].join(", "),
-		});
+		};
+		this.version(3).stores(v3Stores);
+		// v4: same stores. Clears the cached threads and their sync cursors
+		// once. Caches written before v4 can hold holes: single old messages
+		// pulled in by status reconcile, rows the guessed updatedAfter cursor
+		// skipped, threads cut at 30 days by message-level pruning. A cleared
+		// conversation reloads its latest window on its next open.
+		this.version(INBOX_CACHE_VERSION)
+			.stores(v3Stores)
+			.upgrade(async (tx) => {
+				await Promise.all([
+					tx.table("messages").clear(),
+					tx.table("sync_state").clear(),
+				]);
+			});
 	}
 }
 

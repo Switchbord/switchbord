@@ -179,17 +179,27 @@ export const pruneWorkspaceCache = async ({
 			.filter((record) => conversationKeysToDelete.has(record.key))
 			.map((record) => record.conversationId),
 	);
+	// Age applies to whole conversations, as the cache design intends
+	// ("prune conversations not accessed in 30 days"): one whose newest cached
+	// message is past the cutoff goes entirely. Deleting old messages one by
+	// one cut active threads short, and the sync never fetches rows older
+	// than the cache again.
+	for (const conversationId of selectInactiveConversationIds(
+		messages,
+		cutoffMs,
+	)) {
+		deletedConversationIds.add(conversationId);
+	}
 	const messageKeysToDelete = new Set<string>();
 
 	for (const record of messages) {
-		if (
-			deletedConversationIds.has(record.conversationId) ||
-			isExpired(record.createdAt, cutoffMs)
-		) {
+		if (deletedConversationIds.has(record.conversationId)) {
 			messageKeysToDelete.add(record.key);
 		}
 	}
 
+	// Drops each conversation's oldest rows, so what stays is still one
+	// contiguous run up to the newest message.
 	for (const record of selectOverflowMessages(
 		messages.filter((message) => !messageKeysToDelete.has(message.key)),
 		maxMessagesPerConversation,
@@ -201,6 +211,8 @@ export const pruneWorkspaceCache = async ({
 		await Promise.all([
 			store.deleteMessages(Array.from(messageKeysToDelete)),
 			store.deleteConversations(Array.from(conversationKeysToDelete)),
+			// A conversation's sync cursors go with its messages, so its next
+			// open loads the latest window instead of resuming from them.
 			store.deleteSyncStates(
 				Array.from(deletedConversationIds).map((conversationId) =>
 					conversationKey({ workspaceId, cacheOwnerId, conversationId }),
@@ -274,6 +286,24 @@ const selectOverflowConversations = (
 				right.conversationId.localeCompare(left.conversationId),
 		)
 		.slice(maxConversations);
+};
+
+const selectInactiveConversationIds = (
+	messages: readonly InboxCacheMessageRecord[],
+	cutoffMs: number,
+): string[] => {
+	const newestByConversation = new Map<string, number>();
+	for (const message of messages) {
+		const parsed = Date.parse(message.createdAt);
+		if (!Number.isFinite(parsed)) continue;
+		const current = newestByConversation.get(message.conversationId);
+		if (current === undefined || parsed > current) {
+			newestByConversation.set(message.conversationId, parsed);
+		}
+	}
+	return Array.from(newestByConversation)
+		.filter(([, newest]) => newest < cutoffMs)
+		.map(([conversationId]) => conversationId);
 };
 
 const selectOverflowMessages = (

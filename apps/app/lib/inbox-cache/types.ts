@@ -3,7 +3,7 @@
 // INBOX_CACHE_SCHEMA_VERSION (homegrown clear-on-bump comparator). Bumping
 // this is enough to drive a Dexie upgrade; clears now flow exclusively
 // from Dexie open failures (see DexieInboxCacheStore version_error path).
-export const INBOX_CACHE_VERSION = 3;
+export const INBOX_CACHE_VERSION = 4;
 
 export type JsonPrimitive = string | number | boolean | null;
 export type JsonValue =

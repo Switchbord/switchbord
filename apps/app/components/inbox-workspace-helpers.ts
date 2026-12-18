@@ -429,6 +429,21 @@ export const mergeMessagesPreservingLocal = (
 	);
 };
 
+// Thread rows created before `before`, except unsent `local-*` rows. Used
+// when the cache replaces a conversation's history with its latest window.
+export const dropMessagesBefore = (
+	messages: readonly Message[],
+	before: string,
+): readonly Message[] => {
+	const cutoff = toTimestamp(before);
+	const kept = messages.filter(
+		(message) =>
+			message.id.startsWith("local-") ||
+			toTimestamp(message.createdAt) >= cutoff,
+	);
+	return kept.length === messages.length ? messages : kept;
+};
+
 export const resolveSelectedThreadMessages = ({
 	cacheEnabled,
 	liveQueryEnabled,

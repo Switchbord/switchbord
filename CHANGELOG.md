@@ -2,6 +2,19 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.230 — 2026-12-18
+
+### Fixed
+
+- Inbox chats no longer show gaps where messages are missing. The causes were all in the browser's message cache, not the database:
+  - The background status check (delivered/read ticks) wrote any changed message into the open chat, including old ones that were not loaded. A late read receipt or a backfill on an old message made it appear alone at the top of the thread, above a jump of days or weeks. Messages older than the loaded window are now ignored.
+  - The hourly cache cleanup deleted messages older than 30 days from chats still in use, and they were never loaded again. Long-running chats were cut short and could show that jump too. The cleanup now only removes whole chats with no activity for 30 days.
+  - The status check guessed where to resume when it had no saved position. That guess skipped messages the worker stored late: an inbound message keeps the customer's send time, so it can sort before messages already shown. It now reloads the latest messages instead of guessing.
+  - When more than 200 messages had arrived since a chat was last opened, the thread showed the old messages, a hole, then the newest ones. Each refresh filled only 200 more. Refreshes now read page after page, up to 1,000 messages. Beyond that the thread starts over at the latest 200.
+  - A failed refresh when opening a chat (network error, server error) left the hole until the next message arrived. It is now retried twice.
+  - Two refreshes of the same chat (for example on opening it and on returning to the window) could overwrite each other's work. They now run one after the other.
+- The browser's message cache is cleared once on the first load of this version, so threads that already have gaps load fresh. The first open of each chat afterwards takes one normal load.
+
 ## v0.18.229 — 2026-12-01
 
 ### Fixed

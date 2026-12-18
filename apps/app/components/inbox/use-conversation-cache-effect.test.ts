@@ -10,11 +10,20 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+	dropMessagesBefore,
+	mergeMessagesPreservingLocal,
+	resolveSelectedThreadMessages,
+} from "@/components/inbox-workspace-helpers";
+import {
 	createMemoryInboxCacheStore,
 	MemoryInboxCacheStore,
 } from "@/lib/inbox-cache/memory-store";
-import { upsertMessages } from "@/lib/inbox-cache/messages";
+import {
+	getConversationMessagesFromCache,
+	upsertMessages,
+} from "@/lib/inbox-cache/messages";
 import type { InboxCacheStore } from "@/lib/inbox-cache/types";
+import { _internals as cachedConversationInternals } from "@/lib/inbox-cache/use-cached-conversation";
 
 const getInboxCacheFlagsMock = vi.hoisted(() =>
 	vi.fn(() => ({
@@ -89,9 +98,11 @@ interface RenderInputOverrides {
 	applyOptimisticMessages?: (
 		conversationId: string,
 		messages: readonly Message[],
+		options?: { readonly dropBefore?: string },
 	) => void;
 	getLifecycleGeneration?: () => number;
 	selectedLastMessageAt?: string | null;
+	syncRetryDelaysMs?: readonly number[];
 }
 
 const renderEffect = (overrides: RenderInputOverrides = {}) => {
@@ -124,6 +135,7 @@ const renderEffect = (overrides: RenderInputOverrides = {}) => {
 				store: props.store ?? store,
 				fetchImpl: props.fetchImpl ?? fetchImpl,
 				getLifecycleGeneration: props.getLifecycleGeneration,
+				syncRetryDelaysMs: props.syncRetryDelaysMs,
 			}),
 		{ initialProps: overrides },
 	);
@@ -426,6 +438,158 @@ describe("useConversationCacheEffect", () => {
 		// Second call is the reconcile pass — by construction of the
 		// effect (delta then status-reconcile).
 		expect(calls).toHaveLength(2);
+	});
+
+	it("retries a failed selection sync so the thread is not left with a hole", async () => {
+		getInboxCacheFlagsMock.mockReturnValue({
+			enabled: true,
+			metrics: false,
+			bridgeEnabled: false,
+			bridgePayloadDirect: false,
+			liveQuery: false,
+		});
+		const store = createMemoryInboxCacheStore();
+		let failuresLeft = 2;
+		const fetchImpl = vi.fn(async () => {
+			if (failuresLeft > 0) {
+				failuresLeft -= 1;
+				return new Response("unavailable", { status: 503 });
+			}
+			return jsonResponse({
+				messages: [message({ id: "msg-from-retry" })],
+				pageInfo: {
+					hasMoreBefore: false,
+					latestWatermark: null,
+					latestUpdatedWatermark: null,
+				},
+			});
+		}) as unknown as typeof fetch;
+
+		renderEffect({ store, fetchImpl, syncRetryDelaysMs: [10, 10] });
+
+		await waitFor(async () => {
+			const cached = await store.getConversationMessages(SCOPE);
+			expect(cached.map((record) => record.messageId)).toEqual([
+				"msg-from-retry",
+			]);
+		});
+	});
+
+	it("a thread far behind shows the latest window, not old rows above a gap (thread state included)", async () => {
+		getInboxCacheFlagsMock.mockReturnValue({
+			enabled: true,
+			metrics: false,
+			bridgeEnabled: false,
+			bridgePayloadDirect: false,
+			liveQuery: false,
+		});
+		const store = createMemoryInboxCacheStore();
+		const at = (minute: number) =>
+			`2026-12-01T${String(10 + Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}:00+00:00`;
+		await upsertMessages({
+			store,
+			...SCOPE,
+			messages: [
+				message({ id: "old-0", createdAt: at(0) }),
+				message({ id: "old-1", createdAt: at(1) }),
+			],
+		});
+		// The server always has more after the cursor (more than five pages
+		// behind); the latest window is new-300 … new-302.
+		let pagedRows = 0;
+		const fetchImpl = vi.fn(async (url: string) => {
+			if (url.includes("afterCreatedAt=")) {
+				pagedRows += 1;
+				return jsonResponse({
+					messages: [
+						message({ id: `paged-${pagedRows}`, createdAt: at(1 + pagedRows) }),
+					],
+					pageInfo: { hasMoreBefore: false, hasMoreAfter: true },
+				});
+			}
+			if (url.includes("updatedAfter=")) {
+				return jsonResponse({
+					messages: [],
+					pageInfo: { hasMoreBefore: false, hasMoreAfter: false },
+				});
+			}
+			return jsonResponse({
+				messages: [300, 301, 302].map((minute) =>
+					message({ id: `new-${minute}`, createdAt: at(minute) }),
+				),
+				pageInfo: {
+					hasMoreBefore: true,
+					hasMoreAfter: false,
+					latestUpdatedWatermark: { updatedAt: at(302), id: "new-302" },
+				},
+			});
+		}) as unknown as typeof fetch;
+
+		// Thread state as inbox-workspace keeps it: it only grows, except
+		// for `dropBefore`.
+		let threadState: readonly Message[] = [];
+		const applyOptimisticMessages = vi.fn(
+			(
+				_conversationId: string,
+				messages: readonly Message[],
+				options?: { readonly dropBefore?: string },
+			) => {
+				const base = options?.dropBefore
+					? dropMessagesBefore(threadState, options.dropBefore)
+					: threadState;
+				threadState = mergeMessagesPreservingLocal(base, messages);
+			},
+		);
+
+		renderEffect({ store, fetchImpl, applyOptimisticMessages });
+
+		await waitFor(() =>
+			expect(applyOptimisticMessages).toHaveBeenCalledWith(
+				SCOPE.conversationId,
+				[],
+				{ dropBefore: at(300) },
+			),
+		);
+		await waitFor(async () => {
+			const cached = (
+				await getConversationMessagesFromCache({ store, ...SCOPE })
+			).map((record) => cachedConversationInternals.recordToMessage(record));
+			const rendered = resolveSelectedThreadMessages({
+				cacheEnabled: true,
+				liveQueryEnabled: false,
+				liveConversationId: SCOPE.conversationId,
+				selectedConversationId: SCOPE.conversationId,
+				liveMessages: cached,
+				selectedMessages: threadState,
+			});
+			expect(rendered.map((entry) => entry.id)).toEqual([
+				"new-300",
+				"new-301",
+				"new-302",
+			]);
+		});
+	});
+
+	it("stops retrying once the conversation is no longer selected", async () => {
+		getInboxCacheFlagsMock.mockReturnValue({
+			enabled: true,
+			metrics: false,
+			bridgeEnabled: false,
+			bridgePayloadDirect: false,
+			liveQuery: false,
+		});
+		const urls: string[] = [];
+		const fetchImpl = vi.fn(async (url: string) => {
+			urls.push(url);
+			return new Response("unavailable", { status: 503 });
+		}) as unknown as typeof fetch;
+
+		const { unmount } = renderEffect({ fetchImpl, syncRetryDelaysMs: [40] });
+		await waitFor(() => expect(urls.length).toBeGreaterThanOrEqual(2));
+		unmount();
+		const callsAtUnmount = urls.length;
+		await new Promise((resolve) => setTimeout(resolve, 80));
+		expect(urls).toHaveLength(callsAtUnmount);
 	});
 
 	it("emits inbox_cache_write_ms when sync writes new messages", async () => {
