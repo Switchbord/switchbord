@@ -55,6 +55,12 @@
 		"templateStudio": "Template Studio",
 		"mobileNavigation": "Mobile navigation"
 	},
+	"campaignsNavigation": {
+		"submenu": "Campaigns submenu",
+		"loading": "Loading campaigns…",
+		"loadFailed": "Could not load campaigns.",
+		"retry": "Try again"
+	},
 	"insightsControls": {
 		"channelLabel": "Channel",
 		"allChannels": "All channels",
