@@ -265,19 +265,23 @@ const resolveContactFirstName = (
 const resolveCampaignTemplateVariableText = (
 	variable: CampaignTemplateVariable,
 	contact: CampaignContactPersonalization | undefined,
-	recipient?: CampaignRecipientPersonalization,
+	recipient: CampaignRecipientPersonalization | undefined,
+	strict: boolean,
 ): string => {
-	const fallback =
-		nonEmptyString(variable.fallback) ?? DEFAULT_TEMPLATE_VARIABLE_FALLBACK;
-
-	switch (variable.source) {
-		case "literal":
-			return nonEmptyString(variable.value) ?? fallback;
-		case "contact.name":
-			return resolveContactName(contact) ?? fallback;
-		case "contact.first_name":
-			return resolveContactFirstName(contact, recipient) ?? fallback;
+	const value =
+		variable.source === "literal"
+			? nonEmptyString(variable.value)
+			: variable.source === "contact.name"
+				? resolveContactName(contact)
+				: resolveContactFirstName(contact, recipient);
+	const text = value ?? nonEmptyString(variable.fallback);
+	// Do not change already-armed, externally staged campaigns in this slice.
+	if (!strict) return text ?? DEFAULT_TEMPLATE_VARIABLE_FALLBACK;
+	if (!text) throw new Error("campaign_variable_missing");
+	if (/[{}\r\n]/.test(text) || text.includes(String.fromCharCode(9))) {
+		throw new Error("campaign_variable_invalid");
 	}
+	return text;
 };
 
 export const buildCampaignTemplateComponents = (
@@ -285,6 +289,7 @@ export const buildCampaignTemplateComponents = (
 	contact: CampaignContactPersonalization | undefined,
 	options: {
 		readonly recipient?: CampaignRecipientPersonalization;
+		readonly strict?: boolean;
 		readonly runtimeComponents?: readonly TemplateComponent[];
 	} = {},
 ): readonly TemplateComponent[] => {
@@ -303,6 +308,7 @@ export const buildCampaignTemplateComponents = (
 					variable,
 					contact,
 					options.recipient,
+					options.strict === true,
 				),
 			})),
 		});
@@ -327,30 +333,83 @@ const extractTemplateBodyTextFromComponents = (
 	return undefined;
 };
 
-const renderCampaignTemplateBodyPreview = (
-	preview: string | null | undefined,
-	templateComponents: readonly TemplateComponent[],
-	definitionComponents?: Json,
-): string => {
-	const templatePreview =
-		nonEmptyString(preview) ??
-		extractTemplateBodyTextFromComponents(definitionComponents ?? null);
-	if (!templatePreview) {
-		return "";
-	}
-
-	const bodyComponent = templateComponents.find(
-		(component) => component.type === "body",
+// External campaigns can have their own staged per-recipient components and
+// no audience definition. The guarded UI must never reinterpret these as a GUI draft.
+const requiresCheckedRender = (metadata: Json) => {
+	const raw = asRecord(metadata);
+	return (
+		raw?.audienceDefinition != null &&
+		asRecord(raw.launchSafety)?.requireRenderedBodySanityCheck === true
 	);
-	let rendered = templatePreview;
-	bodyComponent?.parameters?.forEach((parameter, index) => {
-		const replacement = nonEmptyString(parameter.text) ?? "";
-		rendered = rendered.replace(
-			new RegExp(`{{\\s*${index + 1}\\s*}}`, "g"),
-			replacement,
+};
+
+const createCampaignRenderer = (
+	template: CampaignDispatchTemplateRow | null,
+	binding: CampaignTemplateBindingForDispatch | undefined,
+	strict: boolean,
+) => {
+	const definition = extractTemplateBodyTextFromComponents(
+		template?.components ?? null,
+	);
+	const variables = binding?.variables ?? [];
+	const runtimeComponents = binding?.runtimeComponents;
+	const preview = nonEmptyString(template?.preview);
+	const body = strict ? definition : (preview ?? definition);
+	if (strict) {
+		if (
+			!definition ||
+			!binding ||
+			!template ||
+			template.status !== "approved" ||
+			binding.templateId !== template.id ||
+			binding.locale !== template.locale ||
+			(binding.templateName !== undefined &&
+				binding.templateName !== template.name)
+		) {
+			throw new Error("campaign_template_definition_mismatch");
+		}
+		// Numbered slots may repeat in the copy, but each must have exactly one binding.
+		const slots = new Set(
+			Array.from(
+				definition.matchAll(/\{\{\s*([1-9]\d*)\s*\}\}/g),
+				(m) => Number(m[1]) - 1,
+			),
 		);
-	});
-	return rendered;
+		const indexes = new Set(variables.map((v) => v.index));
+		if (
+			runtimeComponents?.some((c) => c.type === "body") ||
+			slots.size !== variables.length ||
+			indexes.size !== variables.length ||
+			variables.some((_, i) => !slots.has(i) || !indexes.has(i))
+		) {
+			throw new Error("campaign_template_slot_mismatch");
+		}
+	}
+	return (
+		contact: CampaignContactPersonalization | undefined,
+		recipient?: CampaignRecipientPersonalization,
+	) => {
+		const templateComponents = buildCampaignTemplateComponents(
+			variables,
+			contact,
+			{ runtimeComponents, recipient, strict },
+		);
+		const parameters = templateComponents.find(
+			(c) => c.type === "body",
+		)?.parameters;
+		// A callback treats $&, $1 and $$ as literal text. A single pass cannot
+		// reinterpret a recipient value as another placeholder.
+		const renderedBody = (body ?? "").replace(
+			/\{\{\s*([1-9]\d*)\s*\}\}/g,
+			(token, index: string) => {
+				const parameter = parameters?.[Number(index) - 1];
+				return parameter ? (nonEmptyString(parameter.text) ?? "") : token;
+			},
+		);
+		if (strict && /[{}]/.test(renderedBody))
+			throw new Error("campaign_template_render_invalid");
+		return { templateComponents, renderedBody };
+	};
 };
 
 export const mapCampaignRowToDomain = (
@@ -3103,6 +3162,7 @@ type CampaignDispatchTemplateRow = Pick<
 	| "locale"
 	| "name"
 	| "preview"
+	| "status"
 	| "workspace_id"
 > & { readonly current_version_id?: string | null };
 
@@ -3171,7 +3231,7 @@ const resolveCampaignDispatchTemplate = async (
 		const { data: template, error: templateError } = await (admin as any)
 			.from("templates")
 			.select(
-				"id, workspace_id, name, locale, preview, components, channel_id, current_version_id",
+				"id, workspace_id, name, locale, status, preview, components, channel_id, current_version_id",
 			)
 			.eq("id", boundTemplateId)
 			.eq("workspace_id", campaign.workspace_id)
@@ -3193,7 +3253,7 @@ const resolveCampaignDispatchTemplate = async (
 	let query = (admin as any)
 		.from("templates")
 		.select(
-			"id, workspace_id, name, locale, preview, components, channel_id, current_version_id",
+			"id, workspace_id, name, locale, status, preview, components, channel_id, current_version_id",
 		)
 		.eq("workspace_id", campaign.workspace_id)
 		.eq("name", templateBinding.templateName);
@@ -3441,33 +3501,15 @@ const hasSendablePhone = (contact: MaterializationContact): boolean =>
 	typeof contact.phone_e164 === "string" &&
 	/^\+[1-9]\d{6,14}$/.test(contact.phone_e164);
 
-const readExistingCampaignRecipientContactIds = async (
-	admin: SupabaseClient<Database>,
-	input: {
-		readonly campaignId: string;
-		readonly workspaceId: string;
-		readonly contactIds: readonly string[];
-	},
-): Promise<Set<string>> => {
-	if (input.contactIds.length === 0) return new Set();
+type CampaignStagedRecipient = Pick<
+	Row<"campaign_recipients">,
+	"contact_id" | "status"
+> &
+	CampaignRecipientPersonalization;
 
-	const { data: existingRecipients, error: existingError } = await admin
-		.from("campaign_recipients")
-		.select("contact_id")
-		.eq("campaign_id", input.campaignId)
-		.eq("workspace_id", input.workspaceId)
-		.in("contact_id", [...input.contactIds]);
-	if (existingError) {
-		throw new Error(
-			`materializeCampaignRecipients: load existing recipients: ${existingError.message}`,
-		);
-	}
-
-	return new Set(
-		(existingRecipients ?? []).map((recipient) => recipient.contact_id),
-	);
-};
-
+// One row per (campaign, contact). Bound UUID lists independently of the
+// dispatch batch size, below both URL and PostgREST response limits.
+const STAGED_CONTACT_LOOKUP_SIZE = 100;
 const readExistingCampaignRecipientSummaries = async (
 	admin: SupabaseClient<Database>,
 	input: {
@@ -3475,24 +3517,32 @@ const readExistingCampaignRecipientSummaries = async (
 		readonly workspaceId: string;
 		readonly contactIds: readonly string[];
 	},
-): Promise<
-	Array<Pick<Row<"campaign_recipients">, "contact_id" | "status">>
-> => {
-	if (input.contactIds.length === 0) return [];
-
-	const { data: existingRecipients, error: existingError } = await admin
-		.from("campaign_recipients")
-		.select("contact_id, status")
-		.eq("campaign_id", input.campaignId)
-		.eq("workspace_id", input.workspaceId)
-		.in("contact_id", [...input.contactIds]);
-	if (existingError) {
-		throw new Error(
-			`previewCampaignMaterialization: load existing recipients: ${existingError.message}`,
-		);
+): Promise<CampaignStagedRecipient[]> => {
+	const rows: CampaignStagedRecipient[] = [];
+	for (
+		let offset = 0;
+		offset < input.contactIds.length;
+		offset += STAGED_CONTACT_LOOKUP_SIZE
+	) {
+		const { data, error } = await admin
+			.from("campaign_recipients")
+			// As at dispatch, use * for portability: the optional staged first name
+			// is in metadata, a column absent on older installations and generated types.
+			.select("*")
+			.eq("campaign_id", input.campaignId)
+			.eq("workspace_id", input.workspaceId)
+			.in(
+				"contact_id",
+				input.contactIds.slice(offset, offset + STAGED_CONTACT_LOOKUP_SIZE),
+			);
+		if (error || !data) throw new Error("campaign_recipient_lookup_failed");
+		for (const recipient of data) {
+			const { contact_id, status, metadata }: CampaignStagedRecipient =
+				recipient;
+			rows.push({ contact_id, status, metadata });
+		}
 	}
-
-	return existingRecipients ?? [];
+	return rows;
 };
 
 export const previewCampaignMaterializationInSupabase = async (
@@ -3553,19 +3603,23 @@ export const previewCampaignMaterializationInSupabase = async (
 	);
 	templateName = templateName ?? previewTemplate?.name ?? null;
 	templateLocale = templateLocale ?? previewTemplate?.locale ?? null;
-	const templatePreview = previewTemplate?.preview;
-	const templateDefinitionComponents = previewTemplate?.components;
-
+	const strict = requiresCheckedRender(campaign.metadata);
+	const render = createCampaignRenderer(
+		previewTemplate,
+		templateBinding,
+		strict,
+	);
 	const sampleLimit = Math.max(0, options.sampleLimit ?? 5);
-	const sampleRecipients = eligibleContacts
-		.slice(0, sampleLimit)
-		.map((contact) => {
-			const templateComponents = buildCampaignTemplateComponents(
-				templateBinding?.variables ?? [],
-				contact,
-				{ runtimeComponents: templateBinding?.runtimeComponents },
-			);
-			return {
+	const sampleRecipients: CampaignMaterializationPreviewSample[] = [];
+	const staged = new Map(
+		existingRecipients.map((row) => [row.contact_id, row]),
+	);
+	for (const contact of eligibleContacts) {
+		// Only return a bounded sample, even though a guarded review checks every row.
+		if (!strict && sampleRecipients.length >= sampleLimit) break;
+		const rendered = render(contact, staged.get(contact.id));
+		if (sampleRecipients.length < sampleLimit)
+			sampleRecipients.push({
 				contactId: contact.id,
 				name: contact.name ?? null,
 				phoneE164: contact.phone_e164 ?? null,
@@ -3574,14 +3628,9 @@ export const previewCampaignMaterializationInSupabase = async (
 				subscriberStatus: contact.subscriber_status ?? null,
 				templateName,
 				templateLocale,
-				templateComponents,
-				renderedBody: renderCampaignTemplateBodyPreview(
-					templatePreview,
-					templateComponents,
-					templateDefinitionComponents,
-				),
-			};
-		});
+				...rendered,
+			});
+	}
 
 	return {
 		eligibleCount: eligibleContacts.length,
@@ -3631,7 +3680,7 @@ export const materializeCampaignRecipientsInSupabase = async (
 		eligibleContactIds.push(contact.id);
 	}
 
-	const existingContactIds = await readExistingCampaignRecipientContactIds(
+	const existingRecipients = await readExistingCampaignRecipientSummaries(
 		admin,
 		{
 			campaignId,
@@ -3639,10 +3688,26 @@ export const materializeCampaignRecipientsInSupabase = async (
 			contactIds: eligibleContactIds,
 		},
 	);
-	let duplicateCount = existingContactIds.size;
+	const staged = new Map(
+		existingRecipients.map((row) => [row.contact_id, row]),
+	);
+	// Fail before the first insert, including unresolved values beyond the sample.
+	if (requiresCheckedRender(campaign.metadata)) {
+		const binding = extractTemplateBindingForDispatch(campaign.metadata);
+		const template = await resolveCampaignDispatchTemplate(
+			admin,
+			campaign,
+			binding,
+		);
+		const render = createCampaignRenderer(template, binding, true);
+		for (const id of eligibleContactIds)
+			render(contactsById.get(id), staged.get(id));
+	}
+
+	let duplicateCount = staged.size;
 
 	const rowsToInsert: TablesInsert<"campaign_recipients">[] = eligibleContactIds
-		.filter((contactId) => !existingContactIds.has(contactId))
+		.filter((contactId) => !staged.has(contactId))
 		.map((contactId) => ({
 			campaign_id: campaignId,
 			contact_id: contactId,
@@ -3860,7 +3925,11 @@ export const dispatchCampaignInSupabase = async (
 		templateBinding?.templateName ?? dispatchTemplate?.name ?? null;
 	const templateLocale =
 		templateBinding?.locale ?? dispatchTemplate?.locale ?? undefined;
-	const templatePreview = dispatchTemplate?.preview;
+	const render = createCampaignRenderer(
+		dispatchTemplate,
+		templateBinding,
+		requiresCheckedRender(campaign.metadata),
+	);
 	const templateVersion = dispatchTemplate
 		? await resolveTemplateVersionForTemplate(admin, {
 				workspaceId: campaign.workspace_id,
@@ -3971,18 +4040,9 @@ export const dispatchCampaignInSupabase = async (
 				);
 			}
 
-			const templateComponents = buildCampaignTemplateComponents(
-				templateBinding?.variables ?? [],
+			const { templateComponents, renderedBody: messageBody } = render(
 				contact,
-				{
-					recipient,
-					runtimeComponents: templateBinding?.runtimeComponents,
-				},
-			);
-			const messageBody = renderCampaignTemplateBodyPreview(
-				templatePreview,
-				templateComponents,
-				dispatchTemplate?.components,
+				recipient,
 			);
 
 			// Find or create conversation for this contact

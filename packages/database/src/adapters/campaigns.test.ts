@@ -495,6 +495,270 @@ const createContact = (
 	...overrides,
 });
 
+describe("guarded campaign renders", () => {
+	const binding = {
+		templateId: baseTemplate.id,
+		templateName: baseTemplate.name,
+		locale: baseTemplate.locale,
+		variables: [{ component: "body", index: 0, source: "contact.first_name" }],
+	};
+	const fixture = (
+		body: string,
+		overrides: Row = {},
+		contacts = [createContact("contact-1", "Toni Vega")],
+	) =>
+		createFakeAdmin({
+			campaigns: [
+				campaignRow({
+					status: "draft",
+					metadata: {
+						audienceDefinition: { kind: "all" },
+						templateBinding: { ...binding, ...overrides },
+						launchSafety: { requireRenderedBodySanityCheck: true },
+					},
+				}),
+			],
+			contacts,
+			templates: [
+				{
+					...baseTemplate,
+					preview: "Stale {{1}}",
+					components: [{ type: "BODY", text: body }],
+				},
+			],
+		});
+	it("uses the approved body, ordered slots and literal dollar signs in both review and dispatch", async () => {
+		const runtimeComponents = [
+			{
+				type: "header",
+				parameters: [
+					{ type: "image", image: { link: "https://example.org/offer.jpeg" } },
+				],
+			},
+			{
+				type: "button",
+				sub_type: "quick_reply",
+				index: 0,
+				parameters: [{ type: "payload", payload: "marketing_opt_out" }],
+			},
+		];
+		const { db, admin } = fixture("Hi {{1}}, {{ 2 }} / {{2}}", {
+			runtimeComponents,
+			variables: [
+				{ component: "body", index: 1, source: "literal", value: "$& $$ $1" },
+				...binding.variables,
+			],
+		});
+		await materializeCampaignRecipientsInSupabase(
+			admin as never,
+			"campaign-1",
+			"ws-1",
+		);
+		const review = await previewCampaignMaterializationInSupabase(
+			admin as never,
+			"campaign-1",
+			"ws-1",
+		);
+		const renderedBody = "Hi Toni, $& $$ $1 / $& $$ $1";
+		expect(review.sampleRecipients[0]).toMatchObject({
+			renderedBody,
+			templateComponents: [
+				...runtimeComponents,
+				{
+					type: "body",
+					parameters: [
+						{ type: "text", text: "Toni" },
+						{ type: "text", text: "$& $$ $1" },
+					],
+				},
+			],
+		});
+		db.campaigns[0].status = "running";
+		await dispatchCampaignInSupabase(admin as never, "campaign-1", "ws-1");
+		expect(db.messages).toMatchObject([
+			{
+				body: renderedBody,
+				payload: {
+					templateComponents: review.sampleRecipients[0].templateComponents,
+				},
+			},
+		]);
+	});
+	it("blocks a paused template on recheck without claiming recipients", async () => {
+		const { db, admin } = fixture("Hi {{1}}");
+		await materializeCampaignRecipientsInSupabase(
+			admin as never,
+			"campaign-1",
+			"ws-1",
+		);
+		db.templates[0].status = "paused";
+		await expect(
+			previewCampaignMaterializationInSupabase(
+				admin as never,
+				"campaign-1",
+				"ws-1",
+			),
+		).rejects.toThrow("not approved");
+		db.campaigns[0].status = "running";
+		await expect(
+			dispatchCampaignInSupabase(admin as never, "campaign-1", "ws-1"),
+		).rejects.toThrow("campaign_template_definition_mismatch");
+		expect(db.campaign_recipients[0].status).toBe("queued");
+		expect(db.outbox_jobs).toHaveLength(0);
+	});
+	it("reviews the same staged first name dispatch will use", async () => {
+		const { db, admin } = fixture("Hi {{1}}");
+		await materializeCampaignRecipientsInSupabase(
+			admin as never,
+			"campaign-1",
+			"ws-1",
+		);
+		db.campaign_recipients[0].metadata = { first_name: "Ren" };
+		const review = await previewCampaignMaterializationInSupabase(
+			admin as never,
+			"campaign-1",
+			"ws-1",
+		);
+		expect(review.sampleRecipients[0].renderedBody).toBe("Hi Ren");
+		db.contacts[0].name = null;
+		await expect(
+			materializeCampaignRecipientsInSupabase(
+				admin as never,
+				"campaign-1",
+				"ws-1",
+			),
+		).resolves.toMatchObject({ materializedCount: 0, duplicateCount: 1 });
+		await expect(
+			launchCampaignInSupabase(admin as never, "campaign-1", "ws-1", {
+				expectedQueuedRecipientCount: 1,
+			}),
+		).resolves.toMatchObject({ status: "running" });
+	});
+	it("rejects invalid staged personalization on re-stage and launch before adding any recipients or jobs", async () => {
+		const { db, admin } = fixture("Hi {{1}}");
+		await materializeCampaignRecipientsInSupabase(
+			admin as never,
+			"campaign-1",
+			"ws-1",
+		);
+		db.campaign_recipients[0].metadata = { firstName: "Ren}" };
+		db.contacts.push(
+			createContact("contact-2", "Ari", { phone_e164: "+12025550129" }),
+		);
+		await expect(
+			materializeCampaignRecipientsInSupabase(
+				admin as never,
+				"campaign-1",
+				"ws-1",
+			),
+		).rejects.toThrow("campaign_variable_invalid");
+		await expect(
+			launchCampaignInSupabase(admin as never, "campaign-1", "ws-1", {
+				expectedQueuedRecipientCount: 2,
+			}),
+		).rejects.toThrow("campaign_variable_invalid");
+		expect(db.campaign_recipients).toHaveLength(1);
+		expect(db.outbox_jobs).toHaveLength(0);
+		expect(db.messages).toHaveLength(0);
+	});
+	it("checks every eligible contact before staging and when a reviewed name disappears beyond the sample", async () => {
+		const people = Array.from({ length: 6 }, (_, i) =>
+			createContact(`contact-${i}`, i === 5 ? null : "Toni", {
+				phone_e164: `+1202555010${i}`,
+			}),
+		);
+		const { admin, db } = fixture("Hi {{1}}", {}, people);
+		await expect(
+			materializeCampaignRecipientsInSupabase(
+				admin as never,
+				"campaign-1",
+				"ws-1",
+			),
+		).rejects.toThrow("campaign_variable_missing");
+		expect(db.campaign_recipients).toHaveLength(0);
+		people[5].name = "Lee";
+		await materializeCampaignRecipientsInSupabase(
+			admin as never,
+			"campaign-1",
+			"ws-1",
+		);
+		people[5].name = null;
+		await expect(
+			previewCampaignMaterializationInSupabase(
+				admin as never,
+				"campaign-1",
+				"ws-1",
+				{ sampleLimit: 5 },
+			),
+		).rejects.toThrow("campaign_variable_missing");
+		expect(db.messages).toHaveLength(0);
+		expect(db.outbox_jobs).toHaveLength(0);
+	});
+	it("supports static copy and an intentional fallback, never an invented name", async () => {
+		const { admin } = fixture("Open day", { variables: [] });
+		const result = await previewCampaignMaterializationInSupabase(
+			admin as never,
+			"campaign-1",
+			"ws-1",
+		);
+		expect(result.sampleRecipients[0]).toMatchObject({
+			renderedBody: "Open day",
+			templateComponents: [],
+		});
+		const fallback = fixture(
+			"Hi {{1}}",
+			{ variables: [{ ...binding.variables[0], fallback: "there" }] },
+			[createContact("contact-1", null)],
+		);
+		expect(
+			(
+				await previewCampaignMaterializationInSupabase(
+					fallback.admin as never,
+					"campaign-1",
+					"ws-1",
+				)
+			).sampleRecipients[0].renderedBody,
+		).toBe("Hi there");
+	});
+	it.each([
+		["Hi {{1}}}", {}],
+		["Hi {{2}}", {}],
+		["Hi {{name}}", {}],
+		["Hi", {}],
+		["Hi {{1}}", { variables: [] }],
+		[
+			"Hi {{1}} {{2}}",
+			{ variables: [...binding.variables, ...binding.variables] },
+		],
+		[
+			"Hi {{1}}",
+			{
+				runtimeComponents: [
+					{ type: "body", parameters: [{ type: "text", text: "extra" }] },
+				],
+			},
+		],
+		[
+			"Hi {{1}}",
+			{
+				variables: [
+					{ component: "body", index: 0, source: "literal", value: "{{2}}" },
+				],
+			},
+		],
+	] as const)("rejects mismatched or malformed body %s before creating any recipients", async (body, overrides) => {
+		const { admin, db } = fixture(body, overrides);
+		await expect(
+			materializeCampaignRecipientsInSupabase(
+				admin as never,
+				"campaign-1",
+				"ws-1",
+			),
+		).rejects.toThrow(/campaign_(template|variable)/);
+		expect(db.campaign_recipients).toHaveLength(0);
+	});
+});
+
 describe("campaign adapters", () => {
 	it("builds runtime header components before body text and prefers staged/contact first names", () => {
 		const runtimeComponents = [
