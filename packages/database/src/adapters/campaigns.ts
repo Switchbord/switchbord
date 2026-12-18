@@ -22,6 +22,10 @@ import { OUTBOX_PRIORITY } from "../outbox-priorities";
 import type { MessageStatus } from "../status-reconciliation";
 import { shouldProgressStatus } from "../status-reconciliation";
 import {
+	type CampaignDraftInput,
+	resolveCampaignDraft,
+} from "./campaign-draft";
+import {
 	evaluateCampaignLaunchGuard,
 	getLatestCampaignSafetyAuditFromSupabase,
 } from "./campaign-safety-audits";
@@ -2470,24 +2474,17 @@ export const getCampaignByIdFromSupabase = async (
 
 export const createCampaignInSupabase = async (
 	admin: SupabaseClient<Database>,
-	input: {
-		readonly workspaceId: string;
-		readonly channelId: string;
-		readonly name: string;
-		readonly templateId?: string | null;
-		readonly audience?: string;
-		readonly sendStartAt?: string | null;
-		readonly metadata?: Record<string, unknown>;
-	},
+	input: CampaignDraftInput,
 ): Promise<Campaign> => {
+	const { channelId, template } = await resolveCampaignDraft(admin, input);
 	const insert: TablesInsert<"campaigns"> = {
 		workspace_id: input.workspaceId,
-		channel_id: input.channelId,
+		channel_id: channelId,
 		name: input.name,
-		template_id: input.templateId ?? null,
-		audience: input.audience ?? "all",
+		template_id: template?.id ?? null,
+		audience: input.audience ?? "unspecified",
 		status: "draft",
-		send_start_at: input.sendStartAt ?? null,
+		send_start_at: null,
 		metadata: (input.metadata ?? {}) as Json,
 	};
 	const { data, error } = await admin
@@ -2496,7 +2493,10 @@ export const createCampaignInSupabase = async (
 		.select("*")
 		.single();
 	if (error) throw new Error(`createCampaign: ${error.message}`);
-	return mapCampaignRowToDomain(data);
+	return mapCampaignRowToDomain(data, {
+		messageTemplate: template?.name,
+		queuedCount: 0,
+	});
 };
 
 export const updateCampaignSettingsInSupabase = async (

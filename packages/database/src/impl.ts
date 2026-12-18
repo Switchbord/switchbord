@@ -29,6 +29,10 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { keys, resolveSupabasePublicKey } from "../keys";
 import type { Database, Json, RecordWebhookEventInput } from "../types";
 import {
+	type CampaignDraftInput,
+	listCampaignCatalogFromSupabase,
+} from "./adapters/campaign-draft";
+import {
 	type DueCampaignRow,
 	getDueScheduledCampaigns as getDueScheduledCampaignsRaw,
 	markCampaignFailed as markCampaignFailedRaw,
@@ -806,49 +810,14 @@ export const getCampaignById = async (
 ): Promise<Campaign | null> =>
 	getCampaignByIdFromSupabase(createAdminClient(), campaignId, workspaceId);
 
-export const createCampaign = async (input: {
-	readonly workspaceId: string;
-	readonly channelId?: string;
-	readonly name: string;
-	readonly templateId?: string | null;
-	readonly audience?: string;
-	readonly sendStartAt?: string | null;
-	readonly metadata?: Record<string, unknown>;
-}): Promise<Campaign> => {
-	const admin = createAdminClient();
-	const workspaceId = input.workspaceId;
+export const listCampaignCatalog = async (workspaceId: string) =>
+	listCampaignCatalogFromSupabase(createAdminClient(), workspaceId);
 
-	let channelId = input.channelId;
-	if (!channelId) {
-		const channel = await admin
-			.from("channels")
-			.select("id")
-			.eq("workspace_id", workspaceId)
-			.eq("provider", "meta_whatsapp_cloud")
-			.order("created_at", { ascending: true })
-			.limit(1)
-			.maybeSingle();
-		if (channel.error)
-			throw new Error(
-				`createCampaign: resolve channel: ${channel.error.message}`,
-			);
-		if (!channel.data)
-			throw new Error(
-				`createCampaign: no channel found for workspace ${workspaceId}`,
-			);
-		channelId = channel.data.id;
-	}
-
-	const campaign = await createCampaignInSupabase(admin, {
-		workspaceId,
-		channelId,
-		name: input.name,
-		templateId: input.templateId,
-		audience: input.audience,
-		sendStartAt: input.sendStartAt,
-		metadata: input.metadata,
-	});
-	void broadcastEvent(workspaceId, CAMPAIGN_UPDATED, {
+export const createCampaign = async (
+	input: CampaignDraftInput,
+): Promise<Campaign> => {
+	const campaign = await createCampaignInSupabase(createAdminClient(), input);
+	void broadcastEvent(input.workspaceId, CAMPAIGN_UPDATED, {
 		campaignId: campaign.id,
 		action: "created",
 	});
