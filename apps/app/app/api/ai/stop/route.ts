@@ -16,6 +16,8 @@ const AI_JOB_TYPES = [
 const ACTIVE_JOB_STATUSES = ["pending", "running", "rate_limited"] as const;
 
 const STOP_REASON = "operator_stop_ai_kill_switch";
+const CAMPAIGN_COLUMNS = "id, metadata, updated_at";
+const MAX_CAMPAIGN_WRITES = 3;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -65,39 +67,57 @@ export const POST = async () => {
 		// campaigns that haven't been stopped yet.
 		const campaignsResult = await admin
 			.from("campaigns")
-			.select("id, metadata")
+			.select(CAMPAIGN_COLUMNS)
 			.eq("workspace_id", workspaceId);
 		if (campaignsResult.error) {
 			throw new Error(
 				`campaigns_load_failed: ${campaignsResult.error.message}`,
 			);
 		}
-		const campaignRows = (campaignsResult.data ?? []) as Array<{
-			id: string;
-			metadata: unknown;
-		}>;
 		let campaignsUpdated = 0;
-		for (const campaign of campaignRows) {
-			const existing = isRecord(campaign.metadata) ? campaign.metadata : {};
-			if (isRecord(existing.aiResponderStopped)) {
-				// Already stopped — leave the original audit fields intact.
-				continue;
+		let campaignConflict = false;
+		for (const snapshot of campaignsResult.data ?? []) {
+			let campaign = snapshot;
+			for (let attempt = 0; ; attempt++) {
+				const existing = isRecord(campaign.metadata) ? campaign.metadata : {};
+				if (isRecord(existing.aiResponderStopped)) break;
+				if (attempt === MAX_CAMPAIGN_WRITES) {
+					// Continue stopping the remaining AI jobs even under contention.
+					campaignConflict = true;
+					break;
+				}
+				const metadata = stopCampaignMetadata(
+					campaign.metadata,
+					stoppedAt,
+					userId,
+				);
+				const result = await admin
+					.from("campaigns")
+					.update({ metadata })
+					.eq("workspace_id", workspaceId)
+					.eq("id", campaign.id)
+					.eq("updated_at", campaign.updated_at)
+					.select("id");
+				if (result.error) {
+					throw new Error(`campaign_stop_failed: ${result.error.message}`);
+				}
+				if (result.data?.length) {
+					campaignsUpdated++;
+					break;
+				}
+				// A dispatch, settlement or competing stop won. Reapply only the
+				// stop fields to fresh metadata; never lose a drain or audit marker.
+				const fresh = await admin
+					.from("campaigns")
+					.select(CAMPAIGN_COLUMNS)
+					.eq("workspace_id", workspaceId)
+					.eq("id", campaign.id)
+					.maybeSingle();
+				if (fresh.error)
+					throw new Error(`campaigns_load_failed: ${fresh.error.message}`);
+				if (!fresh.data) break;
+				campaign = fresh.data;
 			}
-			const metadata = stopCampaignMetadata(
-				campaign.metadata,
-				stoppedAt,
-				userId,
-			);
-			const result = await admin
-				.from("campaigns")
-				.update({ metadata })
-				.eq("workspace_id", workspaceId)
-				.eq("id", campaign.id)
-				.select("id");
-			if (result.error) {
-				throw new Error(`campaign_stop_failed: ${result.error.message}`);
-			}
-			campaignsUpdated += result.data?.length ?? 0;
 		}
 
 		const jobResult = await admin
@@ -178,6 +198,18 @@ export const POST = async () => {
 			}
 		}
 
+		if (campaignConflict) {
+			return NextResponse.json(
+				{
+					ok: false,
+					error: "campaign_stop_conflict",
+					stoppedAt,
+					auditLogged,
+					...counts,
+				},
+				{ status: 409 },
+			);
+		}
 		return NextResponse.json({ ok: true, stoppedAt, auditLogged, ...counts });
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "../../types";
+import { settleCampaignDispatchInSupabase } from "./campaign-settlement";
 import { nowIso } from "./shared";
 
 // ─── BORD-136: Campaign scheduler adapter — cron-based job processing ───
@@ -72,60 +73,22 @@ export const markCampaignProcessing = async (
 	return data !== null;
 };
 
-/**
- * markCampaignSent — sets status to 'completed' after a broadcast
- * finishes successfully.
- */
-export const markCampaignSent = async (
-	admin: SupabaseClient<Database>,
-	campaignId: string,
-): Promise<void> => {
-	const { error } = await admin
-		.from("campaigns")
-		.update({ status: "completed" })
-		.eq("id", campaignId);
-
-	if (error) {
-		throw new Error(`markCampaignSent: ${error.message}`);
-	}
-};
-
-/**
- * markCampaignFailed — sets status to 'failed' with an error message
- * stored in the metadata column.
- */
+/** A partial dispatch must not cancel jobs already queued by the scheduler. */
 export const markCampaignFailed = async (
 	admin: SupabaseClient<Database>,
 	campaignId: string,
 	errorMessage: string,
+	workspaceId: string,
 ): Promise<void> => {
-	// Read existing metadata so we don't clobber it
-	const { data: existing } = await admin
+	const { data, error } = await admin
 		.from("campaigns")
-		.select("metadata")
+		.select("id, workspace_id, updated_at, metadata")
+		.eq("workspace_id", workspaceId)
 		.eq("id", campaignId)
+		.eq("status", "running")
 		.maybeSingle();
-
-	const existingMetadata =
-		existing?.metadata &&
-		typeof existing.metadata === "object" &&
-		!Array.isArray(existing.metadata)
-			? (existing.metadata as Record<string, unknown>)
-			: {};
-
-	const { error } = await admin
-		.from("campaigns")
-		.update({
-			status: "failed",
-			metadata: {
-				...existingMetadata,
-				lastError: errorMessage,
-				failedAt: nowIso(),
-			},
-		})
-		.eq("id", campaignId);
-
 	if (error) {
 		throw new Error(`markCampaignFailed: ${error.message}`);
 	}
+	if (data) await settleCampaignDispatchInSupabase(admin, data, errorMessage);
 };

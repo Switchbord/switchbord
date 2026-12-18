@@ -46,6 +46,12 @@ export const PATCH = async (
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
+		if (
+			error instanceof Error &&
+			error.message === "campaign_settings_conflict"
+		) {
+			return NextResponse.json({ error: error.message }, { status: 409 });
+		}
 		if (error instanceof z.ZodError) {
 			return NextResponse.json(
 				{ error: "validation_error", issues: error.issues },
