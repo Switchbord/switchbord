@@ -1,4 +1,10 @@
 {
+	"campaignsNavigation": {
+		"submenu": "活动子菜单",
+		"loading": "正在加载活动…",
+		"loadFailed": "无法加载活动。",
+		"retry": "重试"
+	},
 	"insightsControls": {
 		"channelLabel": "Channel",
 		"allChannels": "All channels",

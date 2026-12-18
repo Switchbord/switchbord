@@ -15,6 +15,7 @@ import {
 	SidebarGroupContent,
 	SidebarHeader,
 	SidebarMenu,
+	SidebarMenuAction,
 	SidebarMenuButton,
 	SidebarMenuItem,
 	SidebarMenuSub,
@@ -48,7 +49,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Fragment, useState } from "react";
+import { Fragment, type KeyboardEvent, useState } from "react";
 import type { Locale } from "@/i18n/routing";
 import { resetPostHogUser } from "@/lib/posthog";
 import type { WorkspaceInfo } from "@/lib/workspace-context";
@@ -76,8 +77,12 @@ type MainNavItem = {
 	readonly icon: typeof InboxIcon;
 	readonly labelKey: string;
 	readonly requiredFeature?: WorkspaceFeature;
+	/** Give the submenu its own trigger, leaving the main row as a link. */
+	readonly submenuLabelKey?: string;
 	readonly children?: ReadonlyArray<MainNavChild>;
 };
+
+const CAMPAIGNS_HREF = "/campaigns";
 
 const mainNav: ReadonlyArray<MainNavItem> = [
 	{ href: "/inbox", icon: InboxIcon, labelKey: "sidebar.inbox" },
@@ -94,11 +99,11 @@ const mainNav: ReadonlyArray<MainNavItem> = [
 		],
 	},
 	{
-		href: "/campaigns",
+		href: CAMPAIGNS_HREF,
 		icon: MegaphoneIcon,
 		labelKey: "sidebar.campaigns",
+		submenuLabelKey: "campaignsNavigation.submenu",
 		children: [
-			{ href: "/campaigns", labelKey: "sidebar.campaignsAll" },
 			{
 				href: "/campaigns/performance",
 				labelKey: "sidebar.campaignsPerformance",
@@ -208,6 +213,12 @@ const isSubItemActive = (
 };
 
 const ACTIVE_NAV_ITEM = "operator-sidebar-active";
+
+// The inbox window shortcut cancels Enter to open a conversation. Keep the
+// native link/button activation in this row without swallowing other keys.
+const keepCampaignsEnterLocal = (event: KeyboardEvent<HTMLLIElement>) => {
+	if (event.key === "Enter") event.stopPropagation();
+};
 
 // ---------------------------------------------------------------------------
 // Logo — shows wordmark when expanded, icon when collapsed
@@ -420,31 +431,43 @@ export const OperatorSidebar = ({
 								</SidebarMenuItem>
 							)}
 							{visibleMainNav.map(
-								({ href, icon: Icon, labelKey, children }) => {
+								({ href, icon: Icon, labelKey, children, submenuLabelKey }) => {
 									const active = isActivePath(pathname, href);
+									const onNavigate =
+										isMobile && submenuLabelKey
+											? () => setOpenMobile(false)
+											: undefined;
+									const link = (
+										<SidebarMenuButton
+											asChild
+											isActive={active}
+											tooltip={t(labelKey)}
+											className={cn(active && ACTIVE_NAV_ITEM)}
+										>
+											<Link
+												href={href as Route}
+												aria-current={
+													submenuLabelKey && pathname === href
+														? "page"
+														: undefined
+												}
+												onNavigate={onNavigate}
+											>
+												<Icon />
+												<span>{t(labelKey)}</span>
+											</Link>
+										</SidebarMenuButton>
+									);
 									if (!children || children.length === 0) {
-										return (
-											<SidebarMenuItem key={href}>
-												<SidebarMenuButton
-													asChild
-													isActive={active}
-													tooltip={t(labelKey)}
-													className={cn(active && ACTIVE_NAV_ITEM)}
-												>
-													<Link href={href as Route}>
-														<Icon />
-														<span>{t(labelKey)}</span>
-													</Link>
-												</SidebarMenuButton>
-											</SidebarMenuItem>
-										);
+										return <SidebarMenuItem key={href}>{link}</SidebarMenuItem>;
 									}
+									const defaultOpen =
+										active && (!submenuLabelKey || pathname !== href);
 									return (
 										<Collapsible
 											key={href}
 											asChild
-											defaultOpen={active}
-											open={openNavGroups[href] ?? active}
+											open={openNavGroups[href] ?? defaultOpen}
 											onOpenChange={(open) =>
 												setOpenNavGroups((current) => ({
 													...current,
@@ -453,18 +476,38 @@ export const OperatorSidebar = ({
 											}
 											className="group/collapsible-nav"
 										>
-											<SidebarMenuItem>
-												<CollapsibleTrigger asChild>
-													<SidebarMenuButton
-														tooltip={t(labelKey)}
-														isActive={active}
-														className={cn(active && ACTIVE_NAV_ITEM)}
-													>
-														<Icon />
-														<span>{t(labelKey)}</span>
-														<ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible-nav:rotate-90" />
-													</SidebarMenuButton>
-												</CollapsibleTrigger>
+											<SidebarMenuItem
+												onKeyDown={
+													href === CAMPAIGNS_HREF
+														? keepCampaignsEnterLocal
+														: undefined
+												}
+											>
+												{submenuLabelKey ? (
+													<>
+														{link}
+														<CollapsibleTrigger asChild>
+															<SidebarMenuAction
+																aria-label={t(submenuLabelKey)}
+																className="right-0 size-8 after:hidden peer-data-[size=default]/menu-button:top-0"
+															>
+																<ChevronRight className="transition-transform duration-200 group-data-[state=open]/collapsible-nav:rotate-90" />
+															</SidebarMenuAction>
+														</CollapsibleTrigger>
+													</>
+												) : (
+													<CollapsibleTrigger asChild>
+														<SidebarMenuButton
+															tooltip={t(labelKey)}
+															isActive={active}
+															className={cn(active && ACTIVE_NAV_ITEM)}
+														>
+															<Icon />
+															<span>{t(labelKey)}</span>
+															<ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible-nav:rotate-90" />
+														</SidebarMenuButton>
+													</CollapsibleTrigger>
+												)}
 												<CollapsibleContent>
 													<SidebarMenuSub>
 														{children.map((child) => (
@@ -477,7 +520,15 @@ export const OperatorSidebar = ({
 																		href,
 																	)}
 																>
-																	<Link href={child.href as Route}>
+																	<Link
+																		href={child.href as Route}
+																		aria-current={
+																			submenuLabelKey && pathname === child.href
+																				? "page"
+																				: undefined
+																		}
+																		onNavigate={onNavigate}
+																	>
 																		<span>{t(child.labelKey)}</span>
 																	</Link>
 																</SidebarMenuSubButton>

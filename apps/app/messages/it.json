@@ -1,4 +1,10 @@
 {
+	"campaignsNavigation": {
+		"submenu": "Sottomenu Campagne",
+		"loading": "Caricamento delle campagne…",
+		"loadFailed": "Impossibile caricare le campagne.",
+		"retry": "Riprova"
+	},
 	"insightsControls": {
 		"channelLabel": "Channel",
 		"allChannels": "All channels",
