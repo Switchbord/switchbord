@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	campaignMetadataV1Schema,
 	campaignResponseRoutesSchema,
+	isCampaignOptOutLabel,
 } from "./campaigns";
 
 const futuraMetadata = {
@@ -64,6 +65,41 @@ const futuraMetadata = {
 } as const;
 
 describe("campaign v1 metadata contracts", () => {
+	it("requires exact opt-out labels, including localized quick replies", () => {
+		for (const label of [
+			" STOP ",
+			"Non contattarmi più",
+			"Abmelden",
+			"SE DÉSABONNER",
+			"退订",
+		])
+			expect(isCampaignOptOutLabel(label)).toBe(true);
+		for (const label of ["Don't STOP", "Non mi interessa", "More info"])
+			expect(isCampaignOptOutLabel(label)).toBe(false);
+	});
+	it("retains the source breakdown but not the private audience hash", () => {
+		const receipt = {
+			materializedCount: 0,
+			materializedAt: "2026-01-01T00:00:00.000Z",
+			sourceCount: 13,
+			skippedOptOutCount: 3,
+			skippedMissingOptInCount: 7,
+			skippedDeletedCount: 2,
+			duplicateCount: 1,
+			duplicatePhoneCount: 1,
+			invalidCount: 0,
+		};
+		expect(
+			campaignMetadataV1Schema.parse({
+				materialization: { ...receipt, audienceHash: "internal" },
+			}).materialization,
+		).toEqual(receipt);
+		expect(
+			campaignMetadataV1Schema.safeParse({
+				materialization: { ...receipt, skippedMissingOptInCount: -1 },
+			}).success,
+		).toBe(false);
+	});
 	it("accepts the Futura initial campaign audience, template, route, and safety metadata", () => {
 		expect(campaignMetadataV1Schema.parse(futuraMetadata)).toEqual(
 			futuraMetadata,

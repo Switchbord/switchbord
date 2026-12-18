@@ -152,7 +152,42 @@ export const campaignLaunchSafetySchema = z.object({
 	requireRenderedBodySanityCheck: z.boolean().optional(),
 });
 
+// Exact quick-reply labels supported for reviewed campaign opt-outs. A
+// footer or substring (for example “Don’t stop”) is not sufficient.
+const optOutLabels = new Set([
+	"stop",
+	"unsubscribe",
+	"opt out",
+	"opt-out",
+	"do not contact me",
+	"don't contact me",
+	"stop promotions",
+	"stop promozioni",
+	"non contattatemi",
+	"non contattarmi",
+	"non contattarmi più",
+	"darse de baja",
+	"darme de baja",
+	"no me contacten",
+	"abmelden",
+	"nicht mehr kontaktieren",
+	"se désabonner",
+	"me désabonner",
+	"ne me contactez plus",
+	"cancelar inscrição",
+	"não me contate",
+	"退订",
+	"取消订阅",
+	"停止",
+]);
+export const isCampaignOptOutLabel = (label: string) =>
+	optOutLabels.has(label.trim().toLowerCase());
+
 export const campaignMaterializationMetadataSchema = z.object({
+	sourceCount: z.number().int().nonnegative().optional(),
+	skippedMissingOptInCount: z.number().int().nonnegative().optional(),
+	skippedDeletedCount: z.number().int().nonnegative().optional(),
+	duplicatePhoneCount: z.number().int().nonnegative().optional(),
 	materializedCount: z.number().int().nonnegative(),
 	skippedOptOutCount: z.number().int().nonnegative(),
 	invalidCount: z.number().int().nonnegative().optional(),

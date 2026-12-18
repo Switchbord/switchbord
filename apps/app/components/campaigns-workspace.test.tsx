@@ -24,7 +24,7 @@ const baseCampaign: Campaign = {
 	failedCount: 0,
 };
 
-const renderWorkspace = (campaign: Campaign) =>
+const renderWorkspace = (campaign: Campaign) => {
 	render(
 		<CampaignsWorkspace
 			currentRole="admin"
@@ -33,6 +33,8 @@ const renderWorkspace = (campaign: Campaign) =>
 			templates={[]}
 		/>,
 	);
+	fireEvent.click(screen.getByRole("button", { name: /Spring Sale/ }));
+};
 
 const expandAudienceDrilldown = () => {
 	fireEvent.click(screen.getByRole("button", { name: /audience drilldown/i }));
@@ -45,10 +47,6 @@ const expandTemplateDrilldown = () => {
 describe("campaign partial-send safety", () => {
 	beforeEach(() => {
 		vi.stubGlobal("fetch", vi.fn());
-		vi.stubGlobal(
-			"confirm",
-			vi.fn(() => true),
-		);
 	});
 
 	afterEach(() => {
@@ -56,14 +54,13 @@ describe("campaign partial-send safety", () => {
 		vi.unstubAllGlobals();
 	});
 
-	it("keeps clean queued drafts launchable", () => {
+	it("never treats a bare queued count as a launchable draft", () => {
 		renderWorkspace(baseCampaign);
-
-		const startCampaignButton = screen.getByRole("button", {
-			name: /start campaign/i,
-		});
-		expect(startCampaignButton.hasAttribute("disabled")).toBe(false);
-		expect(screen.getByRole("button", { name: /^start$/i })).toBeDefined();
+		expect(
+			screen.queryByRole("button", { name: /start|stage|launch/i }),
+		).toBeNull();
+		expect(screen.getByText(/legacy or custom/i)).toBeDefined();
+		expect(fetch).not.toHaveBeenCalled();
 	});
 
 	it("blocks launch for queued drafts with already-sent recipients and shows warning copy", () => {
@@ -72,14 +69,9 @@ describe("campaign partial-send safety", () => {
 			sentCount: 1,
 		});
 
-		expect(screen.queryAllByRole("button", { name: /^start$/i })).toHaveLength(
-			0,
-		);
-
-		const startCampaignButton = screen.getByRole("button", {
-			name: /start campaign/i,
-		});
-		expect(startCampaignButton.hasAttribute("disabled")).toBe(true);
+		expect(
+			screen.queryByRole("button", { name: /start|stage|launch/i }),
+		).toBeNull();
 		expect(
 			screen.getAllByText(/partial send detected/i).length,
 		).toBeGreaterThan(0);
@@ -89,7 +81,6 @@ describe("campaign partial-send safety", () => {
 			).length,
 		).toBeGreaterThan(0);
 
-		fireEvent.click(startCampaignButton);
 		expect(fetch).not.toHaveBeenCalled();
 	});
 
@@ -126,10 +117,6 @@ describe("campaign partial-send safety", () => {
 describe("campaign selected preview drilldowns", () => {
 	beforeEach(() => {
 		vi.stubGlobal("fetch", vi.fn());
-		vi.stubGlobal(
-			"confirm",
-			vi.fn(() => true),
-		);
 	});
 
 	afterEach(() => {
@@ -268,5 +255,43 @@ describe("campaign selected preview drilldowns", () => {
 		expect(
 			screen.getByText("custom_fields.destination equals Sardinia"),
 		).toBeDefined();
+	});
+});
+
+describe("delivery monitor", () => {
+	it("uses actual reads over delivered, not accepted, for both analytics and warnings", () => {
+		renderWorkspace({
+			...baseCampaign,
+			status: "running",
+			sentCount: 400,
+			deliveredCount: 20,
+			readCount: 5,
+		});
+		expect(screen.getByText("5 reads of 20 delivered")).toBeDefined();
+		expect(screen.getAllByText("25%").length).toBeGreaterThan(0);
+		expect(screen.queryByText(/low read rate detected/i)).toBeNull();
+		expect(screen.queryByText(/0 reads/)).toBeNull();
+	});
+
+	it("does not report a rate, benchmark or warning for zero deliveries", () => {
+		renderWorkspace({ ...baseCampaign, status: "running", sentCount: 20 });
+		expect(screen.getByText(/read rate unavailable/i)).toBeDefined();
+		expect(
+			screen.queryByText(/low read rate detected|read benchmark|0 reads/i),
+		).toBeNull();
+	});
+
+	it("retains dismissible low read warnings with sufficient deliveries", () => {
+		renderWorkspace({
+			...baseCampaign,
+			id: "low-read",
+			status: "completed",
+			sentCount: 120,
+			deliveredCount: 100,
+			readCount: 2,
+		});
+		expect(screen.getByText(/low read rate detected \(2%\)/i)).toBeDefined();
+		fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+		expect(screen.queryByText(/low read rate detected/i)).toBeNull();
 	});
 });

@@ -217,6 +217,8 @@ export interface QuickAction {
 }
 
 export interface Campaign {
+	/** Read-only provenance flag; batch identifiers never leave storage. */
+	readonly isCustomBatch?: boolean;
 	readonly id: string;
 	readonly name: string;
 	readonly audience: string;

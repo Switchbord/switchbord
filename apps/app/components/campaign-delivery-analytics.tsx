@@ -46,7 +46,19 @@ interface DeliveryAnalyticsData {
 	readonly clickCount?: number;
 }
 
-const formatPercent = (value: number) => `${Math.round(value * 100)}%`;
+export const formatPercent = (value: number) =>
+	value > 0 && value < 0.01 ? "<1%" : `${Math.round(value * 100)}%`;
+
+// A read is a subset of delivered, not a fraction of all queued or accepted
+// recipients. Unknown reads and an empty denominator are not a zero rate.
+export const campaignReadRate = (reads: number, delivered: number) =>
+	Number.isSafeInteger(reads) &&
+	Number.isSafeInteger(delivered) &&
+	delivered > 0 &&
+	reads >= 0 &&
+	reads <= delivered
+		? reads / delivered
+		: null;
 
 // ─── Benchmark badge ─────────────────────────────────────────────────────────
 
@@ -102,9 +114,9 @@ const SummaryCard = ({
 
 	return (
 		<div className="rounded-xl border border-border/70 p-4">
-			<div className="flex items-center gap-2">
+			<div className="flex flex-wrap items-center gap-2">
 				<Icon className={`size-4 ${toneClasses[tone]}`} />
-				<span className="text-xs uppercase tracking-[0.28em] text-muted-foreground">
+				<span className="text-xs font-medium text-muted-foreground">
 					{label}
 				</span>
 			</div>
@@ -141,9 +153,9 @@ const BenchmarkRow = ({
 
 	return (
 		<div className="flex flex-col gap-1.5">
-			<div className="flex items-center justify-between gap-2 text-sm">
+			<div className="flex flex-wrap items-center justify-between gap-2 text-sm">
 				<span className="font-medium">{label}</span>
-				<div className="flex items-center gap-2">
+				<div className="flex flex-wrap items-center gap-2">
 					<span className="text-muted-foreground">{formatPercent(actual)}</span>
 					<BenchmarkBadge
 						actual={actual}
@@ -168,7 +180,7 @@ const BenchmarkRow = ({
 				/>
 			</div>
 			<div className="text-[11px] text-muted-foreground">
-				Industry benchmark: {formatPercent(benchmark)}
+				Reference benchmark: {formatPercent(benchmark)}
 			</div>
 		</div>
 	);
@@ -191,29 +203,30 @@ export const CampaignDeliveryAnalytics = ({
 	const totalSent = analytics?.totalSent ?? campaign.sentCount;
 	const totalDelivered = analytics?.totalDelivered ?? campaign.deliveredCount;
 	const totalFailed = analytics?.totalFailed ?? campaign.failedCount;
-	const readCount = analytics?.readCount ?? 0;
-	const clickCount = analytics?.clickCount ?? 0;
-
-	const attempted = Math.max(totalSent, 1);
-	const deliveredBase = Math.max(totalDelivered, 1);
-	const deliveryRate = analytics?.deliveryRate ?? totalDelivered / attempted;
-	const failureRate = analytics?.failureRate ?? totalFailed / attempted;
-	const readRate = analytics?.readRate ?? readCount / attempted;
-	// BORD-361: click rate is clicks / delivered (more meaningful than clicks / sent)
-	const clickRate = totalDelivered > 0 ? clickCount / deliveredBase : 0;
+	const readCount = analytics?.readCount ?? campaign.readCount;
+	const clickCount = analytics?.clickCount;
+	const deliveryRate = totalSent > 0 ? totalDelivered / totalSent : null;
+	// sentCount includes accepted/delivered/read and excludes failures.
+	const attempted = totalSent + totalFailed;
+	const failureRate = attempted > 0 ? totalFailed / attempted : null;
+	const readRate = campaignReadRate(readCount, totalDelivered);
+	const clickRate =
+		totalDelivered > 0 && clickCount !== undefined
+			? clickCount / totalDelivered
+			: null;
 
 	const errorBreakdown = analytics?.errorBreakdown ?? [];
 
 	return (
 		<div className="flex flex-col gap-6">
 			{/* Summary cards */}
-			<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+			<div className="grid gap-3 grid-cols-2">
 				<SummaryCard
 					icon={CheckCircleIcon}
-					label="Sent"
+					label="Accepted or sent"
 					value={totalSent}
 					subtitle={
-						totalSent > 0
+						deliveryRate !== null
 							? `${formatPercent(deliveryRate)} delivery rate`
 							: undefined
 					}
@@ -224,7 +237,7 @@ export const CampaignDeliveryAnalytics = ({
 					label="Delivered"
 					value={totalDelivered}
 					subtitle={
-						totalDelivered > 0 ? formatPercent(deliveryRate) : undefined
+						deliveryRate !== null ? formatPercent(deliveryRate) : undefined
 					}
 					tone="success"
 				/>
@@ -232,30 +245,40 @@ export const CampaignDeliveryAnalytics = ({
 					icon={XCircleIcon}
 					label="Failed"
 					value={totalFailed}
-					subtitle={totalFailed > 0 ? formatPercent(failureRate) : undefined}
+					subtitle={
+						failureRate !== null ? formatPercent(failureRate) : undefined
+					}
 					tone={totalFailed > 0 ? "danger" : "neutral"}
 				/>
 				<SummaryCard
 					icon={EyeIcon}
-					label="Read %"
-					value={formatPercent(readRate)}
-					subtitle={`${readCount} reads`}
-					tone="success"
+					label="Read rate"
+					value={readRate === null ? "—" : formatPercent(readRate)}
+					subtitle={
+						readRate === null
+							? "Read rate unavailable"
+							: `${readCount} ${readCount === 1 ? "read" : "reads"} of ${totalDelivered} delivered`
+					}
+					tone={readRate !== null ? "success" : "neutral"}
 				/>
 			</div>
 
 			{/* BORD-361: Click rate + Cost/delivered row */}
-			<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+			<div className="grid gap-3 grid-cols-2">
 				<SummaryCard
 					icon={MousePointerClickIcon}
 					label="Click rate"
-					value={formatPercent(clickRate)}
+					value={clickRate === null ? "—" : formatPercent(clickRate)}
 					subtitle={
-						clickCount > 0
+						clickRate !== null
 							? `${clickCount} clicks of ${totalDelivered} delivered`
-							: "No clicks recorded yet"
+							: "Click rate unavailable"
 					}
-					tone={clickRate >= BENCHMARK_CLICK_RATE ? "success" : "neutral"}
+					tone={
+						clickRate !== null && clickRate >= BENCHMARK_CLICK_RATE
+							? "success"
+							: "neutral"
+					}
 				/>
 				<SummaryCard
 					icon={DollarSignIcon}
@@ -271,7 +294,7 @@ export const CampaignDeliveryAnalytics = ({
 				<CardHeader className="gap-2 pb-3">
 					<CardTitle className="text-sm">Delivery Progress</CardTitle>
 					<CardDescription>
-						{totalDelivered} of {totalSent} messages delivered
+						{totalDelivered} delivered · {totalSent} accepted or sent
 						{totalFailed > 0 ? ` · ${totalFailed} failed` : ""}
 					</CardDescription>
 				</CardHeader>
@@ -279,11 +302,18 @@ export const CampaignDeliveryAnalytics = ({
 					<div className="flex items-center justify-between gap-3 text-sm">
 						<span className="font-medium">Delivery rate</span>
 						<span className="text-muted-foreground">
-							{formatPercent(deliveryRate)}
+							{deliveryRate === null
+								? "Unavailable"
+								: formatPercent(deliveryRate)}
 						</span>
 					</div>
-					<Progress value={Math.round(deliveryRate * 100)} />
-					{totalFailed > 0 ? (
+					{deliveryRate !== null && (
+						<Progress
+							aria-label="Delivery rate"
+							value={Math.round(deliveryRate * 100)}
+						/>
+					)}
+					{failureRate !== null ? (
 						<>
 							<div className="flex items-center justify-between gap-3 text-sm">
 								<span className="font-medium">Failure rate</span>
@@ -292,6 +322,7 @@ export const CampaignDeliveryAnalytics = ({
 								</span>
 							</div>
 							<Progress
+								aria-label="Failure rate"
 								className="bg-destructive/20"
 								value={Math.round(failureRate * 100)}
 							/>
@@ -301,37 +332,43 @@ export const CampaignDeliveryAnalytics = ({
 			</Card>
 
 			{/* BORD-361: Campaign Performance — benchmark comparison section */}
-			<Card className="border-border/70">
-				<CardHeader className="gap-2 pb-3">
-					<div className="flex items-center gap-2">
-						<BarChart2Icon className="size-4 text-muted-foreground" />
-						<CardTitle className="text-sm">Campaign Performance</CardTitle>
-					</div>
-					<CardDescription>
-						Actual rates vs Meta industry benchmarks
-					</CardDescription>
-				</CardHeader>
-				<CardContent className="flex flex-col gap-5">
-					<BenchmarkRow
-						label="Read rate"
-						actual={readRate}
-						benchmark={BENCHMARK_READ_RATE}
-						benchmarkLabel="read"
-					/>
-					<BenchmarkRow
-						label="Click rate"
-						actual={clickRate}
-						benchmark={BENCHMARK_CLICK_RATE}
-						benchmarkLabel="click"
-					/>
-				</CardContent>
-			</Card>
+			{(readRate !== null || clickRate !== null) && (
+				<Card className="border-border/70">
+					<CardHeader className="gap-2 pb-3">
+						<div className="flex flex-wrap items-center gap-2">
+							<BarChart2Icon className="size-4 text-muted-foreground" />
+							<CardTitle className="text-sm">Campaign Performance</CardTitle>
+						</div>
+						<CardDescription>
+							Reference benchmarks for available rates
+						</CardDescription>
+					</CardHeader>
+					<CardContent className="flex flex-col gap-5">
+						{readRate !== null && (
+							<BenchmarkRow
+								label="Read rate"
+								actual={readRate}
+								benchmark={BENCHMARK_READ_RATE}
+								benchmarkLabel="read"
+							/>
+						)}
+						{clickRate !== null && (
+							<BenchmarkRow
+								label="Click rate"
+								actual={clickRate}
+								benchmark={BENCHMARK_CLICK_RATE}
+								benchmarkLabel="click"
+							/>
+						)}
+					</CardContent>
+				</Card>
+			)}
 
 			{/* Error breakdown table */}
 			{errorBreakdown.length > 0 ? (
 				<Card className="border-border/70">
 					<CardHeader className="gap-2 pb-3">
-						<div className="flex items-center gap-2">
+						<div className="flex flex-wrap items-center gap-2">
 							<AlertTriangleIcon className="size-4 text-amber-500" />
 							<CardTitle className="text-sm">Error Breakdown</CardTitle>
 						</div>
