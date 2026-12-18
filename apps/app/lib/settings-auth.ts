@@ -77,8 +77,10 @@ const requireAuthorizedRole = async (
 	};
 };
 
-export const requireSettingsAccess = async () => {
-	return requireAuthorizedRole(allowedSettingsRoles);
+export const requireSettingsAccess = async (
+	options?: MembershipOptions & PageOptions,
+) => {
+	return requireAuthorizedRole(allowedSettingsRoles, options);
 };
 
 export const requireWorkspaceFeatureAccess = async (

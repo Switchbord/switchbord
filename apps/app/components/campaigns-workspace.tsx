@@ -65,6 +65,10 @@ import { formatDateTime } from "@/lib/format-date";
 import { hasWorkspaceFeatureAccess } from "@/lib/workspace-role-access";
 import { BroadcastComposer } from "./broadcast-composer";
 import { CampaignDeliveryAnalytics } from "./campaign-delivery-analytics";
+import {
+	CampaignRunHealth,
+	campaignHealthRefreshKey,
+} from "./campaign-run-health";
 
 const formatDateTime_campaigns = (value: string | undefined) =>
 	value ? formatDateTime(value) : "Not scheduled";
@@ -649,6 +653,11 @@ export const CampaignsWorkspace = ({
 									</AlertDescription>
 								</Alert>
 							) : null}
+
+							<CampaignRunHealth
+								campaignId={selectedCampaign.id}
+								refreshKey={campaignHealthRefreshKey(selectedCampaign)}
+							/>
 
 							<CampaignPreviewDrilldowns campaign={selectedCampaign} />
 
