@@ -95,6 +95,10 @@ export {
 	type RunCampaignSafetyPreflightInput,
 	runCampaignSafetyPreflightInSupabase,
 } from "./adapters/campaign-safety-preflight";
+export {
+	type CampaignWave,
+	getCampaignWaveFromSupabase,
+} from "./adapters/campaign-wave";
 // BORD-847: Insights channel selector helpers + default-channel persistence.
 export type { InsightsChannelOption } from "./adapters/channels";
 export {
