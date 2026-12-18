@@ -650,6 +650,18 @@ export const CampaignsWorkspace = ({
 								</Alert>
 							) : null}
 
+							{hasWorkspaceFeatureAccess(currentRole, "contactManagement") ? (
+								<Button asChild variant="outline" size="sm">
+									<a
+										href={`/campaigns/${encodeURIComponent(selectedCampaign.id)}/replies`}
+										target="_blank"
+										rel="noopener noreferrer"
+									>
+										Review replies
+									</a>
+								</Button>
+							) : null}
+
 							<CampaignPreviewDrilldowns campaign={selectedCampaign} />
 
 							<div className="flex flex-col gap-4">

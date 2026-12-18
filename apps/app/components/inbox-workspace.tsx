@@ -447,6 +447,7 @@ export const InboxWorkspace = ({
 	channels = [],
 	currentOperator,
 	initialConversationId,
+	campaignReply = false,
 	initialContactId,
 	shouldStartContactConversation = false,
 	flowResponseBubbleEnabled = true,
@@ -461,6 +462,7 @@ export const InboxWorkspace = ({
 	channels?: readonly ChannelSettingsSummary[];
 	currentOperator?: { id: string; name: string };
 	initialConversationId?: string;
+	campaignReply?: boolean;
 	initialContactId?: string;
 	shouldStartContactConversation?: boolean;
 	flowResponseBubbleEnabled?: boolean;
@@ -639,14 +641,21 @@ export const InboxWorkspace = ({
 		warmAudio,
 	} = useInboxNotifications(selectedId || null);
 	const selectedConversationIdRef = useRef(selectedId);
-	const searchSelectedConversationIdRef = useRef<string | null>(null);
+	// Like a search hit, an exact campaign handoff can be outside the saved
+	// filters. The regular selection handlers release this exemption.
+	const campaignTargetId = campaignReply ? initialConversationId : undefined;
+	const searchSelectedConversationIdRef = useRef<string | null>(
+		campaignTargetId ?? null,
+	);
 	const [pendingSearchAnchor, setPendingSearchAnchor] =
 		useState<SearchHitSelection | null>(null);
 	// Tracks the previously selected conversation id so we can fire
 	// mark-read when the operator moves away from a conversation.
 	const prevSelectedIdRef = useRef<string>(selectedId);
-	// Set by handleMarkUnread: leaving that chat must not mark it read again.
-	const skipMarkReadOnLeaveRef = useRef<string | null>(null);
+	// Neither inspecting a campaign reply nor Mark unread should mark it read on leave.
+	const skipMarkReadOnLeaveRef = useRef<string | null>(
+		campaignTargetId ?? null,
+	);
 	// Slice 4 (B2): tracks the server-side draft id whose content was seeded into
 	// each conversation's composer. Only when accept is invoked for that same
 	// conversation+draft AND the composer text differs do we forward finalContent;
@@ -2208,11 +2217,18 @@ export const InboxWorkspace = ({
 					// A targeted refresh started after this request read its rows
 					// later: those keep the local row, not this older snapshot.
 					const startedSeqs = latestTargetedRefreshStartedSeqRef.current;
+					// An archived or filtered-out detail is not part of this list
+					// snapshot. Keep its live row while open, not a stale SSR copy.
+					const keepTarget =
+						campaignTargetId &&
+						selectedConversationIdRef.current === campaignTargetId &&
+						!refreshedConversations.some((row) => row.id === campaignTargetId);
 					setLocalConversations((current) =>
 						applyBroadRefreshKeepingNewerRows(
 							current,
 							refreshedConversations,
 							(conversationId) =>
+								(keepTarget && conversationId === campaignTargetId) ||
 								(startedSeqs.get(conversationId) ?? 0) > targetedSeqAtStart,
 							requestStartedAt,
 						),
@@ -2230,7 +2246,7 @@ export const InboxWorkspace = ({
 				}
 			}
 		},
-		[appendConversationFilterParams],
+		[appendConversationFilterParams, campaignTargetId],
 	);
 
 	// BORD-998: Full STOP side-effects shared by desktop + mobile Pause Robot.
@@ -2590,6 +2606,8 @@ export const InboxWorkspace = ({
 	);
 
 	useEffect(() => {
+		// Strict Mode replays setup after cleanup. Keep fresh draft reads live.
+		isMountedRef.current = true;
 		return () => {
 			isMountedRef.current = false;
 			// Leaving the inbox (client navigation): write pending drafts now.
@@ -2642,6 +2660,9 @@ export const InboxWorkspace = ({
 		for (const c of initialConversations) {
 			lastHydratedAtRef.current.set(c.id, now);
 		}
+		// A new campaign target remounts this workspace by key. Refreshes of
+		// the same URL must respect a subsequent operator selection instead.
+		if (campaignReply) return;
 		setSelectedId((current) => {
 			const preferredId =
 				initialConversationId &&
@@ -2658,7 +2679,7 @@ export const InboxWorkspace = ({
 			selectedConversationIdRef.current = nextSelectedId;
 			return nextSelectedId;
 		});
-	}, [initialConversations, initialConversationId]);
+	}, [initialConversations, initialConversationId, campaignReply]);
 
 	useEffect(() => {
 		selectedConversationIdRef.current = selectedId;
@@ -4403,9 +4424,19 @@ export const InboxWorkspace = ({
 
 	// ── AI drafts (message_drafts table via PR #307 routes) ────────────────
 
+	const latestDraftReads = useRef(new Map<string, symbol>());
 	const fetchPendingDrafts = useCallback(
 		async (conversationId: string) => {
-			if (!conversationId || draftsEndpointMissing) return;
+			// Wait for the responsive layout: the hydration shell always starts
+			// as desktop, but a mobile read must never seed the desktop draft store.
+			if (!mounted || !conversationId || draftsEndpointMissing) return;
+			// Background broadcasts can refresh other threads' run badges. Only the
+			// newest read for the open conversation owns the visible draft list.
+			const reads = latestDraftReads.current;
+			const token = Symbol();
+			reads.set(conversationId, token);
+			const isCurrent = () =>
+				isMountedRef.current && reads.get(conversationId) === token;
 			// BORD-1101 (review B1): this fetch covers every earlier resync
 			// request for the open conversation (no double fetch).
 			if (conversationId === selectedConversationIdRef.current) {
@@ -4416,28 +4447,28 @@ export const InboxWorkspace = ({
 					`/api/conversations/${conversationId}/drafts`,
 					{ cache: "no-store" },
 				);
-				if (response.status === 404) {
-					// Route missing on this branch base — silently stop trying.
-					if (isMountedRef.current) {
-						setDraftsEndpointMissing(true);
+				if (!response.ok) {
+					if (
+						isCurrent() &&
+						conversationId === selectedConversationIdRef.current
+					) {
+						// Route missing on this branch base — silently stop trying.
+						if (response.status === 404) setDraftsEndpointMissing(true);
 						setPendingDrafts([]);
 					}
-					return;
-				}
-				if (!response.ok) {
-					if (isMountedRef.current) setPendingDrafts([]);
 					return;
 				}
 				const payload = (await response.json()) as {
 					drafts?: readonly PendingDraft[];
 				};
-				if (!isMountedRef.current) return;
+				if (!isCurrent()) return;
+				const isSelected = conversationId === selectedConversationIdRef.current;
 				const pending = (payload.drafts ?? []).filter(
 					(draft) =>
 						draft.status === "pending" &&
 						draft.conversation_id === conversationId,
 				);
-				setPendingDrafts(pending);
+				if (isSelected) setPendingDrafts(pending);
 				const firstPendingDraft = pending[0];
 				const currentRun =
 					useGbAgentDraftRunsStore.getState().runs[conversationId];
@@ -4485,7 +4516,7 @@ export const InboxWorkspace = ({
 						) {
 							clearDraft(conversationId);
 						}
-						clearComposerAmber();
+						if (isSelected) clearComposerAmber();
 					}
 				}
 
@@ -4506,6 +4537,7 @@ export const InboxWorkspace = ({
 					localConversation?.robotPausedUntil,
 				);
 				if (
+					!isMobile &&
 					firstPendingDraft &&
 					!robotPaused &&
 					!getDraft(conversationId).trim()
@@ -4525,6 +4557,8 @@ export const InboxWorkspace = ({
 				}
 			} catch {
 				// Ignore network errors; realtime will re-trigger.
+			} finally {
+				if (reads.get(conversationId) === token) reads.delete(conversationId);
 			}
 		},
 		[
@@ -4532,7 +4566,9 @@ export const InboxWorkspace = ({
 			clearDraft,
 			draftsEndpointMissing,
 			getDraft,
+			isMobile,
 			markComposerAmber,
+			mounted,
 			storeDraft,
 		],
 	);
@@ -4561,7 +4597,7 @@ export const InboxWorkspace = ({
 	// Realtime subscribe to message_drafts for the selected conversation.
 	useEffect(() => {
 		const conversationId = selectedConversation?.id;
-		if (!conversationId || draftsEndpointMissing) {
+		if (!mounted || !conversationId || draftsEndpointMissing) {
 			return;
 		}
 
@@ -4592,7 +4628,12 @@ export const InboxWorkspace = ({
 		return () => {
 			void supabase.removeChannel(channel);
 		};
-	}, [fetchPendingDrafts, selectedConversation?.id, draftsEndpointMissing]);
+	}, [
+		fetchPendingDrafts,
+		selectedConversation?.id,
+		draftsEndpointMissing,
+		mounted,
+	]);
 
 	const acceptPendingDraft = useCallback(
 		async (draft: PendingDraft) => {
@@ -4844,6 +4885,15 @@ export const InboxWorkspace = ({
 					</div>
 					<InboxMobileLayout
 						conversations={visibleConversations}
+						pendingDraft={selectedPendingDrafts[0]}
+						workspaceSelection={
+							campaignReply
+								? {
+										conversation: selectedConversation,
+										onSelect: selectConversationTab,
+									}
+								: undefined
+						}
 						templates={templates}
 						currentOperator={currentOperator ?? null}
 						flowResponseBubbleEnabled={flowResponseBubbleEnabled}
@@ -4855,12 +4905,9 @@ export const InboxWorkspace = ({
 						onRobotPauseChange={(conversationId, next, meta) => {
 							applyRobotPauseChange(conversationId, next, meta);
 						}}
-						onSearchSelectConversation={(conversationId) => {
-							searchSelectedConversationIdRef.current = conversationId;
-							selectedConversationIdRef.current = conversationId;
-							setSelectedId(conversationId);
-							void refreshConversations([conversationId]);
-						}}
+						onSearchSelectConversation={
+							campaignReply ? undefined : selectConversationTab
+						}
 					/>
 				</div>
 				{newConversationDialog}

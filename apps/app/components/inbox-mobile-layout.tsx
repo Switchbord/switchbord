@@ -136,6 +136,7 @@ import {
 } from "./inbox/use-operator-typing";
 import { resolveComposerKeyAction, useSendMode } from "./inbox/use-send-mode";
 import { getLatestConversationMessage } from "./inbox-sidebar";
+import type { PendingDraft } from "./inbox-workspace-helpers";
 import { MessageSearch } from "./message-search";
 import { WildixClickToCallPhoneNumber } from "./wildix-click-to-call-phone-number";
 
@@ -672,11 +673,10 @@ const ConversationDetailPane = ({
 	conversation,
 	draft,
 	onDraftChange,
+	pendingDraft,
 	onSent,
 	onBack,
 	onOpenContact,
-	selectedTemplateId,
-	onTemplateChange,
 	templates,
 	currentOperator,
 	onOptimisticMessage,
@@ -690,11 +690,10 @@ const ConversationDetailPane = ({
 	conversation: Conversation;
 	draft: string;
 	onDraftChange: (text: string) => void;
+	pendingDraft?: PendingDraft;
 	onSent: () => void;
 	onBack: () => void;
 	onOpenContact: () => void;
-	selectedTemplateId: string;
-	onTemplateChange: (id: string) => void;
 	templates: Template[];
 	currentOperator: { id: string; name: string } | null;
 	onOptimisticMessage: (
@@ -724,6 +723,9 @@ const ConversationDetailPane = ({
 	flowResponseBubbleEnabled: boolean;
 }) => {
 	const t = useTranslations("inbox.mobile.detail");
+	const tDrafts = useTranslations("inbox.workspace.drafts");
+	const [selectedTemplateId, setSelectedTemplateId] =
+		useState(NO_TEMPLATE_VALUE);
 	const [pendingSends, setPendingSends] = useState<
 		readonly PendingSendRequest[]
 	>([]);
@@ -944,7 +946,7 @@ const ConversationDetailPane = ({
 					},
 				});
 				onDraftChange("");
-				onTemplateChange(NO_TEMPLATE_VALUE);
+				setSelectedTemplateId(NO_TEMPLATE_VALUE);
 				return;
 			}
 
@@ -1024,7 +1026,6 @@ const ConversationDetailPane = ({
 			templates,
 			conversation.id,
 			onDraftChange,
-			onTemplateChange,
 			onSent,
 			isWebsiteWidgetConversation,
 			queueTextSend,
@@ -1143,6 +1144,18 @@ const ConversationDetailPane = ({
 			{/* Compose — stays flex-none, sibling of the scroll region */}
 			<div className={INBOX_MOBILE_COMPOSER_CLASS}>
 				<OperatorTypingIndicator className="mb-2" store={typersStore} />
+				{pendingDraft?.conversation_id === conversation.id &&
+				pendingDraft.status === "pending" &&
+				pendingDraft.content ? (
+					<aside className="mb-2 max-h-24 overflow-y-auto rounded-lg border px-3 py-2 text-xs">
+						<div className="font-medium text-muted-foreground">
+							{tDrafts("gbAgentDraftPending")}
+						</div>
+						<p className="whitespace-pre-wrap break-words">
+							{pendingDraft.content}
+						</p>
+					</aside>
+				) : null}
 				{hasPendingSends ? (
 					<div className="mb-2 text-xs text-muted-foreground">
 						{t("sendingMessages", { count: pendingSends.length })}
@@ -1289,7 +1302,7 @@ const ConversationDetailPane = ({
 					<div className="ml-auto flex items-center gap-2">
 						{!isWebsiteWidgetConversation ? (
 							<Select
-								onValueChange={onTemplateChange}
+								onValueChange={setSelectedTemplateId}
 								value={selectedTemplateId}
 							>
 								<SelectTrigger className="h-8 w-[130px] bg-background text-xs">
@@ -1310,6 +1323,7 @@ const ConversationDetailPane = ({
 						<Button
 							size="sm"
 							variant="outline"
+							disabled={!draft.trim() && attachments.length === 0}
 							onClick={() => void handleSend("freeform")}
 							className="gap-1"
 						>
@@ -1319,7 +1333,9 @@ const ConversationDetailPane = ({
 						{!isWebsiteWidgetConversation ? (
 							<Button
 								size="sm"
-								disabled={selectedTemplateId === NO_TEMPLATE_VALUE}
+								disabled={
+									!draft.trim() || selectedTemplateId === NO_TEMPLATE_VALUE
+								}
 								onClick={() => void handleSend("template")}
 								className="gap-1"
 							>
@@ -1484,6 +1500,8 @@ export const ContactInfoPane = ({
 
 export const InboxMobileLayout = ({
 	conversations,
+	workspaceSelection,
+	pendingDraft,
 	templates,
 	currentOperator,
 	flowResponseBubbleEnabled = true,
@@ -1496,6 +1514,13 @@ export const InboxMobileLayout = ({
 	gbAgentAccessAllowed = false,
 }: {
 	conversations: Conversation[];
+	// An exact handoff shares selection (and draft reads) with the workspace,
+	// even when the thread is absent from the filtered mobile list.
+	workspaceSelection?: {
+		conversation: Conversation | null;
+		onSelect: (id: string) => void;
+	};
+	pendingDraft?: PendingDraft;
 	templates: Template[];
 	currentOperator?: { id: string; name: string } | null;
 	flowResponseBubbleEnabled?: boolean;
@@ -1518,52 +1543,72 @@ export const InboxMobileLayout = ({
 	gbAgentAccessAllowed?: boolean;
 }) => {
 	const t = useTranslations("inbox.mobile");
-	const [selectedId, setSelectedId] = useState(conversations[0]?.id ?? "");
-	const [activePane, setActivePane] = useState<Pane>("list");
-	const [draft, setDraft] = useState("");
-	const [selectedTemplateId, setSelectedTemplateId] =
-		useState<string>(NO_TEMPLATE_VALUE);
+	const [localSelectedId, setSelectedId] = useState(conversations[0]?.id ?? "");
+	const selectedId = workspaceSelection
+		? (workspaceSelection.conversation?.id ?? "")
+		: localSelectedId;
+	const [activePane, setActivePane] = useState<Pane>(
+		workspaceSelection?.conversation ? "detail" : "list",
+	);
+	// Only operator text survives a thread switch. The keyed detail owns files,
+	// template selection, errors and retries, never the next recipient's state.
+	const [drafts, setDrafts] = useState(
+		() => new Map<string, { text: string }>(),
+	);
 	const [unreadOnly, setUnreadOnly] = useState(false);
 	const [unrespondedOnly, setUnrespondedOnly] = useState(false);
 	const [localMessagesByConversation, setLocalMessagesByConversation] =
 		useState<Record<string, readonly Message[]>>({});
 
-	const mobileConversations = useMemo(
-		() =>
-			conversations.map((conversation) => {
-				const serverMessageIds = new Set(
-					conversation.messages.map((message) => message.id),
-				);
-				const localMessages = (
-					localMessagesByConversation[conversation.id] ?? []
-				).filter((message) => !serverMessageIds.has(message.id));
-				return {
-					...conversation,
-					messages:
-						localMessages.length > 0
-							? [...conversation.messages, ...localMessages].sort(
-									(a, b) =>
-										new Date(a.createdAt).getTime() -
-										new Date(b.createdAt).getTime(),
-								)
-							: conversation.messages,
-				};
-			}),
-		[conversations, localMessagesByConversation],
+	const conversation = workspaceSelection
+		? workspaceSelection.conversation
+		: (conversations.find((c) => c.id === selectedId) ?? conversations[0]);
+	const conversationId = conversation?.id;
+	const draft = conversationId ? drafts.get(conversationId) : undefined;
+	const handleDraftChange = useCallback(
+		(text: string) => {
+			if (!conversationId) return;
+			setDrafts((current) => {
+				// A batch can finish after switching away and back. Only clear the
+				// submitted revision, not a later edit (even one with identical text).
+				if (!text && current.get(conversationId) !== draft) return current;
+				const next = new Map(current);
+				if (text) next.set(conversationId, { text });
+				else next.delete(conversationId);
+				return next;
+			});
+		},
+		[conversationId, draft],
 	);
+	const selectedConversation = useMemo(() => {
+		if (!conversation) return null;
+		const serverMessageIds = new Set(
+			conversation.messages.map((message) => message.id),
+		);
+		const localMessages = (
+			localMessagesByConversation[conversation.id] ?? []
+		).filter((message) => !serverMessageIds.has(message.id));
+		return {
+			...conversation,
+			messages:
+				localMessages.length > 0
+					? [...conversation.messages, ...localMessages].sort(
+							(a, b) =>
+								new Date(a.createdAt).getTime() -
+								new Date(b.createdAt).getTime(),
+						)
+					: conversation.messages,
+		};
+	}, [conversation, localMessagesByConversation]);
 
-	const selectedConversation = useMemo(
-		() =>
-			mobileConversations.find((c) => c.id === selectedId) ??
-			mobileConversations[0] ??
-			null,
-		[mobileConversations, selectedId],
+	const handleSelect = useCallback(
+		(id: string) => {
+			if (workspaceSelection) workspaceSelection.onSelect(id);
+			else setSelectedId(id);
+			setActivePane("detail");
+		},
+		[workspaceSelection],
 	);
-
-	const handleSelect = useCallback((id: string) => {
-		setSelectedId(id);
-		setActivePane("detail");
-	}, []);
 
 	const handleOpenContact = useCallback(() => {
 		if (selectedConversation) {
@@ -1667,14 +1712,14 @@ export const InboxMobileLayout = ({
 			>
 				{selectedConversation ? (
 					<ConversationDetailPane
+						key={selectedConversation.id}
 						conversation={selectedConversation}
-						draft={draft}
-						onDraftChange={setDraft}
+						draft={draft?.text ?? ""}
+						onDraftChange={handleDraftChange}
+						pendingDraft={pendingDraft}
 						onSent={handleSent}
 						onBack={handleBack}
 						onOpenContact={handleOpenContact}
-						selectedTemplateId={selectedTemplateId}
-						onTemplateChange={setSelectedTemplateId}
 						templates={templates}
 						currentOperator={currentOperator ?? null}
 						onAcceptedMessage={handleAcceptedMessage}
