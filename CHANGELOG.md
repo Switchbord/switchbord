@@ -2,6 +2,18 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.231 — 2026-12-18
+
+### Added
+
+- **Needs-a-reply triage (AI), in Settings → Inbox.** When a customer writes, an AI model reads the chat's latest 1–5 messages and decides whether the business still owes an answer. Chats that do get a red **!** next to the name in the inbox list, on desktop and mobile; hovering it shows the model's short reason. The ! goes away when the business replies, or when the customer's latest message is a closing one such as "thanks".
+  - Off by default. Workspace owners and admins turn it on, pick the model from a searchable list of OpenRouter models with estimated cost per 1,000 chats, and choose how many messages it reads.
+  - Runs on the workspace's own OpenRouter key from Settings → AI providers. The server's `OPENROUTER_API_KEY` is used for workspaces without one only when `REPLY_TRIAGE_PLATFORM_KEY_FALLBACK=1` (self-hosted installs), so tenants cannot spend the platform's key. Respects the workspace's PII pseudonymization setting.
+  - The worker checks for new customer messages every 5 seconds (`REPLY_TRIAGE_SWEEP_INTERVAL_MS`), waits until a burst of messages has been stored for 4 seconds, classifies at most 10 chats per workspace per round, and skips WhatsApp groups. If the business wrote last, no model is asked. A key without credits, a removed model or a rate limit pauses the workspace and shows in Settings; a chat the model cannot answer for is skipped without holding up the others.
+  - Turning it off removes every ! at once.
+  - Default model `google/gemini-2.5-flash-lite`. Reasoning is switched off where the model allows it, or kept at its lowest level.
+  - Needs the migration `20261218120000_inbox_reply_triage.sql`. Until it is applied, the setting shows as unavailable and nothing else changes.
+
 ## v0.18.230 — 2026-12-18
 
 ### Fixed

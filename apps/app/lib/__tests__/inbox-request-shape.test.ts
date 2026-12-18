@@ -501,7 +501,7 @@ describe("inbox request shape budgets (BORD-1097)", () => {
 		);
 		expect(m.status).toBe(200);
 		// BEFORE: 85 calls, 18 waves.
-		expect(m.calls).toBeLessThanOrEqual(85);
+		expect(m.calls).toBeLessThanOrEqual(86); // +1: reply-triage read (parallel, no extra wave)
 		expect(m.waves).toBeLessThanOrEqual(8);
 		expect(m.serverTiming).toMatch(/sb-calls;dur=\d+/);
 		expect(m.serverTiming).toMatch(/sb-waves;dur=\d+/);
@@ -552,14 +552,14 @@ describe("inbox request shape budgets (BORD-1097)", () => {
 				?.messages.map((message) => message.id),
 		).toEqual([messageId(1, 5)]);
 		// Off (default): 85 calls, 8 waves; 68 preview reads + 1 referral read.
-		expect(perConversation.calls).toBeLessThanOrEqual(85);
+		expect(perConversation.calls).toBeLessThanOrEqual(86); // +1: reply-triage read (parallel, no extra wave)
 		expect(perConversationPreviewReads).toBe(69);
 		// On: the 68 previews are 1 embedded conversations read (the list
 		// read and its two overlays are the other 3); messages only answers the
 		// referral read.
 		expect(tableCalls("messages")).toBe(1);
 		expect(tableCalls("conversations")).toBe(4);
-		expect(embedded.calls).toBeLessThanOrEqual(18);
+		expect(embedded.calls).toBeLessThanOrEqual(19); // +1: reply-triage read (parallel, no extra wave)
 		expect(embedded.waves).toBeLessThanOrEqual(6);
 	});
 
@@ -630,7 +630,7 @@ describe("inbox request shape budgets (BORD-1097)", () => {
 		expect(perConversation.waves).toBeGreaterThanOrEqual(17);
 		// On: 2 embedded preview reads (200 + 50 ids) in one wave.
 		expect(tableCalls("messages")).toBe(1);
-		expect(embedded.calls).toBeLessThanOrEqual(21);
+		expect(embedded.calls).toBeLessThanOrEqual(22); // +1: reply-triage read (parallel, no extra wave)
 		expect(embedded.waves).toBeLessThanOrEqual(7);
 	});
 
@@ -714,7 +714,7 @@ describe("inbox request shape budgets (BORD-1097)", () => {
 			() => GET(request("/api/inbox/conversations?limit=60")),
 		);
 		expect(m.status).toBe(200);
-		expect(m.calls).toBeLessThanOrEqual(85);
+		expect(m.calls).toBeLessThanOrEqual(86); // +1: reply-triage read (parallel, no extra wave)
 		expect(m.waves).toBeLessThanOrEqual(8);
 		const body = (await m.response?.json()) as {
 			conversations: Array<{ id: string; inboxSortAt?: string | null }>;
@@ -806,7 +806,7 @@ describe("inbox request shape budgets (BORD-1097)", () => {
 		expect(tableCalls("contacts")).toBe(1);
 		// 5 previews + 1 referral read for all ids.
 		expect(tableCalls("messages")).toBe(6);
-		expect(m.calls).toBeLessThanOrEqual(19);
+		expect(m.calls).toBeLessThanOrEqual(20); // +1: reply-triage read (parallel, no extra wave)
 		expect(m.waves).toBeLessThanOrEqual(5);
 		const body = (await m.response?.json()) as {
 			conversations: Array<{ id: string; messages: unknown[] }>;
@@ -856,7 +856,7 @@ describe("inbox request shape budgets (BORD-1097)", () => {
 		);
 		expect(m.status).toBe(200);
 		// BEFORE: 16 calls, 6 waves.
-		expect(m.calls).toBeLessThanOrEqual(16);
+		expect(m.calls).toBeLessThanOrEqual(17); // +1: reply-triage read (parallel, no extra wave)
 		expect(m.waves).toBeLessThanOrEqual(5);
 		expect(tableCalls("conversations", "PATCH")).toBe(0);
 	});
@@ -875,7 +875,7 @@ describe("inbox request shape budgets (BORD-1097)", () => {
 		// API-04 — BEFORE: 30 calls, 10 waves (two full hydrations).
 		expect(tableCalls("templates")).toBe(1);
 		expect(tableCalls("conversations", "PATCH")).toBe(1);
-		expect(m.calls).toBeLessThanOrEqual(17);
+		expect(m.calls).toBeLessThanOrEqual(18); // +1: reply-triage read (parallel, no extra wave)
 		expect(m.waves).toBeLessThanOrEqual(6);
 		const body = (await (m.response as Response).json()) as {
 			conversation: { unreadCount: number };
@@ -902,7 +902,7 @@ describe("inbox request shape budgets (BORD-1097)", () => {
 		// BEFORE: 16 calls, 6 waves. v0.18.214: same count and depth for one
 		// id (the write joins the read's wave), but the batch hydration reads a
 		// one-row preview instead of the whole thread with payload.
-		expect(m.calls).toBeLessThanOrEqual(16);
+		expect(m.calls).toBeLessThanOrEqual(17); // +1: reply-triage read (parallel, no extra wave)
 		expect(m.waves).toBeLessThanOrEqual(5);
 		expect(tableCalls("conversations", "PATCH")).toBe(1);
 		const body = (await m.response?.json()) as {

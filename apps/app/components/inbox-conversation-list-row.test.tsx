@@ -76,6 +76,7 @@ const baseProps = {
 	mutedIndefinitelyLabel: "Muted indefinitely",
 	robotPausedLabel: "Robot paused",
 	robotPausedIndefinitelyLabel: "Robot paused indefinitely",
+	needsReplyLabel: "Needs a reply",
 	metaAdLabel: "From Meta ad",
 	gbAgentDraftNeedsHumanLabel: "GB-Agent tried — human review needed",
 	gbAgentDraftReadyLabel: "GB-Agent draft ready",
@@ -115,6 +116,67 @@ describe("ConversationListRow robot paused icon", () => {
 		);
 		expect(
 			container.querySelector('[data-testid="conversation-row-robot-paused"]'),
+		).toBeNull();
+	});
+});
+
+describe("ConversationListRow needs-a-reply badge", () => {
+	it("shows the ! with the model's reason when the customer's latest message needs a reply", () => {
+		cleanup();
+		const onSelect = vi.fn();
+		const conversation = makeConversation({
+			id: "asks",
+			lastMessageAt: "2026-05-01T10:00:00Z",
+			replyTriage: {
+				needsReply: true,
+				messageId: "message-asks",
+				messageCreatedAt: "2026-05-01T10:00:00Z",
+				reason: "Asks for a price",
+				classifiedAt: "2026-05-01T10:00:10Z",
+			},
+		});
+		const { getByTestId } = renderWithIntl(
+			<ConversationListRow
+				{...baseProps}
+				conversation={conversation}
+				onSelect={onSelect}
+			/>,
+		);
+		const badge = getByTestId("conversation-row-needs-reply");
+		expect(badge.textContent).toBe("!");
+		expect(badge.getAttribute("title")).toBe("Needs a reply: Asks for a price");
+		badge.click();
+		expect(onSelect).toHaveBeenCalledWith("asks");
+	});
+
+	it("hides the ! once a newer message is the latest one", () => {
+		cleanup();
+		const conversation = makeConversation({
+			id: "answered",
+			lastMessageAt: "2026-05-01T10:05:00Z",
+			messages: [
+				{
+					id: "reply",
+					direction: "outbound",
+					deliveryStatus: "sent",
+					authorLabel: "Operator",
+					body: "120€",
+					createdAt: "2026-05-01T10:05:00Z",
+				},
+			],
+			replyTriage: {
+				needsReply: true,
+				messageId: "message-answered",
+				messageCreatedAt: "2026-05-01T10:00:00Z",
+				reason: null,
+				classifiedAt: "2026-05-01T10:00:10Z",
+			},
+		});
+		const { container } = renderWithIntl(
+			<ConversationListRow {...baseProps} conversation={conversation} />,
+		);
+		expect(
+			container.querySelector('[data-testid="conversation-row-needs-reply"]'),
 		).toBeNull();
 	});
 });

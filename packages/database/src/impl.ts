@@ -39,6 +39,7 @@ import type {
 	ConversationCursor,
 	ListConversationsOptions,
 } from "./adapters/conversations";
+import { isGroupConversationRow } from "./adapters/conversations";
 import type { InboundWebhookActionType } from "./adapters/inbound-webhooks";
 import {
 	importWorkspaceMetaPhoneNumber,
@@ -64,6 +65,24 @@ export type {
 } from "./adapters/call-ingest";
 export type { ConversationCursor } from "./adapters/conversations";
 export type { InboxFlagColor, InboxFlagRule } from "./adapters/inbox-flags";
+export type {
+	ConversationReplyTriageRow,
+	ConversationReplyTriageWrite,
+	ReplyTriageCandidate,
+	ReplyTriageContextMessage,
+	ReplyTriageSettings,
+	ReplyTriageSettingsResult,
+} from "./adapters/reply-triage";
+export {
+	isMissingReplyTriageTable,
+	isValidReplyTriageModelId,
+	listEnabledReplyTriageSettings,
+	loadReplyTriageContext,
+	REPLY_TRIAGE_DEFAULT_MODEL,
+	REPLY_TRIAGE_MAX_CONTEXT_MESSAGES,
+	recordReplyTriageOutcome,
+	saveConversationReplyTriage,
+} from "./adapters/reply-triage";
 
 import {
 	type IngestInboundCallInput,
@@ -82,6 +101,14 @@ import {
 	listInboxFlagRules as listInboxFlagRulesRaw,
 	updateInboxFlagRule as updateInboxFlagRuleRaw,
 } from "./adapters/inbox-flags";
+import {
+	getReplyTriageSettings as getReplyTriageSettingsRaw,
+	listReplyTriageCandidates as listReplyTriageCandidatesRaw,
+	type ReplyTriageCandidate as ReplyTriageCandidateRaw,
+	type ReplyTriageSettings,
+	type ReplyTriageSettingsResult,
+	saveReplyTriageSettings as saveReplyTriageSettingsRaw,
+} from "./adapters/reply-triage";
 import { resolveEffectiveProviderApiVersion } from "./adapters/shared";
 import {
 	sendTransactionalTemplateInSupabase,
@@ -3119,6 +3146,34 @@ export const deleteInboxFlagRuleFromSupabase = async (input: {
 	workspaceId: string;
 	ruleId: string;
 }): Promise<void> => deleteInboxFlagRuleRaw(createAdminClient(), input);
+
+/** Triage candidates for the worker; WhatsApp groups are left out. */
+export const listReplyTriageCandidates = (
+	admin: ReturnType<typeof createAdminClient>,
+	input: {
+		readonly workspaceId: string;
+		readonly since: string;
+		readonly limit: number;
+	},
+): Promise<readonly ReplyTriageCandidateRaw[]> =>
+	listReplyTriageCandidatesRaw(admin, {
+		...input,
+		exclude: isGroupConversationRow,
+	});
+
+export const getReplyTriageSettingsForWorkspace = async (
+	workspaceId: string,
+): Promise<ReplyTriageSettingsResult> =>
+	getReplyTriageSettingsRaw(createAdminClient(), workspaceId);
+
+export const saveReplyTriageSettingsForWorkspace = async (input: {
+	readonly workspaceId: string;
+	readonly enabled: boolean;
+	readonly model: string;
+	readonly contextMessages: number;
+	readonly userId: string | null;
+}): Promise<ReplyTriageSettings> =>
+	saveReplyTriageSettingsRaw(createAdminClient(), input);
 
 export const assignConversationByRule = async (input: {
 	workspaceId: string;
