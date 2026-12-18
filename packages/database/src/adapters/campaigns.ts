@@ -375,6 +375,11 @@ export const mapCampaignRowToDomain = (
 	deliveredCount: options.deliveredCount ?? 0,
 	readCount: options.readCount ?? 0,
 	failedCount: options.failedCount ?? 0,
+	...(campaign.metadata &&
+	typeof campaign.metadata === "object" &&
+	Object.hasOwn(campaign.metadata, "batchKey")
+		? { isCustomBatch: true }
+		: {}),
 	metadata: parseCampaignMetadata(campaign.metadata),
 	autoArchiveAfterHours: campaign.auto_archive_after_hours ?? null,
 });

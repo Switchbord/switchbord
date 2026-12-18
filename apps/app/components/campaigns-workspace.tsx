@@ -8,17 +8,9 @@ import {
 } from "@repo/design-system/components/ui/alert";
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@repo/design-system/components/ui/card";
 import { Checkbox } from "@repo/design-system/components/ui/checkbox";
 import { Input } from "@repo/design-system/components/ui/input";
 import { Label } from "@repo/design-system/components/ui/label";
-import { Progress } from "@repo/design-system/components/ui/progress";
 import {
 	Select,
 	SelectContent,
@@ -28,13 +20,18 @@ import {
 } from "@repo/design-system/components/ui/select";
 import { Separator } from "@repo/design-system/components/ui/separator";
 import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "@repo/design-system/components/ui/table";
+	Sheet,
+	SheetContent,
+	SheetDescription,
+	SheetHeader,
+	SheetTitle,
+} from "@repo/design-system/components/ui/sheet";
+import {
+	Tabs,
+	TabsContent,
+	TabsList,
+	TabsTrigger,
+} from "@repo/design-system/components/ui/tabs";
 import type {
 	Campaign,
 	CampaignButtonReplyAutomation,
@@ -45,29 +42,30 @@ import type {
 } from "@repo/domain";
 import {
 	AlertTriangleIcon,
+	ChevronLeftIcon,
+	ChevronRightIcon,
 	FolderKanbanIcon,
 	PlusIcon,
-	SendHorizontalIcon,
-	SirenIcon,
+	RefreshCwIcon,
 	XIcon,
 } from "lucide-react";
-import {
-	useCallback,
-	useDeferredValue,
-	useEffect,
-	useMemo,
-	useState,
-} from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { FilterTabs } from "@/components/ui/filter-tabs";
 import { PageHeader } from "@/components/ui/page-header";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
 import { formatDateTime } from "@/lib/format-date";
 import { hasWorkspaceFeatureAccess } from "@/lib/workspace-role-access";
 import { BroadcastComposer } from "./broadcast-composer";
-import { CampaignDeliveryAnalytics } from "./campaign-delivery-analytics";
+import {
+	CampaignDeliveryAnalytics,
+	campaignReadRate,
+	formatPercent,
+} from "./campaign-delivery-analytics";
+import { CampaignReview } from "./campaign-review";
 
-const formatDateTime_campaigns = (value: string | undefined) =>
-	value ? formatDateTime(value) : "Not scheduled";
+const PAGE_SIZE = 20;
 
 const campaignStatusVariant = (status: Campaign["status"]) => {
 	switch (status) {
@@ -92,26 +90,6 @@ const campaignFilters = [
 ] as const;
 
 type CampaignFilter = (typeof campaignFilters)[number]["value"];
-
-const deliveryRate = (campaign: Campaign) => {
-	const attempted = Math.max(campaign.sentCount, 1);
-	return Math.round((campaign.deliveredCount / attempted) * 100);
-};
-
-const failureRate = (campaign: Campaign) => {
-	const attempted = Math.max(campaign.sentCount, 1);
-	return Math.round((campaign.failedCount / attempted) * 100);
-};
-
-const getLaunchableQueuedRecipientCount = (
-	campaign: Campaign,
-): number | null => {
-	const count =
-		typeof campaign.queuedCount === "number"
-			? campaign.queuedCount
-			: campaign.metadata?.materialization?.materializedCount;
-	return typeof count === "number" && count > 0 ? count : null;
-};
 
 export const isPartiallySentDraftCampaign = (campaign: Campaign): boolean =>
 	campaign.status === "draft" &&
@@ -185,7 +163,7 @@ export const summarizeCampaignAudience = (
 		? [
 				`${materialization.materializedCount} materialized`,
 				`${materialization.skippedOptOutCount} opt-out skipped`,
-				`${materialization.duplicateCount} duplicates skipped`,
+				`${materialization.duplicatePhoneCount ?? materialization.duplicateCount} duplicates skipped`,
 				...(typeof materialization.invalidCount === "number"
 					? [`${materialization.invalidCount} invalid skipped`]
 					: []),
@@ -212,7 +190,7 @@ export const summarizeCampaignAudience = (
 			tagLabels: [],
 			tagIds: [],
 			materializationStats,
-			segmentLogic: definition.segment?.logic.toUpperCase(),
+			segmentLogic: definition.segment?.logic?.toUpperCase(),
 			segmentFilterCount: filters.length,
 			segmentFields: Array.from(new Set(filters.map((filter) => filter.field))),
 			segmentFilters: filters.map(
@@ -246,7 +224,7 @@ export const summarizeCampaignTemplateBinding = (
 		templateName: binding?.templateName ?? campaign.messageTemplate,
 		locale: binding?.locale,
 		variables:
-			binding?.variables.map((variable) => ({
+			binding?.variables?.map((variable) => ({
 				label: `${variable.component === "body" ? "Body" : variable.component} variable ${variable.index + 1}`,
 				source: variable.source,
 				fallback: variable.fallback,
@@ -268,508 +246,495 @@ const PARTIAL_SEND_DRAFT_WARNING_DESCRIPTION =
 
 export const CampaignsWorkspace = ({
 	initialCampaigns,
-	templates,
+	templates = [],
 	tags,
 	currentRole,
 }: {
 	initialCampaigns: Campaign[];
-	templates: Template[];
+	templates?: Template[];
 	tags: Tag[];
 	currentRole: WorkspaceMemberRole;
 }) => {
+	const router = useRouter();
+	const [refreshing, startTransition] = useTransition();
+	const refresh = () => startTransition(() => router.refresh());
 	const [query, setQuery] = useState("");
 	const [statusFilter, setStatusFilter] = useState<CampaignFilter>("all");
-	const [selectedId, setSelectedId] = useState(initialCampaigns[0]?.id ?? "");
+	const [page, setPage] = useState(1);
 	const [showComposer, setShowComposer] = useState(false);
-	const deferredQuery = useDeferredValue(query);
+	const [savingDraft, setSavingDraft] = useState(false);
+	const [selectedId, setSelectedId] = useState<string | null>(null);
+	const [open, setOpen] = useState(false);
+	const [writing, setWriting] = useState(false);
+	const [reviewVersion, setReviewVersion] = useState(0);
+	const search = useRef<HTMLInputElement>(null);
+	const opener = useRef<HTMLButtonElement | null>(null);
+	const title = useRef<HTMLHeadingElement>(null);
+	const canLaunch = hasWorkspaceFeatureAccess(currentRole, "campaignLaunch");
 
-	const [campaigns, setCampaigns] = useState(initialCampaigns);
-	const canLaunchCampaigns = hasWorkspaceFeatureAccess(
-		currentRole,
-		"campaignLaunch",
-	);
-	const [startingCampaignId, setStartingCampaignId] = useState<string | null>(
-		null,
-	);
-	const [startError, setStartError] = useState<string | null>(null);
+	// Show create/launch receipts immediately without losing list position. The
+	// next server snapshot replaces them, including all actual queue counters.
+	const [latest, setLatest] = useState<{
+		source: Campaign[];
+		campaign: Campaign;
+	} | null>(null);
+	const campaigns = useMemo(() => {
+		if (latest?.source !== initialCampaigns) return initialCampaigns;
+		const { campaign } = latest;
+		if (!initialCampaigns.some((row) => row.id === campaign.id))
+			return [campaign, ...initialCampaigns];
+		return initialCampaigns.map((row) =>
+			row.id === campaign.id ? campaign : row,
+		);
+	}, [initialCampaigns, latest]);
 
+	// The server supplies the complete workspace list, not a first-page slice.
 	const filteredCampaigns = useMemo(() => {
-		const normalizedQuery = deferredQuery.trim().toLowerCase();
-
+		const term = query.trim().toLowerCase();
 		return campaigns.filter((campaign) => {
-			if (statusFilter !== "all" && campaign.status !== statusFilter) {
+			if (statusFilter !== "all" && statusFilter !== campaign.status)
 				return false;
-			}
-
-			if (!normalizedQuery) {
-				return true;
-			}
-
-			return [
-				campaign.name,
-				campaign.audience,
-				campaign.messageTemplate,
-				campaign.status,
-			]
-				.join(" ")
-				.toLowerCase()
-				.includes(normalizedQuery);
+			return (
+				!term ||
+				[
+					campaign.name,
+					campaign.id,
+					campaign.audience,
+					campaign.messageTemplate,
+					campaign.status,
+				]
+					.join(" ")
+					.toLowerCase()
+					.includes(term)
+			);
 		});
-	}, [deferredQuery, campaigns, statusFilter]);
-
-	const selectedCampaign =
-		filteredCampaigns.find((campaign) => campaign.id === selectedId) ??
-		filteredCampaigns[0] ??
-		null;
-
-	// BORD-326: Publish campaign-composer context. When a campaign row is
-	// selected, treat its data as the "draft" Margaret reasons about.
+	}, [query, campaigns, statusFilter]);
+	const pageCount = Math.max(
+		1,
+		Math.ceil(filteredCampaigns.length / PAGE_SIZE),
+	);
+	const currentPage = Math.min(page, pageCount);
+	const offset = (currentPage - 1) * PAGE_SIZE;
+	const rows = filteredCampaigns.slice(offset, offset + PAGE_SIZE);
+	// Never silently switch the inspector to the first match after a refresh
+	// or a status change (notably a launch from the Draft filter).
+	const selected = campaigns.find((row) => row.id === selectedId);
+	const inspect = (campaign: Campaign, trigger: HTMLButtonElement | null) => {
+		opener.current = trigger;
+		setReviewVersion((version) => version + 1);
+		setSelectedId(campaign.id);
+		setOpen(true);
+	};
 	usePublishMargaretContext({
 		kind: "campaign-composer",
-		campaignId: selectedCampaign?.id,
-		draft: selectedCampaign
-			? {
-					name: selectedCampaign.name,
-					templateName: selectedCampaign.messageTemplate,
-				}
+		campaignId: selected?.id,
+		draft: selected
+			? { name: selected.name, templateName: selected.messageTemplate }
 			: {},
 	});
 
-	const runningCount = campaigns.filter(
-		({ status }) => status === "running",
-	).length;
-	const scheduledCount = campaigns.filter(
-		({ status }) => status === "scheduled",
-	).length;
-	const totalSent = campaigns.reduce(
-		($total, { sentCount }) => $total + sentCount,
-		0,
-	);
-	const totalFailures = campaigns.reduce(
-		($total, { failedCount }) => $total + failedCount,
-		0,
-	);
-
-	const handleBroadcastCreated = () => {
+	const handleDraftCreated = (campaign: Campaign) => {
 		setShowComposer(false);
-		// Refresh the page to get updated campaigns list
-		window.location.reload();
+		setLatest({ source: initialCampaigns, campaign });
+		inspect(campaign, null);
+		refresh();
+	};
+	const metrics = [
+		[
+			"Running status",
+			campaigns.filter((row) => row.status === "running").length,
+		],
+		[
+			"Scheduled status",
+			campaigns.filter((row) => row.status === "scheduled").length,
+		],
+		[
+			"Accepted or sent",
+			campaigns.reduce((sum, row) => sum + row.sentCount, 0),
+		],
+		["Failed", campaigns.reduce((sum, row) => sum + row.failedCount, 0)],
+	] as const;
+
+	const saveSettings = async (patch: CampaignPatch) => {
+		if (!selected || writing || refreshing) return false;
+		setWriting(true);
+		try {
+			const response = await fetch(
+				`/api/campaigns/${encodeURIComponent(selected.id)}`,
+				{
+					method: "PATCH",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify(patch),
+					signal: AbortSignal.timeout(60_000),
+				},
+			);
+			// PATCH returns an unhydrated row with default zero counters. Never
+			// let those replace outcomes or clear a partial-send warning.
+			return (
+				response.status === 200 &&
+				(await response.json()).campaign?.id === selected.id
+			);
+		} catch {
+			return false;
+		} finally {
+			setWriting(false);
+			refresh();
+		}
 	};
 
-	const handleStartCampaign = useCallback(async (campaign: Campaign) => {
-		if (isPartiallySentDraftCampaign(campaign)) {
-			setStartError(PARTIAL_SEND_DRAFT_WARNING_DESCRIPTION);
-			return;
-		}
-
-		const acknowledgedRecipientCount =
-			getLaunchableQueuedRecipientCount(campaign);
-		if (!acknowledgedRecipientCount) {
-			setStartError(
-				"Materialize recipients before starting this campaign so the launch count can be acknowledged.",
-			);
-			return;
-		}
-
-		const confirmed = window.confirm(
-			`Start ${campaign.name} and enqueue dispatch for ${acknowledgedRecipientCount} recipient${acknowledgedRecipientCount === 1 ? "" : "s"}?`,
-		);
-		if (!confirmed) {
-			return;
-		}
-
-		setStartingCampaignId(campaign.id);
-		setStartError(null);
-		try {
-			const response = await fetch(`/api/campaigns/${campaign.id}/launch`, {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
-					confirm: "LAUNCH",
-					acknowledgedRecipientCount,
-				}),
-			});
-			if (!response.ok) {
-				const data = await response.json().catch(() => ({}));
-				throw new Error(
-					data.detail ?? data.error ?? "Failed to start campaign dispatch",
-				);
-			}
-			const data = (await response.json()) as { campaign: Campaign };
-			setCampaigns((current) =>
-				current.map((item) =>
-					item.id === data.campaign.id
-						? {
-								...item,
-								...data.campaign,
-								messageTemplate:
-									data.campaign.messageTemplate ?? item.messageTemplate,
-								queuedCount: data.campaign.queuedCount ?? item.queuedCount,
-								sentCount: data.campaign.sentCount ?? item.sentCount,
-								deliveredCount:
-									data.campaign.deliveredCount ?? item.deliveredCount,
-								failedCount: data.campaign.failedCount ?? item.failedCount,
-							}
-						: item,
-				),
-			);
-			setSelectedId(data.campaign.id);
-		} catch (err) {
-			setStartError(err instanceof Error ? err.message : "Unknown error");
-		} finally {
-			setStartingCampaignId(null);
-		}
-	}, []);
-
 	return (
-		<div className="grid gap-6 xl:grid-cols-[minmax(0,1.8fr)_420px]">
-			<div className="flex flex-col gap-6">
-				<div className="flex flex-col gap-6">
-					{/* Metric strip: plain bordered cells — not isolated Cards. */}
-					<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-						<div className="rounded-xl border border-border/70 p-4">
-							<div className="text-sm text-muted-foreground">Running now</div>
-							<div className="mt-1 text-2xl font-semibold tracking-tight">
-								{runningCount}
-							</div>
-							<p className="mt-2 text-xs text-muted-foreground">
-								Active sends currently consuming queue and throughput budget.
-							</p>
-						</div>
-						<div className="rounded-xl border border-border/70 p-4">
-							<div className="text-sm text-muted-foreground">Scheduled</div>
-							<div className="mt-1 text-2xl font-semibold tracking-tight">
-								{scheduledCount}
-							</div>
-							<p className="mt-2 text-xs text-muted-foreground">
-								Queued campaign launches waiting on the configured start window.
-							</p>
-						</div>
-						<div className="rounded-xl border border-border/70 p-4">
-							<div className="text-sm text-muted-foreground">Total sent</div>
-							<div className="mt-1 text-2xl font-semibold tracking-tight">
-								{totalSent}
-							</div>
-							<p className="mt-2 text-xs text-muted-foreground">
-								Across all visible campaign runs in this workspace snapshot.
-							</p>
-						</div>
-						<div className="rounded-xl border border-border/70 p-4">
-							<div className="text-sm text-muted-foreground">
-								Total failures
-							</div>
-							<div className="mt-1 text-2xl font-semibold tracking-tight">
-								{totalFailures}
-							</div>
-							<p className="mt-2 text-xs text-muted-foreground">
-								Failures should reconcile back into queue policy and operator
-								review.
-							</p>
-						</div>
+		<section className="flex min-w-0 flex-col gap-4">
+			<PageHeader
+				title="Campaign runs"
+				className="mb-0 flex-wrap [&>div]:flex-wrap"
+				actions={
+					<>
+						<Button asChild variant="outline" size="sm">
+							<Link href="/campaigns/compare" prefetch={false}>
+								Compare
+							</Link>
+						</Button>
+						<Button asChild variant="outline" size="sm">
+							<Link href="/campaigns/performance" prefetch={false}>
+								Performance
+							</Link>
+						</Button>
+						<Button
+							size="sm"
+							disabled={savingDraft}
+							aria-expanded={showComposer}
+							onClick={() => setShowComposer(!showComposer)}
+						>
+							{showComposer ? <XIcon /> : <PlusIcon />}
+							{showComposer ? "Hide composer" : "New campaign draft"}
+						</Button>
+					</>
+				}
+			/>
+			{showComposer && (
+				<BroadcastComposer
+					templates={templates}
+					tags={tags}
+					onDraftCreated={handleDraftCreated}
+					onSavingChange={setSavingDraft}
+				/>
+			)}
+			<dl
+				aria-label="Workspace snapshot"
+				className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+			>
+				{metrics.map(([label, value]) => (
+					<div
+						key={label}
+						className="rounded-xl border border-border/70 bg-card px-4 py-3"
+					>
+						<dt className="text-xs text-muted-foreground">{label}</dt>
+						<dd className="mt-1 text-xl font-semibold tabular-nums">{value}</dd>
 					</div>
-
-					{showComposer ? (
-						<BroadcastComposer
-							templates={templates}
-							tags={tags}
-							onCreated={handleBroadcastCreated}
+				))}
+			</dl>
+			<div className="flex flex-wrap items-center justify-between gap-3">
+				<div className="flex min-w-0 flex-1 basis-64 items-center gap-2">
+					<Input
+						ref={search}
+						type="search"
+						aria-label="Search campaigns, audiences, or templates"
+						placeholder="Search campaigns"
+						value={query}
+						onChange={(event) => {
+							setQuery(event.target.value);
+							setPage(1);
+						}}
+					/>
+					<Button
+						variant="outline"
+						size="icon"
+						aria-label="Refresh campaigns"
+						title="Refresh campaigns"
+						disabled={refreshing}
+						onClick={refresh}
+					>
+						<RefreshCwIcon
+							className={refreshing ? "animate-spin" : undefined}
 						/>
-					) : null}
-
-					{/* Campaign runs: lifted to PageHeader + plain bordered section. */}
-					<section className="flex flex-col gap-4">
-						<PageHeader
-							className="mb-0"
-							title="Campaign runs"
-							description="Inspect audience targets, queue output, delivery performance, and failures before campaigns become a larger orchestration surface."
-							actions={
-								<>
-									<Button
-										variant="outline"
-										size="sm"
-										onClick={() => setShowComposer(!showComposer)}
-									>
-										<PlusIcon className="mr-1.5 size-3.5" />
-										{showComposer ? "Hide composer" : "New campaign draft"}
-									</Button>
-									<Input
-										className="w-full lg:max-w-xs"
-										onChange={(event) => setQuery(event.target.value)}
-										placeholder="Search campaigns, audiences, or templates"
-										value={query}
-									/>
-								</>
-							}
-						/>
-						<FilterTabs
-							ariaLabel="Status filter"
-							onChange={(value) => setStatusFilter(value as CampaignFilter)}
-							options={campaignFilters}
-							value={statusFilter}
-						/>
-						{startError ? (
-							<Alert variant="destructive">
-								<AlertTriangleIcon className="size-4" />
-								<AlertTitle>Could not start campaign</AlertTitle>
-								<AlertDescription>{startError}</AlertDescription>
-							</Alert>
-						) : null}
-						<div className="rounded-xl border border-border/70">
-							{filteredCampaigns.length === 0 ? (
-								<EmptyState
-									icon={FolderKanbanIcon}
-									title="No campaigns match this view"
-									description="Adjust the search string or campaign-state filter to review another run."
-								/>
-							) : (
-								<Table>
-									<TableHeader>
-										<TableRow>
-											<TableHead>Campaign</TableHead>
-											<TableHead>Status</TableHead>
-											<TableHead>Audience</TableHead>
-											<TableHead>Template</TableHead>
-											<TableHead>Sent</TableHead>
-											<TableHead>Delivered</TableHead>
-											<TableHead className="text-right">Action</TableHead>
-										</TableRow>
-									</TableHeader>
-									<TableBody>
-										{filteredCampaigns.map((campaign) => {
-											const partialSendDraft =
-												isPartiallySentDraftCampaign(campaign);
-											return (
-												<TableRow
-													className="cursor-pointer"
-													data-state={
-														selectedCampaign?.id === campaign.id
-															? "selected"
-															: undefined
-													}
-													key={campaign.id}
-													onClick={() => setSelectedId(campaign.id)}
-												>
-													<TableCell>
-														<div className="flex flex-col gap-1">
-															<div className="font-medium">{campaign.name}</div>
-															<div className="text-xs text-muted-foreground">
-																{formatDateTime_campaigns(campaign.sendStartAt)}
-															</div>
-														</div>
-													</TableCell>
-													<TableCell>
-														<div className="flex flex-col gap-1">
-															<Badge
-																variant={
-																	partialSendDraft
-																		? "destructive"
-																		: campaignStatusVariant(campaign.status)
-																}
-															>
-																{partialSendDraft
-																	? PARTIAL_SEND_DRAFT_WARNING_TITLE
-																	: campaign.status}
-															</Badge>
-															{partialSendDraft ? (
-																<span className="text-xs text-muted-foreground">
-																	Needs reconciliation before launch.
-																</span>
-															) : null}
-														</div>
-													</TableCell>
-													<TableCell>{campaign.audience}</TableCell>
-													<TableCell>{campaign.messageTemplate}</TableCell>
-													<TableCell>{campaign.sentCount}</TableCell>
-													<TableCell>{campaign.deliveredCount}</TableCell>
-													<TableCell className="text-right">
-														{canLaunchCampaigns &&
-														campaign.status === "draft" &&
-														!partialSendDraft &&
-														getLaunchableQueuedRecipientCount(campaign) ? (
-															<Button
-																disabled={startingCampaignId === campaign.id}
-																onClick={(event) => {
-																	event.stopPropagation();
-																	handleStartCampaign(campaign);
-																}}
-																size="sm"
-																variant="default"
-															>
-																<SendHorizontalIcon className="mr-1.5 size-3.5" />
-																{startingCampaignId === campaign.id
-																	? "Starting…"
-																	: "Start"}
-															</Button>
-														) : null}
-													</TableCell>
-												</TableRow>
-											);
-										})}
-									</TableBody>
-								</Table>
-							)}
-						</div>
-					</section>
+					</Button>
 				</div>
+				<FilterTabs
+					ariaLabel="Status filter"
+					options={campaignFilters}
+					value={statusFilter}
+					className="flex-wrap rounded-xl sm:rounded-full"
+					onChange={(next) => {
+						setStatusFilter(next);
+						setPage(1);
+					}}
+				/>
 			</div>
-
-			<Card className="border-border/70">
-				<CardHeader className="gap-4">
-					<div className="flex items-start justify-between gap-3">
-						<div className="flex flex-col gap-1">
-							<CardDescription>Selected campaign</CardDescription>
-							<CardTitle>
-								{selectedCampaign?.name ?? "No campaign selected"}
-							</CardTitle>
-						</div>
-						{selectedCampaign ? (
-							<Badge
-								variant={
-									isPartiallySentDraftCampaign(selectedCampaign)
-										? "destructive"
-										: campaignStatusVariant(selectedCampaign.status)
-								}
+			{rows.length === 0 ? (
+				<EmptyState
+					className="rounded-xl border px-4 text-center"
+					icon={FolderKanbanIcon}
+					title={
+						campaigns.length
+							? "No campaigns match this view"
+							: "No campaigns yet"
+					}
+					description={
+						campaigns.length
+							? "Try a different search or status filter."
+							: "Save a draft to start reviewing an audience."
+					}
+				/>
+			) : (
+				<>
+					<nav
+						aria-label="Campaign pages"
+						className="flex flex-wrap items-center justify-between gap-2 text-sm"
+					>
+						<span
+							aria-live="polite"
+							className="tabular-nums text-muted-foreground"
+						>
+							{offset + 1}–{offset + rows.length} of {filteredCampaigns.length}
+						</span>
+						<div className="flex items-center gap-1">
+							<Button
+								variant="outline"
+								size="icon"
+								aria-label="Previous page"
+								disabled={currentPage === 1}
+								onClick={() => setPage(currentPage - 1)}
 							>
-								{isPartiallySentDraftCampaign(selectedCampaign)
-									? PARTIAL_SEND_DRAFT_WARNING_TITLE
-									: selectedCampaign.status}
-							</Badge>
-						) : null}
-					</div>
-				</CardHeader>
-				<CardContent>
-					{selectedCampaign ? (
-						<div className="flex flex-col gap-6">
-							{isPartiallySentDraftCampaign(selectedCampaign) ? (
-								<Alert variant="destructive">
-									<AlertTriangleIcon className="size-4" />
-									<AlertTitle>{PARTIAL_SEND_DRAFT_WARNING_TITLE}</AlertTitle>
-									<AlertDescription>
-										{PARTIAL_SEND_DRAFT_WARNING_DESCRIPTION}
-									</AlertDescription>
-								</Alert>
-							) : null}
-
-							<CampaignPreviewDrilldowns campaign={selectedCampaign} />
-
-							<div className="flex flex-col gap-4">
-								<div className="flex items-center justify-between gap-3 text-sm">
-									<span className="font-medium">Delivery rate</span>
-									<span className="text-muted-foreground">
-										{deliveryRate(selectedCampaign)}%
-									</span>
-								</div>
-								<Progress value={deliveryRate(selectedCampaign)} />
-								<div className="flex items-center justify-between gap-3 text-sm">
-									<span className="font-medium">Failure rate</span>
-									<span className="text-muted-foreground">
-										{failureRate(selectedCampaign)}%
-									</span>
-								</div>
-								<Progress
-									className="bg-destructive/20"
-									value={failureRate(selectedCampaign)}
-								/>
-							</div>
-
-							<div className="grid gap-3 sm:grid-cols-3">
-								<div className="rounded-xl border border-border/70 p-4">
-									<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground">
-										Sent
-									</div>
-									<div className="mt-2 text-xl font-semibold">
-										{selectedCampaign.sentCount}
-									</div>
-								</div>
-								<div className="rounded-xl border border-border/70 p-4">
-									<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground">
-										Delivered
-									</div>
-									<div className="mt-2 text-xl font-semibold">
-										{selectedCampaign.deliveredCount}
-									</div>
-								</div>
-								<div className="rounded-xl border border-border/70 p-4">
-									<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground">
-										Failed
-									</div>
-									<div className="mt-2 text-xl font-semibold">
-										{selectedCampaign.failedCount}
-									</div>
-								</div>
-							</div>
-
-							<Separator />
-
-							{/* BORD-88: Delivery Analytics for active/completed campaigns */}
-							{selectedCampaign.status === "running" ||
-							selectedCampaign.status === "completed" ? (
-								<>
-									<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground font-medium">
-										Delivery Analytics
-									</div>
-									{/* BORD-367: Low read rate warning banner */}
-									<LowReadRateBanner campaign={selectedCampaign} />
-									<CampaignDeliveryAnalytics campaign={selectedCampaign} />
-								</>
-							) : null}
-
-							<Separator />
-
-							{canLaunchCampaigns ? (
-								<CampaignLaunchAction
-									campaign={selectedCampaign}
-									onStart={handleStartCampaign}
-									starting={startingCampaignId === selectedCampaign.id}
-								/>
-							) : null}
-
-							<Separator />
-
-							<CampaignAutoArchiveSettings campaign={selectedCampaign} />
-
-							<Separator />
-
-							<CampaignButtonReplyAutomationSettings
-								campaign={selectedCampaign}
-							/>
-
-							<Separator />
-
-							<CampaignResponderAutomationSettings
-								campaign={selectedCampaign}
-							/>
-
-							<Separator />
-
-							<div className="flex flex-col gap-3 text-sm text-muted-foreground">
-								<div className="flex items-start gap-2">
-									<SendHorizontalIcon className="mt-0.5 size-4 text-foreground" />
-									<span>
-										Scheduled start:{" "}
-										{formatDateTime_campaigns(selectedCampaign.sendStartAt)}
-									</span>
-								</div>
-								<div className="flex items-start gap-2">
-									<SirenIcon className="mt-0.5 size-4 text-foreground" />
-									<span>
-										Failures should be examined alongside runtime outbox
-										pressure and provider response telemetry.
-									</span>
-								</div>
-							</div>
+								<ChevronLeftIcon />
+							</Button>
+							<select
+								className="h-9 rounded-md border bg-background px-2 text-sm"
+								aria-label="Campaign page"
+								value={currentPage}
+								onChange={(event) => setPage(Number(event.target.value))}
+							>
+								{Array.from({ length: pageCount }, (_, i) => i + 1).map(
+									(number) => (
+										<option key={number} value={number}>
+											Page {number} of {pageCount}
+										</option>
+									),
+								)}
+							</select>
+							<Button
+								variant="outline"
+								size="icon"
+								aria-label="Next page"
+								disabled={currentPage === pageCount}
+								onClick={() => setPage(currentPage + 1)}
+							>
+								<ChevronRightIcon />
+							</Button>
 						</div>
-					) : (
-						<EmptyState
-							icon={FolderKanbanIcon}
-							title="No campaign selected"
-							description="Select a campaign to inspect queue output, delivery progress, and failure signals."
-							className="min-h-[420px]"
-						/>
-					)}
-				</CardContent>
-			</Card>
-		</div>
+					</nav>
+					<ul
+						aria-label="Campaigns"
+						className="divide-y rounded-xl border border-border/70 bg-card"
+					>
+						{rows.map((campaign) => {
+							const partial = isPartiallySentDraftCampaign(campaign);
+							return (
+								<li key={campaign.id}>
+									<button
+										type="button"
+										aria-haspopup="dialog"
+										aria-current={campaign.id === selectedId || undefined}
+										onClick={(event) => inspect(campaign, event.currentTarget)}
+										className="grid w-full min-w-0 gap-2 rounded-lg px-4 py-3 text-left text-sm hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring aria-current:bg-muted lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_19rem] lg:items-center lg:gap-4"
+									>
+										<span className="min-w-0 space-y-1">
+											<span className="flex flex-wrap items-center gap-2">
+												<span className="truncate font-medium">
+													{campaign.name}
+												</span>
+												<Badge
+													variant={
+														partial
+															? "destructive"
+															: campaignStatusVariant(campaign.status)
+													}
+												>
+													{partial
+														? PARTIAL_SEND_DRAFT_WARNING_TITLE
+														: campaign.status}
+												</Badge>
+											</span>
+											{campaign.sendStartAt && (
+												<span className="block text-xs text-muted-foreground">
+													Scheduled start:{" "}
+													{formatDateTime(campaign.sendStartAt)}
+												</span>
+											)}
+										</span>
+										<span className="min-w-0 text-muted-foreground">
+											<span className="block truncate">
+												{campaign.audience}
+											</span>
+											<span className="block truncate text-xs">
+												{campaign.messageTemplate}
+											</span>
+										</span>
+										<span className="flex flex-wrap items-center justify-between gap-2 text-xs lg:justify-end lg:gap-6">
+											<span className="tabular-nums text-muted-foreground">
+												{partial
+													? "Needs reconciliation before launch."
+													: campaign.status === "draft"
+														? `${campaign.queuedCount ?? "—"} queued`
+														: `${campaign.sentCount} accepted or sent · ${campaign.deliveredCount} delivered`}
+											</span>
+											<span className="inline-flex items-center gap-1 font-medium">
+												{campaign.status === "draft" ? "Review" : "Monitor"}
+												<ChevronRightIcon className="size-4" />
+											</span>
+										</span>
+									</button>
+								</li>
+							);
+						})}
+					</ul>
+				</>
+			)}
+			<Sheet
+				open={open && Boolean(selected)}
+				onOpenChange={(next) => {
+					if (!writing) setOpen(next);
+				}}
+			>
+				{selected && (
+					<SheetContent
+						className="h-dvh w-full gap-0 sm:max-w-2xl [overflow-wrap:anywhere]"
+						onOpenAutoFocus={(event) => {
+							event.preventDefault();
+							title.current?.focus();
+						}}
+						onCloseAutoFocus={(event) => {
+							event.preventDefault();
+							(opener.current?.isConnected
+								? opener.current
+								: search.current
+							)?.focus();
+						}}
+					>
+						<SheetHeader className="pr-12 pb-2">
+							<SheetTitle
+								className="line-clamp-2 text-lg outline-none"
+								tabIndex={-1}
+								ref={title}
+							>
+								{selected.name}
+							</SheetTitle>
+							<SheetDescription>
+								{selected.status} · {selected.queuedCount ?? "—"} queued
+								{selected.sendStartAt
+									? ` · Scheduled start: ${formatDateTime(selected.sendStartAt)}`
+									: ""}
+							</SheetDescription>
+						</SheetHeader>
+						<Tabs
+							defaultValue="overview"
+							key={selected.id}
+							className="min-h-0 flex-1"
+						>
+							<div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 pb-3">
+								<TabsList aria-label="Campaign details">
+									<TabsTrigger value="overview" disabled={writing}>
+										{selected.status === "draft" ? "Review" : "Monitor"}
+									</TabsTrigger>
+									<TabsTrigger value="settings" disabled={writing}>
+										Settings
+									</TabsTrigger>
+								</TabsList>
+								<Button
+									variant="outline"
+									size="sm"
+									disabled={refreshing || writing}
+									aria-label="Refresh campaign"
+									onClick={() => {
+										setReviewVersion((version) => version + 1);
+										refresh();
+									}}
+								>
+									<RefreshCwIcon
+										className={refreshing ? "animate-spin" : undefined}
+									/>
+									Refresh
+								</Button>
+							</div>
+							<TabsContent
+								value="overview"
+								className="min-h-0 space-y-4 overflow-y-auto overscroll-contain px-4 pt-2 pb-8"
+							>
+								{isPartiallySentDraftCampaign(selected) && (
+									<Alert variant="destructive">
+										<AlertTriangleIcon />
+										<AlertTitle>{PARTIAL_SEND_DRAFT_WARNING_TITLE}</AlertTitle>
+										<AlertDescription>
+											{PARTIAL_SEND_DRAFT_WARNING_DESCRIPTION}
+										</AlertDescription>
+									</Alert>
+								)}
+								<CampaignPreviewDrilldowns campaign={selected} />
+								{selected.status === "draft" &&
+								!isPartiallySentDraftCampaign(selected) ? (
+									<CampaignReview
+										key={`${currentRole}:${reviewVersion}`}
+										campaign={selected}
+										canLaunch={canLaunch}
+										refreshing={refreshing}
+										onWriting={setWriting}
+										onRefresh={refresh}
+										onLaunched={(campaign) =>
+											setLatest({ source: initialCampaigns, campaign })
+										}
+									/>
+								) : (
+									<>
+										<p className="text-sm text-muted-foreground">
+											Campaign status is not proof of delivery. Accepted or sent
+											includes provider acceptance. Delivered includes reads.
+										</p>
+										{(selected.status === "running" ||
+											selected.status === "completed") && (
+											<LowReadRateBanner campaign={selected} />
+										)}
+										<CampaignDeliveryAnalytics campaign={selected} />
+									</>
+								)}
+							</TabsContent>
+							<TabsContent
+								value="settings"
+								className="min-h-0 overflow-y-auto overscroll-contain px-4 pt-2 pb-8"
+							>
+								<fieldset
+									disabled={refreshing || writing}
+									className="min-w-0 space-y-6"
+								>
+									<CampaignAutoArchiveSettings
+										campaign={selected}
+										onSave={saveSettings}
+									/>
+									<Separator />
+									<CampaignButtonReplyAutomationSettings
+										campaign={selected}
+										onSave={saveSettings}
+									/>
+									<Separator />
+									<CampaignResponderAutomationSettings
+										campaign={selected}
+										onSave={saveSettings}
+									/>
+								</fieldset>
+							</TabsContent>
+						</Tabs>
+					</SheetContent>
+				)}
+			</Sheet>
+		</section>
 	);
 };
 
@@ -784,11 +749,11 @@ function CampaignPreviewDrilldowns({ campaign }: { campaign: Campaign }) {
 
 	return (
 		<div className="grid gap-3 sm:grid-cols-2">
-			<div className="rounded-xl border border-border/70 p-4">
+			<div className="min-w-0 rounded-xl border border-border/70 p-4">
 				<button
 					type="button"
 					aria-expanded={expandedPanel === "audience"}
-					className="flex w-full items-start justify-between gap-3 text-left"
+					className="flex w-full flex-col items-start gap-2 text-left"
 					onClick={() =>
 						setExpandedPanel((current) =>
 							current === "audience" ? null : "audience",
@@ -851,11 +816,11 @@ function CampaignPreviewDrilldowns({ campaign }: { campaign: Campaign }) {
 					</div>
 				) : null}
 			</div>
-			<div className="rounded-xl border border-border/70 p-4">
+			<div className="min-w-0 rounded-xl border border-border/70 p-4">
 				<button
 					type="button"
 					aria-expanded={expandedPanel === "template"}
-					className="flex w-full items-start justify-between gap-3 text-left"
+					className="flex w-full flex-col items-start gap-2 text-left"
 					onClick={() =>
 						setExpandedPanel((current) =>
 							current === "template" ? null : "template",
@@ -876,6 +841,11 @@ function CampaignPreviewDrilldowns({ campaign }: { campaign: Campaign }) {
 				</button>
 				{expandedPanel === "template" ? (
 					<div className="mt-4 flex flex-col gap-3 text-sm">
+						{campaign.metadata?.templateBinding?.templateId && (
+							<div className="text-xs text-muted-foreground">
+								Template ID: {campaign.metadata.templateBinding.templateId}
+							</div>
+						)}
 						{template.locale ? (
 							<div className="text-xs text-muted-foreground">
 								Locale: {template.locale}
@@ -933,62 +903,39 @@ function CampaignPreviewDrilldowns({ campaign }: { campaign: Campaign }) {
 	);
 }
 
-// ── Campaign Launch Action ───────────────────────────────────────────────────
+type CampaignPatch = {
+	autoArchiveAfterHours?: number | null;
+	buttonReplyAutomation?: CampaignButtonReplyAutomation;
+	responderAutomation?: CampaignResponderAutomation;
+};
 
-function CampaignLaunchAction({
-	campaign,
-	onStart,
-	starting,
-}: {
+type SettingsProps = {
 	campaign: Campaign;
-	onStart: (campaign: Campaign) => void;
-	starting: boolean;
-}) {
-	const queuedCount = getLaunchableQueuedRecipientCount(campaign);
-	const partialSendDraft = isPartiallySentDraftCampaign(campaign);
-	const launchable =
-		campaign.status === "draft" && queuedCount !== null && !partialSendDraft;
+	onSave: (patch: CampaignPatch) => Promise<boolean>;
+};
 
-	return (
-		<div className="flex flex-col gap-3">
-			<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground font-medium">
-				Launch
-			</div>
-			<div className="rounded-xl border border-border/70 p-4">
-				<div className="flex items-start justify-between gap-3">
-					<div className="flex flex-col gap-1">
-						<div className="text-sm font-medium">
-							{queuedCount
-								? `${queuedCount} materialized recipient${queuedCount === 1 ? "" : "s"}`
-								: "No materialized queued recipients"}
-						</div>
-						<p className="text-xs text-muted-foreground">
-							Starting sets the campaign running and enqueues the
-							workspace-scoped campaign.dispatch job.
-						</p>
-					</div>
-					<Button
-						disabled={!launchable || starting}
-						onClick={() => onStart(campaign)}
-						size="sm"
-					>
-						<SendHorizontalIcon className="mr-1.5 size-3.5" />
-						{starting ? "Starting…" : "Start campaign"}
-					</Button>
-				</div>
-				{partialSendDraft ? (
-					<p className="mt-3 text-xs text-destructive">
-						{PARTIAL_SEND_DRAFT_WARNING_DESCRIPTION}
-					</p>
-				) : null}
-				{campaign.status !== "draft" ? (
-					<p className="mt-3 text-xs text-muted-foreground">
-						Only draft staged campaigns can be started from this control.
-					</p>
-				) : null}
-			</div>
-		</div>
-	);
+function useSaveSetting(onSave: SettingsProps["onSave"]) {
+	const [saving, setSaving] = useState(false);
+	const [saveError, setSaveError] = useState<string | null>(null);
+	const [saveSuccess, setSaveSuccess] = useState(false);
+	useEffect(() => {
+		if (!saveSuccess) return;
+		const timer = setTimeout(() => setSaveSuccess(false), 3000);
+		return () => clearTimeout(timer);
+	}, [saveSuccess]);
+	const save = async (patch: CampaignPatch) => {
+		setSaving(true);
+		setSaveError(null);
+		setSaveSuccess(false);
+		const saved = await onSave(patch);
+		setSaving(false);
+		if (saved) setSaveSuccess(true);
+		else
+			setSaveError(
+				"Could not confirm this change. Check the refreshed settings before retrying.",
+			);
+	};
+	return { saving, saveError, saveSuccess, save };
 }
 
 const DEFAULT_CAMPAIGN_RESPONDER_AUTOMATION: CampaignResponderAutomation = {
@@ -1003,42 +950,20 @@ const DEFAULT_CAMPAIGN_RESPONDER_AUTOMATION: CampaignResponderAutomation = {
 
 // ── Campaign Auto-Archive Settings ───────────────────────────────────────────
 
-function CampaignAutoArchiveSettings({ campaign }: { campaign: Campaign }) {
+function CampaignAutoArchiveSettings({ campaign, onSave }: SettingsProps) {
 	const autoArchiveId = `auto-archive-${campaign.id}`;
-	const [hours, setHours] = useState<string>(
-		campaign.autoArchiveAfterHours != null
-			? String(campaign.autoArchiveAfterHours)
-			: "",
-	);
-	const [saving, setSaving] = useState(false);
-	const [saveError, setSaveError] = useState<string | null>(null);
-	const [saveSuccess, setSaveSuccess] = useState(false);
-
-	const handleSave = async () => {
-		setSaving(true);
-		setSaveError(null);
-		setSaveSuccess(false);
-		const parsedHours = hours.trim() === "" ? null : Number.parseInt(hours, 10);
-		try {
-			const res = await fetch(`/api/campaigns/${campaign.id}`, {
-				method: "PATCH",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ autoArchiveAfterHours: parsedHours }),
-			});
-			if (!res.ok) {
-				const body = await res.json().catch(() => ({}));
-				setSaveError(
-					(body as { detail?: string }).detail ?? "Failed to save setting.",
-				);
-			} else {
-				setSaveSuccess(true);
-				setTimeout(() => setSaveSuccess(false), 3000);
-			}
-		} catch {
-			setSaveError("Network error. Please try again.");
-		} finally {
-			setSaving(false);
-		}
+	const configuredHours = campaign.autoArchiveAfterHours?.toString() ?? "";
+	const [hours, setHours] = useState(configuredHours);
+	useEffect(() => {
+		setHours(configuredHours);
+	}, [configuredHours]);
+	const { saving, saveError, saveSuccess, save } = useSaveSetting(onSave);
+	const parsed = hours.trim() ? Number(hours) : null;
+	const invalidHours =
+		parsed !== null &&
+		(!Number.isInteger(parsed) || parsed < 1 || parsed > 720);
+	const handleSave = () => {
+		if (!invalidHours) void save({ autoArchiveAfterHours: parsed });
 	};
 
 	return (
@@ -1050,7 +975,7 @@ function CampaignAutoArchiveSettings({ campaign }: { campaign: Campaign }) {
 				<Label htmlFor={autoArchiveId} className="text-sm font-medium">
 					Auto-archive unreplied conversations
 				</Label>
-				<div className="flex items-center gap-2">
+				<div className="flex flex-wrap items-center gap-2">
 					<Input
 						id={autoArchiveId}
 						type="number"
@@ -1066,7 +991,7 @@ function CampaignAutoArchiveSettings({ campaign }: { campaign: Campaign }) {
 						size="sm"
 						variant="outline"
 						onClick={handleSave}
-						disabled={saving}
+						disabled={saving || invalidHours}
 					>
 						{saving ? "Saving…" : "Save"}
 					</Button>
@@ -1075,8 +1000,15 @@ function CampaignAutoArchiveSettings({ campaign }: { campaign: Campaign }) {
 					Conversations where the contact never replied will be automatically
 					archived after this many hours. Leave empty to never auto-archive.
 				</p>
+				{invalidHours && (
+					<p className="text-xs text-destructive">
+						Enter a whole number from 1 to 720, or clear the field.
+					</p>
+				)}
 				{saveError ? (
-					<p className="text-xs text-destructive">{saveError}</p>
+					<p role="alert" className="text-xs text-destructive">
+						{saveError}
+					</p>
 				) : null}
 				{saveSuccess ? (
 					<p className="text-xs text-green-600 dark:text-green-400">
@@ -1092,9 +1024,8 @@ function CampaignAutoArchiveSettings({ campaign }: { campaign: Campaign }) {
 
 function CampaignButtonReplyAutomationSettings({
 	campaign,
-}: {
-	campaign: Campaign;
-}) {
+	onSave,
+}: SettingsProps) {
 	const current = campaign.metadata?.buttonReplyAutomation;
 	const configFromCampaign = useMemo<CampaignButtonReplyAutomation>(
 		() => ({ enabled: current?.enabled === true }),
@@ -1102,45 +1033,12 @@ function CampaignButtonReplyAutomationSettings({
 	);
 	const [config, setConfig] =
 		useState<CampaignButtonReplyAutomation>(configFromCampaign);
-	const [saving, setSaving] = useState(false);
-	const [saveError, setSaveError] = useState<string | null>(null);
-	const [saveSuccess, setSaveSuccess] = useState(false);
+	const { saving, saveError, saveSuccess, save } = useSaveSetting(onSave);
 	const enabled = config.enabled === true;
-
 	useEffect(() => {
 		setConfig(configFromCampaign);
-		setSaveError(null);
-		setSaveSuccess(false);
-	}, [campaign.id, configFromCampaign]);
-
-	const handleSave = async () => {
-		setSaving(true);
-		setSaveError(null);
-		setSaveSuccess(false);
-		try {
-			const res = await fetch(`/api/campaigns/${campaign.id}`, {
-				method: "PATCH",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
-					buttonReplyAutomation: { enabled },
-				}),
-			});
-			if (!res.ok) {
-				const body = await res.json().catch(() => ({}));
-				setSaveError(
-					(body as { detail?: string }).detail ??
-						"Failed to save button reply automation.",
-				);
-			} else {
-				setSaveSuccess(true);
-				setTimeout(() => setSaveSuccess(false), 3000);
-			}
-		} catch {
-			setSaveError("Network error. Please try again.");
-		} finally {
-			setSaving(false);
-		}
-	};
+	}, [configFromCampaign]);
+	const handleSave = () => save({ buttonReplyAutomation: { enabled } });
 
 	return (
 		<div className="flex flex-col gap-3">
@@ -1204,7 +1102,9 @@ function CampaignButtonReplyAutomationSettings({
 						</Button>
 					</div>
 					{saveError ? (
-						<p className="text-xs text-destructive">{saveError}</p>
+						<p role="alert" className="text-xs text-destructive">
+							{saveError}
+						</p>
 					) : null}
 					{saveSuccess ? (
 						<p className="text-xs text-green-600 dark:text-green-400">
@@ -1221,9 +1121,8 @@ function CampaignButtonReplyAutomationSettings({
 
 function CampaignResponderAutomationSettings({
 	campaign,
-}: {
-	campaign: Campaign;
-}) {
+	onSave,
+}: SettingsProps) {
 	const current = campaign.metadata?.responderAutomation;
 	const configFromCampaign = useMemo<CampaignResponderAutomation>(
 		() => ({
@@ -1236,48 +1135,13 @@ function CampaignResponderAutomationSettings({
 	);
 	const [config, setConfig] =
 		useState<CampaignResponderAutomation>(configFromCampaign);
-	const [saving, setSaving] = useState(false);
-	const [saveError, setSaveError] = useState<string | null>(null);
-	const [saveSuccess, setSaveSuccess] = useState(false);
+	const { saving, saveError, saveSuccess, save } = useSaveSetting(onSave);
 	const enabled = config.enabled === true;
-
 	useEffect(() => {
 		setConfig(configFromCampaign);
-		setSaveError(null);
-		setSaveSuccess(false);
-	}, [campaign.id, configFromCampaign]);
-
-	const handleSave = async () => {
-		setSaving(true);
-		setSaveError(null);
-		setSaveSuccess(false);
-		try {
-			const res = await fetch(`/api/campaigns/${campaign.id}`, {
-				method: "PATCH",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
-					responderAutomation: {
-						...config,
-						draftOnly: true,
-					},
-				}),
-			});
-			if (!res.ok) {
-				const body = await res.json().catch(() => ({}));
-				setSaveError(
-					(body as { detail?: string }).detail ??
-						"Failed to save responder automation.",
-				);
-			} else {
-				setSaveSuccess(true);
-				setTimeout(() => setSaveSuccess(false), 3000);
-			}
-		} catch {
-			setSaveError("Network error. Please try again.");
-		} finally {
-			setSaving(false);
-		}
-	};
+	}, [configFromCampaign]);
+	const handleSave = () =>
+		save({ responderAutomation: { ...config, draftOnly: true } });
 
 	return (
 		<div className="flex flex-col gap-3">
@@ -1418,7 +1282,9 @@ function CampaignResponderAutomationSettings({
 						) : null}
 					</div>
 					{saveError ? (
-						<p className="text-xs text-destructive">{saveError}</p>
+						<p role="alert" className="text-xs text-destructive">
+							{saveError}
+						</p>
 					) : null}
 				</div>
 			</div>
@@ -1432,17 +1298,16 @@ function LowReadRateBanner({ campaign }: { campaign: Campaign }) {
 	const campaignId = campaign.id;
 	const dismissKey = `dismissed_low_readrate_${campaignId}`;
 
-	const readCount = 0; // analytics readCount loaded separately; fall back to 0
-	const attempted = Math.max(campaign.sentCount, 1);
-	// Express as a 0–100 percentage (0.0–1.0 ratio from analytics or 0 fallback)
-	const readRatePct = Math.round((readCount / attempted) * 100);
-
-	// Only show when we have enough data (>= 10 sends) and rate < 5%
-	const shouldShow = campaign.sentCount >= 10 && readRatePct < 5;
-
+	const readRate = campaignReadRate(
+		campaign.readCount,
+		campaign.deliveredCount,
+	);
 	const [dismissed, setDismissed] = useState<boolean>(() => {
-		if (typeof window === "undefined") return false;
-		return localStorage.getItem(dismissKey) === "1";
+		try {
+			return localStorage.getItem(dismissKey) === "1";
+		} catch {
+			return false;
+		}
 	});
 
 	const handleDismiss = () => {
@@ -1454,18 +1319,24 @@ function LowReadRateBanner({ campaign }: { campaign: Campaign }) {
 		}
 	};
 
-	if (!shouldShow || dismissed) return null;
+	if (
+		dismissed ||
+		readRate === null ||
+		campaign.deliveredCount < 10 ||
+		readRate >= 0.05
+	)
+		return null;
 
 	return (
 		<div className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
 			<AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
 			<div className="flex-1 min-w-0 space-y-0.5">
 				<p className="text-sm font-medium">
-					Low read rate detected ({readRatePct}%)
+					Low read rate detected ({formatPercent(readRate)})
 				</p>
 				<p className="text-xs">
-					Meta may throttle or pause marketing sends if read rate stays below
-					3%. Consider reviewing your contact list quality and send frequency.
+					Fewer than 5% of delivered messages have a read receipt. Review your
+					audience and send frequency.
 				</p>
 			</div>
 			<button
