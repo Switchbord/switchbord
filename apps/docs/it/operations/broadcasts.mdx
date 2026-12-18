@@ -1,54 +1,60 @@
 ---
-title: Motore di Broadcast
-description: Pianificazione e gestione di campagne WhatsApp massive con precisione sull'audience.
+title: Lista di controllo per le campagne
+description: Prepara i destinatari WhatsApp, controlla l'anteprima, fai una prova separata e verifica i risultati prima di passare al gruppo successivo.
 ---
 
-Il Motore di Broadcast è progettato per l'invio di messaggi ad alto volume. Sia che si tratti di inviare una newsletter settimanale o una notifica di offerta flash, il motore fornisce gli strumenti per gestire la distribuzione su larga scala con sicurezza.
+Se devi solo verificare, fermati a **Preview**. Salvare la bozza e aggiungere i destinatari modifica la bozza, ma non invia messaggi. Stabilisci chi autorizza ciascun invio e chi controlla le risposte e le richieste di disiscrizione nella [posta in arrivo](/it/features/inbox).
 
-## Creazione della Campagna
+## Prepara il pubblico
 
-La creazione di un broadcast segue un flusso di lavoro semplificato per garantire precisione e conformità.
+1. Verifica lo spazio di lavoro, l'elenco di origine, i destinatari previsti e le esclusioni. Se parti da un CSV, [importa i contatti](/it/features/contacts-import) separatamente e controlla la corrispondenza dei campi e il tag assegnato. Il modulo non permette di scegliere un file o un'importazione.
+2. Verifica [consenso e approvazione del template](/it/features/campaigns#consenso-e-template). Escludi chi non ha dato un consenso certo, chi lo ha revocato, chi si è disiscritto, i contatti eliminati o in attesa di eliminazione e i numeri non validi. Controlla gli invii recenti, i gruppi precedenti e le altre bozze già preparate, confrontando sia i contatti sia i numeri normalizzati.
+3. Annota il numero di righe iniziali, le esclusioni per motivo e i destinatari unici rimasti. Risolvi le sovrapposizioni prima di procedere. Non esiste un intervallo garantito che impedisca invii ripetuti.
 
-### 1. Selezione dell'Audience
-Seleziona i destinatari dal tuo database dei contatti usando:
-- **Tag**: Punta a segmenti specifici come `vip-customers` o `beta-testers`.
-- **Liste Importate**: Usa i contatti da un import CSV recente.
-- **Filtri**: Combina criteri (es. "Tag = 'Newsletter' AND Region = 'UK'").
+**Prima di un test o di ogni gruppo di invii**, chiedi a un operatore autorizzato di verificare che ogni destinazione WhatsApp effettiva appartenga alla persona prevista che ha dato il consenso. L’anteprima mostra il numero del contatto (`phone_e164`), ma per l’invio ha precedenza l’ID WhatsApp (`wa_id`) se presente. Modificare il numero non aggiorna necessariamente l’ID. Il limite di un destinatario non conferma a chi arriverà il messaggio. Fermati se i dati non coincidono o non puoi verificare la destinazione.
 
-### 2. Anteprima dell'Audience
-Prima dell'invio, lo strumento **Anteprima Audience** mostra un campione dei destinatari. Questo aiuta a verificare che le mappature delle variabili (come `{{name}}`) recuperino correttamente i dati dai record dei contatti.
+## Crea e controlla la bozza
 
-### 3. Configurazione del Template
-Seleziona un template approvato e mappa le variabili sui campi dei contatti. L'anteprima si aggiorna dinamicamente per mostrare come appare il messaggio per il campione di audience selezionato.
+1. In **Campaign runs** scegli **New campaign draft**. Usa un **Campaign name** diverso per ogni prova o gruppo. Il modulo non consente di scegliere il mittente: usa il primo canale WhatsApp Cloud creato nello spazio di lavoro. Se non puoi verificare il numero e l'account effettivi, fermati.
+2. In **Message template** controlla il nome esatto, la lingua e lo stato. L'elenco può essere incompleto e includere template non approvati. Se l'intestazione richiede un'immagine, usa **Choose image** per scegliere un JPEG o PNG dello spazio di lavoro. Il modulo inserisce un solo parametro nel corpo, il nome del contatto, con `cliente` come valore di riserva. Le azioni per le risposte sono predefinite, non specifiche per ogni template. Fermati se parametri, valore di riserva, pulsanti o azione di disiscrizione non corrispondono.
+3. Scegli un tag di contatto esistente in **Audience tags** oppure usa **Add filter** in **Audience segment**. Se scegli più tag ne basta uno per includere il contatto. I filtri del segmento sostituiscono i tag scelti separatamente. Se lasci vuoti entrambi i campi, selezioni **tutti i contatti**. Imposta **Maximum recipients** sul limite autorizzato: non serve a estrarre un sottoinsieme.
+4. Seleziona **Save draft** e verifica che compaia **Draft saved**. Poi scegli **Materialize** per aggiungere i destinatari alla campagna. Ripetere l'operazione non elimina le righe precedenti.
+5. Scegli **Preview**. Controlla nomi, numeri, lingue, consenso e testo risultante nel campione. Il campione non dimostra né la completezza dell'elenco né il consenso di tutti.
 
-## Pianificazione e Invio
+## Verifica i conteggi
 
-Il Motore di Broadcast supporta sia l'invio immediato che quello pianificato.
+Confronta ogni conteggio con la fonte. Non sommare le colonne.
 
-### Selettore di Pianificazione
-- **Invia Ora**: Invio immediato al motore di fan-out.
-- **Invio Pianificato**: Seleziona una data e un'ora specifiche nel futuro.
-- **Consapevolezza del Fuso Orario**: Scegli se inviare a un orario UTC fisso o all'orario locale del destinatario (richiede i dati del fuso orario del contatto).
+- **Eligible** conta le nuove righe aggiunte durante la preparazione. Nell'anteprima conta i contatti che superano le verifiche attuali, inclusi quelli già inseriti.
+- **Suppressed** conta i contatti che risultano disiscritti o che hanno revocato il consenso. Un valore pari a zero non dimostra che tutti abbiano dato il consenso.
+- **Duplicates** può includere i contatti appena inseriti nella campagna. Non verifica se lo stesso numero compare in altre campagne.
+- **Queued** è una proiezione nell'anteprima e può includere contatti non ancora inseriti. Il modulo blocca l'avvio se il valore è zero o supera il limite, oppure se **Invalid** è diverso da zero. Risolvi la causa anziché alzare il limite.
 
-### Motore di Fan-out
-Il nostro motore di fan-out proprietario gestisce la consegna su larga scala:
-- **Rate Limiting**: Si adatta automaticamente ai limiti del livello di messaggistica attuale del tuo WABA.
-- **Gestione della Coda**: Prioritizza i messaggi per garantire una consegna puntuale anche durante i picchi di traffico.
-- **Monitoraggio del Throughput**: Tracciamento in tempo reale dei tassi di successo degli invii.
+<Warning>
+  All'avvio il sistema valuta di nuovo il pubblico e può aggiungere destinatari. Un totale uguale non garantisce che persone e contenuti siano quelli verificati. Non procedere se non puoi verificare ogni destinatario, se la fonte cambia o se restano dubbi. Chiedi al titolare dello spazio di lavoro di controllare l'elenco completo e l'eventuale [audit di sicurezza obbligatorio](/it/operations/campaign-safety-preflight).
+</Warning>
 
-## Analisi e Reportistica
+## Prova con un destinatario
 
-Una volta che un broadcast è live, monitora le performance nella dashboard:
-- **Tasso di Consegna**: Percentuale di messaggi accettati con successo da WhatsApp.
-- **Tasso di Lettura**: Percentuale di messaggi consegnati e aperti.
-- **Click-through Rate**: Interazione con pulsanti o link.
-- **Tracciamento delle Conversioni**: Successo rispetto a obiettivi di campagna predefiniti.
-- **Utilizzo e Costo Meta**: Settings → Usage fornisce stime dei costi Meta per i template consegnati, il traffico gratuito nella finestra di servizio e l'attribuzione della spesa per campagna sulle finestre di 7 giorni, 30 giorni e mese in corso.
+Il modulo non offre un invio di sola prova. Per una prova reale autorizzata separatamente, prepara una **campagna distinta** con un tag riservato a una sola persona interna che abbia dato il consenso. Imposta il limite a uno e verifica che l'unico destinatario in coda sia la persona prevista. Non usare mai un elenco di clienti con un limite ridotto come prova.
 
-Vedi [Meta Usage & Cost Monitor](/it/operations/meta-usage-cost-monitor) per il modello di stima e le relative avvertenze.
+Applica alla prova i controlli di avvio indicati sotto. Verifica che la ricevuta di consegna corrisponda al messaggio di prova. Chiedi a chi lo riceve di confermare sul dispositivo mittente, lingua, testo, immagine, link e pulsanti. Verifica la destinazione delle risposte nella posta in arrivo e la registrazione della disiscrizione. Escludi chi ha effettuato la prova dai gruppi di clienti. Se cambiano mittente, template, contenuti multimediali, variabili o gestione delle risposte, ripeti i controlli e ottieni una nuova autorizzazione alla prova.
 
-## Misure di Sicurezza
+## Avvia un gruppo
 
-- **Deduplicazione**: Previene automaticamente l'invio dello stesso broadcast a un contatto più volte nell'arco di una finestra di 12 ore.
-- **Gestione dell'Opt-out**: Esclude automaticamente i contatti che hanno usato il pulsante "Opt-out" su precedenti messaggi di marketing.
-- **Safety Preflight (opt-in)**: Un workspace può richiedere il superamento di un preflight `campaign_safety_audits` prima che una campagna possa essere lanciata — una scala di severità hard-block blocca il lancio, e un controllo hash sull'insieme dei destinatari nega il lancio se i destinatari sono cambiati dopo l'esecuzione dell'audit. Vedi [Campaign Safety Preflight](/it/operations/campaign-safety-preflight) per il modello completo dei gate e la struttura dei dati.
+Solo il titolare o un amministratore dello spazio di lavoro può avviare l'invio dal modulo. Dopo una prova riuscita, verifica un primo gruppo ristretto e distinto. Ricontrolla il consenso, le esclusioni e il numero esatto di destinatari in coda rispetto all'elenco autorizzato. In caso di dubbi lascia la campagna in bozza.
+
+Solo per la prova o il gruppo autorizzato in quel momento, seleziona la casella di approvazione, digita `LAUNCH` e scegli **Launch** una sola volta. La richiesta riguarda l'intero pubblico in coda, non il campione. Non usare **Start** o **Start campaign** come scorciatoia. Verifica gli esiti prima di autorizzare il prossimo gruppo, senza sovrapposizioni.
+
+## Verifica prima di riprovare
+
+Aggiorna l'elenco delle campagne e seleziona quella interessata. Aggiornare la pagina, usare **Hide composer** o **Discard local draft state** può azzerare il modulo senza eliminare la bozza salvata. Dall'elenco non puoi ripristinarne l'anteprima.
+
+| Cosa vedi | Come procedere |
+| --- | --- |
+| Pubblico sconosciuto, vecchia bozza o **Partial send detected** | Non presumere che il pubblico includa tutti i contatti e non riavviare l'invio. Chiedi al titolare di verificare i destinatari inclusi e chi potrebbe essere già stato contattato. |
+| Timeout, conferma mancante, conteggi inattesi o stato **Running** fermo | Sospendi gli invii successivi. Non ricreare, riavviare o programmare una campagna sostitutiva. Chiedi al titolare di controllare le attività in sospeso e di associare a ogni destinatario il messaggio in uscita, il riferimento del fornitore e l'ultimo stato. Senza questo collegamento l'esito resta incerto. |
+| **Sent**, **Delivered** o **Failed** | **Sent** include le righe locali `accepted`, anche prima dell'accettazione da parte del fornitore. **Delivered** include `read` e si sovrappone a **Sent**. Esamina ogni errore: da solo non autorizza un nuovo invio. |
+| **Completed** o zero letture o clic | L'elenco raggruppa sotto **Completed** anche le campagne fallite, annullate e archiviate. Letture e clic possono risultare pari a zero quando mancano i dettagli. Questi dati non dimostrano l'esito finale. |
+
+Se devi fermare un invio in corso, avvisa subito il responsabile. Sospendere il gruppo successivo non annulla le attività già in coda né ritira i messaggi. Valuta un nuovo tentativo, autorizzato a parte, solo dopo aver verificato il mancato invio, l'assenza di attività in sospeso e l'idoneità attuale di ciascun destinatario.

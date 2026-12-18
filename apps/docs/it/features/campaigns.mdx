@@ -1,53 +1,34 @@
 ---
 title: Campagne
-description: Panoramica delle campagne broadcast — selezione del pubblico, pianificazione e monitoraggio della consegna per invii massivi su WhatsApp.
+description: Verifica il consenso, scegli un template WhatsApp e controlla la bozza senza inviare messaggi. Impara a leggere i dati della campagna.
 ---
 
-Le campagne sono il modo in cui Switchbord invia un modello WhatsApp approvato a molti contatti contemporaneamente — un'offerta stagionale, un messaggio di winback, un digest settimanale. Ogni campagna abbina un [modello](/it/features/templates) approvato a un pubblico e a una pianificazione di invio, per poi affidare la consegna al motore di fan-out.
+Una campagna usa un solo template WhatsApp per un gruppo di destinatari. Se la sequenza prevede attese o azioni diverse in base alla risposta, consulta [Journeys](/it/features/journeys).
 
-Questa pagina è la panoramica. Per l'approfondimento completo su costruzione del pubblico, pianificazione e meccanismi di sicurezza, consulta [Motore di broadcast](/it/operations/broadcasts).
+Espandi **Campagne** e seleziona **Tutte le campagne**, oppure apri `/campaigns` nell'app. In **Campaign runs** puoi cercare per nome, pubblico o template, filtrare per stato e selezionare una riga. Espandi **Audience** e **Template** per vedere i dati salvati, non una nuova anteprima dell'invio.
 
-## Creare una campagna
+<Warning>
+  **Start** e **Start campaign** possono avviare un invio reale dopo la conferma. Non riaprono il modulo di revisione. Per controllare una campagna, seleziona la riga.
+</Warning>
 
-<CardGroup cols={2}>
-  <Card title="Scegli un pubblico" icon="users">
-    Seleziona i destinatari per tag, da una recente importazione CSV, oppure combinando filtri (es. tag = `vip` E regione = `IT`).
-  </Card>
-  <Card title="Scegli un modello" icon="file-lines">
-    Sono selezionabili solo i modelli approvati. Associa ogni variabile del modello a un campo del contatto affinché il messaggio si personalizzi per destinatario.
-  </Card>
-  <Card title="Visualizza in anteprima il pubblico" icon="eye">
-    Prima dell'invio, controlla un campione di destinatari reali per confermare che la mappatura delle variabili recuperi i dati corretti.
-  </Card>
-  <Card title="Pianifica l'invio" icon="clock">
-    Invia immediatamente o pianifica per una data/ora futura, in UTC o nel fuso orario locale del destinatario (richiede i dati sul fuso orario del contatto).
-  </Card>
-</CardGroup>
+## Consenso e template
 
-## Consegna e sicurezza
+- Verifica che ogni persona abbia fornito il proprio numero e accettato di ricevere messaggi dalla tua azienda.[1] Rispetta le richieste di non ricevere più messaggi, anche se arrivano fuori da WhatsApp.[1] Un tag o un'importazione CSV non dimostrano il consenso.
+- Per iniziare una conversazione usa un [template approvato](/it/features/templates) per lo scopo previsto.[1] Ricontrolla lo stato prima dell'invio: l'approvazione può cambiare.[2] Verifica la lingua e l'account WhatsApp Business associato al numero mittente.
 
-Una volta avviata, i messaggi di una campagna vengono accodati e consegnati tramite lo stesso motore di fan-out utilizzato dalle journey e dall'API transazionale. Rispetta automaticamente i limiti di frequenza del livello di messaggistica corrente del tuo WhatsApp Business Account, quindi una campagna di grandi dimensioni non rischia di far limitare o segnalare il tuo numero.
+## Dalla bozza alla consegna
 
-Due meccanismi di sicurezza si applicano automaticamente a ogni campagna:
+Scegli **New campaign draft** e segui la [lista di controllo per l'invio](/it/operations/broadcasts). **Save draft** salva la configurazione, **Materialize** aggiunge i destinatari alla bozza e **Preview** mostra i conteggi e un campione. Se devi solo verificare, fermati qui. L'[audit di sicurezza facoltativo](/it/operations/campaign-safety-preflight) è un controllo separato.
 
-- **Deduplicazione** — lo stesso broadcast non verrà inviato due volte allo stesso contatto entro una finestra di 12 ore, anche se lo avvii per errore più di una volta.
-- **Applicazione dell'opt-out** — i contatti che hanno risposto `STOP` (o un equivalente localizzato) a un precedente messaggio di marketing vengono esclusi automaticamente dal pubblico.
+- **Orario:** Il modulo non consente di programmare l'invio o di scegliere l'ora locale dei destinatari. **Scheduled** è un filtro dell'elenco. L'avvio richiede l'invio, ma non garantisce un orario di consegna né impedisce limitazioni al traffico.
+- **Invii ripetuti:** I controlli interni a una campagna non impediscono a un'altra di raggiungere lo stesso numero. [Fai una prova separata](/it/operations/broadcasts#prova-con-un-destinatario) e [verifica ogni gruppo](/it/operations/broadcasts#avvia-un-gruppo).
+- **Risultati:** **Sent** può includere messaggi ancora in elaborazione. Un riferimento del fornitore non dimostra la consegna. [Verifica l'esito prima di riprovare](/it/operations/broadcasts#verifica-prima-di-riprovare).
+- **Costi:** Meta determina gli addebiti in base alla consegna, al mercato e alla categoria del messaggio.[3] Conteggi e stime della campagna non sono una fattura. Consulta le tariffe aggiornate e il documento di fatturazione.
 
-## Categoria e costo
+## Fonti
 
-Poiché le campagne utilizzano quasi sempre modelli di categoria `MARKETING`, vengono fatturate alla tariffa per conversazione più alta di Meta. Scegliere correttamente la categoria — e capire quando Meta potrebbe ri-categorizzare silenziosamente un modello — influisce direttamente su quanto costa una campagna. Consulta [Modelli di marketing](/it/whatsapp/marketing-templates#differenze-di-fatturazione) per l'ordine delle tariffe tra le categorie.
+[1] [Business Policy | WhatsApp for Business](https://whatsappbusiness.com/policy)
 
-## Monitorare una campagna attiva
+[2] [Template fundamentals](https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/overview)
 
-Una volta che una campagna è in fase di invio, il cruscotto monitora il tasso di consegna, il tasso di lettura, i clic su pulsanti/link e la conversione rispetto a un obiettivo definito. **Impostazioni → Utilizzo** aggrega la spesa dei modelli consegnati e il traffico gratuito nella finestra di servizio in un'attribuzione di costo per campagna su finestre di 7 giorni, 30 giorni e da inizio mese — consulta [Monitor di utilizzo e costo Meta](/it/operations/meta-usage-cost-monitor) per capire come vengono costruite queste stime.
-
-## Campagne vs. Journeys
-
-Le campagne sono un invio singolo, rivolto a tutto il pubblico, con un unico modello. Se hai bisogno di logica a più passaggi — attesa, ramificazione, reazione a un clic su un pulsante — quella è invece una [Journey](/it/features/journeys). Entrambe si basano sugli stessi dati di contatti e modelli, quindi segmentare un pubblico una volta con i tag funziona per entrambe.
-
-## Vedi anche
-
-- [Motore di broadcast](/it/operations/broadcasts) — il riferimento completo per la creazione delle campagne e il fan-out.
-- [Modelli](/it/features/templates) — regole di approvazione e categoria per il messaggio inviato da una campagna.
-- [Monitor di utilizzo e costo Meta](/it/operations/meta-usage-cost-monitor) — modello di stima della spesa.
-- [Contatti](/it/features/contacts) — tag e segmentazione usati per costruire un pubblico.
+[3] [WhatsApp Business Platform Pricing | WhatsApp API Pricing](https://business.whatsapp.com/products/platform-pricing)

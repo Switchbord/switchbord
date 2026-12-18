@@ -1,54 +1,60 @@
 ---
-title: Broadcast Engine
-description: Scheduling and managing bulk WhatsApp campaigns with audience precision.
+title: Broadcast checklist
+description: Prepare a WhatsApp audience, stage recipients, check a sample, test separately and reconcile results before releasing another wave.
 ---
 
-The Broadcast Engine is designed for high-volume message delivery. Whether sending a weekly newsletter or a flash sale notification, the engine provides the tools to manage large-scale distribution with confidence.
+For review only, stop at **Preview**. Saving and staging change the draft; they do not send messages. Assign one person to authorize each release and someone to watch replies and opt-outs in the [Inbox](/features/inbox).
 
-## Campaign Creation
+## Prepare the audience
 
-Building a broadcast follows a streamlined workflow to ensure accuracy and compliance.
+1. Confirm the workspace, source list, intended recipients and exclusions. For a CSV, [import contacts](/features/contacts-import) separately and check the field mapping and resulting contact tag. The composer does not pick a file or import batch.
+2. Verify [permission and template approval](/features/campaigns#permission-and-templates). Exclude missing or uncertain consent, opt-outs, unsubscribed or deleted contacts, deletion requests and invalid numbers. Check recent outreach, earlier waves and other staged drafts by both contact and normalized phone number.
+3. Keep a count of the source rows, each exclusion reason and the unique recipients left. Resolve overlaps before proceeding. There is no guaranteed time window that prevents repeat sends.
 
-### 1. Audience Selection
-Select recipients from your contact database using:
-- **Tags**: Target specific segments like `vip-customers` or `beta-testers`.
-- **Imported Lists**: Use contacts from a recent CSV import.
-- **Filters**: Combine criteria (e.g., "Tag = 'Newsletter' AND Region = 'UK'").
+**Before a test or any wave**, have an authorized operator verify that each actual WhatsApp destination belongs to the intended recipient who gave permission. Preview shows the contact phone (`phone_e164`), but dispatch uses the WhatsApp ID (`wa_id`) first when present. Editing the phone does not necessarily change that ID. A limit of one does not prove the destination. Stop if the two disagree or you cannot verify the destination.
 
-### 2. Audience Preview
-Before sending, the **Audience Preview** tool shows you a sample of the recipients. This helps verify that your variable mappings (like `{{name}}`) are pulling data correctly from the contact records.
+## Build and review the draft
 
-### 3. Template Configuration
-Select an approved template and map variables to contact fields. The preview will update dynamically to show how the message looks for the selected audience sample.
+1. In **Campaign runs**, choose **New campaign draft**. Give each test or wave a distinct **Campaign name**. The composer does not let you choose a sender. It uses the earliest WhatsApp Cloud channel in the workspace. If you cannot verify the actual sending number and account, stop.
+2. In **Message template**, check the exact name, language and status. The list can include unapproved templates and may be incomplete. For an image header, use **Choose image** to select a workspace JPEG or PNG. The composer supplies one first-name value in the body, with `cliente` as the fallback. It also supplies preset reply routes, not a mapping for each template. Stop if the parameters, fallback, buttons or opt-out action do not match.
+3. Choose an existing contact tag in **Audience tags** or use **Add filter** under **Audience segment**. Multiple tags match any of them. Segment filters replace the separate tag selection. Leaving both empty targets **all contacts**. Set **Maximum recipients** to the approved ceiling; it does not select a subset.
+4. Select **Save draft** and check **Draft saved**. Then choose **Materialize** to add recipients to this campaign. Repeating the step does not clear old rows.
+5. Choose **Preview**. Check the sample names, numbers, languages, consent and rendered text. A sample cannot establish complete coverage or permission.
 
-## Scheduling and Sending
+## Check the counts
 
-The Broadcast Engine supports both immediate and planned delivery.
+Compare each count with the source. Do not add the columns together.
 
-### Schedule Picker
-- **Send Now**: Immediate dispatch to the fan-out engine.
-- **Scheduled Send**: Select a specific date and time in the future.
-- **Timezone Awareness**: Choose whether to send at a fixed UTC time or at the recipient's local time (requires contact timezone data).
+- **Eligible** counts newly added rows after staging. In the preview it counts the contacts that pass the current checks, including those already staged.
+- **Suppressed** counts contacts marked as opted out or unsubscribed. A zero here does not prove that everyone opted in.
+- **Duplicates** can include contacts just staged in this campaign. It does not check the same number across campaigns.
+- **Queued** is a projection in the preview and can include contacts not yet staged. The composer blocks launch if this count is zero or above the ceiling, or if **Invalid** is nonzero. Resolve the cause rather than raising the ceiling.
 
-### Fan-out Engine
-Our proprietary fan-out engine manages delivery at scale:
-- **Rate Limiting**: Automatically adheres to your WABA's current messaging tier limits.
-- **Queue Management**: Prioritizes messages to ensure timely delivery even during peak traffic.
-- **Throughput Monitoring**: Real-time tracking of send success rates.
+<Warning>
+  Launch evaluates the audience again and can add recipients. A matching count does not prove the same people or content were reviewed. Hold if you cannot account for every staged recipient, if the source changes, or if any check is unresolved. Ask the workspace owner to verify the full list and any [required safety audit](/operations/campaign-safety-preflight).
+</Warning>
 
-## Analytics and Reporting
+## Test one recipient
 
-Once a broadcast is live, monitor performance in the dashboard:
-- **Delivery Rate**: Percentage of messages successfully accepted by WhatsApp.
-- **Read Rate**: Percentage of delivered messages opened.
-- **Click-through Rate**: Engagement with buttons or links.
-- **Conversion Tracking**: Success against predefined campaign goals.
-- **Meta Usage & Cost**: Settings → Usage estimates delivered-template Meta costs, free service-window traffic, and per-campaign spend attribution across 7-day, 30-day, and month-to-date windows.
+There is no test-only send in this composer. For a separately authorized live test, prepare a **separate campaign** with a dedicated tag for one opted-in internal recipient. Set the ceiling to one and verify the sole queued recipient is the intended tester. Never use a customer audience with a lower ceiling as a test.
 
-See [Meta Usage & Cost Monitor](/operations/meta-usage-cost-monitor) for the estimate model and caveats.
+Use the release checks below for the test itself. Match the delivery receipt to the test message. Have the tester confirm the sender, language, text, image, links and buttons on the device. Verify reply routing in the Inbox and check that an opt-out is recorded. Keep the tester out of customer waves. If the sender, template, media, variables or routing change, repeat the review and obtain fresh test approval.
 
-## Safety Measures
+## Release one wave
 
-- **Deduplication**: Automatically prevents sending the same broadcast to a contact multiple times within a 12-hour window.
-- **Opt-out Handling**: Automatically excludes contacts who have used the "Opt-out" button on previous marketing messages.
-- **Safety Preflight (opt-in)**: A workspace can require a passing `campaign_safety_audits` preflight before a campaign is allowed to launch — a hard-block severity ladder gates launch, and a recipient-set hash check refuses a launch if recipients changed since the audit ran. See [Campaign Safety Preflight](/operations/campaign-safety-preflight) for the full gate model and data shape.
+Only a workspace owner or admin can launch from the composer. After a successful test, review a small, separate first wave. Recheck consent, exclusions and the exact queued count against the approved list. If anything is uncertain, keep the campaign in draft.
+
+For the specific test or wave authorized now, tick the approval checkbox, type `LAUNCH` and choose **Launch** once. This requests dispatch for the full queued audience, not the sample. Do not use **Start** or **Start campaign** as a shortcut. Wait for reconciliation before approving the next non-overlapping wave.
+
+## Recover safely
+
+Refresh the campaign list and select the run. Refreshing, **Hide composer** and **Discard local draft state** can clear the form without deleting the saved draft. The list cannot restore its preview.
+
+| What you see | What to do |
+| --- | --- |
+| Unknown audience, older draft or **Partial send detected** | Do not assume all contacts or start again. Ask the owner to verify who was staged and who may already have been contacted. |
+| Timeout, missing confirmation, unexpected counts or stalled **Running** | Hold later waves. Do not recreate, relaunch or schedule a replacement. Ask the owner to check outstanding jobs and match each recipient to its outbound message, provider reference and latest status. A missing link is an unknown outcome. |
+| **Sent**, **Delivered** or **Failed** | **Sent** includes local `accepted` rows, even before provider acceptance. **Delivered** includes `read` and overlaps **Sent**. Investigate failures individually; a failure alone is not permission to resend. |
+| **Completed** or zero reads or clicks | The list also groups failed, cancelled and archived runs under **Completed**. Read and click figures can default to zero when details are missing. Neither proves the final outcome. |
+
+If you need to stop an active send, escalate immediately. Holding the next wave does not cancel work already queued or recall messages. Consider a new, separately approved attempt only for recipients confirmed unsent with no outstanding work and fresh eligibility checks.
