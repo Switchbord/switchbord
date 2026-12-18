@@ -1,4 +1,9 @@
 {
 	"extends": "./tsconfig.json",
+	"compilerOptions": {
+		"paths": {
+			"@/*": ["../../apps/app/*"]
+		}
+	},
 	"include": ["pg-tests/**/*.ts", "vitest.pg.config.ts", "types.ts", "keys.ts"]
 }
