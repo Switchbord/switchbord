@@ -45,11 +45,23 @@ const parseConversationParam = (value: unknown) => {
 	return UUID_PATTERN.test(normalized) ? normalized : undefined;
 };
 
+const CampaignReplyUnavailable = () => (
+	<main className="space-y-3 p-6 text-sm">
+		<p role="alert">
+			Campaign conversation unavailable. Check your workspace or refresh.
+		</p>
+		<a className="underline" href="/inbox">
+			Open Inbox
+		</a>
+	</main>
+);
+
 const InboxPage = async ({
 	searchParams,
 }: {
 	searchParams?: Promise<{
 		conversation?: string;
+		campaignReply?: string;
 		contact?: string;
 		start?: string;
 	}>;
@@ -66,11 +78,14 @@ const InboxPage = async ({
 			redirect("/sign-in" as Route);
 		}
 		const userId = authState.userId;
+		const params = (await searchParams) ?? {};
+		const campaignReply = params.campaignReply !== undefined;
 
 		const access = await getRequestOperatorAccess({
 			userId: authState.userId,
 			email: authState.user?.email,
 			emailConfirmed: Boolean(authState.user?.email_confirmed_at),
+			...(campaignReply ? { existingMembershipOnly: true } : {}),
 		});
 
 		if (access.status === "no_workspace") {
@@ -81,8 +96,17 @@ const InboxPage = async ({
 			redirect("/pending-access?reason=pending" as Route);
 		}
 
-		const params = (await searchParams) ?? {};
 		const initialConversationId = parseConversationParam(params.conversation);
+		if (
+			campaignReply &&
+			(params.campaignReply !== "1" ||
+				!initialConversationId ||
+				params.conversation !== initialConversationId ||
+				params.contact !== undefined ||
+				params.start !== undefined)
+		) {
+			return <CampaignReplyUnavailable />;
+		}
 		const initialContactId =
 			typeof params.contact === "string" ? params.contact : undefined;
 		const shouldStartContactConversation = params.start === "1";
@@ -123,7 +147,12 @@ const InboxPage = async ({
 				inboxSortOrder: true,
 			}),
 			initialConversationId
-				? getConversationById(initialConversationId, access.workspace.id)
+				? getConversationById(initialConversationId, access.workspace.id).catch(
+						(error: unknown) => {
+							if (campaignReply) return null;
+							throw error;
+						},
+					)
 				: Promise.resolve(null),
 			// Templates stay SSR'd (the composer template menu needs them at first
 			// render) but as a SLIM menu — BORD-PERF (BORD-995) drops the heavy
@@ -153,6 +182,11 @@ const InboxPage = async ({
 				() => undefined,
 			),
 		]);
+		// A campaign reply is an exact, workspace-scoped handoff, never a hint
+		// to open the first row of the operator's inbox.
+		if (campaignReply && deepLinkedConversation?.id !== initialConversationId) {
+			return <CampaignReplyUnavailable />;
+		}
 		// BORD-1097 (API-08): AppShell renders only build + environment, so skip
 		// getRuntimeStatus' three count=exact queries on every /inbox load.
 		const runtimeStatus = getRuntimeIdentity();
@@ -223,6 +257,8 @@ const InboxPage = async ({
 				noPadding
 			>
 				<InboxWorkspace
+					key={campaignReply ? initialConversationId : undefined}
+					campaignReply={campaignReply}
 					initialConversations={conversations}
 					templates={templates}
 					workspaceId={access.workspace.id}

@@ -31,6 +31,7 @@ import { VirtuosoMockContext } from "react-virtuoso";
 import {
 	afterAll,
 	afterEach,
+	beforeAll,
 	beforeEach,
 	describe,
 	expect,
@@ -193,6 +194,7 @@ vi.mock("@repo/realtime", async (importOriginal) => {
 import { getInboxDraftsStore } from "@/lib/inbox-drafts-store";
 import { useInboxStore } from "@/stores";
 import { InboxWorkspace } from "../inbox-workspace";
+import { MAX_ATTACHMENTS } from "./attachment-adapter";
 
 const WORKSPACE_ID = "11111111-1111-4111-8111-111111111111";
 const convId = (index: number) =>
@@ -255,7 +257,10 @@ const rejectedCalls: string[] = [];
 // producers (response-AI agent.run, campaign responder) insert a row here
 // without any broadcast, and message_drafts is not in the realtime
 // publication, so the client only sees it on its next drafts fetch.
-const serverDrafts: Record<string, readonly unknown[]> = {};
+const serverDrafts: Record<
+	string,
+	readonly unknown[] | Promise<readonly unknown[]>
+> = {};
 // Review note 1: latency of broad list refreshes (fake ms). The response is a
 // snapshot taken when the request arrives, like a server read.
 let broadRefreshDelayMs = 0;
@@ -327,7 +332,9 @@ const installFetch = (conversations: Conversation[]) => {
 				/^\/api\/conversations\/([^/]+)\/drafts$/,
 			);
 			if (draftsMatch?.[1]) {
-				return jsonResponse({ drafts: serverDrafts[draftsMatch[1]] ?? [] });
+				return jsonResponse({
+					drafts: (await serverDrafts[draftsMatch[1]]) ?? [],
+				});
 			}
 			if (parsed.pathname === "/api/user/settings") {
 				return jsonResponse({ profile: { preferences: serverPreferences } });
@@ -972,24 +979,24 @@ describe("InboxWorkspace render/fetch budgets (BORD-1101)", {
 	});
 });
 
+const pendingDraft = (conversationId: string, content: string) => ({
+	id: "dddddddd-0000-4000-8000-000000000001",
+	conversation_id: conversationId,
+	source: "agent",
+	agent_id: null,
+	content,
+	proposed_at: new Date().toISOString(),
+	status: "pending",
+	metadata: null,
+	inbound_message_id: null,
+});
+
 // Review B1: message_drafts is not in the supabase_realtime publication and
 // agent.run / campaign-responder drafts are not broadcast, so the open
 // conversation's drafts must be resynced from the events the inbox does get.
 describe("drafts freshness without a drafts realtime feed (PR #1616 review B1)", {
 	timeout: 60_000,
 }, () => {
-	const DRAFT_ID = "dddddddd-0000-4000-8000-000000000001";
-	const pendingDraft = (conversationId: string, content: string) => ({
-		id: DRAFT_ID,
-		conversation_id: conversationId,
-		source: "agent",
-		agent_id: null,
-		content,
-		proposed_at: new Date().toISOString(),
-		status: "pending",
-		metadata: null,
-		inbound_message_id: null,
-	});
 	// The open conversation shows the draft: seeded into the composer or
 	// rendered by the drafts UI.
 	const composerHas = (text: string) =>
@@ -1438,6 +1445,329 @@ describe("inbox client fetches (frontend audit #2, #7, #8)", {
 		expect(dexieWrite.mock.calls.length).toBe(writesAfterPagehide + 1);
 		expect(draftWritesFor(dexieWrite, open.id).at(-1)).toEqual([open.id, more]);
 		dexieWrite.mockRestore();
+	});
+});
+
+describe("Campaign reply Inbox handoff", { timeout: 60_000 }, () => {
+	// Exercise the real page, workspace and mobile panes. The group is the only
+	// item on the list page; the newer direct chat comes from the scoped lookup.
+	const [target, other, direct] = buildConversations(3);
+	const group = { ...other, isGroup: true };
+	const archived = {
+		...target,
+		archivedAt: target.lastMessageAt,
+		closedAt: target.lastMessageAt,
+	};
+	const lookup = vi.fn();
+	const preferences = {
+		...DEFAULT_PREFERENCES,
+		inbox: { ...DEFAULT_INBOX_FILTERS, groupsOnly: true },
+	};
+	beforeAll(() => {
+		vi.doMock("@repo/database", () => ({
+			getConversationById: lookup,
+			getRuntimeIdentity: () => ({}),
+			listConversations: async () => [group],
+			listTemplateMenu: async () => [
+				{
+					id: "campaign-template",
+					name: "campaign_reply",
+					category: "utility",
+					locale: "en_US",
+					status: "approved",
+					variables: [],
+					preview: "Example",
+					lastSyncedAt: target.lastMessageAt,
+				},
+			],
+		}));
+		vi.doMock("@/lib/request-scope", () => ({
+			runInboxPageLoader: (_path: string, load: () => unknown) => load(),
+			getRequestAuth: async () => ({ userId: "op-self" }),
+			getRequestOperatorAccess: async () => ({
+				status: "active",
+				role: "member",
+				workspace: { id: WORKSPACE_ID },
+			}),
+			preloadAppShellData: vi.fn(),
+			getRequestSettingsOverview: async () => ({
+				onboarding: { complete: true },
+				channels: [],
+			}),
+			getRequestUserSettingsProfile: async () => ({
+				preferences: serverPreferences,
+			}),
+		}));
+		vi.doMock("@/lib/gb-agent-inbox-access", () => ({
+			resolveGbAgentInboxAccess: () => ({
+				anyAllowed: false,
+				humanReview: false,
+			}),
+		}));
+		vi.doMock("next-intl/server", () => ({
+			getTranslations: async () => (key: string) => key,
+		}));
+		vi.doMock("@/components/app-shell", () => ({
+			AppShell: ({ children }: { children: React.ReactNode }) => children,
+		}));
+	});
+	afterAll(() => {
+		vi.doUnmock("@repo/database");
+		vi.doUnmock("@/lib/request-scope");
+		vi.doUnmock("@/lib/gb-agent-inbox-access");
+		vi.doUnmock("next-intl/server");
+		vi.doUnmock("@/components/app-shell");
+	});
+	beforeEach(() => {
+		lookup.mockReset().mockResolvedValue(target);
+		installFetch([group]);
+		serverPreferences = preferences;
+		hub.state.mobile = false;
+	});
+	const link = { conversation: target.id, campaignReply: "1" };
+	const page = async (params: Record<string, string> = link) => {
+		const { default: InboxPage } = await import("@/app/inbox/page");
+		return (
+			<NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+				<VirtuosoMockContext.Provider
+					value={{ viewportHeight: 900, itemHeight: 72 }}
+				>
+					{await InboxPage({ searchParams: Promise.resolve(params) })}
+				</VirtuosoMockContext.Provider>
+			</NextIntlClientProvider>
+		);
+	};
+	const activeTab = () =>
+		document.querySelector('[data-active="true"] [aria-current="page"]')
+			?.textContent;
+	const back = () => screen.getByRole("button", { name: "Back to list" });
+	const mobileDetail = () => back().closest(".absolute.inset-0");
+	const composer = () => {
+		const field = document.querySelector<HTMLTextAreaElement>(
+			"#inbox-mobile-message-composer",
+		);
+		if (!field) throw new Error("Missing mobile composer");
+		return field;
+	};
+	const typeReply = (value: string) =>
+		fireEvent.change(composer(), { target: { value } });
+	const send = () =>
+		screen.getByRole<HTMLButtonElement>("button", { name: "Send" });
+	const draftReads = () => fetchCalls.filter((url) => url.endsWith("/drafts"));
+	const expectReadOnly = () => {
+		expect(fetchCalls.filter((url) => url.includes("markReadId="))).toEqual([]);
+		expect(
+			vi
+				.mocked(fetch)
+				.mock.calls.filter(
+					([input, init]) =>
+						(init?.method ??
+							(input instanceof Request ? input.method : "GET")) !== "GET",
+				),
+		).toEqual([]);
+	};
+	it.each([
+		{ mobile: false, groupsOnly: true },
+		{ mobile: true, groupsOnly: true },
+		{ mobile: false, groupsOnly: false },
+		{ mobile: true, groupsOnly: false },
+	])("keeps the exact thread through catch-up, then honors another selection (mobile=$mobile, groupsOnly=$groupsOnly)", async ({
+		mobile,
+		groupsOnly,
+	}) => {
+		hub.state.mobile = mobile;
+		if (!groupsOnly) {
+			serverPreferences = DEFAULT_PREFERENCES;
+			lookup.mockResolvedValue(archived);
+		}
+		const view = render(await page());
+		await flush(1500);
+		expect(lookup).toHaveBeenCalledWith(target.id, WORKSPACE_ID);
+		expect(summarizeFetches(fetchCalls).broad).toBeGreaterThan(0);
+		expect(useInboxStore.getState().filters.groupsOnly).toBe(groupsOnly);
+		expect(new Set(draftReads())).toEqual(
+			new Set([`/api/conversations/${target.id}/drafts`]),
+		);
+		expectReadOnly();
+		if (mobile) {
+			expect(mobileDetail()?.classList.contains("translate-x-0")).toBe(true);
+			expect(mobileDetail()?.textContent).toContain(target.contact.name);
+			typeReply("For the campaign customer only");
+			expect(send().disabled).toBe(false);
+			fireEvent.click(back());
+			expect(mobileDetail()?.classList.contains("translate-x-full")).toBe(true);
+			fireEvent.click(screen.getByText(group.contact.name));
+			expect.soft(composer().value).toBe("");
+			expect.soft(send().disabled).toBe(true);
+		} else {
+			expect(activeTab()).toContain(target.contact.name);
+			expect(document.querySelector("#inbox-message-composer")).not.toBeNull();
+			const row = document.querySelector(
+				`[data-conversation-id="${group.id}"] button`,
+			);
+			if (!row) throw new Error("Group not in filtered list");
+			fireEvent.click(row);
+		}
+		await flush(200);
+		// A subsequent server refresh must not re-open the campaign thread.
+		view.rerender(await page());
+		await flush(300);
+		expect(draftReads().at(-1)).toBe(`/api/conversations/${group.id}/drafts`);
+		if (mobile) {
+			expect(mobileDetail()?.classList.contains("translate-x-0")).toBe(true);
+			expect(mobileDetail()?.textContent).toContain(group.contact.name);
+			expect(composer().value).toBe("");
+			expect(send().disabled).toBe(true);
+		} else expect(activeTab()).toContain(group.subject);
+		expectReadOnly();
+	});
+	it("isolates an archived customer's template, files and text from another direct chat", async () => {
+		hub.state.mobile = true;
+		serverPreferences = DEFAULT_PREFERENCES;
+		lookup.mockResolvedValue(archived);
+		installFetch([direct, group]);
+		render(await page());
+		await flush(1500);
+		expect(mobileDetail()?.textContent).toContain(target.contact.name);
+		typeReply("Archived reply");
+		// Radix typeahead selects the matching template without submitting it.
+		fireEvent.keyDown(screen.getByRole("combobox"), { key: "c" });
+		expect(screen.getByRole("combobox").textContent).toContain(
+			"campaign_reply",
+		);
+		const files = Array.from(
+			{ length: MAX_ATTACHMENTS + 1 },
+			(_, index) =>
+				new File(["fixture"], `private-${index}.pdf`, {
+					type: "application/pdf",
+				}),
+		);
+		const picker = document.getElementById("inbox-mobile-attachment-upload");
+		if (!picker) throw new Error("Missing mobile file input");
+		fireEvent.change(picker, { target: { files } });
+		expect(screen.getByText("private-0.pdf")).toBeDefined();
+		expect(screen.getByText(/additional files were skipped/)).toBeDefined();
+		fireEvent.click(back());
+		fireEvent.click(screen.getByText(direct.contact.name));
+		expect(mobileDetail()?.textContent).toContain(direct.contact.name);
+		expect.soft(composer().value).toBe("");
+		expect.soft(screen.getByRole("combobox").textContent).toBe("No template");
+		expect.soft(screen.queryAllByText(/private-\d+\.pdf/)).toHaveLength(0);
+		expect.soft(screen.queryByText(/additional files were skipped/)).toBeNull();
+		expect(send().disabled).toBe(true);
+		typeReply("Other customer");
+		expect(
+			screen.getByRole<HTMLButtonElement>("button", { name: "Template" })
+				.disabled,
+		).toBe(true);
+		expectReadOnly();
+	});
+	it("restores only the operator's own text on return in ordinary mobile Inbox", async () => {
+		hub.state.mobile = true;
+		serverPreferences = DEFAULT_PREFERENCES;
+		installFetch([target, direct]);
+		render(await page({ conversation: target.id }));
+		await flush(1500);
+		fireEvent.click(
+			screen.getByRole("button", { name: new RegExp(target.contact.name) }),
+		);
+		typeReply("First reply");
+		fireEvent.click(back());
+		fireEvent.click(screen.getByText(direct.contact.name));
+		expect.soft(composer().value).toBe("");
+		typeReply("Second reply");
+		fireEvent.click(back());
+		fireEvent.click(screen.getByText(target.contact.name));
+		expect(composer().value).toBe("First reply");
+		expectReadOnly();
+	});
+	it("shows only the matching pending draft as read-only context on mobile", async () => {
+		hub.state.mobile = true;
+		useInboxStore.setState({ drafts: {}, draftSeeds: {} });
+		serverDrafts[target.id] = [
+			pendingDraft(group.id, "Foreign draft"),
+			{ ...pendingDraft(target.id, "Old draft"), status: "accepted" },
+			pendingDraft(target.id, "Campaign suggestion"),
+		];
+		render(await page(), { reactStrictMode: true });
+		await flush(1500);
+		expect.soft(mobileDetail()?.textContent).toContain("Campaign suggestion");
+		expect(mobileDetail()?.textContent).not.toMatch(/Foreign draft|Old draft/);
+		expect(composer().value).toBe("");
+		expect.soft(useInboxStore.getState().getDraft(target.id)).toBe("");
+		expect.soft(send().disabled).toBe(true);
+		fireEvent.click(back());
+		fireEvent.click(screen.getByText(group.contact.name));
+		expect(mobileDetail()?.textContent).not.toContain("Campaign suggestion");
+		expectReadOnly();
+	});
+	it.each([
+		true,
+		false,
+	])("ignores an older mobile draft response (switch threads: %s)", async (switchThreads) => {
+		hub.state.mobile = true;
+		let release!: (drafts: readonly unknown[]) => void;
+		serverDrafts[target.id] = new Promise((resolve) => {
+			release = resolve;
+		});
+		render(await page());
+		await flush(1500);
+		expect(draftReads()).toContain(`/api/conversations/${target.id}/drafts`);
+		const current = switchThreads ? group : target;
+		serverDrafts[current.id] = [pendingDraft(current.id, "New suggestion")];
+		if (switchThreads) {
+			fireEvent.click(back());
+			fireEvent.click(screen.getByText(group.contact.name));
+		} else {
+			emit("onConversationUpdated", { conversationId: target.id });
+		}
+		await flush(2500);
+		expect(mobileDetail()?.textContent).toContain("New suggestion");
+		typeReply("Operator reply");
+		release([pendingDraft(target.id, "Delayed suggestion")]);
+		await flush(100);
+		expect(mobileDetail()?.textContent).toContain("New suggestion");
+		expect(mobileDetail()?.textContent).not.toContain("Delayed suggestion");
+		expect(composer().value).toBe("Operator reply");
+		expectReadOnly();
+	});
+	it.each([
+		"missing",
+		"mismatch",
+		"lookup failure",
+		"malformed",
+		"whitespace",
+		"start",
+	])("shows unavailable rather than another chat on %s", async (failure) => {
+		if (failure === "missing") lookup.mockResolvedValue(null);
+		if (failure === "mismatch") lookup.mockResolvedValue(group);
+		if (failure === "lookup failure")
+			lookup.mockRejectedValue(new Error("unavailable"));
+		const params = {
+			...link,
+			...(failure === "malformed" ? { conversation: "invalid" } : {}),
+			...(failure === "whitespace" ? { conversation: ` ${target.id}` } : {}),
+			...(failure === "start" ? { start: "1", contact: group.contact.id } : {}),
+		};
+		const { container } = render(await page(params));
+		await flush(500);
+		expect(draftReads()).toEqual([]);
+		expect(container.querySelector('[role="alert"]')?.textContent).toMatch(
+			/unavailable/i,
+		);
+		expect(container.textContent).not.toContain(group.contact.name);
+		expectReadOnly();
+	});
+	it.each([
+		true,
+		false,
+	])("retains ordinary Inbox behavior without the opt-in (mobile=%s)", async (mobile) => {
+		hub.state.mobile = mobile;
+		render(await page({ conversation: target.id }));
+		await flush(1500);
+		if (mobile)
+			expect(mobileDetail()?.classList.contains("translate-x-full")).toBe(true);
+		else expect(activeTab()).toContain(group.subject);
 	});
 });
 
