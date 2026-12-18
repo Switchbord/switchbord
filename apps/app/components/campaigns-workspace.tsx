@@ -65,6 +65,7 @@ import { formatDateTime } from "@/lib/format-date";
 import { hasWorkspaceFeatureAccess } from "@/lib/workspace-role-access";
 import { BroadcastComposer } from "./broadcast-composer";
 import { CampaignDeliveryAnalytics } from "./campaign-delivery-analytics";
+import { CampaignWavePanel } from "./campaign-wave";
 
 const formatDateTime_campaigns = (value: string | undefined) =>
 	value ? formatDateTime(value) : "Not scheduled";
@@ -650,6 +651,10 @@ export const CampaignsWorkspace = ({
 								</Alert>
 							) : null}
 
+							<CampaignWavePanel
+								campaignId={selectedCampaign.id}
+								key={selectedCampaign.id}
+							/>
 							<CampaignPreviewDrilldowns campaign={selectedCampaign} />
 
 							<div className="flex flex-col gap-4">
