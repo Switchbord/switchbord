@@ -1,5 +1,6 @@
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
+import type { Route } from "next";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { formatDateTime } from "@/lib/format-date";
@@ -23,7 +24,7 @@ export default async function RepliesPage({
 		},
 	).catch((error: unknown) => {
 		if (error instanceof Error && error.message === "unauthenticated")
-			redirect("/sign-in");
+			redirect("/sign-in" as Route);
 		notFound();
 	});
 	const { campaignId } = await params;
