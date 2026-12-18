@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.18.232 — 2026-12-18
+
+### Fixed
+
+- **Campaigns loads for workspaces with hundreds of campaigns.** The list and Performance page now request delivery totals per campaign instead of putting every campaign ID into one oversized request. This keeps empty drafts visible and preserves the existing totals.
+
 ## v0.18.231 — 2026-12-18
 
 ### Added
