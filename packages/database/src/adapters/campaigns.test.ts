@@ -4,8 +4,8 @@ import { computeRecipientSetHash } from "./campaign-safety-audits";
 import {
 	buildCampaignTemplateComponents,
 	dispatchCampaignInSupabase,
+	getCampaignByIdFromSupabase,
 	launchCampaignInSupabase,
-	listCampaignsFromSupabase,
 	mapCampaignRowToDomain,
 	materializeCampaignRecipientsInSupabase,
 	previewCampaignMaterializationInSupabase,
@@ -586,7 +586,7 @@ describe("campaign adapters", () => {
 		});
 	});
 
-	it("counts campaign reads from campaign recipient WhatsApp read statuses", async () => {
+	it("counts campaign reads across recipient pages for a single campaign", async () => {
 		const { admin } = createFakeAdmin({
 			campaigns: [campaignRow()],
 			templates: [baseTemplate],
@@ -620,17 +620,15 @@ describe("campaign adapters", () => {
 		});
 
 		await expect(
-			listCampaignsFromSupabase(admin as never, "ws-1"),
-		).resolves.toEqual([
-			expect.objectContaining({
-				id: "campaign-1",
-				queuedCount: 1,
-				sentCount: 1003,
-				deliveredCount: 1002,
-				readCount: 1001,
-				failedCount: 1,
-			}),
-		]);
+			getCampaignByIdFromSupabase(admin as never, "campaign-1", "ws-1"),
+		).resolves.toMatchObject({
+			id: "campaign-1",
+			queuedCount: 1,
+			sentCount: 1003,
+			deliveredCount: 1002,
+			readCount: 1001,
+			failedCount: 1,
+		});
 	});
 
 	it("applies launchConversationLabels to existing and dispatch-created conversations (BORD-856)", async () => {

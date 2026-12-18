@@ -2358,73 +2358,86 @@ export const executeCampaignResponseRouteInSupabase = async (
 	};
 };
 
+const CAMPAIGN_LIST_PAGE_SIZE = 1000;
+
+// Keep the default left embeds: drafts without recipients or a visible template
+// still belong in the list. Neither campaign nor template IDs go into the URL.
+const CAMPAIGN_LIST_SELECT = `
+	*,
+	template:templates!campaigns_template_id_fkey(workspace_id,name),
+	queued:campaign_recipients(count),
+	delivered:campaign_recipients(count),
+	read:campaign_recipients(count),
+	sent:campaign_recipients(count),
+	failed:campaign_recipients(count)
+`;
+
+const campaignListCount = (rows: unknown): number => {
+	// PostgREST returns [{ count: 0 }] for no matches, not a missing embed.
+	const count =
+		Array.isArray(rows) && rows.length === 1 ? asRecord(rows[0])?.count : null;
+	if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) {
+		throw new Error("list campaigns: invalid recipient count");
+	}
+	return count;
+};
+
 export const listCampaignsFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
 ): Promise<Campaign[]> => {
 	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
 		admin,
-		{
-			workspaceId,
-		},
+		{ workspaceId },
 	);
-	const campaignsResult = await admin
-		.from("campaigns")
-		.select("*")
-		.eq("workspace_id", resolvedWorkspaceId)
-		.order("updated_at", { ascending: false });
-	const campaignRows = expectData(
-		campaignsResult.data,
-		campaignsResult.error,
-		"list campaigns",
-	);
-
-	const templateIds = [
-		...new Set(
-			campaignRows
-				.map((campaign) => campaign.template_id)
-				.filter((value): value is string => typeof value === "string"),
-		),
-	];
-	const templateMap = new Map<string, string>();
-
-	if (templateIds.length > 0) {
-		const templatesResult = await admin
-			.from("templates")
-			.select("id, name")
-			.in("id", templateIds);
-		const templates = expectData(
-			templatesResult.data,
-			templatesResult.error,
-			"fetch campaign templates",
-		);
-		for (const template of templates) {
-			templateMap.set(template.id, template.name);
+	const campaigns: Campaign[] = [];
+	while (true) {
+		const offset = campaigns.length;
+		const { data, error } = await admin
+			.from("campaigns")
+			.select(CAMPAIGN_LIST_SELECT)
+			.eq("workspace_id", resolvedWorkspaceId)
+			.eq("template.workspace_id", resolvedWorkspaceId)
+			.eq("queued.workspace_id", resolvedWorkspaceId)
+			.eq("queued.status", "queued")
+			.eq("delivered.workspace_id", resolvedWorkspaceId)
+			.in("delivered.status", ["delivered", "read"])
+			.eq("read.workspace_id", resolvedWorkspaceId)
+			.eq("read.status", "read")
+			.eq("sent.workspace_id", resolvedWorkspaceId)
+			.in("sent.status", ["accepted", "sent", "delivered", "read"])
+			.eq("failed.workspace_id", resolvedWorkspaceId)
+			.eq("failed.status", "failed")
+			.order("updated_at", { ascending: false })
+			.order("id", { ascending: true })
+			.range(offset, offset + CAMPAIGN_LIST_PAGE_SIZE - 1);
+		const page = expectData(data, error, "list campaigns");
+		if (!Array.isArray(page) || page.length > CAMPAIGN_LIST_PAGE_SIZE) {
+			throw new Error("list campaigns: invalid page");
 		}
+		for (const campaign of page) {
+			if (
+				campaign?.workspace_id !== resolvedWorkspaceId ||
+				!nonEmptyString(campaign.id) ||
+				(campaign.template !== null &&
+					(campaign.template?.workspace_id !== resolvedWorkspaceId ||
+						typeof campaign.template.name !== "string"))
+			) {
+				throw new Error("list campaigns: invalid campaign or template");
+			}
+			campaigns.push(
+				mapCampaignRowToDomain(campaign, {
+					messageTemplate: campaign.template?.name,
+					queuedCount: campaignListCount(campaign.queued),
+					sentCount: campaignListCount(campaign.sent),
+					deliveredCount: campaignListCount(campaign.delivered),
+					readCount: campaignListCount(campaign.read),
+					failedCount: campaignListCount(campaign.failed),
+				}),
+			);
+		}
+		if (page.length < CAMPAIGN_LIST_PAGE_SIZE) return campaigns;
 	}
-
-	const campaignIds = campaignRows.map((campaign) => campaign.id);
-	const stats = await fetchCampaignRecipientStats(
-		admin,
-		resolvedWorkspaceId,
-		campaignIds,
-	);
-
-	return campaignRows.map((campaign) => {
-		const counts = stats.get(campaign.id) ?? emptyCampaignDeliveryCounts();
-
-		return mapCampaignRowToDomain(campaign, {
-			messageTemplate:
-				(campaign.template_id
-					? templateMap.get(campaign.template_id)
-					: undefined) ?? "Unmapped template",
-			queuedCount: counts.queued,
-			sentCount: counts.sent,
-			deliveredCount: counts.delivered,
-			readCount: counts.read,
-			failedCount: counts.failed,
-		});
-	});
 };
 
 export const getCampaignByIdFromSupabase = async (
