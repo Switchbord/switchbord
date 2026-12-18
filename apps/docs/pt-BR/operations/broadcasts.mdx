@@ -1,54 +1,60 @@
 ---
-title: Broadcast Engine
-description: Agendamento e gerenciamento de campanhas de WhatsApp em massa com precisão de audiência.
+title: Lista de verificação do envio
+description: Prepare o público no WhatsApp, confira os destinatários e a prévia, teste separadamente e verifique os resultados antes de liberar outro lote.
 ---
 
-O Broadcast Engine foi projetado para entrega de mensagens em alto volume. Seja enviando uma newsletter semanal ou uma notificação de promoção-relâmpago, o engine oferece as ferramentas para gerenciar distribuição em grande escala com confiança.
+Se quiser apenas revisar, pare em **Preview**. Salvar e adicionar os destinatários altera o rascunho, mas não envia mensagens. Defina quem autoriza cada envio e quem acompanha as respostas e os pedidos de descadastramento na [caixa de entrada](/pt-BR/features/inbox).
 
-## Criação de Campanha
+## Prepare o público
 
-Construir um broadcast segue um fluxo de trabalho simplificado para garantir precisão e conformidade.
+1. Confira o espaço de trabalho, a lista de origem, os destinatários previstos e as exclusões. Para um CSV, [importe os contatos](/pt-BR/features/contacts-import) separadamente e confira o mapeamento dos campos e a tag aplicada. O formulário não permite selecionar um arquivo ou uma importação.
+2. Verifique o [consentimento e a aprovação do modelo](/pt-BR/features/campaigns#consentimento-e-modelos). Exclua quem não deu consentimento claro, pediu para não receber mensagens ou cancelou a inscrição. Exclua também contatos removidos ou com pedido de exclusão e números inválidos. Confira envios recentes, lotes anteriores e outros rascunhos já preparados, comparando tanto os contatos quanto os números normalizados.
+3. Registre a quantidade de linhas na origem, as exclusões por motivo e os destinatários únicos restantes. Resolva as sobreposições antes de prosseguir. Não há um intervalo garantido que impeça envios repetidos.
 
-### 1. Seleção de Audiência
-Selecione destinatários do seu banco de contatos usando:
-- **Tags**: Direcione segmentos específicos como `vip-customers` ou `beta-testers`.
-- **Listas Importadas**: Use contatos de uma importação de CSV recente.
-- **Filtros**: Combine critérios (ex.: "Tag = 'Newsletter' AND Region = 'UK'").
+**Antes de um teste ou de cada lote**, peça a um operador autorizado que confirme se cada destino real no WhatsApp pertence à pessoa prevista que deu consentimento. A prévia mostra o telefone do contato (`phone_e164`), mas o envio dá preferência ao ID do WhatsApp (`wa_id`), quando disponível. Alterar o telefone não atualiza necessariamente o ID. O limite de um destinatário não comprova o destino. Pare se os dados não coincidirem ou se não for possível verificar o destino.
 
-### 2. Preview de Audiência
-Antes de enviar, a ferramenta de **Preview de Audiência** mostra uma amostra dos destinatários. Isso ajuda a verificar se seus mapeamentos de variáveis (como `{{name}}`) estão trazendo dados corretamente dos registros de contato.
+## Crie e revise o rascunho
 
-### 3. Configuração de Template
-Selecione um template aprovado e mapeie variáveis para campos de contato. O preview atualizará dinamicamente para mostrar como a mensagem aparece para a amostra de audiência selecionada.
+1. Em **Campaign runs**, escolha **New campaign draft**. Use um **Campaign name** diferente para cada teste ou lote. O formulário não permite escolher o remetente: usa o primeiro canal do WhatsApp Cloud criado no espaço de trabalho. Se não puder confirmar o número e a conta de envio, pare.
+2. Em **Message template**, confira o nome exato, o idioma e o status. A lista pode estar incompleta e incluir modelos não aprovados. Para um cabeçalho com imagem, use **Choose image** para selecionar um JPEG ou PNG do espaço de trabalho. O formulário fornece um único parâmetro no corpo, o primeiro nome, com `cliente` como alternativa. As ações para as respostas são predefinidas, não específicas para cada modelo. Pare se os parâmetros, a alternativa, os botões ou a ação de descadastramento não corresponderem ao esperado.
+3. Escolha uma tag de contato existente em **Audience tags** ou use **Add filter** em **Audience segment**. Se escolher várias tags, basta uma delas para incluir o contato. Os filtros do segmento substituem a seleção separada de tags. Deixar ambos em branco seleciona **todos os contatos**. Defina **Maximum recipients** como o limite autorizado; esse valor não seleciona um subconjunto.
+4. Selecione **Save draft** e confira se aparece **Draft saved**. Em seguida, escolha **Materialize** para adicionar os destinatários à campanha. Repetir a etapa não apaga as linhas anteriores.
+5. Selecione **Preview**. Confira nomes, números, idiomas, consentimento e o texto final na amostra. A amostra não comprova que a lista está completa nem que todos deram consentimento.
 
-## Agendamento e Envio
+## Confira as contagens
 
-O Broadcast Engine suporta tanto entrega imediata quanto planejada.
+Compare cada contagem com a origem. Não some as colunas.
 
-### Seletor de Agendamento
-- **Enviar Agora**: Disparo imediato para o fan-out engine.
-- **Envio Agendado**: Selecione uma data e hora específicas no futuro.
-- **Consciência de Timezone**: Escolha entre enviar em um horário UTC fixo ou no horário local do destinatário (requer dados de timezone do contato).
+- **Eligible** conta as novas linhas adicionadas na preparação. Na prévia, conta os contatos que passam nas verificações atuais, inclusive os já adicionados.
+- **Suppressed** conta os contatos marcados como descadastrados ou com inscrição cancelada. Um valor zero não comprova que todos deram consentimento.
+- **Duplicates** pode incluir os contatos que você acabou de adicionar à campanha. Não verifica se o mesmo número aparece em outras campanhas.
+- **Queued** é uma projeção na prévia e pode incluir contatos ainda não adicionados. O formulário bloqueia o envio se esse valor for zero ou exceder o limite, ou se **Invalid** for diferente de zero. Resolva a causa em vez de aumentar o limite.
 
-### Fan-out Engine
-Nosso fan-out engine proprietário gerencia a entrega em escala:
-- **Rate Limiting**: Respeita automaticamente os limites atuais do tier de mensagens do seu WABA.
-- **Gerenciamento de Fila**: Prioriza mensagens para garantir entrega pontual mesmo durante picos de tráfego.
-- **Monitoramento de Throughput**: Rastreamento em tempo real das taxas de sucesso de envio.
+<Warning>
+  Ao iniciar o envio, o sistema avalia o público de novo e pode adicionar destinatários. Um total idêntico não garante que as pessoas e o conteúdo sejam os mesmos da revisão. Não prossiga se não puder conferir cada destinatário, se a origem mudar ou se restar alguma dúvida. Peça ao proprietário do espaço de trabalho que verifique a lista completa e a [auditoria de segurança](/pt-BR/operations/campaign-safety-preflight), quando exigida.
+</Warning>
 
-## Analytics e Relatórios
+## Teste individual
 
-Depois que um broadcast está no ar, monitore o desempenho no dashboard:
-- **Taxa de Entrega**: Percentual de mensagens aceitas com sucesso pelo WhatsApp.
-- **Taxa de Leitura**: Percentual de mensagens entregues que foram abertas.
-- **Taxa de Cliques**: Engajamento com botões ou links.
-- **Rastreamento de Conversão**: Sucesso em relação às metas de campanha predefinidas.
-- **Uso e Custo Meta**: Settings → Usage entrega estimativas de custo Meta por template entregue, tráfego em janela de serviço gratuita e atribuição de gasto por campanha nas janelas de 7 dias, 30 dias e mês até a data.
+O formulário não tem um modo de envio exclusivo para testes. Para um teste real com autorização separada, prepare uma **campanha distinta** com uma tag exclusiva para uma única pessoa da equipe que tenha dado consentimento. Defina o limite como um e confira se a única pessoa na fila é quem fará o teste. Nunca use uma lista de clientes com um limite menor como teste.
 
-Veja [Monitor de Uso e Custo Meta](/pt-BR/operations/meta-usage-cost-monitor) para o modelo de estimativa e ressalvas.
+Aplique ao teste as verificações de envio abaixo. Confira se a confirmação de entrega corresponde à mensagem de teste. Peça à pessoa que confirme no aparelho o remetente, o idioma, o texto, a imagem, os links e os botões. Verifique o destino das respostas na caixa de entrada e o registro do pedido de descadastramento. Exclua quem fez o teste dos lotes de clientes. Se o remetente, o modelo, a mídia, as variáveis ou o encaminhamento mudarem, repita a revisão e obtenha nova autorização para o teste.
 
-## Medidas de Segurança
+## Envio por lotes
 
-- **Deduplicação**: Previne automaticamente o envio do mesmo broadcast para um contato múltiplas vezes dentro de uma janela de 12 horas.
-- **Tratamento de Opt-out**: Exclui automaticamente contatos que usaram o botão "Opt-out" em mensagens de marketing anteriores.
-- **Preflight de Segurança (opt-in)**: Um workspace pode exigir que um preflight `campaign_safety_audits` seja aprovado antes de uma campanha ser autorizada a ser lançada — uma escada de severidade de hard-block bloqueia o lançamento, e uma verificação de hash do conjunto de destinatários recusa o lançamento se os destinatários mudaram desde a execução do audit. Veja [Preflight de Segurança de Campanha](/pt-BR/operations/campaign-safety-preflight) para o modelo completo de gate e formato de dados.
+Somente o proprietário ou um administrador do espaço de trabalho pode iniciar o envio pelo formulário. Após um teste bem-sucedido, revise um primeiro lote pequeno e separado. Confira de novo o consentimento, as exclusões e a quantidade exata de destinatários na fila em relação à lista autorizada. Em caso de dúvida, mantenha a campanha como rascunho.
+
+Apenas para o teste ou lote autorizado naquele momento, marque a caixa de aprovação, digite `LAUNCH` e selecione **Launch** uma única vez. A solicitação vale para todo o público na fila, não para a amostra. Não use **Start** ou **Start campaign** como atalho. Confira os resultados antes de autorizar o próximo lote, sem sobreposições.
+
+## Antes de tentar novamente
+
+Atualize a lista de campanhas e selecione a campanha em questão. Recarregar a página, usar **Hide composer** ou **Discard local draft state** pode limpar o formulário sem apagar o rascunho salvo. A lista não permite restaurar a prévia.
+
+| O que aparece | O que fazer |
+| --- | --- |
+| Público desconhecido, rascunho antigo ou **Partial send detected** | Não presuma que o público inclui todos os contatos nem reinicie o envio. Peça ao proprietário que verifique quem foi incluído e quem pode já ter recebido uma mensagem. |
+| Tempo esgotado, confirmação ausente, contagens inesperadas ou status **Running** sem progresso | Suspenda os próximos lotes. Não recrie, reinicie ou agende uma campanha substituta. Peça ao proprietário que verifique as tarefas pendentes e associe cada destinatário à mensagem de saída, à referência do provedor e ao status mais recente. Sem esse vínculo o resultado é incerto. |
+| **Sent**, **Delivered** ou **Failed** | **Sent** inclui registros locais `accepted`, mesmo antes da aceitação pelo provedor. **Delivered** inclui `read` e se sobrepõe a **Sent**. Investigue cada falha: ela não autoriza por si só um novo envio. |
+| **Completed** ou zero leituras ou cliques | A lista também agrupa campanhas com falha, canceladas e arquivadas em **Completed**. Leituras e cliques podem aparecer como zero quando faltam detalhes. Esses dados não comprovam o resultado final. |
+
+Se precisar interromper um envio em andamento, avise o responsável imediatamente. Suspender o próximo lote não cancela tarefas que já estão na fila nem retira mensagens. Considere uma nova tentativa, com autorização separada, apenas após confirmar que não houve envio, que não há tarefas pendentes e que cada destinatário continua elegível.
