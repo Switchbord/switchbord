@@ -1388,6 +1388,328 @@ describe("inbox client fetches (frontend audit #2, #7, #8)", {
 		expect(m.fetches.other["/api/conversations/:id/labels"]).toBe(1);
 	});
 
+	describe("desktop attachment isolation (BORD-1163)", () => {
+		const pdf = (name: string) =>
+			new File([name], name, { type: "application/pdf" });
+		const picker = () => {
+			const input = document.getElementById("inbox-attachment-upload");
+			if (!input) throw new Error("attachment picker missing");
+			return input;
+		};
+		const pick = (file: File, input = picker()) =>
+			fireEvent.change(input, { target: { files: [file] } });
+		const type = (value: string) =>
+			fireEvent.change(composerElement(), { target: { value } });
+		const labels = messages.inbox.workspace.composer;
+		const send = () => screen.getByText(labels.sendAttachment);
+		const a = `/api/inbox/conversations/${convId(0)}`;
+		const b = `/api/inbox/conversations/${convId(1)}`;
+		const uploaded = {
+			filename: "a.pdf",
+			mediaType: "document",
+			publicUrl: "/synthetic/a.pdf",
+		};
+
+		// Hold each attachment/message POST independently. All other requests
+		// continue through mountInbox's synthetic transport, never the network.
+		const mountWithPosts = async () => {
+			useInboxStore.setState({ drafts: {}, draftSeeds: {} });
+			await mountInbox({ count: 2 });
+			const inboxFetch = fetch;
+			const posts: {
+				url: string;
+				body: unknown;
+				resolve: (response: Response) => void;
+				reject: (error: Error) => void;
+			}[] = [];
+			vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+				if (init?.method !== "POST" || !/\/(attachments|messages)$/.test(url)) {
+					return inboxFetch(url, init);
+				}
+				const body =
+					init.body instanceof FormData
+						? init.body.get("file")
+						: JSON.parse(String(init.body));
+				return new Promise<Response>((resolve, reject) =>
+					posts.push({ url, body, resolve, reject }),
+				);
+			});
+			const settle = async (index: number, body: unknown, status = 200) => {
+				await act(async () => {
+					posts[index].resolve(new Response(JSON.stringify(body), { status }));
+				});
+			};
+			return { posts, settle };
+		};
+
+		it.each([
+			"picker",
+			"drop",
+			"paste",
+		])("does not preview or submit A's %s file on B", async (source) => {
+			const { posts } = await mountWithPosts();
+			const file = pdf("a.pdf");
+			if (source === "picker") pick(file);
+			if (source === "drop")
+				fireEvent.drop(composerElement(), { dataTransfer: { files: [file] } });
+			if (source === "paste")
+				fireEvent.paste(composerElement(), {
+					clipboardData: { items: [{ kind: "file", getAsFile: () => file }] },
+				});
+			expect(screen.getByText(file.name)).toBeDefined();
+			expect(send().hasAttribute("disabled")).toBe(false);
+			openConversation(convId(1));
+			expect.soft(screen.queryByText(file.name)).toBeNull();
+			expect.soft(composerElement().placeholder).toBe(labels.placeholder);
+			expect.soft(screen.queryByText(labels.sendAttachment)).toBeNull();
+			fireEvent.keyDown(composerElement(), { key: "Enter" });
+			expect(posts).toEqual([]);
+		});
+
+		it("ignores a file picker opened on A that returns after switching to B", async () => {
+			await mountWithPosts();
+			const oldInput = picker();
+			openConversation(convId(1));
+			pick(pdf("b.pdf"));
+			pick(pdf("a.pdf"), oldInput);
+			expect(screen.queryByText("a.pdf")).toBeNull();
+			expect(screen.getByText("b.pdf")).toBeDefined();
+		});
+
+		it("ignores a stale removal after staging a replacement", async () => {
+			await mountWithPosts();
+			pick(pdf("a.pdf"));
+			const remove = screen
+				.getByText("a.pdf")
+				.parentElement?.querySelector("button");
+			if (!remove) throw new Error("attachment remove button missing");
+			act(() => {
+				pick(pdf("replacement.pdf"));
+				fireEvent.click(remove);
+			});
+			expect(screen.queryByText("replacement.pdf")).not.toBeNull();
+		});
+
+		it("rejects a stale send click between selecting B and rendering B", async () => {
+			const { posts } = await mountWithPosts();
+			pick(pdf("a.pdf"));
+			const button = send();
+			act(() => {
+				openConversation(convId(1));
+				fireEvent.click(button);
+			});
+			expect(posts).toEqual([]);
+		});
+
+		it("does not unlock B's own pending send when A's upload fails", async () => {
+			const { posts, settle } = await mountWithPosts();
+			pick(pdf("a.pdf"));
+			fireEvent.click(send());
+			openConversation(convId(1));
+			const file = pdf("b.pdf");
+			pick(file);
+			fireEvent.keyDown(composerElement(), { key: "Enter" });
+			expect(posts.map((p) => p.url)).toEqual([
+				`${a}/attachments`,
+				`${b}/attachments`,
+			]);
+			expect(posts[1].body).toBe(file);
+			await settle(0, { error: "A upload failed" }, 400);
+			expect(screen.queryByText("A upload failed")).toBeNull();
+			expect(screen.getByText(labels.uploading).hasAttribute("disabled")).toBe(
+				true,
+			);
+			await settle(1, {
+				...uploaded,
+				filename: file.name,
+				publicUrl: "/synthetic/b.pdf",
+			});
+			expect(posts[2].url).toBe(`${b}/messages`);
+			await settle(2, {});
+			expect(composerElement().placeholder).toBe(labels.placeholder);
+		});
+
+		it("keeps a submitted upload and its caption addressed to A without clearing B on success", async () => {
+			const { posts, settle } = await mountWithPosts();
+			const file = pdf("a.pdf");
+			pick(file);
+			type("caption A");
+			fireEvent.keyDown(composerElement(), { key: "Enter" });
+			expect(posts[0].body).toBe(file);
+			openConversation(convId(1));
+			pick(pdf("b.pdf"));
+			type("caption B");
+			await settle(0, uploaded);
+			expect(posts.map((p) => p.url)).toEqual([
+				`${a}/attachments`,
+				`${a}/messages`,
+			]);
+			expect(posts[1].body).toMatchObject({
+				sendMode: "media",
+				body: "caption A",
+				mediaCaption: "caption A",
+				mediaUrl: uploaded.publicUrl,
+				mediaFilename: uploaded.filename,
+				mediaType: uploaded.mediaType,
+				clientMessageId: expect.any(String),
+			});
+			await settle(1, {});
+			expect(composerElement().value).toBe("caption B");
+			expect(screen.getByText("b.pdf")).toBeDefined();
+			expect(send().hasAttribute("disabled")).toBe(false);
+		});
+
+		it("does not restore A's caption or show its dispatch error on B", async () => {
+			const { settle } = await mountWithPosts();
+			pick(pdf("a.pdf"));
+			type("caption A");
+			fireEvent.click(send());
+			await settle(0, uploaded);
+			expect(composerElement().value).toBe("");
+			openConversation(convId(1));
+			pick(pdf("b.pdf"));
+			type("caption B");
+			await settle(1, { hint: "A dispatch failed" }, 400);
+			expect.soft(composerElement().value).toBe("caption B");
+			expect(screen.getByText("b.pdf")).toBeDefined();
+			expect(screen.queryByText("A dispatch failed")).toBeNull();
+			openConversation(convId(0));
+			expect(composerElement().value).toBe("caption A");
+			expect(screen.getByText("A dispatch failed")).toBeDefined();
+		});
+
+		it("does not clear a replacement selection even when the same File is reselected", async () => {
+			const { settle } = await mountWithPosts();
+			const file = pdf("a.pdf");
+			pick(file);
+			fireEvent.click(send());
+			pick(file);
+			type("replacement caption");
+			await settle(0, uploaded);
+			await settle(1, {});
+			expect(composerElement().value).toBe("replacement caption");
+			expect(send().hasAttribute("disabled")).toBe(false);
+		});
+
+		it("retains the original file, caption and retry error on same-thread failure only", async () => {
+			const { settle } = await mountWithPosts();
+			pick(pdf("a.pdf"));
+			type("caption A");
+			fireEvent.click(send());
+			await settle(0, uploaded);
+			await settle(1, { hint: "A dispatch failed" }, 400);
+			expect(composerElement().value).toBe("caption A");
+			expect(send().hasAttribute("disabled")).toBe(false);
+			expect(screen.getByText("A dispatch failed")).toBeDefined();
+			openConversation(convId(1));
+			expect(screen.queryByText("A dispatch failed")).toBeNull();
+		});
+
+		it.each([
+			"",
+			"B caption",
+		])("does not apply a final caption edit on A to B (%s)", async (previous) => {
+			const { posts, settle } = await mountWithPosts();
+			openConversation(convId(1));
+			pick(pdf("b.pdf"));
+			if (previous) type(previous);
+			openConversation(convId(0));
+			pick(pdf("a.pdf"));
+			type("A caption");
+			const old = composerElement();
+			act(() => {
+				openConversation(convId(1));
+				fireEvent.input(old, { target: { value: "A caption!" } });
+			});
+			expect.soft(composerElement().value).toBe(previous);
+			fireEvent.click(send());
+			await settle(0, {
+				...uploaded,
+				filename: "b.pdf",
+				publicUrl: "/synthetic/b.pdf",
+			});
+			expect(posts[1].url).toBe(`${b}/messages`);
+			expect(posts[1].body).toMatchObject({ body: previous });
+			if (previous)
+				expect(posts[1].body).toMatchObject({ mediaCaption: previous });
+			else expect(posts[1].body).not.toHaveProperty("mediaCaption");
+			await settle(1, {});
+		});
+
+		it.each([
+			"batch",
+			"batch-switch",
+			"switch",
+		])("rejects stale or busy keyboard submits (%s)", async (scenario) => {
+			const { posts } = await mountWithPosts();
+			openConversation(convId(1));
+			type("B draft");
+			openConversation(convId(0));
+			type("A draft");
+			const old = composerElement();
+			const batch = scenario !== "switch";
+			if (batch) {
+				fireEvent.drop(old, {
+					dataTransfer: { files: [pdf("a1.pdf"), pdf("a2.pdf")] },
+				});
+				expect(posts[0].body).toMatchObject({
+					body: "A draft",
+					sendMode: "freeform",
+				});
+			}
+			act(() => {
+				if (scenario !== "batch") openConversation(convId(1));
+				fireEvent.keyDown(old, { key: "Enter" });
+			});
+			await flush(10);
+			expect
+				.soft(composerElement().value)
+				.toBe(scenario === "batch" ? "A draft" : "B draft");
+			expect(posts.map((p) => p.url)).toEqual(batch ? [`${a}/messages`] : []);
+		});
+
+		it.each([
+			"",
+			"new edit",
+		])("restores only the untouched original caption on network rejection (%s)", async (edit) => {
+			const { posts, settle } = await mountWithPosts();
+			pick(pdf("a.pdf"));
+			type("A caption");
+			fireEvent.click(send());
+			await settle(0, uploaded);
+			if (edit) type(edit);
+			openConversation(convId(1));
+			type("B draft");
+			await act(async () => posts[1].reject(new Error("Offline")));
+			expect(composerElement().value).toBe("B draft");
+			expect(screen.queryByText("Offline")).toBeNull();
+			openConversation(convId(0));
+			expect(composerElement().value).toBe(edit || "A caption");
+			expect(screen.getByText("Offline")).toBeDefined();
+			expect(posts).toHaveLength(2);
+		});
+
+		it("finishes an already submitted batch on A without reporting its failures on B", async () => {
+			const { posts, settle } = await mountWithPosts();
+			fireEvent.drop(composerElement(), {
+				dataTransfer: { files: [pdf("one.pdf"), pdf("a.pdf")] },
+			});
+			openConversation(convId(1));
+			pick(pdf("b.pdf"));
+			await settle(0, { error: "upload failed" }, 400);
+			await flush(200);
+			await settle(1, uploaded);
+			await settle(2, {});
+			expect(posts.map((p) => p.url)).toEqual([
+				`${a}/attachments`,
+				`${a}/attachments`,
+				`${a}/messages`,
+			]);
+			expect(screen.getByText("b.pdf")).toBeDefined();
+			expect(screen.queryByText(/attachments failed to send/)).toBeNull();
+		});
+	});
+
 	it("#7 the pending draft is written on conversation switch, without waiting for the debounce", async () => {
 		const { conversations } = await mountInbox();
 		const open = conversations[0];

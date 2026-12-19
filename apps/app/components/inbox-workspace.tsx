@@ -706,9 +706,16 @@ export const InboxWorkspace = ({
 	const draft = useInboxStore((state) =>
 		selectedId ? (state.drafts[selectedId] ?? "") : "",
 	);
+	// A row click changes the ref before the old textarea unmounts. Events
+	// from that render must never be redirected to the incoming chat.
+	const isRenderedChat = useCallback(
+		() =>
+			Boolean(selectedId) && selectedConversationIdRef.current === selectedId,
+		[selectedId],
+	);
 	const setDraft = (text: string) => {
-		const cid = selectedConversationIdRef.current;
-		if (!cid) return;
+		if (!isRenderedChat()) return;
+		const cid = selectedId;
 		const seed = getDraftSeed(cid);
 		if (!text.trim() || (seed && text !== seed.body)) {
 			clearDraftSeed(cid);
@@ -1209,8 +1216,49 @@ export const InboxWorkspace = ({
 		const components = templateComponentsCache[selectedTemplateId];
 		return components ? { ...base, components } : base;
 	}, [selectedTemplateId, inboxTemplates, templateComponentsCache]);
-	const [attachedFile, setAttachedFile] = useState<File | null>(null);
-	const [isUploading, setIsUploading] = useState(false);
+	// BORD-1163: the file, busy state and retry error belong to one selection
+	// in one chat. Never persist File objects in the text draft store.
+	type ComposerAttachment = {
+		readonly selection: { readonly file: File; readonly key: number } | null;
+		readonly uploading?: boolean;
+		readonly error?: string;
+	};
+	const [attachmentsByChat, setAttachmentsByChat] = useState(
+		() => new Map<string, ComposerAttachment>(),
+	);
+	const attachmentsRef = useRef(attachmentsByChat);
+	const attachmentSequence = useRef(0);
+	const updateAttachment = useCallback(
+		(conversationId: string, value: ComposerAttachment | null) => {
+			const next = new Map(attachmentsRef.current);
+			if (value) next.set(conversationId, value);
+			else next.delete(conversationId);
+			// Invalidate stale callbacks synchronously, before React commits.
+			attachmentsRef.current = next;
+			setAttachmentsByChat(next);
+		},
+		[],
+	);
+	const attachment = attachmentsByChat.get(selectedId);
+	const selection = attachment?.selection ?? null; // batches have no staged file
+	const attachedFile = selection?.file ?? null;
+	// Retire the native picker and buttons even when reselecting the same File.
+	const attachmentKey = `${selectedId}:${selection?.key ?? ""}`;
+	const isUploading = attachment?.uploading ?? false;
+	// The live conversation ref is a veto, never the recipient of a captured file.
+	const isCurrentSelection = useCallback(
+		() =>
+			isRenderedChat() && attachmentsRef.current.get(selectedId) === attachment,
+		[selectedId, attachment, isRenderedChat],
+	);
+	const setAttachedFile = (file: File | null) => {
+		if (!isCurrentSelection()) return;
+		attachmentSequence.current += 1;
+		updateAttachment(
+			selectedId,
+			file && { selection: { file, key: attachmentSequence.current } },
+		);
+	};
 	// BORD-345: drag-drop overlay visibility
 	const [isDragOver, setIsDragOver] = useState(false);
 	const [_attachmentWarning, setAttachmentWarning] = useState<string | null>(
@@ -2021,7 +2069,8 @@ export const InboxWorkspace = ({
 	);
 	const visibleSendErrors = getVisiblePendingSendErrors({
 		failedSends: selectedFailedSends,
-		statusError: selectedConversation?.draftError ?? sendError,
+		statusError:
+			selectedConversation?.draftError ?? sendError ?? attachment?.error,
 	});
 
 	// BORD-326: Publish inbox / conversation context to Margaret so the
@@ -3628,8 +3677,8 @@ export const InboxWorkspace = ({
 	]);
 
 	const clearComposer = useCallback(() => {
-		const conversationId = selectedConversationIdRef.current;
-		if (!conversationId) return;
+		if (!isRenderedChat()) return;
+		const conversationId = selectedId;
 		editSeededDraftIdRef.current[conversationId] = null;
 		editSeededDraftContentRef.current[conversationId] = null;
 		clearDraftSeed(conversationId);
@@ -3637,7 +3686,13 @@ export const InboxWorkspace = ({
 		clearComposerAmber();
 		setStagedReply(null);
 		setDraftWithMeInlineError(null);
-	}, [clearComposerAmber, clearDraft, clearDraftSeed]);
+	}, [
+		selectedId,
+		isRenderedChat,
+		clearComposerAmber,
+		clearDraft,
+		clearDraftSeed,
+	]);
 
 	const enqueuePendingSend = useCallback(
 		(request: PendingSendRequest) => {
@@ -3789,9 +3844,14 @@ export const InboxWorkspace = ({
 
 	const sendDraft = useCallback(
 		async (mode: "freeform" | "template") => {
-			const selectedConversationId = selectedConversationIdRef.current;
+			const selectedConversationId = selectedId;
 			const trimmedDraft = draft.trim();
-			if (!selectedConversationId || !trimmedDraft) {
+			if (
+				!isCurrentSelection() ||
+				isUploading ||
+				!trimmedDraft ||
+				getDraft(selectedConversationId) !== draft
+			) {
 				return;
 			}
 			const seededDraftId =
@@ -3878,6 +3938,10 @@ export const InboxWorkspace = ({
 		},
 		[
 			draft,
+			selectedId,
+			isCurrentSelection,
+			isUploading,
+			getDraft,
 			selectedPendingDrafts,
 			inboxTemplates,
 			isWebsiteWidgetConversation,
@@ -3902,10 +3966,8 @@ export const InboxWorkspace = ({
 				headerImageUrl?: string;
 			},
 		) => {
-			const selectedConversationId = selectedConversationIdRef.current;
-			if (!selectedConversationId) {
-				return;
-			}
+			if (!isCurrentSelection() || isUploading) return;
+			const selectedConversationId = selectedId;
 
 			const selectedTemplate =
 				selectedTemplateId !== NO_TEMPLATE_VALUE
@@ -3956,6 +4018,9 @@ export const InboxWorkspace = ({
 			clearComposerAmber();
 		},
 		[
+			selectedId,
+			isCurrentSelection,
+			isUploading,
 			selectedTemplateId,
 			inboxTemplates,
 			isWebsiteWidgetConversation,
@@ -3967,19 +4032,45 @@ export const InboxWorkspace = ({
 	);
 
 	// ── Send attachment (media message) ─────────────────────────────────────
-	const sendAttachment = useCallback(async () => {
-		const selectedConversationId = selectedConversationIdRef.current;
-		if (!selectedConversationId || !attachedFile || isUploading) {
-			return;
-		}
+	const beginAttachmentSend = useCallback(() => {
+		if (!isCurrentSelection() || isUploading) return;
 		if (isWebsiteWidgetConversation) {
-			setSendError("Attachments are WhatsApp-only for now.");
+			updateAttachment(selectedId, {
+				selection,
+				error: "Attachments are WhatsApp-only for now.",
+			});
 			return;
 		}
 
 		setSendError(null);
-		setIsUploading(true);
-		setIsRefreshingConversation(true);
+		const pending = { selection, uploading: true };
+		updateAttachment(selectedId, pending);
+		const isCurrent = () => attachmentsRef.current.get(selectedId) === pending;
+		return {
+			conversationId: selectedId,
+			isCurrent,
+			finish(error?: string) {
+				if (!isCurrent()) return;
+				updateAttachment(
+					selectedId,
+					error === undefined ? null : { selection, error },
+				);
+			},
+		};
+	}, [
+		selectedId,
+		isCurrentSelection,
+		selection,
+		isUploading,
+		isWebsiteWidgetConversation,
+		updateAttachment,
+	]);
+
+	const sendAttachment = useCallback(async () => {
+		if (!attachedFile) return;
+		const send = beginAttachmentSend();
+		if (!send) return;
+		const selectedConversationId = send.conversationId;
 
 		try {
 			// 1. Upload the file
@@ -4047,38 +4138,44 @@ export const InboxWorkspace = ({
 				}),
 			);
 			const captionAtSend = draft.trim();
-			clearDraft(selectedConversationId);
+			const clearedCaption =
+				send.isCurrent() && getDraft(selectedConversationId) === draft;
+			if (clearedCaption) clearDraft(selectedConversationId);
 
-			// 3. Dispatch via messages API
-			const sendRes = await fetch(
-				`/api/inbox/conversations/${selectedConversationId}/messages`,
-				{
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({
-						body: captionAtSend || "",
-						sendMode: "media",
-						clientMessageId: localMessageId,
-						mediaUrl: uploadData.publicUrl,
-						mediaType: uploadData.mediaType,
-						mediaFilename: uploadData.filename,
-						...(captionAtSend ? { mediaCaption: captionAtSend } : {}),
-					}),
-				},
-			);
-			if (!sendRes.ok) {
-				const errData = (await sendRes.json().catch(() => ({}))) as {
-					error?: string;
-					reason?: string;
-					hint?: string;
-				};
-				// Prefer the human-readable hint, then reason, then error code.
-				const displayMessage =
-					errData.hint ??
-					errData.reason ??
-					errData.error ??
-					t("errors.sendFailedWithStatus", { status: sendRes.status });
-				// Rollback
+			// Both HTTP failures and transport rejection need the same local rollback.
+			try {
+				const sendRes = await fetch(
+					`/api/inbox/conversations/${selectedConversationId}/messages`,
+					{
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({
+							body: captionAtSend || "",
+							sendMode: "media",
+							clientMessageId: localMessageId,
+							mediaUrl: uploadData.publicUrl,
+							mediaType: uploadData.mediaType,
+							mediaFilename: uploadData.filename,
+							...(captionAtSend ? { mediaCaption: captionAtSend } : {}),
+						}),
+					},
+				);
+				if (!sendRes.ok) {
+					const errData = (await sendRes.json().catch(() => ({}))) as {
+						error?: string;
+						reason?: string;
+						hint?: string;
+					};
+					// Prefer the human-readable hint, then reason, then error code.
+					const displayMessage =
+						errData.hint ??
+						errData.reason ??
+						errData.error ??
+						t("errors.sendFailedWithStatus", { status: sendRes.status });
+					throw new Error(displayMessage);
+				}
+			} catch (error) {
+				// Roll back the optimistic bubble only in the originating thread.
 				setLocalConversations((current) =>
 					current.map((conversation) => {
 						if (conversation.id !== selectedConversationId) return conversation;
@@ -4095,27 +4192,32 @@ export const InboxWorkspace = ({
 						};
 					}),
 				);
-				if (captionAtSend) setDraft(captionAtSend);
-				throw new Error(displayMessage);
+				if (
+					clearedCaption &&
+					captionAtSend &&
+					send.isCurrent() &&
+					!getDraft(selectedConversationId)
+				) {
+					storeDraft(selectedConversationId, captionAtSend);
+				}
+				throw error;
 			}
 
-			setAttachedFile(null);
+			send.finish();
 			await refreshConversations([selectedConversationId]);
 		} catch (error) {
-			setSendError(
+			send.finish(
 				error instanceof Error
 					? error.message
 					: t("errors.failedToSendAttachment"),
 			);
-		} finally {
-			setIsUploading(false);
-			setIsRefreshingConversation(false);
 		}
 	}, [
 		attachedFile,
+		beginAttachmentSend,
 		draft,
-		isUploading,
-		isWebsiteWidgetConversation,
+		getDraft,
+		storeDraft,
 		clearDraft,
 		refreshConversations,
 		currentOperator?.name,
@@ -4130,16 +4232,10 @@ export const InboxWorkspace = ({
 	// A 150 ms gap between calls avoids Meta rate-limit bursts.
 	const sendBatchFiles = useCallback(
 		async (files: readonly File[]) => {
-			const cid = selectedConversationIdRef.current;
-			if (!cid || files.length === 0 || isUploading) return;
-			if (isWebsiteWidgetConversation) {
-				setSendError("Attachments are WhatsApp-only for now.");
-				return;
-			}
-
-			setSendError(null);
-			setIsUploading(true);
-			setIsRefreshingConversation(true);
+			if (files.length === 0) return;
+			const send = beginAttachmentSend();
+			if (!send) return;
+			const cid = send.conversationId;
 
 			const trimmed = draft.trim();
 			const attachments = files.map((file, i) => ({
@@ -4234,36 +4330,32 @@ export const InboxWorkspace = ({
 						},
 					},
 				});
-				if (result.failedCount === 0 && trimmed.length > 0) {
+				if (
+					result.failedCount === 0 &&
+					trimmed.length > 0 &&
+					send.isCurrent() &&
+					getDraft(cid) === draft
+				) {
 					clearDraft(cid);
 				}
-				if (result.failedCount > 0) {
-					setSendError(
-						t("errors.attachmentsFailed", {
-							failedCount: result.failedCount,
-							totalCount: attachments.length,
-						}),
-					);
-				}
+				send.finish(
+					result.failedCount > 0
+						? t("errors.attachmentsFailed", {
+								failedCount: result.failedCount,
+								totalCount: attachments.length,
+							})
+						: undefined,
+				);
 				await refreshConversations([cid]);
 			} catch (error) {
-				setSendError(
+				send.finish(
 					error instanceof Error
 						? error.message
 						: t("errors.failedToSendAttachments"),
 				);
-			} finally {
-				setIsUploading(false);
-				setIsRefreshingConversation(false);
 			}
 		},
-		[
-			draft,
-			isUploading,
-			isWebsiteWidgetConversation,
-			clearDraft,
-			refreshConversations,
-		],
+		[draft, beginAttachmentSend, getDraft, clearDraft, refreshConversations, t],
 	);
 
 	const approveDraft = useCallback(
@@ -5937,6 +6029,7 @@ export const InboxWorkspace = ({
 										  the bubble wrapper for ref access; visually hidden. */}
 										{!isWebsiteWidgetConversation ? (
 											<input
+												key={attachmentKey}
 												id="inbox-attachment-upload"
 												name="inbox-attachment-upload"
 												ref={fileInputRef}
@@ -5976,6 +6069,7 @@ export const InboxWorkspace = ({
 												onBlur={flushPendingInboxDraftWrites}
 												onClick={clearComposerAmber}
 												onChange={(event) => {
+													if (!isRenderedChat()) return;
 													const nextValue = event.target.value;
 													const conversationId = selectedConversation.id;
 													const seededContent =
@@ -6021,6 +6115,10 @@ export const InboxWorkspace = ({
 													notifyTyping();
 												}}
 												onKeyDown={(e) => {
+													if (!isRenderedChat()) {
+														e.preventDefault();
+														return;
+													}
 													if (slashMenuOpen) {
 														const slashAction = resolveSlashShortcutKeyAction({
 															activeIndex: slashActiveIndex,
@@ -6060,6 +6158,7 @@ export const InboxWorkspace = ({
 													);
 													if (action === "send") {
 														e.preventDefault();
+														if (isUploading || !isCurrentSelection()) return;
 														// Prefer sending attachment if present; else freeform text.
 														if (attachedFile) {
 															void sendAttachment();
@@ -6189,6 +6288,7 @@ export const InboxWorkspace = ({
 													/>
 													{attachedFile ? (
 														<Button
+															key={attachmentKey}
 															className="gap-2"
 															disabled={isUploading}
 															onClick={() => void sendAttachment()}
@@ -6288,7 +6388,10 @@ export const InboxWorkspace = ({
 									  as a single "composer stack" (bubble + chips) rather than
 									  three independent cards. */}
 									{!isWebsiteWidgetConversation && attachedFile ? (
-										<div className="mx-4 mb-2 flex items-center gap-2 rounded-2xl border bg-background px-3 py-2 text-sm">
+										<div
+											key={attachmentKey}
+											className="mx-4 mb-2 flex items-center gap-2 rounded-2xl border bg-background px-3 py-2 text-sm"
+										>
 											{attachedFile.type.startsWith("image/") ? (
 												<ImageIcon className="size-4 shrink-0 text-muted-foreground" />
 											) : (
